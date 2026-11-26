@@ -98,3 +98,4 @@ Spezifisch können immer da, wo es eine Aktivität / Therapie / anderes Symbol b
 - **Netzwerk / Betrieb:** Muss vollständig **air-gapped innerhalb eines lokalen Netzwerks (LAN)** ohne Cloud-Abhängigkeit lauffähig sein.
 - **Topologie (Prototyp):** `1 Server → 1 Wohngruppe → 1 Admin → X Displays`.
 - **Authentifizierung & Display-Pairing:** Auth-Konzept und ein sicheres Pairing zwischen Admin und Displays werden später final entschieden; im Prototyp genügt ein Platzhalter-Auth-Mechanismus sowie der direkte Aufruf einer dedizierten Display-URL im Browser.
+- **Lokale Entwicklungsumgebung:** Die gesamte lokale Entwicklung (Abhängigkeiten, Builds, Server, Tests) findet ausschließlich innerhalb von **DDEV** statt.
