@@ -1,0 +1,83 @@
+{
+  "app": {
+    "title": "Plan E",
+    "subtitle": "Digitaler Tagesablaufsplan"
+  },
+  "common": {
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "delete": "Löschen",
+    "add": "Hinzufügen",
+    "search": "Suchen...",
+    "loading": "Wird geladen...",
+    "unknownPerson": "Unbekannte Person",
+    "clients": "Klienten",
+    "staff": "Mitarbeiter",
+    "online": "Verbunden",
+    "offline": "Nicht verbunden"
+  },
+  "dashboard": {
+    "planToday": "Heute planen",
+    "editToday": "Heutigen Plan anpassen",
+    "planAhead": "Vorausplanen",
+    "planAheadSoon": "Bald verfügbar",
+    "todayStatusPublished": "Für heute ({{date}}) ist ein Tagesplan aktiv und ausgespielt.",
+    "todayStatusUnplanned": "Für heute ({{date}}) wurde noch kein Tagesplan veröffentlicht.",
+    "displaysTitle": "Plan-Displays",
+    "displaysHint": "Jedes Display besitzt eine feste, schreibgeschützte Kiosk-URL und aktualisiert sich live.",
+    "openDisplay": "Display öffnen",
+    "copyUrl": "URL kopieren",
+    "copied": "Kopiert!",
+    "peopleTitle": "Personen in der Wohngruppe",
+    "peopleDsgvoHint": "Beim Löschen einer Person werden alle personenbezogenen Daten sofort entfernt (DSGVO).",
+    "personNamePlaceholder": "Name eingeben...",
+    "addClient": "Klient hinzufügen",
+    "addStaff": "Mitarbeiter hinzufügen",
+    "noPeopleYet": "Noch keine Personen angelegt. Füge oben Klienten und Mitarbeiter hinzu, um den Tag zu planen."
+  },
+  "wizard": {
+    "title": "Tagesplanung – {{date}}",
+    "stepAttendance": "1. Anwesenheit",
+    "stepAssociations": "2. Tagesablauf stecken",
+    "attendancePrompt": "Welche Klienten und Mitarbeiter sind heute anwesend?",
+    "attendanceHint": "Tippe auf eine Person, um sie für heute als abwesend oder anwesend zu markieren.",
+    "present": "Anwesend",
+    "absent": "Abwesend",
+    "dragPoolTitle": "Anwesende Personen (ziehen oder antippen zum Zuordnen)",
+    "unassignedWarning": "Noch keiner Karte zugeordnet",
+    "addCard": "Weitere Gruppe / Karte hinzufügen",
+    "removeCard": "Karte entfernen",
+    "pickSymbol": "Symbol wählen",
+    "changeSymbol": "Symbol ändern",
+    "cardLabelPlaceholder": "Optionale Notiz (z. B. Treffpunkt / Gericht)...",
+    "dropHere": "Personen hierher ziehen oder unten auswählen",
+    "quickAssignPerson": "+ Person zuordnen",
+    "publishPlan": "Plan speichern & auf Displays ausspielen",
+    "saving": "Wird ausgespielt..."
+  },
+  "symbolPicker": {
+    "title": "Symbol auswählen",
+    "searchPlaceholder": "Nach Begriff, Tag oder Synonym suchen (z. B. Essen, Regen, Park)...",
+    "allCategories": "Alle",
+    "categories": {
+      "meals": "Mahlzeiten",
+      "activities": "Aktivitäten",
+      "duties": "Dienste",
+      "therapy": "Therapie",
+      "hygiene": "Pflege"
+    },
+    "noResults": "Keine passenden Symbole gefunden."
+  },
+  "display": {
+    "now": "JETZT",
+    "done": "Erledigt",
+    "waitingTitle": "Tagesplan wird vorbereitet",
+    "waitingSubtitle": "Sobald der Plan für heute freigegeben wurde, erscheint er automatisch hier.",
+    "cachedOfflineHint": "Offline-Zwischenspeicher aktiv – Verbindung wird wiederhergestellt...",
+    "staffLabel": "Begleitung",
+    "clientsLabel": "Teilnehmer",
+    "emptySlot": "Kein Eintrag gesteckt"
+  }
+}

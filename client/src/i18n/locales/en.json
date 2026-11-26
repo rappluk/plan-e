@@ -1,0 +1,83 @@
+{
+  "app": {
+    "title": "Plan E",
+    "subtitle": "Digital Daily Schedule"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "next": "Next",
+    "delete": "Delete",
+    "add": "Add",
+    "search": "Search...",
+    "loading": "Loading...",
+    "unknownPerson": "Unknown Person",
+    "clients": "Residents",
+    "staff": "Staff",
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "dashboard": {
+    "planToday": "Plan Today",
+    "editToday": "Edit Today's Plan",
+    "planAhead": "Plan Ahead",
+    "planAheadSoon": "Coming soon",
+    "todayStatusPublished": "A schedule is active and live for today ({{date}}).",
+    "todayStatusUnplanned": "No schedule has been published for today ({{date}}) yet.",
+    "displaysTitle": "Plan Displays",
+    "displaysHint": "Each display has a permanent read-only kiosk URL and updates in real time.",
+    "openDisplay": "Open Display",
+    "copyUrl": "Copy URL",
+    "copied": "Copied!",
+    "peopleTitle": "Group Members",
+    "peopleDsgvoHint": "Deleting a person immediately erases all personal data (GDPR).",
+    "personNamePlaceholder": "Enter name...",
+    "addClient": "Add Resident",
+    "addStaff": "Add Staff",
+    "noPeopleYet": "No people added yet. Add residents and staff above to start planning."
+  },
+  "wizard": {
+    "title": "Daily Planning – {{date}}",
+    "stepAttendance": "1. Attendance",
+    "stepAssociations": "2. Pin Schedule",
+    "attendancePrompt": "Which residents and staff members are present today?",
+    "attendanceHint": "Tap a person card to toggle present or absent for today.",
+    "present": "Present",
+    "absent": "Absent",
+    "dragPoolTitle": "Present People (drag onto a card or use quick-assign)",
+    "unassignedWarning": "Not assigned to any card yet",
+    "addCard": "Add another group / card",
+    "removeCard": "Remove card",
+    "pickSymbol": "Choose Symbol",
+    "changeSymbol": "Change Symbol",
+    "cardLabelPlaceholder": "Optional note (e.g., dish / location)...",
+    "dropHere": "Drag people here or assign below",
+    "quickAssignPerson": "+ Assign person",
+    "publishPlan": "Save & Publish to Displays",
+    "saving": "Publishing..."
+  },
+  "symbolPicker": {
+    "title": "Choose a Symbol",
+    "searchPlaceholder": "Search by label, tag, or synonym...",
+    "allCategories": "All",
+    "categories": {
+      "meals": "Meals",
+      "activities": "Activities",
+      "duties": "Duties",
+      "therapy": "Therapy",
+      "hygiene": "Hygiene"
+    },
+    "noResults": "No matching symbols found."
+  },
+  "display": {
+    "now": "NOW",
+    "done": "Completed",
+    "waitingTitle": "Preparing Today's Schedule",
+    "waitingSubtitle": "As soon as today's schedule is published, it will appear here automatically.",
+    "cachedOfflineHint": "Showing cached schedule – reconnecting...",
+    "staffLabel": "Staff",
+    "clientsLabel": "Residents",
+    "emptySlot": "No item pinned"
+  }
+}
