@@ -1,0 +1,15 @@
+name: plan-e
+type: generic
+webserver_type: generic
+nodejs_version: "22"
+omit_containers:
+  - db
+web_extra_exposed_ports:
+  - name: web
+    container_port: 5173
+    http_port: 80
+    https_port: 443
+web_extra_daemons:
+  - name: plan-e-dev
+    command: bash /var/www/html/.ddev/start-dev.sh
+    directory: /var/www/html

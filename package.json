@@ -1,0 +1,24 @@
+{
+  "name": "plan-e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,green \"npm run dev -w @plan-e/server\" \"npm run dev -w @plan-e/client\"",
+    "build": "npm run build -w @plan-e/shared && npm run build -w @plan-e/client && npm run build -w @plan-e/server",
+    "start": "PORT=5173 NODE_ENV=production npm run start -w @plan-e/server",
+    "test": "vitest run",
+    "typecheck": "npm run typecheck -w @plan-e/shared && npm run typecheck -w @plan-e/server && npm run typecheck -w @plan-e/client"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}
