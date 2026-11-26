@@ -1,0 +1,177 @@
+import { eq } from 'drizzle-orm';
+import { BUILTIN_LIBRARY_ID, BUILTIN_SYMBOLS } from '../assets/builtinSymbols.js';
+import type { AppDb } from './index.js';
+import {
+  displaysTable,
+  displayViewAssignmentsTable,
+  symbolLibrariesTable,
+  symbolsTable,
+  templateSlotsTable,
+  templatesTable,
+  templateViewsTable,
+} from './schema.js';
+
+export const DEFAULT_DISPLAY_ID = 'disp-1';
+export const DEFAULT_TEMPLATE_ID = 'tpl-basic';
+export const DEFAULT_VIEW_ID = 'view-basic-group';
+
+export function ensureBootstrapData(db: AppDb): void {
+  // 1. Ensure built-in TEACCH starter symbol library
+  const existingLib = db
+    .select()
+    .from(symbolLibrariesTable)
+    .where(eq(symbolLibrariesTable.id, BUILTIN_LIBRARY_ID))
+    .get();
+
+  if (!existingLib) {
+    db.insert(symbolLibrariesTable)
+      .values({
+        id: BUILTIN_LIBRARY_ID,
+        name: 'Plan E Basis-Piktogramme',
+        description: 'Mitgelieferte kontrastreiche TEACCH-Starterpiktogramme',
+        enabled: true,
+        isBuiltin: true,
+      })
+      .run();
+  }
+
+  for (const sym of BUILTIN_SYMBOLS) {
+    const existingSym = db
+      .select()
+      .from(symbolsTable)
+      .where(eq(symbolsTable.id, sym.id))
+      .get();
+
+    if (!existingSym) {
+      db.insert(symbolsTable)
+        .values({
+          id: sym.id,
+          libraryId: BUILTIN_LIBRARY_ID,
+          label: sym.label,
+          imageUrl: `/media/builtin/${sym.slug}.svg`,
+          category: sym.category,
+          tagsJson: JSON.stringify(sym.tags),
+          synonymsJson: JSON.stringify(sym.synonyms),
+          customPropsJson: JSON.stringify({ bgHex: sym.bgHex, fgHex: sym.fgHex }),
+        })
+        .run();
+    }
+  }
+
+  // 2. Ensure at least one default Display endpoint (/display/disp-1)
+  const anyDisplay = db.select().from(displaysTable).limit(1).get();
+  if (!anyDisplay) {
+    db.insert(displaysTable)
+      .values({
+        id: DEFAULT_DISPLAY_ID,
+        name: 'Gruppen-Display (Wohnbereich)',
+        activeOverrideViewId: null,
+      })
+      .run();
+  }
+
+  // 3. Phase 1 thin slice: Ensure starter Tagesablauf using Symbol-Person Association
+  const anyTemplate = db.select().from(templatesTable).limit(1).get();
+  if (!anyTemplate) {
+    db.insert(templatesTable)
+      .values({
+        id: DEFAULT_TEMPLATE_ID,
+        name: 'Basis-Tagesplan',
+        description: 'Standard-Tagesablauf mit Symbol-Personen-Zuordnungen',
+        enableSpecialAppointments: false,
+      })
+      .run();
+
+    const starterSlots = [
+      {
+        id: 'slot-morning',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'chronology',
+        sortOrder: 1,
+        startTime: '08:30',
+        endTime: '09:30',
+        timeLabel: 'Morgen',
+        title: 'Frühstück & Morgenrunde',
+        slotType: 'symbol_person_assoc',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: 'sym-breakfast',
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-forenoon',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'chronology',
+        sortOrder: 2,
+        startTime: '10:00',
+        endTime: '12:00',
+        timeLabel: 'Vormittag',
+        title: 'Vormittags-Angebot',
+        slotType: 'symbol_person_assoc',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: null,
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-lunch',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'chronology',
+        sortOrder: 3,
+        startTime: '12:30',
+        endTime: '13:30',
+        timeLabel: 'Mittag',
+        title: 'Mittagessen',
+        slotType: 'symbol_person_assoc',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: 'sym-lunch',
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-afternoon',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'chronology',
+        sortOrder: 4,
+        startTime: '14:30',
+        endTime: '16:30',
+        timeLabel: 'Nachmittag',
+        title: 'Nachmittags-Angebot',
+        slotType: 'symbol_person_assoc',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: null,
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+    ];
+
+    for (const s of starterSlots) {
+      db.insert(templateSlotsTable).values(s).run();
+    }
+
+    db.insert(templateViewsTable)
+      .values({
+        id: DEFAULT_VIEW_ID,
+        templateId: DEFAULT_TEMPLATE_ID,
+        name: 'Gesamt-Gruppenansicht',
+        viewType: 'group_overview',
+        targetClientId: null,
+        isDefault: true,
+        configJson: JSON.stringify({
+          includedSections: ['chronology', 'plan_info'],
+          showNowIndicator: true,
+          colorMode: 'weekday',
+        }),
+      })
+      .run();
+
+    db.insert(displayViewAssignmentsTable)
+      .values({
+        id: 'assign-default-1',
+        displayId: DEFAULT_DISPLAY_ID,
+        templateId: DEFAULT_TEMPLATE_ID,
+        viewId: DEFAULT_VIEW_ID,
+      })
+      .run();
+  }
+}

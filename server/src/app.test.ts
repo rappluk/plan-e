@@ -1,0 +1,122 @@
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildApp } from './app.js';
+import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
+import { classifyAppointmentOverlap } from './services/projectionService.js';
+
+describe('Phase 1 Backend Slice', () => {
+  const appsToClose: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    while (appsToClose.length > 0) {
+      const closeFn = appsToClose.pop();
+      if (closeFn) await closeFn();
+    }
+  });
+
+  it('bootstraps built-in symbols, starter template, and unplanned display state', async () => {
+    const { app } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const bootRes = await app.inject({ method: 'GET', url: '/api/bootstrap' });
+    expect(bootRes.statusCode).toBe(200);
+    const boot = bootRes.json();
+    expect(boot.symbols.length).toBeGreaterThanOrEqual(12);
+    expect(boot.templates[0].id).toBe(DEFAULT_TEMPLATE_ID);
+    expect(boot.displays[0].id).toBe(DEFAULT_DISPLAY_ID);
+
+    const svgRes = await app.inject({ method: 'GET', url: '/media/builtin/breakfast.svg' });
+    expect(svgRes.statusCode).toBe(200);
+    expect(svgRes.headers['content-type']).toContain('image/svg+xml');
+
+    const dispRes = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-26`,
+    });
+    expect(dispRes.statusCode).toBe(200);
+    expect(dispRes.json().mode).toBe('unplanned');
+  });
+
+  it('saves a daily plan with Symbol-Person Associations and substitutes deleted people (DSGVO)', async () => {
+    const { app } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const clientRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { name: 'Anna', role: 'client', colorHex: '#2563eb' },
+    });
+    const anna = clientRes.json();
+
+    const staffRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { name: 'Markus', role: 'staff', colorHex: '#059669' },
+    });
+    const markus = staffRes.json();
+
+    const saveRes = await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-26',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id],
+        presentStaffIds: [markus.id],
+        slotEntries: {
+          'slot-forenoon': [
+            {
+              id: 'card-1',
+              symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+              staffIds: [markus.id],
+              clientIds: [anna.id],
+              label: 'Parkrunde',
+            },
+          ],
+        },
+      },
+    });
+    expect(saveRes.statusCode).toBe(200);
+
+    const render1 = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-26`,
+    });
+    const payload1 = render1.json();
+    expect(payload1.mode).toBe('structured');
+    const forenoon = payload1.slots.find((s: { slot: { id: string } }) => s.slot.id === 'slot-forenoon');
+    expect(forenoon.cards[0].symbols[0].symbol.id).toBe('sym-walk');
+    expect(forenoon.cards[0].clients[0].person.name).toBe('Anna');
+    expect(forenoon.cards[0].staff[0].name).toBe('Markus');
+
+    // DSGVO delete Anna -> active plan still renders cleanly with "Unbekannte Person"
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/people/${anna.id}`,
+    });
+    expect(delRes.statusCode).toBe(204);
+
+    const render2 = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-26`,
+    });
+    const payload2 = render2.json();
+    const forenoonAfter = payload2.slots.find((s: { slot: { id: string } }) => s.slot.id === 'slot-forenoon');
+    expect(forenoonAfter.cards[0].clients[0].person.name).toBe('Unbekannte Person');
+    expect(forenoonAfter.cards[0].clients[0].person.isPlaceholder).toBe(true);
+  });
+
+  it('classifies partial vs full appointment overlaps accurately', () => {
+    expect(classifyAppointmentOverlap('14:00', '16:00', '14:45', '14:55')).toBe('partial');
+    expect(classifyAppointmentOverlap('14:00', '16:00', '13:30', '16:30')).toBe('full');
+    expect(classifyAppointmentOverlap('14:00', '16:00', '12:00', '13:00')).toBe('none');
+  });
+});

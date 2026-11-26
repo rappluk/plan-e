@@ -1,0 +1,145 @@
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+export const peopleTable = sqliteTable('people', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  role: text('role').notNull(), // 'client' | 'staff'
+  photoUrl: text('photo_url'),
+  colorHex: text('color_hex').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const symbolLibrariesTable = sqliteTable('symbol_libraries', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  isBuiltin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const symbolsTable = sqliteTable('symbols', {
+  id: text('id').primaryKey(),
+  libraryId: text('library_id')
+    .notNull()
+    .references(() => symbolLibrariesTable.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  imageUrl: text('image_url').notNull(),
+  category: text('category').notNull(),
+  tagsJson: text('tags_json').notNull().default('[]'),
+  synonymsJson: text('synonyms_json').notNull().default('[]'),
+  customPropsJson: text('custom_props_json').notNull().default('{}'),
+});
+
+export const dutiesTable = sqliteTable('duties', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  symbolId: text('symbol_id'),
+  assigneeCount: integer('assignee_count').notNull().default(1),
+  excludedClientIdsJson: text('excluded_client_ids_json').notNull().default('[]'),
+});
+
+export const dutyAssignmentsTable = sqliteTable(
+  'duty_assignments',
+  {
+    id: text('id').primaryKey(),
+    date: text('date').notNull(),
+    dutyId: text('duty_id')
+      .notNull()
+      .references(() => dutiesTable.id, { onDelete: 'cascade' }),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => peopleTable.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('idx_duty_date_client').on(table.date, table.dutyId, table.clientId),
+  ]
+);
+
+export const templatesTable = sqliteTable('templates', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  enableSpecialAppointments: integer('enable_special_appointments', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+});
+
+export const templateSlotsTable = sqliteTable('template_slots', {
+  id: text('id').primaryKey(),
+  templateId: text('template_id')
+    .notNull()
+    .references(() => templatesTable.id, { onDelete: 'cascade' }),
+  section: text('section').notNull(), // 'chronology' | 'plan_info' | 'sub_chronology'
+  sortOrder: integer('sort_order').notNull(),
+  startTime: text('start_time'),
+  endTime: text('end_time'),
+  timeLabel: text('time_label'),
+  title: text('title').notNull(),
+  slotType: text('slot_type').notNull(),
+  fillMode: text('fill_mode').notNull().default('prompt_daily'),
+  fixedSymbolId: text('fixed_symbol_id'),
+  dutyId: text('duty_id'),
+  targetClientIdsJson: text('target_client_ids_json').notNull().default('[]'),
+});
+
+export const templateViewsTable = sqliteTable('template_views', {
+  id: text('id').primaryKey(),
+  templateId: text('template_id')
+    .notNull()
+    .references(() => templatesTable.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  viewType: text('view_type').notNull(), // 'group_overview' | 'single_client' | 'custom_sections'
+  targetClientId: text('target_client_id'),
+  isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  configJson: text('config_json').notNull().default('{}'),
+});
+
+export const displaysTable = sqliteTable('displays', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  activeOverrideViewId: text('active_override_view_id'),
+});
+
+export const displayViewAssignmentsTable = sqliteTable(
+  'display_view_assignments',
+  {
+    id: text('id').primaryKey(),
+    displayId: text('display_id')
+      .notNull()
+      .references(() => displaysTable.id, { onDelete: 'cascade' }),
+    templateId: text('template_id')
+      .notNull()
+      .references(() => templatesTable.id, { onDelete: 'cascade' }),
+    viewId: text('view_id')
+      .notNull()
+      .references(() => templateViewsTable.id, { onDelete: 'cascade' }),
+  },
+  (table) => [uniqueIndex('idx_display_template').on(table.displayId, table.templateId)]
+);
+
+export const dailyPlansTable = sqliteTable('daily_plans', {
+  date: text('date').primaryKey(), // YYYY-MM-DD
+  status: text('status').notNull().default('published'), // 'preplanned' | 'published'
+  templateId: text('template_id').notNull(),
+  presentClientIdsJson: text('present_client_ids_json').notNull().default('[]'),
+  presentStaffIdsJson: text('present_staff_ids_json').notNull().default('[]'),
+  slotEntriesJson: text('slot_entries_json').notNull().default('{}'),
+  specialAppointmentsJson: text('special_appointments_json').notNull().default('[]'),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const displayOverridesTable = sqliteTable(
+  'display_overrides',
+  {
+    id: text('id').primaryKey(),
+    date: text('date').notNull(),
+    displayId: text('display_id')
+      .notNull()
+      .references(() => displaysTable.id, { onDelete: 'cascade' }),
+    virtualWidth: integer('virtual_width').notNull().default(1920),
+    virtualHeight: integer('virtual_height').notNull().default(1080),
+    itemsJson: text('items_json').notNull().default('[]'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('idx_override_date_display').on(table.date, table.displayId)]
+);
