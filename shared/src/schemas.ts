@@ -11,12 +11,20 @@ export const DateStringSchema = z
 export const PersonRoleSchema = z.enum(['client', 'staff']);
 export type PersonRole = z.infer<typeof PersonRoleSchema>;
 
+/** Frame/theme colors strictly reserved for role differentiation (never randomized). */
+export const ROLE_COLORS = {
+  staff: '#059669',
+  client: '#2563eb',
+} as const;
+
 export const PersonSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   role: PersonRoleSchema,
   photoUrl: z.string().nullable(),
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  staffRoleTitle: z.string().nullable().optional(),
+  clientRoom: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Person = z.infer<typeof PersonSchema>;
@@ -24,12 +32,19 @@ export type Person = z.infer<typeof PersonSchema>;
 export const CreatePersonInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   role: PersonRoleSchema,
+  staffRoleTitle: z.string().trim().max(80).optional(),
+  clientRoom: z.string().trim().max(80).optional(),
   colorHex: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
 });
 export type CreatePersonInput = z.infer<typeof CreatePersonInputSchema>;
+
+export const UpdatePersonInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+});
+export type UpdatePersonInput = z.infer<typeof UpdatePersonInputSchema>;
 
 export const ResolvedPersonSchema = PersonSchema.extend({
   isPlaceholder: z.boolean().optional(),
@@ -42,8 +57,27 @@ export const SymbolLibrarySchema = z.object({
   description: z.string(),
   enabled: z.boolean(),
   isBuiltin: z.boolean(),
+  priority: z.number().int().default(100),
 });
 export type SymbolLibrary = z.infer<typeof SymbolLibrarySchema>;
+
+export const ReorderLibrariesInputSchema = z.object({
+  orderedLibraryIds: z.array(z.string().min(1)).min(1),
+});
+export type ReorderLibrariesInput = z.infer<typeof ReorderLibrariesInputSchema>;
+
+export const CreateLibraryInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+});
+export type CreateLibraryInput = z.infer<typeof CreateLibraryInputSchema>;
+
+export const UpdateLibraryInputSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().trim().max(240).optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateLibraryInput = z.infer<typeof UpdateLibraryInputSchema>;
 
 export const SymbolItemSchema = z.object({
   id: z.string().min(1),
@@ -51,24 +85,80 @@ export const SymbolItemSchema = z.object({
   label: z.string().min(1),
   imageUrl: z.string().min(1),
   category: z.string().min(1),
+  conceptKey: z.string().nullable().default(null),
+  validForDate: DateStringSchema.nullable().default(null),
   tags: z.array(z.string()),
   synonyms: z.array(z.string()),
+  translations: z.record(z.string(), z.string()).default({}),
   customProps: z.record(z.string(), z.unknown()),
 });
 export type SymbolItem = z.infer<typeof SymbolItemSchema>;
 
-export const SymbolRefRoleSchema = z.enum(['primary', 'alternative']);
+export const UpdateSymbolInputSchema = z.object({
+  label: z.string().trim().min(1).max(80).optional(),
+  category: z.string().trim().min(1).max(40).optional(),
+  conceptKey: z.string().trim().max(80).nullable().optional(),
+  tags: z.array(z.string().trim().min(1)).optional(),
+  synonyms: z.array(z.string().trim().min(1)).optional(),
+  translations: z.record(z.string(), z.string()).optional(),
+  customProps: z.record(z.string(), z.unknown()).optional(),
+});
+export type UpdateSymbolInput = z.infer<typeof UpdateSymbolInputSchema>;
+
+export const RecordSymbolUsageInputSchema = z.object({
+  symbolId: z.string().min(1),
+  slotId: z.string().min(1).optional(),
+});
+export type RecordSymbolUsageInput = z.infer<typeof RecordSymbolUsageInputSchema>;
+
+export const SymbolUsageStatSchema = z.object({
+  symbolId: z.string().min(1),
+  contextKey: z.string().min(1),
+  useCount: z.number().int().nonnegative(),
+  lastUsedAt: z.string(),
+});
+export type SymbolUsageStat = z.infer<typeof SymbolUsageStatSchema>;
+
+export const SymbolReferenceSchema = z.object({
+  kind: z.enum(['template_slot', 'duty', 'daily_plan', 'display_override']),
+  label: z.string(),
+});
+export type SymbolReference = z.infer<typeof SymbolReferenceSchema>;
+
+export const LibraryZipManifestSchema = z.object({
+  format: z.literal('plan-e-symbol-library-v1'),
+  name: z.string().trim().min(1),
+  description: z.string().default(''),
+  exportedAt: z.string(),
+  symbols: z.array(
+    z.object({
+      file: z.string().min(1),
+      label: z.string().trim().min(1),
+      category: z.string().trim().min(1),
+      conceptKey: z.string().trim().min(1).optional(),
+      tags: z.array(z.string()).default([]),
+      synonyms: z.array(z.string()).default([]),
+      translations: z.record(z.string(), z.string()).default({}),
+      customProps: z.record(z.string(), z.unknown()).default({}),
+    })
+  ),
+});
+export type LibraryZipManifest = z.infer<typeof LibraryZipManifestSchema>;
+
+export const SymbolRefRoleSchema = z.enum(['primary', 'alternative', 'food']);
 export type SymbolRefRole = z.infer<typeof SymbolRefRoleSchema>;
 
 export const CardSymbolRefSchema = z.object({
   symbolId: z.string().min(1),
   role: SymbolRefRoleSchema.default('primary'),
+  customLabel: z.string().max(80).optional(),
 });
 export type CardSymbolRef = z.infer<typeof CardSymbolRefSchema>;
 
 /**
  * Unified AssociationCard primitive shared across all slot types:
  * - Symbol-Person Association (Phase 1)
+ * - Meal Card (locked meal symbol + 0..N optional food symbols, no people)
  * - Simple Symbol Slot
  * - Activity Group (+ Alternative)
  * - Duty Assignment
@@ -90,6 +180,7 @@ export type SlotSection = z.infer<typeof SlotSectionSchema>;
 
 export const SlotTypeSchema = z.enum([
   'symbol_person_assoc',
+  'meal',
   'simple_symbol',
   'activity_group',
   'activity_group_alt',
@@ -184,6 +275,7 @@ export type SaveDailyPlanInput = z.infer<typeof SaveDailyPlanInputSchema>;
 export const ProjectedSymbolSchema = z.object({
   role: SymbolRefRoleSchema,
   symbol: SymbolItemSchema,
+  customLabel: z.string().optional(),
 });
 export type ProjectedSymbol = z.infer<typeof ProjectedSymbolSchema>;
 
@@ -283,6 +375,7 @@ export const BootstrapPayloadSchema = z.object({
   people: z.array(PersonSchema),
   libraries: z.array(SymbolLibrarySchema),
   symbols: z.array(SymbolItemSchema),
+  symbolUsage: z.array(SymbolUsageStatSchema).default([]),
   templates: z.array(TemplateSchema),
   views: z.array(TemplateViewSchema),
   displays: z.array(DisplaySchema),
