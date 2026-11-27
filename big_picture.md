@@ -8,15 +8,23 @@ Der Plan selbst orientiert sich an den schon aktuell im analogen Format genutzte
 
 Für die Mitarbeiter, die den Plan "stecken", gibt es eine Verwaltungsoberfläche, über die sich der Tag zentralisiert planen lässt. Wenn die Mitarbeiter dies durchgeführt haben, wird der Tagesplan automatisiert und parametrisiert auf einzelne "Plan-Displays" ausgespielt.
 
-Dort gibt es in der ersten Version (v1) eine **strikt schreibgeschützte Ansicht**; die gesamte Planung findet in der Mitarbeiter-Verwaltungsoberfläche statt (wobei Klientenbeteiligung in Form von Wählen einzelner Tagesordnungspunkte oder spielerischem "Selbst stecken" aus vordefinierten Pools in Zukunft denkbar wäre). Je nach Konfiguration des derzeitigen Displays – welche im jeweiligen Tagesablauf über spezifische **Display-Views** festgelegt wird – kann es sich bei dieser Ansicht um verschiedene Aufbauten handeln, etwa einen Plan für die komplette Gruppe mit allen Klienten, einen speziellen Plan für einen bestimmten Klienten (aber ebenfalls aus den zentralisierten Informationen generiert) oder anderweitige Ansichten.
+Dort gibt es in der ersten Version (v1) eine **strikt schreibgeschützte Ansicht**; die gesamte Planung findet in der Mitarbeiter-Verwaltungsoberfläche statt (wobei Klientenbeteiligung in Form von Wählen einzelner Tagesordnungspunkte oder spielerischem "Selbst stecken" aus vordefinierten Pools in Zukunft denkbar wäre). Je nach Konfiguration des derzeitigen Displays – welche im jeweiligen Tagesablauf über spezifische **Display-Views** festgelegt wird – kann es sich bei dieser Ansicht um verschiedene Aufbauten handeln, etwa einen Plan für die komplette Gruppe mit allen Klienten, einen speziellen Plan für einen bestimmten Klienten (aber ebenfalls aus den zentralisierten Informationen generiert), eine **Fokus-Detailansicht für den aktuellen bzw. nächsten Programmpunkt** ("Jetzt & Als Nächstes", z. B. ausschließlich das aktuelle Nachmittags-Angebot groß im Detail) oder anderweitige Ansichten. Außerdem lässt sich die **Anzeigesprache pro Display** individuell einstellen (z. B. für fremdsprachige Klienten auf ihrem Einzel-Display).
 
-Zentrales Augenmerk dieser Software ist die Benutzerfreundlichkeit und Barrierefreiheit, sowohl für den "Endkunden", also den Klienten, als auch für den Softwarenutzer, den Mitarbeiter. Die Nutzung des Plans soll sowohl durch möglichst intuitive Nutzungsschemata als auch durch echten Effizienzgewinn durch automatisierte Abläufe, eine niedrige Hemmschwelle zur Verwendung sowie eine große Arbeitserleichterung für die Mitarbeiter bieten.
+Zentrales Augenmerk dieser Software ist die Benutzerfreundlichkeit und Barrierefreiheit, sowohl für den "Endkunden", also den Klienten, als auch für den Softwarenutzer, den Mitarbeiter. Die Nutzung des Plans soll durch einen **nicht-technischen UI/UX-Flow** mit großen, selbsterklärenden Funktionskacheln auf der Startseite (hinter denen alle Arbeitsbereiche liegen), intuitive Nutzungsschemata, echten Effizienzgewinn durch automatisierte Abläufe, eine niedrige Hemmschwelle zur Verwendung sowie eine große Arbeitserleichterung für die Mitarbeiter bieten.
 
-Auf den Plan-Displays werden TEACCH-orientierte Barrierefreiheitsmerkmale im Design berücksichtigt (auch wenn im Prototyp noch nicht jedes Detail perfekt ausgebaut sein muss):
+Auf den Plan-Displays wie auch in der Verwaltungsoberfläche stehen **Bilder, Piktogramme und Personenporträts visuell klar im Vordergrund** (große Proportionen im Verhältnis zum Text). Auf den Displays werden zudem TEACCH-orientierte Barrierefreiheitsmerkmale im Design berücksichtigt (auch wenn im Prototyp noch nicht jedes Detail perfekt ausgebaut sein muss):
 - Kontrastreiches Layout mit großen Symbolen und klaren Zeit-/Reihenfolge-Markierungen
 - Visueller "Jetzt"-Indikator (Hervorhebung des aktuellen Zeitpunkts/Slots sowie Ausgrauen oder Ausblenden vergangener Punkte)
-- Farbcodierung (z. B. nach Wochentag, Klient oder Gruppe)
+- Farbcodierung nach Wochentag (Display-Kopfzeile) sowie **strikt reservierte Rahmenfarben und -formen für den Personentyp** (Mitarbeiter vs. Klient, statt zufälliger Personenfarben)
 - Optionale Sprachausgabe (Text-to-Speech) für zukünftige Touch-Interaktionen
+
+### Strikte Trennung von Mitarbeitern und Klienten
+
+Mitarbeiter und Klienten werden in der gesamten Oberfläche konsequent getrennt dargestellt und verwaltet:
+- **Getrennte Erstellungsmasken:** Mitarbeiter und Klienten werden über eigene Masken angelegt und gepflegt.
+- **Visuelle Unterscheidbarkeit:** Rahmenfarbe und -form sind fest für den Personentyp reserviert (Mitarbeiter in grünem, abgerundetem Quadrat-Rahmen; Klienten in blauem, rundem Rahmen) – niemals zufällig pro Person vergeben. Personen-Kacheln zeigen ausschließlich das Porträt/Initialen und den Namen, ohne zusätzliche Rollen-, Funktions- oder Zimmer-Untertitel oder Badges.
+- **Getrennte Pools & Ablagefelder:** Sowohl bei der Anwesenheitsabfrage als auch beim Plan-Stecken erscheinen Mitarbeiter und Klienten stets in eigenen Pools; auf jeder Personen-Zuordnungskarte gibt es oben ein eigenes Feld für Mitarbeiter (Begleitung) und darunter ein eigenes Feld für Klienten (Teilnehmer).
+- **Geplante Medienerweiterung (Foto-Upload):** Für Personenfotos (z. B. direkt mit dem Tablet aufgenommen) ist als zukünftige Erweiterung ein interaktiver quadratischer Gesichtszuschnitt (Pan/Zoom) inkl. automatischer Verkleinerung auf `512×512` vorgesehen.
 
 ## Wie funktioniert das "Stecken" eines Tages konkret?
 
@@ -38,9 +46,13 @@ Jeder Slot in einem Tagesablauf kann mit Items verschiedenen Typus besetzt sein.
 
 Diese können sehr verschieden sein:
 
-- **einfache Symbolslots** (z.B. Mittagessen / Mittagspause)
+- **einfache Symbolslots** (z.B. Pause / allgemeine Info)
 
     hier wird ein einzelnes vorgefertigtes Symbol aufgesteckt (entweder fest im Template hinterlegt oder täglich im Flow ausgewählt)
+
+- **Mahlzeiten-Karten (`meal`)** (z.B. Frühstück, Mittagessen, Tee-Zeit)
+
+    verknüpft **keine** Personen mit einem Symbol, sondern besteht aus einem **immer fest gesetzten Mahlzeiten-Symbol** (*Frühstück*, *Mittagessen*, *Tee-Zeit*, etc.) sowie **`0..N` optionalen Speise-/Getränke-Icons bzw. Einträgen** für das tatsächlich servierte Essen
 
 - **Aktivitäten-Zuordnung** (z.B. Nachmittagsaktivität)
 
@@ -88,9 +100,13 @@ Skizzenhaft könnte ein Planungs-Flow folgendermaßen aussehen:
 
 Spezifisch können immer da, wo es eine Aktivität / Therapie / anderes Symbol bedarf, mit Klick auf ein "Hinzufügen" Symbol (welches ebenso als Platzhalter agiert) über ein Symbolauswahl-Interface passende Symbole ausgewählt werden.
 
-- **Quellen:** Eine mitgelieferte Standard-Piktogrammbibliothek kombiniert mit eigenen hochgeladenen Bildern/Fotos (z. B. für Personen oder lokale Orte).
-- **Metadaten & Struktur:** Symbolbibliotheken sind mehr als einfache `Bild → Text`-Zuordnungen; sie unterstützen Kategorien/Pools (z. B. Mahlzeiten, Aktivitäten, Therapien, Personen), Tags, Synonyme und weitere benutzerdefinierte Eigenschaften.
-- **Austauschbarkeit:** Bibliotheken müssen sich einfach austauschen, hinzufügen und erweitern lassen.
+- **Quellen:** Eine mitgelieferte Standard-Piktogrammbibliothek kombiniert mit eigenen hochgeladenen Bildern/Fotos (z. B. für Personen oder lokale Orte). Beim direkten Hochladen im Planungs-Flow lässt sich wählen zwischen dauerhafter Speicherung in einer Bibliothek oder einem **einmaligen Tagesbild** (*„Nur für diesen Tag“*), das zukünftige Suchen nicht überlädt.
+- **Metadaten & Struktur:** Symbolbibliotheken sind mehr als einfache `Bild → Text`-Zuordnungen; sie unterstützen dynamisch erweiterbare Kategorien/Pools, Tags, Synonyme, dynamische mehrsprachige Bezeichnungen (`lang → label` für fremdsprachige Displays) sowie optionale **`conceptKey`s** (z. B. `meal:lunch`) und weitere benutzerdefinierte Eigenschaften (`customProps` im `.zip`-Manifest).
+- **Austauschbarkeit & Priorisierung:** Bibliotheken lassen sich als `.zip`-Pakete (`manifest.json` + Bilder) einfach importieren, exportieren und in der **Prioritätsreihenfolge** anordnen. Über `conceptKey` ersetzt eine höher priorisierte aktive Bibliothek (z. B. ein importiertes METACOM-Set) automatisch alle passenden Vorlagen- und Auswahl-Icons ohne manuelle Nacharbeit.
+- **Intelligente Symbolauswahl (Exploration & Ausbau):**
+  - **Kontextabhängige Vorschläge:** Automatische Vorauswahl bzw. Priorisierung passender Symbole je nach aktivem Slot (z. B. Mahlzeiten am Mittag, Aktivitäten am Nachmittag) und Tageszeit.
+  - **Nutzungshäufigkeit:** Häufig oder zuletzt in diesem Kontext gewählte Symbole erscheinen ganz oben.
+  - **KI-gestützte Synonym- & Semantiksuche:** Fehlertolerante Suche und semantische Treffer (z. B. „Rausgehen“ findet „Spaziergang“), kompatibel mit dem Air-Gapped-Betrieb (z. B. lokal laufende Embeddings oder automatische Synonym-Anreicherung beim Import/Setup).
 
 ## Technische Architektur & Prototyp-Scope
 
