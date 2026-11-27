@@ -1,24 +1,17 @@
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
-import {
-  CreatePersonInputSchema,
-  DateStringSchema,
-  SaveDailyPlanInputSchema,
-} from '@plan-e/shared';
+import { DateStringSchema, SaveDailyPlanInputSchema } from '@plan-e/shared';
 import { eq } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from './db/index.js';
-import {
-  dailyPlansTable,
-  displayOverridesTable,
-  peopleTable,
-} from './db/schema.js';
+import { dailyPlansTable, displayOverridesTable } from './db/schema.js';
+import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
+import { registerPeopleRoutes } from './routes/people.js';
 import { buildDisplayPayload } from './services/projectionService.js';
 import {
   getDailyPlan,
@@ -27,6 +20,7 @@ import {
   listEnabledSymbols,
   listLibraries,
   listPeople,
+  listSymbolUsageStats,
   listTemplates,
   listViews,
 } from './services/repository.js';
@@ -38,15 +32,6 @@ export interface BuildAppOptions {
   clientDistDir?: string;
   logger?: boolean;
 }
-
-const DEFAULT_PERSON_COLORS = [
-  '#2563eb',
-  '#059669',
-  '#d97706',
-  '#7c3aed',
-  '#db2777',
-  '#0891b2',
-];
 
 export async function buildApp(options: BuildAppOptions = {}): Promise<{
   app: FastifyInstance;
@@ -65,7 +50,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   const app = Fastify({ logger: options.logger ?? true });
 
   await app.register(fastifyMultipart, {
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: 50 * 1024 * 1024 },
   });
   await app.register(fastifyWebsocket);
 
@@ -89,12 +74,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   });
 
   // Health & Bootstrap
-  app.get('/api/bootstrap', async () => {
+  app.get<{ Querystring: { date?: string } }>('/api/bootstrap', async (req) => {
     const todayDate = getLocalTodayDate();
+    const symbolDateParsed = DateStringSchema.safeParse(req.query.date);
+    const symbolDate = symbolDateParsed.success ? symbolDateParsed.data : todayDate;
     return {
       people: listPeople(dbCtx.db),
       libraries: listLibraries(dbCtx.db),
-      symbols: listEnabledSymbols(dbCtx.db),
+      symbols: listEnabledSymbols(dbCtx.db, symbolDate),
+      symbolUsage: listSymbolUsageStats(dbCtx.db),
       templates: listTemplates(dbCtx.db),
       views: listViews(dbCtx.db),
       displays: listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id)),
@@ -103,55 +91,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     };
   });
 
-  // People endpoints (with immediate DSGVO hard-delete + placeholder fallback)
-  app.get('/api/people', async () => listPeople(dbCtx.db));
-
-  app.post('/api/people', async (req, reply) => {
-    const parsed = CreatePersonInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: parsed.error.flatten() });
-    }
-    const existingCount = listPeople(dbCtx.db).length;
-    const colorHex =
-      parsed.data.colorHex ??
-      DEFAULT_PERSON_COLORS[existingCount % DEFAULT_PERSON_COLORS.length];
-
-    const person = {
-      id: `person-${crypto.randomUUID().slice(0, 8)}`,
-      name: parsed.data.name,
-      role: parsed.data.role,
-      photoUrl: null,
-      colorHex,
-      createdAt: new Date().toISOString(),
-    };
-    dbCtx.db.insert(peopleTable).values(person).run();
-    return reply.code(201).send(person);
-  });
-
-  app.delete<{ Params: { id: string } }>('/api/people/:id', async (req, reply) => {
-    const existing = dbCtx.db
-      .select()
-      .from(peopleTable)
-      .where(eq(peopleTable.id, req.params.id))
-      .get();
-
-    if (!existing) {
-      return reply.code(404).send({ error: 'Person not found' });
-    }
-
-    // DSGVO: remove local photo file if uploaded
-    if (existing.photoUrl?.startsWith('/media/uploads/')) {
-      const rel = existing.photoUrl.replace('/media/uploads/', '');
-      const fullPath = path.resolve(uploadsDir, rel);
-      if (fullPath.startsWith(uploadsDir) && fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
-      }
-    }
-
-    dbCtx.db.delete(peopleTable).where(eq(peopleTable.id, req.params.id)).run();
-    hub.broadcastAllDisplays();
-    return reply.code(204).send();
-  });
+  registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
+  registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
 
   // Daily Plan endpoints
   app.get<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {

@@ -5,11 +5,12 @@ import type {
   Person,
   SymbolItem,
   SymbolLibrary,
+  SymbolUsageStat,
   Template,
   TemplateSlot,
   TemplateView,
 } from '@plan-e/shared';
-import { asc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -17,6 +18,7 @@ import {
   peopleTable,
   symbolLibrariesTable,
   symbolsTable,
+  symbolUsageStatsTable,
   templateSlotsTable,
   templatesTable,
   templateViewsTable,
@@ -41,6 +43,8 @@ export function listPeople(db: AppDb): Person[] {
       role: r.role as 'client' | 'staff',
       photoUrl: r.photoUrl,
       colorHex: r.colorHex,
+      staffRoleTitle: r.staffRoleTitle ?? null,
+      clientRoom: r.clientRoom ?? null,
       createdAt: r.createdAt,
     }));
 }
@@ -49,6 +53,7 @@ export function listLibraries(db: AppDb): SymbolLibrary[] {
   return db
     .select()
     .from(symbolLibrariesTable)
+    .orderBy(desc(symbolLibrariesTable.priority), asc(symbolLibrariesTable.name))
     .all()
     .map((r) => ({
       id: r.id,
@@ -56,22 +61,77 @@ export function listLibraries(db: AppDb): SymbolLibrary[] {
       description: r.description,
       enabled: r.enabled,
       isBuiltin: r.isBuiltin,
+      priority: r.priority,
     }));
 }
 
-export function listEnabledSymbols(db: AppDb): SymbolItem[] {
-  const enabledLibIds = new Set(
-    listLibraries(db)
-      .filter((l) => l.enabled)
-      .map((l) => l.id)
-  );
-  return db
+export function listEnabledSymbols(
+  db: AppDb,
+  forDate = getLocalTodayDate()
+): SymbolItem[] {
+  const enabledLibs = listLibraries(db).filter((l) => l.enabled);
+  const libPriority = new Map(enabledLibs.map((l) => [l.id, l.priority]));
+
+  const candidates = db
     .select()
     .from(symbolsTable)
     .orderBy(asc(symbolsTable.label))
     .all()
-    .filter((s) => enabledLibIds.has(s.libraryId))
+    .filter(
+      (s) =>
+        libPriority.has(s.libraryId) &&
+        (!s.validForDate || s.validForDate === forDate)
+    )
+    .map(mapSymbolRow)
+    .sort((a, b) => {
+      const pa = libPriority.get(a.libraryId) ?? 0;
+      const pb = libPriority.get(b.libraryId) ?? 0;
+      if (pb !== pa) return pb - pa;
+      return a.label.localeCompare(b.label, 'de');
+    });
+
+  // Deduplicate by conceptKey so highest-priority enabled library's icon wins
+  const seenConcepts = new Set<string>();
+  const result: SymbolItem[] = [];
+  for (const sym of candidates) {
+    if (sym.conceptKey) {
+      if (seenConcepts.has(sym.conceptKey)) continue;
+      seenConcepts.add(sym.conceptKey);
+    }
+    result.push(sym);
+  }
+  return result;
+}
+
+export function listAllSymbols(
+  db: AppDb,
+  libraryId?: string,
+  includeEphemeral = false
+): SymbolItem[] {
+  const rows = libraryId
+    ? db
+        .select()
+        .from(symbolsTable)
+        .where(eq(symbolsTable.libraryId, libraryId))
+        .orderBy(asc(symbolsTable.label))
+        .all()
+    : db.select().from(symbolsTable).orderBy(asc(symbolsTable.label)).all();
+  return rows
+    .filter((r) => includeEphemeral || !r.validForDate)
     .map(mapSymbolRow);
+}
+
+export function listSymbolUsageStats(db: AppDb): SymbolUsageStat[] {
+  return db
+    .select()
+    .from(symbolUsageStatsTable)
+    .all()
+    .map((r) => ({
+      symbolId: r.symbolId,
+      contextKey: r.contextKey,
+      useCount: r.useCount,
+      lastUsedAt: r.lastUsedAt,
+    }));
 }
 
 export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
@@ -81,8 +141,11 @@ export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
     label: r.label,
     imageUrl: r.imageUrl,
     category: r.category,
+    conceptKey: r.conceptKey ?? null,
+    validForDate: r.validForDate ?? null,
     tags: safeJsonParse<string[]>(r.tagsJson, []),
     synonyms: safeJsonParse<string[]>(r.synonymsJson, []),
+    translations: safeJsonParse<Record<string, string>>(r.translationsJson, {}),
     customProps: safeJsonParse<Record<string, unknown>>(r.customPropsJson, {}),
   };
 }

@@ -31,6 +31,7 @@ export function ensureBootstrapData(db: AppDb): void {
         description: 'Mitgelieferte kontrastreiche TEACCH-Starterpiktogramme',
         enabled: true,
         isBuiltin: true,
+        priority: 10,
       })
       .run();
   }
@@ -50,11 +51,28 @@ export function ensureBootstrapData(db: AppDb): void {
           label: sym.label,
           imageUrl: `/media/builtin/${sym.slug}.svg`,
           category: sym.category,
+          conceptKey: sym.conceptKey,
+          validForDate: null,
           tagsJson: JSON.stringify(sym.tags),
           synonymsJson: JSON.stringify(sym.synonyms),
           customPropsJson: JSON.stringify({ bgHex: sym.bgHex, fgHex: sym.fgHex }),
         })
         .run();
+    } else {
+      const updates: Partial<typeof symbolsTable.$inferInsert> = {};
+      if (!existingSym.conceptKey) {
+        updates.conceptKey = sym.conceptKey;
+      }
+      if (sym.id === 'sym-coffee-break' && existingSym.label === 'Nachmittagspause') {
+        updates.label = sym.label;
+        updates.synonymsJson = JSON.stringify(sym.synonyms);
+      }
+      if (Object.keys(updates).length > 0) {
+        db.update(symbolsTable)
+          .set(updates)
+          .where(eq(symbolsTable.id, sym.id))
+          .run();
+      }
     }
   }
 
@@ -70,14 +88,14 @@ export function ensureBootstrapData(db: AppDb): void {
       .run();
   }
 
-  // 3. Phase 1 thin slice: Ensure starter Tagesablauf using Symbol-Person Association
+  // 3. Phase 1 thin slice: Ensure starter Tagesablauf (meals + symbol-person associations)
   const anyTemplate = db.select().from(templatesTable).limit(1).get();
   if (!anyTemplate) {
     db.insert(templatesTable)
       .values({
         id: DEFAULT_TEMPLATE_ID,
         name: 'Basis-Tagesplan',
-        description: 'Standard-Tagesablauf mit Symbol-Personen-Zuordnungen',
+        description: 'Standard-Tagesablauf mit Mahlzeiten und Symbol-Personen-Zuordnungen',
         enableSpecialAppointments: false,
       })
       .run();
@@ -91,8 +109,8 @@ export function ensureBootstrapData(db: AppDb): void {
         startTime: '08:30',
         endTime: '09:30',
         timeLabel: 'Morgen',
-        title: 'Frühstück & Morgenrunde',
-        slotType: 'symbol_person_assoc',
+        title: 'Frühstück',
+        slotType: 'meal',
         fillMode: 'prompt_daily',
         fixedSymbolId: 'sym-breakfast',
         dutyId: null,
@@ -122,7 +140,7 @@ export function ensureBootstrapData(db: AppDb): void {
         endTime: '13:30',
         timeLabel: 'Mittag',
         title: 'Mittagessen',
-        slotType: 'symbol_person_assoc',
+        slotType: 'meal',
         fillMode: 'prompt_daily',
         fixedSymbolId: 'sym-lunch',
         dutyId: null,
@@ -133,13 +151,28 @@ export function ensureBootstrapData(db: AppDb): void {
         templateId: DEFAULT_TEMPLATE_ID,
         section: 'chronology',
         sortOrder: 4,
-        startTime: '14:30',
-        endTime: '16:30',
+        startTime: '14:00',
+        endTime: '16:00',
         timeLabel: 'Nachmittag',
         title: 'Nachmittags-Angebot',
         slotType: 'symbol_person_assoc',
         fillMode: 'prompt_daily',
         fixedSymbolId: null,
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-teatime',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'chronology',
+        sortOrder: 5,
+        startTime: '16:00',
+        endTime: '16:30',
+        timeLabel: 'Nachmittag',
+        title: 'Tee-Zeit',
+        slotType: 'meal',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: 'sym-coffee-break',
         dutyId: null,
         targetClientIdsJson: '[]',
       },
@@ -173,5 +206,66 @@ export function ensureBootstrapData(db: AppDb): void {
         viewId: DEFAULT_VIEW_ID,
       })
       .run();
+  } else {
+    // Idempotent upgrade for existing tpl-basic databases
+    const basicTemplate = db
+      .select()
+      .from(templatesTable)
+      .where(eq(templatesTable.id, DEFAULT_TEMPLATE_ID))
+      .get();
+
+    if (basicTemplate) {
+      db.update(templateSlotsTable)
+        .set({
+          slotType: 'meal',
+          title: 'Frühstück',
+          fixedSymbolId: 'sym-breakfast',
+        })
+        .where(eq(templateSlotsTable.id, 'slot-morning'))
+        .run();
+
+      db.update(templateSlotsTable)
+        .set({
+          slotType: 'meal',
+          title: 'Mittagessen',
+          fixedSymbolId: 'sym-lunch',
+        })
+        .where(eq(templateSlotsTable.id, 'slot-lunch'))
+        .run();
+
+      db.update(templateSlotsTable)
+        .set({
+          startTime: '14:00',
+          endTime: '16:00',
+        })
+        .where(eq(templateSlotsTable.id, 'slot-afternoon'))
+        .run();
+
+      const teatimeSlot = db
+        .select()
+        .from(templateSlotsTable)
+        .where(eq(templateSlotsTable.id, 'slot-teatime'))
+        .get();
+
+      if (!teatimeSlot) {
+        db.insert(templateSlotsTable)
+          .values({
+            id: 'slot-teatime',
+            templateId: DEFAULT_TEMPLATE_ID,
+            section: 'chronology',
+            sortOrder: 5,
+            startTime: '16:00',
+            endTime: '16:30',
+            timeLabel: 'Nachmittag',
+            title: 'Tee-Zeit',
+            slotType: 'meal',
+            fillMode: 'prompt_daily',
+            fixedSymbolId: 'sym-coffee-break',
+            dutyId: null,
+            targetClientIdsJson: '[]',
+          })
+          .run();
+      }
+    }
   }
 }

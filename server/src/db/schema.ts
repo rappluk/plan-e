@@ -6,6 +6,8 @@ export const peopleTable = sqliteTable('people', {
   role: text('role').notNull(), // 'client' | 'staff'
   photoUrl: text('photo_url'),
   colorHex: text('color_hex').notNull(),
+  staffRoleTitle: text('staff_role_title'),
+  clientRoom: text('client_room'),
   createdAt: text('created_at').notNull(),
 });
 
@@ -15,6 +17,7 @@ export const symbolLibrariesTable = sqliteTable('symbol_libraries', {
   description: text('description').notNull(),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   isBuiltin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
+  priority: integer('priority').notNull().default(100),
 });
 
 export const symbolsTable = sqliteTable('symbols', {
@@ -25,10 +28,29 @@ export const symbolsTable = sqliteTable('symbols', {
   label: text('label').notNull(),
   imageUrl: text('image_url').notNull(),
   category: text('category').notNull(),
+  conceptKey: text('concept_key'),
+  validForDate: text('valid_for_date'),
   tagsJson: text('tags_json').notNull().default('[]'),
   synonymsJson: text('synonyms_json').notNull().default('[]'),
+  translationsJson: text('translations_json').notNull().default('{}'),
   customPropsJson: text('custom_props_json').notNull().default('{}'),
 });
+
+export const symbolUsageStatsTable = sqliteTable(
+  'symbol_usage_stats',
+  {
+    id: text('id').primaryKey(),
+    symbolId: text('symbol_id')
+      .notNull()
+      .references(() => symbolsTable.id, { onDelete: 'cascade' }),
+    contextKey: text('context_key').notNull(),
+    useCount: integer('use_count').notNull().default(0),
+    lastUsedAt: text('last_used_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_symbol_usage_ctx').on(table.symbolId, table.contextKey),
+  ]
+);
 
 export const dutiesTable = sqliteTable('duties', {
   id: text('id').primaryKey(),

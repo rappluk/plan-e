@@ -22,6 +22,7 @@ import {
 import {
   getDailyPlan,
   getLocalTodayDate,
+  listLibraries,
   listPeople,
   listTemplates,
   mapSymbolRow,
@@ -168,16 +169,46 @@ export function buildDisplayPayload(
     };
   }
 
-  // 4. Build lookup maps (including DSGVO Unknown Person substitution)
+  // 4. Build lookup maps (including DSGVO Unknown Person & conceptKey priority swap)
   const peopleById = new Map(listPeople(db).map((p) => [p.id, p]));
+  const allSymbolRows = db.select().from(symbolsTable).all().map(mapSymbolRow);
   const symbolsById = new Map<string, SymbolItem>(
-    db
-      .select()
-      .from(symbolsTable)
-      .all()
-      .map(mapSymbolRow)
-      .map((s) => [s.id, s])
+    allSymbolRows.map((s) => [s.id, s])
   );
+
+  const enabledLibPriority = new Map(
+    listLibraries(db)
+      .filter((l) => l.enabled)
+      .map((l) => [l.id, l.priority])
+  );
+  const winningConceptSymbol = new Map<string, SymbolItem>();
+  const conceptCandidates = allSymbolRows
+    .filter(
+      (s) =>
+        s.conceptKey &&
+        enabledLibPriority.has(s.libraryId) &&
+        (!s.validForDate || s.validForDate === date)
+    )
+    .sort((a, b) => {
+      const pa = enabledLibPriority.get(a.libraryId) ?? 0;
+      const pb = enabledLibPriority.get(b.libraryId) ?? 0;
+      if (pb !== pa) return pb - pa;
+      return a.label.localeCompare(b.label, 'de');
+    });
+  for (const cand of conceptCandidates) {
+    if (cand.conceptKey && !winningConceptSymbol.has(cand.conceptKey)) {
+      winningConceptSymbol.set(cand.conceptKey, cand);
+    }
+  }
+
+  const resolveSymbolById = (symbolId: string): SymbolItem | undefined => {
+    const raw = symbolsById.get(symbolId);
+    if (!raw) return undefined;
+    if (raw.conceptKey && winningConceptSymbol.has(raw.conceptKey)) {
+      return winningConceptSymbol.get(raw.conceptKey)!;
+    }
+    return raw;
+  };
 
   const resolvePerson = (id: string, fallbackRole: PersonRole): ResolvedPerson => {
     const found = peopleById.get(id);
@@ -195,9 +226,12 @@ export function buildDisplayPayload(
 
   const resolveSymbols = (refs: AssociationCard['symbols']): ProjectedSymbol[] =>
     refs
-      .map((ref) => {
-        const sym = symbolsById.get(ref.symbolId);
-        return sym ? { role: ref.role, symbol: sym } : null;
+      .map((ref): ProjectedSymbol | null => {
+        const sym = resolveSymbolById(ref.symbolId);
+        if (!sym) return null;
+        return ref.customLabel
+          ? { role: ref.role, symbol: sym, customLabel: ref.customLabel }
+          : { role: ref.role, symbol: sym };
       })
       .filter((x): x is ProjectedSymbol => x !== null);
 
@@ -239,6 +273,34 @@ export function buildDisplayPayload(
     .filter((slot) => selectedView.config.includedSections.includes(slot.section))
     .map((slot) => {
       const rawCards = plan.slotEntries[slot.id] ?? [];
+
+      if (slot.slotType === 'meal') {
+        const anchorId =
+          slot.fixedSymbolId ??
+          rawCards[0]?.symbols.find((s) => s.role === 'primary')?.symbolId ??
+          null;
+        const anchorSym = anchorId ? resolveSymbolById(anchorId) : undefined;
+        const foodRefs = rawCards.flatMap((c) =>
+          c.symbols.filter((s) => s.role === 'food')
+        );
+        const mealSymbols: ProjectedSymbol[] = [
+          ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
+          ...resolveSymbols(foodRefs),
+        ];
+        return {
+          slot,
+          cards: [
+            {
+              id: rawCards[0]?.id ?? `meal:${slot.id}`,
+              symbols: mealSymbols,
+              staff: [],
+              clients: [],
+              label: rawCards[0]?.label,
+            },
+          ],
+        };
+      }
+
       let effectiveCards = rawCards;
 
       if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {

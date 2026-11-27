@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ROLE_COLORS } from '@plan-e/shared';
 import { buildApp } from './app.js';
 import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
 import { classifyAppointmentOverlap } from './services/projectionService.js';
@@ -53,16 +54,32 @@ describe('Phase 1 Backend Slice', () => {
     const clientRes = await app.inject({
       method: 'POST',
       url: '/api/people',
-      payload: { name: 'Anna', role: 'client', colorHex: '#2563eb' },
+      payload: {
+        name: 'Anna',
+        role: 'client',
+        clientRoom: 'Zimmer 4',
+        colorHex: '#ff00ff', // Should be ignored in favor of reserved client color
+      },
     });
     const anna = clientRes.json();
+    expect(anna.colorHex).toBe(ROLE_COLORS.client);
+    expect(anna.clientRoom).toBe('Zimmer 4');
+    expect(anna.staffRoleTitle).toBeNull();
 
     const staffRes = await app.inject({
       method: 'POST',
       url: '/api/people',
-      payload: { name: 'Markus', role: 'staff', colorHex: '#059669' },
+      payload: {
+        name: 'Markus',
+        role: 'staff',
+        staffRoleTitle: 'Betreuung',
+        colorHex: '#ff00ff', // Should be ignored in favor of reserved staff color
+      },
     });
     const markus = staffRes.json();
+    expect(markus.colorHex).toBe(ROLE_COLORS.staff);
+    expect(markus.staffRoleTitle).toBe('Betreuung');
+    expect(markus.clientRoom).toBeNull();
 
     const saveRes = await app.inject({
       method: 'PUT',
@@ -118,5 +135,94 @@ describe('Phase 1 Backend Slice', () => {
     expect(classifyAppointmentOverlap('14:00', '16:00', '14:45', '14:55')).toBe('partial');
     expect(classifyAppointmentOverlap('14:00', '16:00', '13:30', '16:30')).toBe('full');
     expect(classifyAppointmentOverlap('14:00', '16:00', '12:00', '13:00')).toBe('none');
+  });
+
+  it('projects meal slots with locked anchor symbol, optional food entries, and zero people', async () => {
+    const { app } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const anna = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/people',
+        payload: { name: 'Anna', role: 'client' },
+      })
+    ).json();
+
+    // Save meal slot with 0 food items (and verify stray person IDs are stripped)
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-26',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id],
+        presentStaffIds: [],
+        slotEntries: {
+          'slot-lunch': [
+            {
+              id: 'meal-lunch-1',
+              symbols: [{ symbolId: 'sym-lunch', role: 'primary' }],
+              staffIds: [],
+              clientIds: [anna.id],
+            },
+          ],
+        },
+      },
+    });
+
+    const resEmpty = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-26`,
+    });
+    const lunchEmpty = resEmpty
+      .json()
+      .slots.find((s: { slot: { id: string } }) => s.slot.id === 'slot-lunch');
+    expect(lunchEmpty.slot.slotType).toBe('meal');
+    expect(lunchEmpty.cards[0].symbols).toHaveLength(1);
+    expect(lunchEmpty.cards[0].symbols[0].symbol.id).toBe('sym-lunch');
+    expect(lunchEmpty.cards[0].clients).toEqual([]);
+    expect(lunchEmpty.cards[0].staff).toEqual([]);
+
+    // Update meal slot with 2 food items
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-26',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id],
+        presentStaffIds: [],
+        slotEntries: {
+          'slot-lunch': [
+            {
+              id: 'meal-lunch-1',
+              symbols: [
+                { symbolId: 'sym-lunch', role: 'primary' },
+                { symbolId: 'sym-food-pasta', role: 'food', customLabel: 'Spaghetti Bolognese' },
+                { symbolId: 'sym-food-salad', role: 'food' },
+              ],
+              staffIds: [],
+              clientIds: [],
+            },
+          ],
+        },
+      },
+    });
+
+    const resFull = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-26`,
+    });
+    const lunchFull = resFull
+      .json()
+      .slots.find((s: { slot: { id: string } }) => s.slot.id === 'slot-lunch');
+    expect(lunchFull.cards[0].symbols).toHaveLength(3);
+    expect(lunchFull.cards[0].symbols[0].role).toBe('primary');
+    expect(lunchFull.cards[0].symbols[1].role).toBe('food');
+    expect(lunchFull.cards[0].symbols[1].customLabel).toBe('Spaghetti Bolognese');
+    expect(lunchFull.cards[0].symbols[2].symbol.id).toBe('sym-food-salad');
   });
 });

@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS people (
   role TEXT NOT NULL,
   photo_url TEXT,
   color_hex TEXT NOT NULL,
+  staff_role_title TEXT,
+  client_room TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -26,7 +28,8 @@ CREATE TABLE IF NOT EXISTS symbol_libraries (
   name TEXT NOT NULL,
   description TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
-  is_builtin INTEGER NOT NULL DEFAULT 0
+  is_builtin INTEGER NOT NULL DEFAULT 0,
+  priority INTEGER NOT NULL DEFAULT 100
 );
 
 CREATE TABLE IF NOT EXISTS symbols (
@@ -35,10 +38,22 @@ CREATE TABLE IF NOT EXISTS symbols (
   label TEXT NOT NULL,
   image_url TEXT NOT NULL,
   category TEXT NOT NULL,
+  concept_key TEXT,
+  valid_for_date TEXT,
   tags_json TEXT NOT NULL DEFAULT '[]',
   synonyms_json TEXT NOT NULL DEFAULT '[]',
+  translations_json TEXT NOT NULL DEFAULT '{}',
   custom_props_json TEXT NOT NULL DEFAULT '{}'
 );
+
+CREATE TABLE IF NOT EXISTS symbol_usage_stats (
+  id TEXT PRIMARY KEY,
+  symbol_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+  context_key TEXT NOT NULL,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_symbol_usage_ctx ON symbol_usage_stats(symbol_id, context_key);
 
 CREATE TABLE IF NOT EXISTS duties (
   id TEXT PRIMARY KEY,
@@ -135,6 +150,43 @@ export function createDatabase(dbPath: string): DatabaseContext {
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
   sqlite.exec(INIT_SQL);
+
+  // Idempotent migration for existing SQLite databases created before role-specific fields
+  const peopleCols = (
+    sqlite.prepare('PRAGMA table_info(people)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!peopleCols.includes('staff_role_title')) {
+    sqlite.exec('ALTER TABLE people ADD COLUMN staff_role_title TEXT;');
+  }
+  if (!peopleCols.includes('client_room')) {
+    sqlite.exec('ALTER TABLE people ADD COLUMN client_room TEXT;');
+  }
+  // Enforce strictly reserved role colors across any pre-existing rows
+  sqlite.exec(
+    "UPDATE people SET color_hex = CASE WHEN role = 'staff' THEN '#059669' ELSE '#2563eb' END;"
+  );
+
+  // Idempotent migration for symbol_libraries.priority & symbols columns
+  const libCols = (
+    sqlite.prepare('PRAGMA table_info(symbol_libraries)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!libCols.includes('priority')) {
+    sqlite.exec('ALTER TABLE symbol_libraries ADD COLUMN priority INTEGER NOT NULL DEFAULT 100;');
+    sqlite.exec('UPDATE symbol_libraries SET priority = 10 WHERE is_builtin = 1;');
+  }
+
+  const symbolCols = (
+    sqlite.prepare('PRAGMA table_info(symbols)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!symbolCols.includes('translations_json')) {
+    sqlite.exec("ALTER TABLE symbols ADD COLUMN translations_json TEXT NOT NULL DEFAULT '{}';");
+  }
+  if (!symbolCols.includes('concept_key')) {
+    sqlite.exec('ALTER TABLE symbols ADD COLUMN concept_key TEXT;');
+  }
+  if (!symbolCols.includes('valid_for_date')) {
+    sqlite.exec('ALTER TABLE symbols ADD COLUMN valid_for_date TEXT;');
+  }
 
   const db = drizzle(sqlite, { schema });
   return { sqlite, db };
