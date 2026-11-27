@@ -1,27 +1,23 @@
-import type { BootstrapPayload, PersonRole } from '@plan-e/shared';
+import type { BootstrapPayload } from '@plan-e/shared';
 import {
   CalendarCheck,
   CalendarClock,
-  Copy,
-  ExternalLink,
-  Languages,
+  ChevronRight,
+  Images,
+  ListTodo,
   Monitor,
-  Trash2,
-  UserPlus,
+  UserCheck,
+  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { PersonAvatar } from '../components/PersonAvatar';
-import { createPerson, deletePerson, fetchBootstrap } from '../lib/api';
+import { AdminHeader } from '../components/AdminHeader';
+import { fetchBootstrap } from '../lib/api';
 
 export function AdminDashboard() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [data, setData] = useState<BootstrapPayload | null>(null);
-  const [newName, setNewName] = useState('');
-  const [newRole, setNewRole] = useState<PersonRole>('client');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetchBootstrap();
@@ -34,42 +30,6 @@ export function AdminDashboard() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const toggleLanguage = () => {
-    const next = i18n.language === 'de' ? 'en' : 'de';
-    void i18n.changeLanguage(next);
-    window.localStorage.setItem('plan-e:lang', next);
-  };
-
-  const handleAddPerson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim() || busy) return;
-    setBusy(true);
-    try {
-      await createPerson({ name: newName.trim(), role: newRole });
-      setNewName('');
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDeletePerson = async (id: string) => {
-    setBusy(true);
-    try {
-      await deletePerson(id);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const copyDisplayUrl = async (displayId: string) => {
-    const fullUrl = `${window.location.origin}/display/${displayId}`;
-    await navigator.clipboard.writeText(fullUrl);
-    setCopiedId(displayId);
-    window.setTimeout(() => setCopiedId(null), 2000);
-  };
-
   if (!data) {
     return (
       <div className="flex min-h-screen items-center justify-center text-slate-600">
@@ -79,201 +39,198 @@ export function AdminDashboard() {
   }
 
   const hasPlanToday = data.todayPlan?.status === 'published';
+  const staffCount = data.people.filter((p) => p.role === 'staff').length;
+  const clientCount = data.people.filter((p) => p.role === 'client').length;
+  const onlineDisplays = data.displays.filter((d) => (d.onlineCount ?? 0) > 0).length;
+  const enabledLibrariesCount = data.libraries.filter((l) => l.enabled).length;
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              {t('app.title')}
-            </h1>
-            <p className="text-sm text-slate-500">{t('app.subtitle')}</p>
-          </div>
+      <AdminHeader />
 
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+      <main className="mx-auto max-w-6xl space-y-10 px-6 py-8">
+        {/* Big-Tile Non-Technical Navigation Grid */}
+        <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          {/* Primary Hero Tile: Heute planen */}
+          <Link
+            to={`/admin/plan/${data.todayDate}`}
+            className="group col-span-1 flex flex-col justify-between rounded-3xl border-4 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-8 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg md:col-span-2"
           >
-            <Languages className="h-4 w-4" />
-            <span>{i18n.language.toUpperCase()}</span>
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-        {/* Hero CTA: Heute planen + Vorausplanen placeholder */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xs">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                <CalendarCheck className="h-4 w-4" />
-                <span>{data.todayDate}</span>
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-6">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-amber-500 text-white shadow-md">
+                  <CalendarCheck className="h-14 w-14" />
+                </div>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white">
+                      {data.todayDate}
+                    </span>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                        hasPlanToday
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-amber-200 text-amber-950'
+                      }`}
+                    >
+                      {hasPlanToday
+                        ? t('dashboard.statusPublishedBadge')
+                        : t('dashboard.statusUnplannedBadge')}
+                    </span>
+                  </div>
+                  <h2 className="text-3xl font-black text-slate-900">
+                    {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
+                  </h2>
+                  <p className="text-base text-slate-700">
+                    {hasPlanToday
+                      ? t('dashboard.todayTileDescPublished', { date: data.todayDate })
+                      : t('dashboard.todayTileDescUnplanned', { date: data.todayDate })}
+                  </p>
+                </div>
               </div>
-              <h2 className="text-3xl font-bold text-slate-900">
-                {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
-              </h2>
-              <p className="text-slate-600">
-                {hasPlanToday
-                  ? t('dashboard.todayStatusPublished', { date: data.todayDate })
-                  : t('dashboard.todayStatusUnplanned', { date: data.todayDate })}
-              </p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                to={`/admin/plan/${data.todayDate}`}
-                className="inline-flex items-center gap-2.5 rounded-2xl bg-blue-600 px-6 py-4 text-lg font-bold text-white shadow-sm transition hover:bg-blue-700"
-              >
-                <CalendarCheck className="h-5 w-5" />
-                <span>
-                  {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
-                </span>
-              </Link>
-
-              <button
-                type="button"
-                disabled
-                title={t('dashboard.planAheadSoon')}
-                className="inline-flex cursor-not-allowed items-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-5 py-4 text-base font-semibold text-slate-400"
-              >
-                <CalendarClock className="h-5 w-5" />
-                <span>{t('dashboard.planAhead')}</span>
-                <span className="rounded-md bg-slate-200 px-2 py-0.5 text-xs text-slate-500">
-                  {t('dashboard.planAheadSoon')}
-                </span>
-              </button>
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center self-end rounded-2xl bg-amber-500/15 text-amber-800 transition group-hover:bg-amber-500 group-hover:text-white sm:self-center">
+                <ChevronRight className="h-8 w-8" />
+              </div>
             </div>
-          </div>
+          </Link>
+
+          {/* Staff (Mitarbeiter) Tile - Emerald */}
+          <Link
+            to="/admin/staff"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-emerald-500 bg-emerald-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-emerald-50 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm">
+                <UserCheck className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-emerald-200/80 px-3 py-0.5 text-xs font-extrabold text-emerald-950">
+                  {t('dashboard.countStaff', { count: staffCount })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.staffTileTitle')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.staffTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-emerald-700 transition group-hover:translate-x-1" />
+          </Link>
+
+          {/* Clients (Klienten) Tile - Blue */}
+          <Link
+            to="/admin/clients"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-blue-500 bg-sky-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-sky-50 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
+                <Users className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-blue-200/80 px-3 py-0.5 text-xs font-extrabold text-blue-950">
+                  {t('dashboard.countClients', { count: clientCount })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.clientsTileTitle')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.clientsTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-blue-700 transition group-hover:translate-x-1" />
+          </Link>
+
+          {/* Symbol Libraries Tile */}
+          <Link
+            to="/admin/libraries"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-indigo-400 bg-indigo-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-indigo-50 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
+                <Images className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-indigo-200/80 px-3 py-0.5 text-xs font-extrabold text-indigo-950">
+                  {t('dashboard.countLibraries', {
+                    enabled: enabledLibrariesCount,
+                    symbols: data.symbols.length,
+                  })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.librariesTile')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.librariesTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-indigo-700 transition group-hover:translate-x-1" />
+          </Link>
+
+          {/* Plan-Displays Tile */}
+          <Link
+            to="/admin/displays"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-slate-300 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
+                <Monitor className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-slate-200 px-3 py-0.5 text-xs font-extrabold text-slate-800">
+                  {t('dashboard.countDisplaysOnline', {
+                    online: onlineDisplays,
+                    total: data.displays.length,
+                  })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.displaysTileTitle')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.displaysTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-slate-700 transition group-hover:translate-x-1" />
+          </Link>
         </section>
 
-        {/* Live Plan-Displays */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div className="mb-4">
-            <h3 className="text-xl font-bold text-slate-900">
-              {t('dashboard.displaysTitle')}
-            </h3>
-            <p className="text-sm text-slate-500">{t('dashboard.displaysHint')}</p>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            {data.displays.map((disp) => {
-              const isOnline = (disp.onlineCount ?? 0) > 0;
+        {/* Upcoming Phases Preview Tiles */}
+        <section className="space-y-4">
+          <h3 className="text-sm font-extrabold tracking-wider text-slate-400 uppercase">
+            {t('dashboard.upcomingSectionTitle')}
+          </h3>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {[
+              {
+                icon: CalendarClock,
+                title: t('dashboard.planAhead'),
+                desc: t('dashboard.planAheadDesc'),
+              },
+              {
+                icon: ListTodo,
+                title: t('dashboard.templatesTile'),
+                desc: t('dashboard.templatesTileDesc'),
+              },
+            ].map((item) => {
+              const Icon = item.icon;
               return (
                 <div
-                  key={disp.id}
-                  className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                  key={item.title}
+                  aria-disabled="true"
+                  className="flex cursor-not-allowed items-center gap-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-100/80 p-5 opacity-65"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white">
-                      <Monitor className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900">{disp.name}</div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span
-                          className={`inline-block h-2.5 w-2.5 rounded-full ${
-                            isOnline ? 'bg-emerald-500' : 'bg-slate-300'
-                          }`}
-                        />
-                        <span>
-                          {isOnline
-                            ? `${t('common.online')} (${disp.onlineCount})`
-                            : t('common.offline')}
-                        </span>
-                        <span>•</span>
-                        <code className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
-                          /display/{disp.id}
-                        </code>
-                      </div>
-                    </div>
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-500">
+                    <Icon className="h-6 w-6" />
                   </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void copyDisplayUrl(disp.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                    >
-                      <Copy className="h-4 w-4" />
-                      <span>
-                        {copiedId === disp.id
-                          ? t('dashboard.copied')
-                          : t('dashboard.copyUrl')}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-700">{item.title}</span>
+                      <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 uppercase">
+                        {t('dashboard.planAheadSoon')}
                       </span>
-                    </button>
-                    <Link
-                      to={`/display/${disp.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-                    >
-                      <span>{t('dashboard.openDisplay')}</span>
-                      <ExternalLink className="h-4 w-4" />
-                    </Link>
+                    </div>
+                    <p className="truncate text-xs text-slate-500">{item.desc}</p>
                   </div>
                 </div>
               );
             })}
           </div>
-        </section>
-
-        {/* People Quick Manager (Phase 1 thin slice) */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div className="mb-4">
-            <h3 className="text-xl font-bold text-slate-900">
-              {t('dashboard.peopleTitle')}
-            </h3>
-            <p className="text-sm text-slate-500">{t('dashboard.peopleDsgvoHint')}</p>
-          </div>
-
-          <form onSubmit={(e) => void handleAddPerson(e)} className="mb-6 flex flex-wrap gap-3">
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t('dashboard.personNamePlaceholder')}
-              className="min-w-60 flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-base focus:border-blue-600 focus:outline-none"
-            />
-            <select
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value as PersonRole)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-base font-medium text-slate-800"
-            >
-              <option value="client">{t('common.clients')}</option>
-              <option value="staff">{t('common.staff')}</option>
-            </select>
-            <button
-              type="submit"
-              disabled={busy || !newName.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>
-                {newRole === 'client'
-                  ? t('dashboard.addClient')
-                  : t('dashboard.addStaff')}
-              </span>
-            </button>
-          </form>
-
-          {data.people.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
-              {t('dashboard.noPeopleYet')}
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-3">
-              {data.people.map((person) => (
-                <div key={person.id} className="group relative inline-flex items-center">
-                  <PersonAvatar
-                    person={person}
-                    onRemove={() => void handleDeletePerson(person.id)}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
         </section>
       </main>
     </div>

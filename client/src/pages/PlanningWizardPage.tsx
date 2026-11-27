@@ -1,18 +1,21 @@
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   TouchSensor,
+  pointerWithin,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
 import type {
   AssociationCard,
   BootstrapPayload,
   Person,
+  PersonRole,
   SymbolItem,
   TemplateSlot,
 } from '@plan-e/shared';
@@ -21,11 +24,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  GripVertical,
   ImagePlus,
   Plus,
   Send,
   Trash2,
+  UserCheck,
+  Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -46,44 +50,147 @@ function DraggablePersonChip({
   unassignedWarning?: boolean;
 }) {
   const { t } = useTranslation();
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `person:${person.id}`,
     data: { person },
   });
 
-  const style = {
-    transform: CSS.Translate.toString(transform),
-  };
-
+  // Intentionally no CSS transform or transition on source chip:
+  // <DragOverlay> renders the floating card at 1:1 cursor speed with zero lag.
   return (
     <div
       ref={setNodeRef}
-      style={style}
       {...listeners}
       {...attributes}
-      className={`inline-flex cursor-grab items-center gap-1.5 rounded-2xl transition active:cursor-grabbing ${
-        isDragging ? 'z-30 opacity-60 ring-2 ring-blue-500' : ''
+      className={`relative inline-flex touch-none cursor-grab select-none active:cursor-grabbing ${
+        isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
-      <GripVertical className="h-4 w-4 text-slate-400" />
       <PersonAvatar person={person} size="sm" />
       {unassignedWarning && (
         <span
           title={t('wizard.unassignedWarning')}
-          className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800"
+          className="absolute -top-1.5 -left-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-amber-950 shadow-xs"
         >
-          <AlertCircle className="mr-1 h-3 w-3" />!
+          <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
     </div>
   );
 }
 
-function DroppableAssociationCard({
+function RoleDropZone({
+  slotId,
+  cardId,
+  acceptRole,
+  activeDragRole,
+  assignedPeople,
+  availablePeople,
+  onRemovePerson,
+  onQuickAssign,
+}: {
+  slotId: string;
+  cardId: string;
+  acceptRole: PersonRole;
+  activeDragRole: PersonRole | null;
+  assignedPeople: Person[];
+  availablePeople: Person[];
+  onRemovePerson: (personId: string) => void;
+  onQuickAssign: (personId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const isStaffZone = acceptRole === 'staff';
+
+  const { isOver, setNodeRef } = useDroppable({
+    id: `drop:${slotId}:${cardId}:${acceptRole}`,
+    data: { slotId, cardId, acceptRole },
+  });
+
+  const isMatchingDrag = activeDragRole === acceptRole;
+  const isWrongDrag = activeDragRole !== null && activeDragRole !== acceptRole;
+
+  const containerStyle = isStaffZone
+    ? isOver && isMatchingDrag
+      ? 'border-emerald-600 bg-emerald-100 ring-2 ring-emerald-400'
+      : 'border-emerald-300 bg-emerald-50/50'
+    : isOver && isMatchingDrag
+      ? 'border-blue-600 bg-sky-100 ring-2 ring-blue-400'
+      : 'border-blue-300 bg-sky-50/50';
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded-2xl border-2 border-dashed p-3.5 transition-colors ${containerStyle} ${
+        isWrongDrag ? 'opacity-50' : ''
+      }`}
+    >
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wider uppercase ${
+            isStaffZone ? 'text-emerald-800' : 'text-blue-800'
+          }`}
+        >
+          {isStaffZone ? (
+            <UserCheck className="h-4 w-4" />
+          ) : (
+            <Users className="h-4 w-4" />
+          )}
+          <span>
+            {isStaffZone ? t('wizard.staffDropLabel') : t('wizard.clientsDropLabel')}
+          </span>
+        </div>
+
+        {availablePeople.length > 0 && (
+          <select
+            value=""
+            onChange={(e) => onQuickAssign(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+          >
+            <option value="">
+              {isStaffZone
+                ? t('wizard.quickAssignStaff')
+                : t('wizard.quickAssignClient')}
+            </option>
+            {availablePeople.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {assignedPeople.length === 0 ? (
+        <div
+          className={`py-4 text-center text-xs font-medium ${
+            isStaffZone ? 'text-emerald-700/70' : 'text-blue-700/70'
+          }`}
+        >
+          {isStaffZone ? t('wizard.staffDropEmpty') : t('wizard.clientsDropEmpty')}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          {assignedPeople.map((person) => (
+            <PersonAvatar
+              key={person.id}
+              person={person}
+              size="md"
+              onRemove={() => onRemovePerson(person.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AssociationCardEditor({
   slotId,
   card,
   symbolsById,
-  presentPeople,
+  presentStaff,
+  presentClients,
+  activeDragRole,
   canRemove,
   onPickSymbol,
   onUpdateCard,
@@ -92,87 +199,69 @@ function DroppableAssociationCard({
   slotId: string;
   card: AssociationCard;
   symbolsById: Map<string, SymbolItem>;
-  presentPeople: Person[];
+  presentStaff: Person[];
+  presentClients: Person[];
+  activeDragRole: PersonRole | null;
   canRemove: boolean;
   onPickSymbol: () => void;
   onUpdateCard: (next: AssociationCard) => void;
   onRemoveCard: () => void;
 }) {
   const { t } = useTranslation();
-  const dropId = `drop:${slotId}:${card.id}`;
-  const { isOver, setNodeRef } = useDroppable({
-    id: dropId,
-    data: { slotId, cardId: card.id },
-  });
 
   const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
-  const peopleMap = useMemo(
-    () => new Map(presentPeople.map((p) => [p.id, p])),
-    [presentPeople]
+
+  const staffMap = useMemo(
+    () => new Map(presentStaff.map((p) => [p.id, p])),
+    [presentStaff]
+  );
+  const clientMap = useMemo(
+    () => new Map(presentClients.map((p) => [p.id, p])),
+    [presentClients]
   );
 
-  const removePersonFromCard = (personId: string) => {
-    onUpdateCard({
-      ...card,
-      staffIds: card.staffIds.filter((id) => id !== personId),
-      clientIds: card.clientIds.filter((id) => id !== personId),
-    });
-  };
+  const assignedStaff = card.staffIds
+    .map((id) => staffMap.get(id))
+    .filter((p): p is Person => Boolean(p));
+  const assignedClients = card.clientIds
+    .map((id) => clientMap.get(id))
+    .filter((p): p is Person => Boolean(p));
 
-  const quickAssignPerson = (personId: string) => {
-    if (!personId) return;
-    const p = peopleMap.get(personId);
-    if (!p) return;
-    if (p.role === 'staff' && !card.staffIds.includes(p.id)) {
-      onUpdateCard({ ...card, staffIds: [...card.staffIds, p.id] });
-    } else if (p.role === 'client' && !card.clientIds.includes(p.id)) {
-      onUpdateCard({ ...card, clientIds: [...card.clientIds, p.id] });
-    }
-  };
-
-  const availableToAdd = presentPeople.filter(
-    (p) => !card.staffIds.includes(p.id) && !card.clientIds.includes(p.id)
-  );
+  const availableStaff = presentStaff.filter((p) => !card.staffIds.includes(p.id));
+  const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
   return (
-    <div
-      ref={setNodeRef}
-      className={`rounded-2xl border-2 p-4 transition ${
-        isOver
-          ? 'border-blue-600 bg-blue-50/60 shadow-md'
-          : 'border-slate-200 bg-white'
-      }`}
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        {/* Symbol Picker Target */}
+    <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
+        {/* Giant Visual Symbol Button */}
         <button
           type="button"
           onClick={onPickSymbol}
-          className="flex h-28 w-28 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center hover:border-blue-500 hover:bg-blue-50"
+          className="flex h-44 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center transition hover:border-blue-500 hover:bg-blue-50 lg:w-44"
         >
           {primarySymbol ? (
             <>
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-16 w-16 object-contain"
+                className="h-32 w-32 object-contain"
               />
-              <span className="line-clamp-1 text-xs font-bold text-slate-800">
+              <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
               </span>
             </>
           ) : (
             <>
-              <ImagePlus className="h-7 w-7 text-slate-400" />
-              <span className="text-xs font-semibold text-slate-500">
+              <ImagePlus className="h-12 w-12 text-slate-400" />
+              <span className="text-sm font-bold text-slate-600">
                 {t('wizard.pickSymbol')}
               </span>
             </>
           )}
         </button>
 
-        {/* People & Optional Note */}
+        {/* Note + Strictly Separated Staff Pool (Top) & Client Pool (Bottom) */}
         <div className="flex-1 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <input
@@ -182,64 +271,196 @@ function DroppableAssociationCard({
                 onUpdateCard({ ...card, label: e.target.value || undefined })
               }
               placeholder={t('wizard.cardLabelPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
             />
             {canRemove && (
               <button
                 type="button"
                 onClick={onRemoveCard}
                 title={t('wizard.removeCard')}
-                className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-5 w-5" />
               </button>
             )}
           </div>
 
-          <div className="min-h-14 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-2.5">
-            {card.staffIds.length === 0 && card.clientIds.length === 0 ? (
-              <p className="py-2 text-center text-xs text-slate-400">
-                {t('wizard.dropHere')}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {[...card.staffIds, ...card.clientIds].map((pid) => {
-                  const person = peopleMap.get(pid);
-                  if (!person) return null;
-                  return (
-                    <PersonAvatar
-                      key={pid}
-                      person={person}
-                      size="sm"
-                      onRemove={() => removePersonFromCard(pid)}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <RoleDropZone
+            slotId={slotId}
+            cardId={card.id}
+            acceptRole="staff"
+            activeDragRole={activeDragRole}
+            assignedPeople={assignedStaff}
+            availablePeople={availableStaff}
+            onRemovePerson={(pid) =>
+              onUpdateCard({
+                ...card,
+                staffIds: card.staffIds.filter((id) => id !== pid),
+              })
+            }
+            onQuickAssign={(pid) => {
+              if (pid && !card.staffIds.includes(pid)) {
+                onUpdateCard({ ...card, staffIds: [...card.staffIds, pid] });
+              }
+            }}
+          />
 
-          {availableToAdd.length > 0 && (
-            <div>
-              <select
-                value=""
-                onChange={(e) => quickAssignPerson(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
-              >
-                <option value="">{t('wizard.quickAssignPerson')}</option>
-                {availableToAdd.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.role === 'staff' ? t('common.staff') : t('common.clients')})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <RoleDropZone
+            slotId={slotId}
+            cardId={card.id}
+            acceptRole="client"
+            activeDragRole={activeDragRole}
+            assignedPeople={assignedClients}
+            availablePeople={availableClients}
+            onRemovePerson={(pid) =>
+              onUpdateCard({
+                ...card,
+                clientIds: card.clientIds.filter((id) => id !== pid),
+              })
+            }
+            onQuickAssign={(pid) => {
+              if (pid && !card.clientIds.includes(pid)) {
+                onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
+              }
+            }}
+          />
         </div>
       </div>
     </div>
   );
 }
+
+function MealSlotEditor({
+  slot,
+  card,
+  symbolsById,
+  onAddFood,
+  onReplaceFood,
+  onUpdateCard,
+}: {
+  slot: TemplateSlot;
+  card: AssociationCard;
+  symbolsById: Map<string, SymbolItem>;
+  onAddFood: () => void;
+  onReplaceFood: (foodIndex: number) => void;
+  onUpdateCard: (next: AssociationCard) => void;
+}) {
+  const { t } = useTranslation();
+
+  const anchorSymbolId =
+    slot.fixedSymbolId ?? card.symbols.find((s) => s.role === 'primary')?.symbolId;
+  const anchorSymbol = anchorSymbolId ? symbolsById.get(anchorSymbolId) : undefined;
+  const foodRefs = card.symbols.filter((s) => s.role === 'food');
+
+  const updateFoodLabel = (foodIndex: number, nextLabel: string) => {
+    let seen = -1;
+    const nextSymbols = card.symbols.map((symRef) => {
+      if (symRef.role !== 'food') return symRef;
+      seen += 1;
+      if (seen !== foodIndex) return symRef;
+      return { ...symRef, customLabel: nextLabel || undefined };
+    });
+    onUpdateCard({ ...card, symbols: nextSymbols, staffIds: [], clientIds: [] });
+  };
+
+  const removeFoodAt = (foodIndex: number) => {
+    let seen = -1;
+    const nextSymbols = card.symbols.filter((symRef) => {
+      if (symRef.role !== 'food') return true;
+      seen += 1;
+      return seen !== foodIndex;
+    });
+    onUpdateCard({ ...card, symbols: nextSymbols, staffIds: [], clientIds: [] });
+  };
+
+  return (
+    <div className="rounded-3xl border-2 border-amber-200 bg-amber-50/40 p-5">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        {/* Always-set locked Meal Anchor Symbol */}
+        <div className="flex h-44 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-white p-3 text-center shadow-xs lg:w-44">
+          {anchorSymbol ? (
+            <>
+              <img
+                src={anchorSymbol.imageUrl}
+                alt={anchorSymbol.label}
+                className="h-28 w-28 object-contain"
+              />
+              <span className="line-clamp-1 text-base font-black text-slate-900">
+                {anchorSymbol.label}
+              </span>
+            </>
+          ) : (
+            <span className="text-sm font-bold text-slate-500">{slot.title}</span>
+          )}
+        </div>
+
+        {/* 0..N Optional Food Items */}
+        <div className="flex-1 space-y-3">
+          <div className="text-xs font-extrabold tracking-wider text-amber-900 uppercase">
+            {t('wizard.mealItemsLabel')}
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            {foodRefs.map((symRef, idx) => {
+              const sym = symbolsById.get(symRef.symbolId);
+              if (!sym) return null;
+              return (
+                <div
+                  key={`${symRef.symbolId}-${idx}`}
+                  className="relative flex w-40 flex-col items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-3 shadow-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => removeFoodAt(idx)}
+                    aria-label={t('common.delete')}
+                    className="absolute -top-2 -right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white text-sm font-bold text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    ×
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onReplaceFood(idx)}
+                    className="rounded-xl p-1 hover:bg-slate-50"
+                    title={t('wizard.changeSymbol')}
+                  >
+                    <img
+                      src={sym.imageUrl}
+                      alt={sym.label}
+                      className="h-24 w-24 object-contain"
+                    />
+                  </button>
+
+                  <input
+                    type="text"
+                    value={symRef.customLabel ?? ''}
+                    onChange={(e) => updateFoodLabel(idx, e.target.value)}
+                    placeholder={sym.label}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center text-xs font-bold text-slate-900 placeholder:text-slate-500 focus:border-amber-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={onAddFood}
+              className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-400 bg-white/80 p-3 text-center text-amber-900 transition hover:border-amber-500 hover:bg-amber-50"
+            >
+              <Plus className="h-9 w-9 text-amber-600" />
+              <span className="text-xs font-extrabold">{t('wizard.addFoodItem')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type PickerTarget =
+  | { mode: 'assoc_primary'; slotId: string; cardId: string }
+  | { mode: 'meal_add_food'; slotId: string; cardId: string }
+  | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number };
 
 export function PlanningWizardPage() {
   const { t } = useTranslation();
@@ -252,20 +473,18 @@ export function PlanningWizardPage() {
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
   const [slotEntries, setSlotEntries] = useState<Record<string, AssociationCard[]>>({});
-  const [pickerTarget, setPickerTarget] = useState<{
-    slotId: string;
-    cardId: string;
-  } | null>(null);
+  const [activeDragPerson, setActiveDragPerson] = useState<Person | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } })
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } })
   );
 
   useEffect(() => {
     void (async () => {
-      const data = await fetchBootstrap();
+      const data = await fetchBootstrap(routeDate);
       setBoot(data);
       const activeTemplate = data.templates[0];
       const tplId = data.todayPlan?.templateId ?? activeTemplate?.id ?? '';
@@ -274,7 +493,22 @@ export function PlanningWizardPage() {
       if (data.todayPlan && (!routeDate || routeDate === data.todayDate)) {
         setPresentClientIds(data.todayPlan.presentClientIds);
         setPresentStaffIds(data.todayPlan.presentStaffIds);
-        setSlotEntries(data.todayPlan.slotEntries);
+        const mergedEntries = { ...data.todayPlan.slotEntries };
+        for (const slot of activeTemplate?.slots ?? []) {
+          if (!mergedEntries[slot.id] || mergedEntries[slot.id].length === 0) {
+            mergedEntries[slot.id] = [
+              {
+                id: makeCardId(),
+                symbols: slot.fixedSymbolId
+                  ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
+                  : [],
+                staffIds: [],
+                clientIds: [],
+              },
+            ];
+          }
+        }
+        setSlotEntries(mergedEntries);
       } else {
         setPresentClientIds(
           data.people.filter((p) => p.role === 'client').map((p) => p.id)
@@ -283,7 +517,6 @@ export function PlanningWizardPage() {
           data.people.filter((p) => p.role === 'staff').map((p) => p.id)
         );
 
-        // Seed 1 default card per slot using fixedSymbolId if defined
         const initialEntries: Record<string, AssociationCard[]> = {};
         for (const slot of activeTemplate?.slots ?? []) {
           initialEntries[slot.id] = [
@@ -313,11 +546,24 @@ export function PlanningWizardPage() {
     [boot]
   );
 
-  const presentPeople = useMemo(() => {
-    if (!boot) return [];
-    const presentSet = new Set([...presentStaffIds, ...presentClientIds]);
-    return boot.people.filter((p) => presentSet.has(p.id));
-  }, [boot, presentStaffIds, presentClientIds]);
+  const allStaff = useMemo(
+    () => (boot?.people ?? []).filter((p) => p.role === 'staff'),
+    [boot]
+  );
+  const allClients = useMemo(
+    () => (boot?.people ?? []).filter((p) => p.role === 'client'),
+    [boot]
+  );
+
+  const presentStaff = useMemo(() => {
+    const set = new Set(presentStaffIds);
+    return allStaff.filter((p) => set.has(p.id));
+  }, [allStaff, presentStaffIds]);
+
+  const presentClients = useMemo(() => {
+    const set = new Set(presentClientIds);
+    return allClients.filter((p) => set.has(p.id));
+  }, [allClients, presentClientIds]);
 
   const assignedClientSet = useMemo(() => {
     const set = new Set<string>();
@@ -355,12 +601,21 @@ export function PlanningWizardPage() {
     }
   };
 
+  const handleDragStart = (event: DragStartEvent) => {
+    const person = event.active.data.current?.person as Person | undefined;
+    setActiveDragPerson(person ?? null);
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setActiveDragPerson(null);
     const person = event.active.data.current?.person as Person | undefined;
     const dropData = event.over?.data.current as
-      | { slotId: string; cardId: string }
+      | { slotId: string; cardId: string; acceptRole: PersonRole }
       | undefined;
     if (!person || !dropData) return;
+
+    // Enforce strict separation: staff drops only into staff zones, clients only into client zones
+    if (person.role !== dropData.acceptRole) return;
 
     setSlotEntries((prev) => {
       const slotCards = prev[dropData.slotId] ?? [];
@@ -444,7 +699,7 @@ export function PlanningWizardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
             <Link
@@ -454,10 +709,10 @@ export function PlanningWizardPage() {
               <ArrowLeft className="h-5 w-5" />
             </Link>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">
+              <h1 className="text-xl font-black text-slate-900">
                 {t('wizard.title', { date: targetDate })}
               </h1>
-              <div className="flex gap-3 text-xs font-semibold">
+              <div className="flex gap-3 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
@@ -502,79 +757,174 @@ export function PlanningWizardPage() {
 
       <main className="mx-auto max-w-5xl px-6 py-8">
         {step === 1 && (
-          <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-8 shadow-xs">
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900">
-                {t('wizard.attendancePrompt')}
-              </h2>
-              <p className="text-sm text-slate-500">{t('wizard.attendanceHint')}</p>
-            </div>
+          <div className="space-y-8">
+            <p className="text-sm font-medium text-slate-600">
+              {t('wizard.attendanceHint')}
+            </p>
 
-            {boot.people.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-slate-500">
-                {t('dashboard.noPeopleYet')}
+            {/* Separate Employee Attendance Pool */}
+            <section className="rounded-3xl border-4 border-emerald-500 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                    <UserCheck className="h-5 w-5" />
+                  </div>
+                  <h2 className="text-xl font-black text-slate-900">
+                    {t('wizard.attendanceStaffTitle')}
+                  </h2>
+                </div>
+                <Link
+                  to="/admin/staff"
+                  className="text-sm font-bold text-emerald-700 hover:underline"
+                >
+                  {t('wizard.manageStaffLink')} →
+                </Link>
               </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {boot.people.map((person) => {
-                  const isPresent =
-                    person.role === 'client'
-                      ? presentClientIds.includes(person.id)
-                      : presentStaffIds.includes(person.id);
 
-                  return (
-                    <button
-                      key={person.id}
-                      type="button"
-                      onClick={() => toggleAttendance(person)}
-                      className={`flex items-center justify-between rounded-2xl border-2 p-4 text-left transition ${
-                        isPresent
-                          ? 'border-emerald-500 bg-emerald-50/40'
-                          : 'border-slate-200 bg-slate-100 opacity-55'
-                      }`}
-                    >
-                      <PersonAvatar person={person} />
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+              {allStaff.length === 0 ? (
+                <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
+                  {t('people.noStaffYet')}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-4">
+                  {allStaff.map((person) => {
+                    const isPresent = presentStaffIds.includes(person.id);
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => toggleAttendance(person)}
+                        className={`flex flex-col items-center gap-2 rounded-3xl p-2 transition ${
                           isPresent
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-300 text-slate-700'
+                            ? 'bg-emerald-100/70 ring-4 ring-emerald-500'
+                            : 'opacity-45 grayscale hover:opacity-75'
                         }`}
                       >
-                        {isPresent && <Check className="h-3.5 w-3.5" />}
-                        {isPresent ? t('wizard.present') : t('wizard.absent')}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <PersonAvatar person={person} size="lg" />
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                            isPresent
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {isPresent && <Check className="h-3.5 w-3.5" />}
+                          {isPresent ? t('wizard.present') : t('wizard.absent')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Separate Client Attendance Pool */}
+            <section className="rounded-3xl border-4 border-blue-500 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white">
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <h2 className="text-xl font-black text-slate-900">
+                    {t('wizard.attendanceClientsTitle')}
+                  </h2>
+                </div>
+                <Link
+                  to="/admin/clients"
+                  className="text-sm font-bold text-blue-700 hover:underline"
+                >
+                  {t('wizard.manageClientsLink')} →
+                </Link>
               </div>
-            )}
+
+              {allClients.length === 0 ? (
+                <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
+                  {t('people.noClientsYet')}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-4">
+                  {allClients.map((person) => {
+                    const isPresent = presentClientIds.includes(person.id);
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => toggleAttendance(person)}
+                        className={`flex flex-col items-center gap-2 rounded-3xl p-2 transition ${
+                          isPresent
+                            ? 'bg-sky-100/70 ring-4 ring-blue-500'
+                            : 'opacity-45 grayscale hover:opacity-75'
+                        }`}
+                      >
+                        <PersonAvatar person={person} size="lg" />
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                            isPresent
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {isPresent && <Check className="h-3.5 w-3.5" />}
+                          {isPresent ? t('wizard.present') : t('wizard.absent')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
         )}
 
         {step === 2 && (
-          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setActiveDragPerson(null)}
+          >
             <div className="space-y-6">
-              {/* Sticky Draggable People Bar */}
-              <div className="sticky top-20 z-10 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur-xs">
-                <div className="mb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  {t('wizard.dragPoolTitle')}
+              {/* Sticky Two-Band Source Pools (no backdrop-blur for silky-smooth compositing) */}
+              <div className="sticky top-[73px] z-10 space-y-2.5 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-md">
+                {/* Staff Pool */}
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span>{t('wizard.staffPoolTitle')}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {presentStaff.map((person) => (
+                      <DraggablePersonChip key={person.id} person={person} />
+                    ))}
+                    {presentStaff.length === 0 && (
+                      <span className="text-xs text-slate-500">
+                        {t('people.noStaffYet')}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2.5">
-                  {presentPeople.map((person) => (
-                    <DraggablePersonChip
-                      key={person.id}
-                      person={person}
-                      unassignedWarning={
-                        person.role === 'client' && !assignedClientSet.has(person.id)
-                      }
-                    />
-                  ))}
-                  {presentPeople.length === 0 && (
-                    <span className="text-sm text-slate-400">
-                      {t('dashboard.noPeopleYet')}
-                    </span>
-                  )}
+
+                {/* Client Pool */}
+                <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
+                    <Users className="h-3.5 w-3.5" />
+                    <span>{t('wizard.clientsPoolTitle')}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {presentClients.map((person) => (
+                      <DraggablePersonChip
+                        key={person.id}
+                        person={person}
+                        unassignedWarning={!assignedClientSet.has(person.id)}
+                      />
+                    ))}
+                    {presentClients.length === 0 && (
+                      <span className="text-xs text-slate-500">
+                        {t('people.noClientsYet')}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -582,6 +932,16 @@ export function PlanningWizardPage() {
               <div className="space-y-6">
                 {activeTemplate.slots.map((slot) => {
                   const cards = slotEntries[slot.id] ?? [];
+                  const isMealSlot = slot.slotType === 'meal';
+                  const mealCard = cards[0] ?? {
+                    id: `meal-${slot.id}`,
+                    symbols: slot.fixedSymbolId
+                      ? [{ symbolId: slot.fixedSymbolId, role: 'primary' as const }]
+                      : [],
+                    staffIds: [],
+                    clientIds: [],
+                  };
+
                   return (
                     <section
                       key={slot.id}
@@ -594,41 +954,88 @@ export function PlanningWizardPage() {
                             {slot.endTime ? ` – ${slot.endTime}` : ''}
                             {slot.timeLabel ? ` • ${slot.timeLabel}` : ''}
                           </div>
-                          <h3 className="text-xl font-bold text-slate-900">{slot.title}</h3>
+                          <h3 className="text-xl font-black text-slate-900">
+                            {slot.title}
+                          </h3>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => addCardToSlot(slot)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          <Plus className="h-4 w-4" />
-                          <span>{t('wizard.addCard')}</span>
-                        </button>
+                        {!isMealSlot && (
+                          <button
+                            type="button"
+                            onClick={() => addCardToSlot(slot)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Plus className="h-4 w-4" />
+                            <span>{t('wizard.addCard')}</span>
+                          </button>
+                        )}
                       </div>
 
-                      <div className="space-y-3">
-                        {cards.map((card) => (
-                          <DroppableAssociationCard
-                            key={card.id}
-                            slotId={slot.id}
-                            card={card}
-                            symbolsById={symbolsById}
-                            presentPeople={presentPeople}
-                            canRemove={cards.length > 1}
-                            onPickSymbol={() =>
-                              setPickerTarget({ slotId: slot.id, cardId: card.id })
-                            }
-                            onUpdateCard={(next) => updateCard(slot.id, next)}
-                            onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
-                          />
-                        ))}
-                      </div>
+                      {isMealSlot ? (
+                        <MealSlotEditor
+                          slot={slot}
+                          card={mealCard}
+                          symbolsById={symbolsById}
+                          onAddFood={() =>
+                            setPickerTarget({
+                              mode: 'meal_add_food',
+                              slotId: slot.id,
+                              cardId: mealCard.id,
+                            })
+                          }
+                          onReplaceFood={(foodIndex) =>
+                            setPickerTarget({
+                              mode: 'meal_replace_food',
+                              slotId: slot.id,
+                              cardId: mealCard.id,
+                              foodIndex,
+                            })
+                          }
+                          onUpdateCard={(next) =>
+                            setSlotEntries((prev) => ({
+                              ...prev,
+                              [slot.id]: [next],
+                            }))
+                          }
+                        />
+                      ) : (
+                        <div className="space-y-4">
+                          {cards.map((card) => (
+                            <AssociationCardEditor
+                              key={card.id}
+                              slotId={slot.id}
+                              card={card}
+                              symbolsById={symbolsById}
+                              presentStaff={presentStaff}
+                              presentClients={presentClients}
+                              activeDragRole={activeDragPerson?.role ?? null}
+                              canRemove={cards.length > 1}
+                              onPickSymbol={() =>
+                                setPickerTarget({
+                                  mode: 'assoc_primary',
+                                  slotId: slot.id,
+                                  cardId: card.id,
+                                })
+                              }
+                              onUpdateCard={(next) => updateCard(slot.id, next)}
+                              onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </section>
                   );
                 })}
               </div>
             </div>
+
+            <DragOverlay dropAnimation={null}>
+              {activeDragPerson ? (
+                <div className="pointer-events-none rotate-1 rounded-2xl shadow-2xl">
+                  <PersonAvatar person={activeDragPerson} size="sm" />
+                </div>
+              ) : null}
+            </DragOverlay>
           </DndContext>
         )}
       </main>
@@ -636,14 +1043,54 @@ export function PlanningWizardPage() {
       {pickerTarget && activePickerCard && (
         <SymbolPickerModal
           symbols={boot.symbols}
-          selectedSymbolId={
-            activePickerCard.symbols.find((s) => s.role === 'primary')?.symbolId
+          slotId={pickerTarget.slotId}
+          slotType={
+            activeTemplate.slots.find((s) => s.id === pickerTarget.slotId)?.slotType
           }
+          planDate={targetDate}
+          usageStats={boot.symbolUsage}
+          initialCategory={pickerTarget.mode === 'assoc_primary' ? undefined : 'food'}
+          selectedSymbolId={
+            pickerTarget.mode === 'assoc_primary'
+              ? activePickerCard.symbols.find((s) => s.role === 'primary')?.symbolId
+              : undefined
+          }
+          onSymbolCreated={(createdSym) => {
+            setBoot((prev) =>
+              prev ? { ...prev, symbols: [...prev.symbols, createdSym] } : prev
+            );
+          }}
           onSelect={(sym) => {
-            updateCard(pickerTarget.slotId, {
-              ...activePickerCard,
-              symbols: [{ symbolId: sym.id, role: 'primary' }],
-            });
+            if (pickerTarget.mode === 'assoc_primary') {
+              updateCard(pickerTarget.slotId, {
+                ...activePickerCard,
+                symbols: [{ symbolId: sym.id, role: 'primary' }],
+              });
+            } else if (pickerTarget.mode === 'meal_add_food') {
+              updateCard(pickerTarget.slotId, {
+                ...activePickerCard,
+                symbols: [
+                  ...activePickerCard.symbols,
+                  { symbolId: sym.id, role: 'food' },
+                ],
+                staffIds: [],
+                clientIds: [],
+              });
+            } else {
+              let seen = -1;
+              const nextSymbols = activePickerCard.symbols.map((ref) => {
+                if (ref.role !== 'food') return ref;
+                seen += 1;
+                if (seen !== pickerTarget.foodIndex) return ref;
+                return { ...ref, symbolId: sym.id };
+              });
+              updateCard(pickerTarget.slotId, {
+                ...activePickerCard,
+                symbols: nextSymbols,
+                staffIds: [],
+                clientIds: [],
+              });
+            }
             setPickerTarget(null);
           }}
           onClose={() => setPickerTarget(null)}

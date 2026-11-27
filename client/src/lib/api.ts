@@ -1,30 +1,92 @@
 import type {
   BootstrapPayload,
+  CreateLibraryInput,
   CreatePersonInput,
   DailyPlan,
   DisplayRenderPayload,
   Person,
+  RecordSymbolUsageInput,
   SaveDailyPlanInput,
+  SymbolItem,
+  SymbolLibrary,
+  SymbolReference,
+  UpdateLibraryInput,
+  UpdatePersonInput,
+  UpdateSymbolInput,
 } from '@plan-e/shared';
+
+export class ConflictError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly references: SymbolReference[]
+  ) {
+    super(code);
+  }
+}
 
 async function checkJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `HTTP ${res.status}`);
+    let parsed: { code?: string; references?: SymbolReference[]; error?: string } | null =
+      null;
+    try {
+      parsed = JSON.parse(text) as {
+        code?: string;
+        references?: SymbolReference[];
+        error?: string;
+      };
+    } catch {
+      // ignore non-JSON body
+    }
+    if (res.status === 409 && parsed?.code && Array.isArray(parsed.references)) {
+      throw new ConflictError(parsed.code, parsed.references);
+    }
+    throw new Error(parsed?.error || text || `HTTP ${res.status}`);
   }
   return (await res.json()) as T;
 }
 
-export async function fetchBootstrap(): Promise<BootstrapPayload> {
-  const res = await fetch('/api/bootstrap');
+export async function fetchBootstrap(date?: string): Promise<BootstrapPayload> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  const res = await fetch(`/api/bootstrap${qs}`);
   return checkJson<BootstrapPayload>(res);
 }
 
+// People & Photos
 export async function createPerson(input: CreatePersonInput): Promise<Person> {
   const res = await fetch('/api/people', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  });
+  return checkJson<Person>(res);
+}
+
+export async function updatePerson(
+  id: string,
+  input: UpdatePersonInput
+): Promise<Person> {
+  const res = await fetch(`/api/people/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<Person>(res);
+}
+
+export async function uploadPersonPhoto(id: string, file: File): Promise<Person> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/people/${encodeURIComponent(id)}/photo`, {
+    method: 'POST',
+    body: form,
+  });
+  return checkJson<Person>(res);
+}
+
+export async function deletePersonPhoto(id: string): Promise<Person> {
+  const res = await fetch(`/api/people/${encodeURIComponent(id)}/photo`, {
+    method: 'DELETE',
   });
   return checkJson<Person>(res);
 }
@@ -38,6 +100,155 @@ export async function deletePerson(id: string): Promise<void> {
   }
 }
 
+// Libraries & Symbols
+export async function fetchLibraries(): Promise<SymbolLibrary[]> {
+  const res = await fetch('/api/libraries');
+  return checkJson<SymbolLibrary[]>(res);
+}
+
+export async function createLibrary(
+  input: CreateLibraryInput
+): Promise<SymbolLibrary> {
+  const res = await fetch('/api/libraries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<SymbolLibrary>(res);
+}
+
+export async function updateLibrary(
+  id: string,
+  input: UpdateLibraryInput
+): Promise<SymbolLibrary> {
+  const res = await fetch(`/api/libraries/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<SymbolLibrary>(res);
+}
+
+export async function reorderLibraries(
+  orderedLibraryIds: string[]
+): Promise<SymbolLibrary[]> {
+  const res = await fetch('/api/libraries/reorder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderedLibraryIds }),
+  });
+  return checkJson<SymbolLibrary[]>(res);
+}
+
+export async function deleteLibrary(id: string): Promise<void> {
+  const res = await fetch(`/api/libraries/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
+export function getLibraryExportUrl(id: string): string {
+  return `/api/libraries/${encodeURIComponent(id)}/export`;
+}
+
+export async function importLibraryZip(
+  file: File
+): Promise<{ library: SymbolLibrary; symbolCount: number }> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch('/api/libraries/import', {
+    method: 'POST',
+    body: form,
+  });
+  return checkJson<{ library: SymbolLibrary; symbolCount: number }>(res);
+}
+
+export async function fetchAllSymbols(libraryId?: string): Promise<SymbolItem[]> {
+  const qs = libraryId
+    ? `?libraryId=${encodeURIComponent(libraryId)}`
+    : '?includeDisabled=true';
+  const res = await fetch(`/api/symbols${qs}`);
+  return checkJson<SymbolItem[]>(res);
+}
+
+export async function createCustomSymbol(params: {
+  file: File;
+  label: string;
+  category: string;
+  libraryId?: string;
+  conceptKey?: string;
+  validForDate?: string;
+  tags?: string[];
+  synonyms?: string[];
+  translations?: Record<string, string>;
+}): Promise<SymbolItem> {
+  const form = new FormData();
+  form.append('label', params.label);
+  form.append('category', params.category);
+  if (params.libraryId) form.append('libraryId', params.libraryId);
+  if (params.conceptKey) form.append('conceptKey', params.conceptKey);
+  if (params.validForDate) form.append('validForDate', params.validForDate);
+  if (params.tags?.length) form.append('tags', JSON.stringify(params.tags));
+  if (params.synonyms?.length) form.append('synonyms', JSON.stringify(params.synonyms));
+  if (params.translations && Object.keys(params.translations).length > 0) {
+    form.append('translations', JSON.stringify(params.translations));
+  }
+  form.append('file', params.file);
+
+  const res = await fetch('/api/symbols', {
+    method: 'POST',
+    body: form,
+  });
+  return checkJson<SymbolItem>(res);
+}
+
+export async function updateSymbol(
+  id: string,
+  input: UpdateSymbolInput
+): Promise<SymbolItem> {
+  const res = await fetch(`/api/symbols/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<SymbolItem>(res);
+}
+
+export async function replaceSymbolImage(
+  id: string,
+  file: File
+): Promise<SymbolItem> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/symbols/${encodeURIComponent(id)}/image`, {
+    method: 'POST',
+    body: form,
+  });
+  return checkJson<SymbolItem>(res);
+}
+
+export async function deleteSymbol(id: string): Promise<void> {
+  const res = await fetch(`/api/symbols/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
+export async function recordSymbolUsage(
+  input: RecordSymbolUsageInput
+): Promise<void> {
+  await fetch('/api/symbols/usage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
+// Daily Plans & Display Render
 export async function saveDailyPlan(
   date: string,
   input: SaveDailyPlanInput

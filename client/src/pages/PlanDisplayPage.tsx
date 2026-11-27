@@ -1,5 +1,5 @@
 import type { DisplayRenderPayload, WsDisplayMessage } from '@plan-e/shared';
-import { Clock, WifiOff } from 'lucide-react';
+import { ArrowRight, Clock, UserCheck, Users, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
@@ -7,13 +7,13 @@ import { PersonAvatar } from '../components/PersonAvatar';
 import { fetchDisplayRender } from '../lib/api';
 
 const WEEKDAY_COLORS: Record<number, { bannerBg: string; border: string }> = {
-  1: { bannerBg: 'bg-blue-700', border: 'border-blue-600' }, // Monday
-  2: { bannerBg: 'bg-emerald-700', border: 'border-emerald-600' }, // Tuesday
-  3: { bannerBg: 'bg-amber-600', border: 'border-amber-500' }, // Wednesday
-  4: { bannerBg: 'bg-orange-600', border: 'border-orange-500' }, // Thursday
-  5: { bannerBg: 'bg-rose-700', border: 'border-rose-600' }, // Friday
-  6: { bannerBg: 'bg-purple-700', border: 'border-purple-600' }, // Saturday
-  0: { bannerBg: 'bg-teal-700', border: 'border-teal-600' }, // Sunday
+  1: { bannerBg: 'bg-blue-700', border: 'border-blue-600' },
+  2: { bannerBg: 'bg-emerald-700', border: 'border-emerald-600' },
+  3: { bannerBg: 'bg-amber-600', border: 'border-amber-500' },
+  4: { bannerBg: 'bg-orange-600', border: 'border-orange-500' },
+  5: { bannerBg: 'bg-rose-700', border: 'border-rose-600' },
+  6: { bannerBg: 'bg-purple-700', border: 'border-purple-600' },
+  0: { bannerBg: 'bg-teal-700', border: 'border-teal-600' },
 };
 
 function getLocalDateStr(d: Date): string {
@@ -62,7 +62,6 @@ export function PlanDisplayPage() {
   const wsRef = useRef<WebSocket | null>(null);
   const currentDateRef = useRef<string>(getLocalDateStr(new Date()));
 
-  // Local 30s clock for "Jetzt"-Indikator + midnight rollover check
   useEffect(() => {
     const interval = window.setInterval(() => {
       const nextNow = new Date();
@@ -82,7 +81,6 @@ export function PlanDisplayPage() {
     return () => window.clearInterval(interval);
   }, [displayId]);
 
-  // Resilient WebSocket with exponential backoff + heartbeat
   useEffect(() => {
     let unmounted = false;
     let retryMs = 1000;
@@ -99,7 +97,6 @@ export function PlanDisplayPage() {
       }
     };
 
-    // Initial HTTP fetch fallback
     void fetchDisplayRender(displayId)
       .then(updateState)
       .catch(() => {});
@@ -182,7 +179,6 @@ export function PlanDisplayPage() {
 
   return (
     <div className="min-h-screen select-none bg-slate-100 text-slate-900">
-      {/* TEACCH Weekday Color Header */}
       <header className={`${weekdayTheme.bannerBg} px-8 py-5 text-white shadow-md`}>
         <div className="mx-auto flex max-w-7xl items-center justify-between">
           <div>
@@ -265,72 +261,126 @@ export function PlanDisplayPage() {
                     <div className="py-4 text-lg font-medium text-slate-400">
                       {t('display.emptySlot')}
                     </div>
+                  ) : slot.slotType === 'meal' ? (
+                    (() => {
+                      const mealCard = cards[0];
+                      const anchorRef =
+                        mealCard.symbols.find((s) => s.role === 'primary') ??
+                        mealCard.symbols[0];
+                      const foodRefs = mealCard.symbols.filter((s) => s.role === 'food');
+
+                      return (
+                        <div className="flex flex-wrap items-center gap-5 rounded-3xl border-2 border-amber-200 bg-amber-50/45 p-6">
+                          {anchorRef && (
+                            <div className="flex w-48 flex-col items-center rounded-3xl border-2 border-amber-400 bg-white p-4 text-center shadow-xs">
+                              <img
+                                src={anchorRef.symbol.imageUrl}
+                                alt={anchorRef.symbol.label}
+                                className="h-36 w-36 object-contain"
+                              />
+                              <span className="mt-2 text-xl font-black text-slate-900">
+                                {anchorRef.symbol.label}
+                              </span>
+                            </div>
+                          )}
+
+                          {foodRefs.length > 0 && (
+                            <>
+                              <ArrowRight className="hidden h-9 w-9 shrink-0 text-amber-500 sm:block" />
+                              <div className="flex flex-wrap items-center gap-4">
+                                {foodRefs.map((symRef, idx) => {
+                                  const displayTitle =
+                                    symRef.customLabel || symRef.symbol.label;
+                                  return (
+                                    <div
+                                      key={`${symRef.symbol.id}-${idx}`}
+                                      className="flex w-44 flex-col items-center rounded-3xl border-2 border-slate-300 bg-white p-4 text-center shadow-xs"
+                                    >
+                                      <img
+                                        src={symRef.symbol.imageUrl}
+                                        alt={displayTitle}
+                                        className="h-32 w-32 object-contain"
+                                      />
+                                      <span className="mt-2 text-lg font-extrabold text-slate-900">
+                                        {displayTitle}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
-                    <div className="grid gap-5 md:grid-cols-2">
+                    <div className="grid gap-6 xl:grid-cols-2">
                       {cards.map((card) => (
                         <div
                           key={card.id}
-                          className="flex flex-col gap-5 rounded-2xl border-2 border-slate-200 bg-slate-50 p-5 sm:flex-row sm:items-start"
+                          className="flex flex-col gap-6 rounded-3xl border-2 border-slate-200 bg-slate-50 p-6 sm:flex-row sm:items-start"
                         >
-                          {/* Primary (+ optional Alternative) Pictograms */}
-                          <div className="flex shrink-0 items-center gap-3">
+                          {/* Giant Visual-First Pictograms */}
+                          <div className="flex shrink-0 flex-wrap items-center gap-3">
                             {card.symbols.map((symRef, idx) => (
                               <div
                                 key={`${symRef.symbol.id}-${idx}`}
-                                className="flex w-32 flex-col items-center rounded-2xl border-2 border-slate-300 bg-white p-3 text-center shadow-xs"
+                                className="flex w-48 flex-col items-center rounded-3xl border-2 border-slate-300 bg-white p-4 text-center shadow-xs"
                               >
                                 <img
                                   src={symRef.symbol.imageUrl}
                                   alt={symRef.symbol.label}
-                                  className="h-20 w-20 object-contain"
+                                  className="h-36 w-36 object-contain"
                                 />
-                                <span className="mt-1.5 text-sm font-extrabold text-slate-900">
+                                <span className="mt-2 text-lg font-black text-slate-900">
                                   {symRef.symbol.label}
                                 </span>
                               </div>
                             ))}
                           </div>
 
-                          {/* Assigned Staff & Clients */}
-                          <div className="flex-1 space-y-3">
+                          {/* Strictly Separated Staff Zone (Top) & Client Zone (Bottom) */}
+                          <div className="flex-1 space-y-4">
                             {card.label && (
-                              <div className="text-lg font-bold text-slate-800">
+                              <div className="text-xl font-extrabold text-slate-900">
                                 {card.label}
                               </div>
                             )}
 
                             {card.staff.length > 0 && (
-                              <div>
-                                <div className="mb-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                                  {t('display.staffLabel')}
+                              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5">
+                                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
+                                  <UserCheck className="h-4 w-4" />
+                                  <span>{t('display.staffLabel')}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap gap-3">
                                   {card.staff.map((s) => (
-                                    <PersonAvatar key={s.id} person={s} size="md" />
+                                    <PersonAvatar key={s.id} person={s} size="lg" />
                                   ))}
                                 </div>
                               </div>
                             )}
 
                             {card.clients.length > 0 && (
-                              <div>
-                                <div className="mb-1.5 text-xs font-bold tracking-wider text-slate-500 uppercase">
-                                  {t('display.clientsLabel')}
+                              <div className="rounded-2xl border-2 border-blue-200 bg-sky-50/60 p-3.5">
+                                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
+                                  <Users className="h-4 w-4" />
+                                  <span>{t('display.clientsLabel')}</span>
                                 </div>
                                 <div className="flex flex-wrap gap-3">
                                   {card.clients.map(({ person, embeddedAppointments }) => (
-                                    <div key={person.id} className="space-y-1.5">
-                                      <PersonAvatar person={person} size="md" />
+                                    <div key={person.id} className="space-y-2">
+                                      <PersonAvatar person={person} size="lg" />
                                       {embeddedAppointments.map((appt) => (
                                         <div
                                           key={appt.id}
-                                          className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900"
+                                          className="flex items-center gap-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-950"
                                         >
                                           {appt.symbols[0] && (
                                             <img
                                               src={appt.symbols[0].symbol.imageUrl}
                                               alt={appt.symbols[0].symbol.label}
-                                              className="h-6 w-6 object-contain"
+                                              className="h-8 w-8 object-contain"
                                             />
                                           )}
                                           <span>
