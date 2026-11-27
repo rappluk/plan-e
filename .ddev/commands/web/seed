@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+## Description: Seed Plan E with 4 random employees and 10 random clients
+## Usage: seed [--reset]
+## Example: "ddev seed" or "ddev seed --reset"
+
+set -euo pipefail
+cd /var/www/html
+npm run seed -- "$@"

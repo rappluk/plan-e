@@ -12,6 +12,7 @@
     "dev": "concurrently -n server,client -c cyan,green \"npm run dev -w @plan-e/server\" \"npm run dev -w @plan-e/client\"",
     "build": "npm run build -w @plan-e/shared && npm run build -w @plan-e/client && npm run build -w @plan-e/server",
     "start": "PORT=5173 NODE_ENV=production npm run start -w @plan-e/server",
+    "seed": "npm run seed -w @plan-e/server --",
     "test": "vitest run",
     "typecheck": "npm run typecheck -w @plan-e/shared && npm run typecheck -w @plan-e/server && npm run typecheck -w @plan-e/client"
   },

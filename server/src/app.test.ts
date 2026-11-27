@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ROLE_COLORS } from '@plan-e/shared';
 import { buildApp } from './app.js';
 import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
+import { seedRandomPeople } from './scripts/seedPeople.js';
 import { classifyAppointmentOverlap } from './services/projectionService.js';
 
 describe('Phase 1 Backend Slice', () => {
@@ -264,5 +265,39 @@ describe('Phase 1 Backend Slice', () => {
     });
     expect(afterRes.statusCode).toBe(200);
     expect(afterRes.json().mode).toBe('unplanned');
+  });
+
+  it('seedRandomPeople inserts 4 distinct random staff and 10 distinct random clients and supports --reset', async () => {
+    const { app, dbCtx } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}-seed`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const first = seedRandomPeople(dbCtx);
+    expect(first.createdStaff).toHaveLength(4);
+    expect(first.createdClients).toHaveLength(10);
+
+    const list1Res = await app.inject({ method: 'GET', url: '/api/people' });
+    expect(list1Res.statusCode).toBe(200);
+    const people1 = list1Res.json() as Array<{ name: string; role: string; colorHex: string }>;
+    expect(people1).toHaveLength(14);
+    expect(people1.filter((p) => p.role === 'staff')).toHaveLength(4);
+    expect(people1.filter((p) => p.role === 'client')).toHaveLength(10);
+    expect(new Set(people1.map((p) => p.name)).size).toBe(14);
+    for (const p of people1) {
+      expect(p.colorHex).toBe(p.role === 'staff' ? ROLE_COLORS.staff : ROLE_COLORS.client);
+    }
+
+    const resetRes = seedRandomPeople(dbCtx, { reset: true });
+    expect(resetRes.createdStaff).toHaveLength(4);
+    expect(resetRes.createdClients).toHaveLength(10);
+
+    const list2Res = await app.inject({ method: 'GET', url: '/api/people' });
+    const people2 = list2Res.json() as Array<{ name: string; role: string }>;
+    expect(people2).toHaveLength(14);
+    expect(people2.filter((p) => p.role === 'staff')).toHaveLength(4);
+    expect(people2.filter((p) => p.role === 'client')).toHaveLength(10);
   });
 });

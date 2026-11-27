@@ -128,6 +128,7 @@ flowchart LR
 - `@plan-e/server`:
   - Idempotent SQLite migration adding `symbol_libraries.priority`, `symbols.concept_key`, `symbols.valid_for_date`, `symbols.translations_json`, and `symbol_usage_stats`.
   - Assigned canonical `conceptKey`s to all 22 built-in starter symbols (`meal:lunch`, `activity:walk`, etc.).
+  - `server/src/scripts/seedPeople.ts` + `.ddev/commands/web/seed`: Added `ddev seed` / `ddev exec npm run seed` (`--reset` supported) to seed 4 random employees (`staff`) and 10 random clients (`client`).
   - `server/src/routes/people.ts`: `PUT /api/people/:id`, `POST /api/people/:id/photo`, `DELETE /api/people/:id/photo`, and DSGVO `DELETE /api/people/:id` (unlinks photo on disk + erases `duty_assignments`).
   - `server/src/services/symbolService.ts`, `repository.ts`, `projectionService.ts`, & `routes/libraries.ts`: Multi-library CRUD, `POST /api/libraries/reorder` priority ordering, `conceptKey` deduplication in picker and automatic icon swapping on displays, custom symbol upload (`POST /api/symbols`, supporting permanent vs. one-off `validForDate`), metadata editing, image replacement, `409 Conflict` reference guard (`findSymbolReferences`), `fflate` `.zip` library export/import (`plan-e-symbol-library-v1`), and `POST /api/symbols/usage` tracking.
 - `@plan-e/client`:
