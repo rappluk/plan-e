@@ -66,29 +66,21 @@ Diese können sehr verschieden sein:
 
     zumeist generelle Planinfo: In diesem Feld wird ein Klient einem Dienst zugewiesen. Für den Mitarbeiter ergeben sich hier Erleichterungen wie eine automatische Fälligkeitsabfrage und Dokumentation, wer zuletzt für welchen Dienst eingeteilt war.
 
-Je nachdem, wie der gewählte Tagesablauf im Setup ausstaffiert wurde, gestaltet sich dann auch der für den Mitarbeiter sichtbare Planungs-Flow: Informationen über den Tag werden in möglichst wenig redundanter Weise abgefragt.
+Je nachdem, wie der gewählte Tagesablauf im Setup ausstaffiert wurde, gestaltet sich dann auch der für den Mitarbeiter sichtbare Planungs-Flow: Informationen über den Tag werden in möglichst wenig redundanter Weise **Schritt für Schritt** abgefragt. Jeder als `prompt_daily` markierte Chronologie-, Sub-Chronologie- und Plan-Info-Slot bekommt dafür eine eigene fokussierte Seite (bei Mahlzeiten oder reinen Symbol-Slots werden keine Personen-Pools eingeblendet), abgeschlossen durch eine Übersichts- und Freigabeseite (**Prüfen & Ausspielen**) sowie eine anklickbare Schritt-Leiste für gezielte Direkt-Anpassungen.
 
-Skizzenhaft könnte ein Planungs-Flow folgendermaßen aussehen:
+Skizzenhaft gestaltet sich der Planungs-Flow folgendermaßen:
 
-1. Klick auf "Heute planen" im Hauptmenü.
-2. Welche Klienten und Mitarbeiter sind heute überhaupt anwesend?
-    - Mit Bilderübersicht abwesende Personen abwählen
-3. Welcher Tagesablauf wird heute genutzt?
-    - Wie beschrieben: Tagesabläufe werden hier nicht definiert, nur ausgewählt.
-4. Haupt-Chronologie:
-    1. Welches Mittagessen gibt es heute?
-    2. Aktivitäts-Zuordnung Nachmittagsaktivität:
-        - Es werden automatisch Gruppen für jeden anwesenden Mitarbeiter gebildet.
-        - Anschließend kann man auf Drag-Drop Basis Klienten den Mitarbeitern zuordnen.
-        - Ein Klient kann in mehreren Gruppen sein und wird dann auf den Displays in jeder dieser Gruppen angezeigt.
-        - Zieht man einen Mitarbeiter in die Gruppe eines anderen Mitarbeiters, verschmelzen beide zu einer gemeinsam geleiteten Gruppe (die leere Gruppe des gezogenen Mitarbeiters verschwindet).
-    3. Wenn die Aktivitäts-Zuordnung einen Alternativ-Slot hat: Die Alternative wird pro Gruppe gewählt und später zusammen mit der Hauptaktivität angezeigt.
-5. Besondere Termine - Chronologie:
-    - Einmalige Tageseinträge mit Klient(en), Uhrzeit, Symbol aus dem Symbolpool sowie optionalem kurzem Textlabel eintragen (wiederkehrende Serientermine sind im Prototyp noch nicht erforderlich).
-    - Diese werden an passender Stelle angezeigt (beim Gesamtplan unter dem Bild des Klienten mit Uhrzeit, bei Einzelplan auf dem Zeitstrahl des Klienten an der richtigen Stelle).
-6. Dienst-Zuordnung Küchendienst:
-    - Dienste können automatisch zugeordnet werden (Zufall, längste Zeit seit letztem Einsatz, etc.) anhand der gespeicherten Historie.
-    - Ansonsten Klient(en) zum Dienst mit Drag-Drop zuordnen, um automatisch zugewiesene Vorschläge manuell überschreiben.
+1. Klick auf „Heute planen“ im Hauptmenü.
+2. **Anwesenheit:** Welche Klienten und Mitarbeiter sind heute überhaupt anwesend? (Getrennte Bilderübersicht; abwesende Personen abwählen)
+3. **Tagesablauf** *(falls mehrere Templates angelegt sind)*: Welcher Tagesablauf wird heute genutzt? (Tagesabläufe werden hier nicht definiert, nur ausgewählt.)
+4. **Besondere Termine** *(falls im Template aktiviert)*: Einmalige Tageseinträge mit Klient(en), Uhrzeit, Symbol aus dem Symbolpool sowie optionalem kurzem Textlabel eintragen (wiederkehrende Serientermine sind im Prototyp noch nicht erforderlich).
+   - Diese werden an passender Stelle angezeigt (beim Gesamtplan unter dem Bild des Klienten mit Uhrzeit, bei Einzelplan auf dem Zeitstrahl des Klienten an der richtigen Stelle).
+5. **Chronologie & Plan-Infos — Schritt für Schritt (ein eigener Screen pro `prompt_daily`-Slot):**
+   - **Mahlzeiten-Slot** (z. B. Frühstück, Mittagessen, Tee-Zeit): Festes Mahlzeiten-Symbol + optionale Speise-/Getränke-Icons (ohne Personen-Pools).
+   - **Einfacher Symbolslot** (z. B. Pause / Tagesinfo): Einzelnes Symbol + optionale kurze Notiz (ohne Personen-Pools).
+   - **Aktivitäts- / Symbol-Personen-Zuordnung** (z. B. Vormittags- oder Nachmittagsangebot): Getrennte Mitarbeiter- und Klienten-Pools zum Stecken/Ziehen der Gruppen. Bei `activity_group` werden automatisch Gruppen für jeden anwesenden Mitarbeiter gebildet; ein Klient kann in mehreren Gruppen sein; zieht man einen Mitarbeiter in die Gruppe eines anderen Mitarbeiters, verschmelzen beide zu einer gemeinsam geleiteten Gruppe. Bei einem Alternativ-Slot (`activity_group_alt`) wird zusätzlich die Regen-/Alternative gewählt und später neben der Hauptaktivität angezeigt.
+   - **Dienst-Zuordnung** (z. B. Küchendienst im Plan-Info-Bereich): Automatischer Vorschlag anhand der Historie oder manuelle Zuordnung per Drag & Drop.
+6. **Prüfen & Ausspielen:** Kompakte Zusammenfassung der Anwesenheit und aller Slots mit Direkt-Sprüngen („Ändern“) in jeden Schritt vor der endgültigen Live-Freigabe auf die Displays.
 
 ## Anpassungen im Tagesverlauf & Override-Modus
 

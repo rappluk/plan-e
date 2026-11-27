@@ -16,9 +16,12 @@ import type {
   BootstrapPayload,
   Person,
   PersonRole,
+  SlotSection,
   SymbolItem,
+  Template,
   TemplateSlot,
 } from '@plan-e/shared';
+import { buildWizardSteps, slotAcceptsPeople } from '@plan-e/shared';
 import {
   AlertCircle,
   ArrowLeft,
@@ -457,6 +460,119 @@ function MealSlotEditor({
   );
 }
 
+function SimpleSymbolSlotEditor({
+  slot,
+  card,
+  symbolsById,
+  onPickSymbol,
+  onUpdateCard,
+}: {
+  slot: TemplateSlot;
+  card: AssociationCard;
+  symbolsById: Map<string, SymbolItem>;
+  onPickSymbol: () => void;
+  onUpdateCard: (next: AssociationCard) => void;
+}) {
+  const { t } = useTranslation();
+  const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
+  const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
+
+  return (
+    <div className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xs">
+      <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-stretch">
+        <button
+          type="button"
+          onClick={onPickSymbol}
+          className="flex h-48 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center transition hover:border-blue-500 hover:bg-blue-50 sm:w-48"
+        >
+          {primarySymbol ? (
+            <>
+              <img
+                src={primarySymbol.imageUrl}
+                alt={primarySymbol.label}
+                className="h-32 w-32 object-contain"
+              />
+              <span className="line-clamp-1 text-base font-black text-slate-900">
+                {primarySymbol.label}
+              </span>
+            </>
+          ) : (
+            <>
+              <ImagePlus className="h-12 w-12 text-slate-400" />
+              <span className="text-sm font-bold text-slate-600">
+                {t('wizard.pickSymbol')}
+              </span>
+            </>
+          )}
+        </button>
+
+        <div className="flex flex-1 flex-col justify-center space-y-2">
+          <div className="text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+            {slot.title}
+          </div>
+          <input
+            type="text"
+            value={card.label ?? ''}
+            onChange={(e) =>
+              onUpdateCard({
+                ...card,
+                staffIds: [],
+                clientIds: [],
+                label: e.target.value || undefined,
+              })
+            }
+            placeholder={t('wizard.cardLabelPlaceholder')}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base focus:border-blue-600 focus:bg-white focus:outline-none"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ensureSlotEntriesForTemplate(
+  tpl: Template,
+  prev: Record<string, AssociationCard[]>
+): Record<string, AssociationCard[]> {
+  const next = { ...prev };
+  for (const slot of tpl.slots) {
+    if (!next[slot.id] || next[slot.id].length === 0) {
+      next[slot.id] = [
+        {
+          id: makeCardId(),
+          symbols: slot.fixedSymbolId
+            ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
+            : [],
+          staffIds: [],
+          clientIds: [],
+        },
+      ];
+    }
+  }
+  return next;
+}
+
+function isSlotConfigured(slot: TemplateSlot, cards: AssociationCard[]): boolean {
+  if (slot.slotType === 'meal') {
+    return cards.some(
+      (c) => c.symbols.some((s) => s.role === 'food') || Boolean(c.label)
+    );
+  }
+  return cards.some(
+    (c) =>
+      c.symbols.length > 0 ||
+      c.staffIds.length > 0 ||
+      c.clientIds.length > 0 ||
+      Boolean(c.label)
+  );
+}
+
+const SECTION_BADGE_STYLES: Record<SlotSection, string> = {
+  chronology: 'bg-blue-100 text-blue-900',
+  sub_chronology: 'bg-purple-100 text-purple-900',
+  plan_info: 'bg-teal-100 text-teal-900',
+};
+
 type PickerTarget =
   | { mode: 'assoc_primary'; slotId: string; cardId: string }
   | { mode: 'meal_add_food'; slotId: string; cardId: string }
@@ -468,7 +584,7 @@ export function PlanningWizardPage() {
   const navigate = useNavigate();
 
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [stepIndex, setStepIndex] = useState<number>(0);
   const [presentClientIds, setPresentClientIds] = useState<string[]>([]);
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
@@ -486,29 +602,19 @@ export function PlanningWizardPage() {
     void (async () => {
       const data = await fetchBootstrap(routeDate);
       setBoot(data);
-      const activeTemplate = data.templates[0];
-      const tplId = data.todayPlan?.templateId ?? activeTemplate?.id ?? '';
-      setTemplateId(tplId);
+      const tplId = data.todayPlan?.templateId ?? data.templates[0]?.id ?? '';
+      const activeTpl =
+        data.templates.find((tpl) => tpl.id === tplId) ?? data.templates[0];
+      setTemplateId(activeTpl?.id ?? tplId);
 
       if (data.todayPlan && (!routeDate || routeDate === data.todayDate)) {
         setPresentClientIds(data.todayPlan.presentClientIds);
         setPresentStaffIds(data.todayPlan.presentStaffIds);
-        const mergedEntries = { ...data.todayPlan.slotEntries };
-        for (const slot of activeTemplate?.slots ?? []) {
-          if (!mergedEntries[slot.id] || mergedEntries[slot.id].length === 0) {
-            mergedEntries[slot.id] = [
-              {
-                id: makeCardId(),
-                symbols: slot.fixedSymbolId
-                  ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
-                  : [],
-                staffIds: [],
-                clientIds: [],
-              },
-            ];
-          }
-        }
-        setSlotEntries(mergedEntries);
+        setSlotEntries(
+          activeTpl
+            ? ensureSlotEntriesForTemplate(activeTpl, data.todayPlan.slotEntries)
+            : data.todayPlan.slotEntries
+        );
       } else {
         setPresentClientIds(
           data.people.filter((p) => p.role === 'client').map((p) => p.id)
@@ -516,21 +622,9 @@ export function PlanningWizardPage() {
         setPresentStaffIds(
           data.people.filter((p) => p.role === 'staff').map((p) => p.id)
         );
-
-        const initialEntries: Record<string, AssociationCard[]> = {};
-        for (const slot of activeTemplate?.slots ?? []) {
-          initialEntries[slot.id] = [
-            {
-              id: makeCardId(),
-              symbols: slot.fixedSymbolId
-                ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
-                : [],
-              staffIds: [],
-              clientIds: [],
-            },
-          ];
-        }
-        setSlotEntries(initialEntries);
+        setSlotEntries(
+          activeTpl ? ensureSlotEntriesForTemplate(activeTpl, {}) : {}
+        );
       }
     })();
   }, [routeDate]);
@@ -540,6 +634,17 @@ export function PlanningWizardPage() {
     () => boot?.templates.find((tpl) => tpl.id === templateId) ?? boot?.templates[0],
     [boot, templateId]
   );
+
+  const steps = useMemo(
+    () => (boot && activeTemplate ? buildWizardSteps(boot.templates, activeTemplate) : []),
+    [boot, activeTemplate]
+  );
+  const safeStepIndex = Math.min(stepIndex, Math.max(0, steps.length - 1));
+  const currentStep = steps[safeStepIndex];
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [safeStepIndex]);
 
   const symbolsById = useMemo(
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
@@ -565,25 +670,52 @@ export function PlanningWizardPage() {
     return allClients.filter((p) => set.has(p.id));
   }, [allClients, presentClientIds]);
 
-  const assignedClientSet = useMemo(() => {
+  const activeSlotId = currentStep?.kind === 'slot' ? currentStep.slot.id : null;
+  const currentSlotAssignedClientSet = useMemo(() => {
     const set = new Set<string>();
-    for (const cards of Object.values(slotEntries)) {
-      for (const card of cards) {
-        for (const cid of card.clientIds) {
-          set.add(cid);
-        }
+    if (!activeSlotId) return set;
+    for (const card of slotEntries[activeSlotId] ?? []) {
+      for (const cid of card.clientIds) {
+        set.add(cid);
       }
     }
     return set;
-  }, [slotEntries]);
+  }, [activeSlotId, slotEntries]);
 
-  if (!boot || !activeTemplate) {
+  if (!boot || !activeTemplate || !currentStep) {
     return (
       <div className="flex min-h-screen items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
   }
+
+  const sectionLabel = (section: SlotSection): string => {
+    if (section === 'chronology') return t('wizard.sectionChronology');
+    if (section === 'sub_chronology') return t('wizard.sectionSubChronology');
+    return t('wizard.sectionPlanInfo');
+  };
+
+  const stepPillLabel = (stepItem: (typeof steps)[number], idx: number): string => {
+    const num = idx + 1;
+    switch (stepItem.kind) {
+      case 'attendance':
+        return `${num}. ${t('wizard.stepAttendanceShort')}`;
+      case 'template':
+        return `${num}. ${t('wizard.stepTemplateShort')}`;
+      case 'special_appointments':
+        return `${num}. ${t('wizard.stepSpecialAppointmentsShort')}`;
+      case 'slot':
+        return `${num}. ${stepItem.slot.startTime ? `${stepItem.slot.startTime} ` : ''}${stepItem.slot.title}`;
+      case 'review':
+        return `${num}. ${t('wizard.stepReviewShort')}`;
+    }
+  };
+
+  const selectTemplate = (nextTpl: Template) => {
+    setTemplateId(nextTpl.id);
+    setSlotEntries((prev) => ensureSlotEntriesForTemplate(nextTpl, prev));
+  };
 
   const toggleAttendance = (person: Person) => {
     if (person.role === 'client') {
@@ -697,66 +829,107 @@ export function PlanningWizardPage() {
     ? (slotEntries[pickerTarget.slotId] ?? []).find((c) => c.id === pickerTarget.cardId)
     : undefined;
 
+  const isLastStep = safeStepIndex >= steps.length - 1;
+  const staffMap = new Map(presentStaff.map((p) => [p.id, p]));
+  const clientMap = new Map(presentClients.map((p) => [p.id, p]));
+
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/admin"
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-            <div>
-              <h1 className="text-xl font-black text-slate-900">
-                {t('wizard.title', { date: targetDate })}
-              </h1>
-              <div className="flex gap-3 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className={step === 1 ? 'text-blue-600' : 'text-slate-400'}
-                >
-                  {t('wizard.stepAttendance')}
-                </button>
-                <span className="text-slate-300">→</span>
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className={step === 2 ? 'text-blue-600' : 'text-slate-400'}
-                >
-                  {t('wizard.stepAssociations')}
-                </button>
+        <div className="mx-auto max-w-5xl px-6 pt-4 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Link
+                to="/admin"
+                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Link>
+              <div>
+                <h1 className="text-xl font-black text-slate-900">
+                  {t('wizard.title', { date: targetDate })}
+                </h1>
+                <div className="text-xs font-extrabold text-blue-700">
+                  {t('wizard.stepCounter', {
+                    current: safeStepIndex + 1,
+                    total: steps.length,
+                  })}
+                </div>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {currentStep.kind !== 'review' ? (
+                <>
+                  {boot.todayPlan !== null && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handlePublish()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                      <span>{saving ? t('wizard.saving') : t('wizard.publishQuick')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStepIndex(safeStepIndex + 1)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 font-bold text-white hover:bg-blue-700"
+                  >
+                    <span>{t('common.next')}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handlePublish()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {step === 1 ? (
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 font-bold text-white hover:bg-blue-700"
-            >
-              <span>{t('common.next')}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handlePublish()}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
-            </button>
-          )}
+          {/* Interactive Horizontal Stepper Strip */}
+          <nav
+            aria-label="Wizard Steps"
+            className="mt-3 flex gap-2 overflow-x-auto pb-1"
+          >
+            {steps.map((stepItem, idx) => {
+              const isActive = idx === safeStepIndex;
+              const configured =
+                stepItem.kind === 'slot' &&
+                isSlotConfigured(stepItem.slot, slotEntries[stepItem.slot.id] ?? []);
+
+              return (
+                <button
+                  key={stepItem.id}
+                  type="button"
+                  onClick={() => setStepIndex(idx)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : configured
+                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {configured && !isActive && <Check className="h-3.5 w-3.5" />}
+                  <span>{stepPillLabel(stepItem, idx)}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-8">
-        {step === 1 && (
+      <main className="mx-auto max-w-5xl space-y-8 px-6 py-8">
+        {currentStep.kind === 'attendance' && (
           <div className="space-y-8">
             <p className="text-sm font-medium text-slate-600">
               {t('wizard.attendanceHint')}
@@ -876,168 +1049,505 @@ export function PlanningWizardPage() {
           </div>
         )}
 
-        {step === 2 && (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={pointerWithin}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={() => setActiveDragPerson(null)}
-          >
+        {currentStep.kind === 'template' && (
+          <div className="space-y-6">
+            <h2 className="text-2xl font-black text-slate-900">
+              {t('wizard.stepTemplateTitle')}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {boot.templates.map((tpl) => {
+                const selected = tpl.id === activeTemplate.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => selectTemplate(tpl)}
+                    className={`rounded-3xl border-4 p-6 text-left transition ${
+                      selected
+                        ? 'border-blue-600 bg-blue-50/70 shadow-sm'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xl font-black text-slate-900">{tpl.name}</div>
+                    {tpl.description && (
+                      <p className="mt-1 text-sm text-slate-600">{tpl.description}</p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {currentStep.kind === 'slot' && (() => {
+          const slot = currentStep.slot;
+          const cards = slotEntries[slot.id] ?? [];
+          const acceptsPeople = slotAcceptsPeople(slot.slotType);
+          const singleCard = cards[0] ?? {
+            id: `${slot.slotType}-${slot.id}`,
+            symbols: slot.fixedSymbolId
+              ? [{ symbolId: slot.fixedSymbolId, role: 'primary' as const }]
+              : [],
+            staffIds: [],
+            clientIds: [],
+          };
+
+          const slotBody = (
             <div className="space-y-6">
-              {/* Sticky Two-Band Source Pools (no backdrop-blur for silky-smooth compositing) */}
-              <div className="sticky top-[73px] z-10 space-y-2.5 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-md">
-                {/* Staff Pool */}
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
-                    <UserCheck className="h-3.5 w-3.5" />
-                    <span>{t('wizard.staffPoolTitle')}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2.5">
-                    {presentStaff.map((person) => (
-                      <DraggablePersonChip key={person.id} person={person} />
-                    ))}
-                    {presentStaff.length === 0 && (
-                      <span className="text-xs text-slate-500">
-                        {t('people.noStaffYet')}
+              {/* Focused Step Slot Header */}
+              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-extrabold ${SECTION_BADGE_STYLES[slot.section]}`}
+                      >
+                        {sectionLabel(slot.section)}
                       </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Client Pool */}
-                <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
-                    <Users className="h-3.5 w-3.5" />
-                    <span>{t('wizard.clientsPoolTitle')}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2.5">
-                    {presentClients.map((person) => (
-                      <DraggablePersonChip
-                        key={person.id}
-                        person={person}
-                        unassignedWarning={!assignedClientSet.has(person.id)}
-                      />
-                    ))}
-                    {presentClients.length === 0 && (
-                      <span className="text-xs text-slate-500">
-                        {t('people.noClientsYet')}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Chronology Slots */}
-              <div className="space-y-6">
-                {activeTemplate.slots.map((slot) => {
-                  const cards = slotEntries[slot.id] ?? [];
-                  const isMealSlot = slot.slotType === 'meal';
-                  const mealCard = cards[0] ?? {
-                    id: `meal-${slot.id}`,
-                    symbols: slot.fixedSymbolId
-                      ? [{ symbolId: slot.fixedSymbolId, role: 'primary' as const }]
-                      : [],
-                    staffIds: [],
-                    clientIds: [],
-                  };
-
-                  return (
-                    <section
-                      key={slot.id}
-                      className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs"
-                    >
-                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="text-sm font-extrabold text-blue-700">
-                            {slot.startTime}
-                            {slot.endTime ? ` – ${slot.endTime}` : ''}
-                            {slot.timeLabel ? ` • ${slot.timeLabel}` : ''}
-                          </div>
-                          <h3 className="text-xl font-black text-slate-900">
-                            {slot.title}
-                          </h3>
-                        </div>
-
-                        {!isMealSlot && (
-                          <button
-                            type="button"
-                            onClick={() => addCardToSlot(slot)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                          >
-                            <Plus className="h-4 w-4" />
-                            <span>{t('wizard.addCard')}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {isMealSlot ? (
-                        <MealSlotEditor
-                          slot={slot}
-                          card={mealCard}
-                          symbolsById={symbolsById}
-                          onAddFood={() =>
-                            setPickerTarget({
-                              mode: 'meal_add_food',
-                              slotId: slot.id,
-                              cardId: mealCard.id,
-                            })
-                          }
-                          onReplaceFood={(foodIndex) =>
-                            setPickerTarget({
-                              mode: 'meal_replace_food',
-                              slotId: slot.id,
-                              cardId: mealCard.id,
-                              foodIndex,
-                            })
-                          }
-                          onUpdateCard={(next) =>
-                            setSlotEntries((prev) => ({
-                              ...prev,
-                              [slot.id]: [next],
-                            }))
-                          }
-                        />
-                      ) : (
-                        <div className="space-y-4">
-                          {cards.map((card) => (
-                            <AssociationCardEditor
-                              key={card.id}
-                              slotId={slot.id}
-                              card={card}
-                              symbolsById={symbolsById}
-                              presentStaff={presentStaff}
-                              presentClients={presentClients}
-                              activeDragRole={activeDragPerson?.role ?? null}
-                              canRemove={cards.length > 1}
-                              onPickSymbol={() =>
-                                setPickerTarget({
-                                  mode: 'assoc_primary',
-                                  slotId: slot.id,
-                                  cardId: card.id,
-                                })
-                              }
-                              onUpdateCard={(next) => updateCard(slot.id, next)}
-                              onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
-                            />
-                          ))}
-                        </div>
+                      {slot.startTime && (
+                        <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white tabular-nums">
+                          {slot.startTime}
+                          {slot.endTime ? ` – ${slot.endTime}` : ''}
+                        </span>
                       )}
-                    </section>
-                  );
-                })}
+                      {slot.timeLabel && (
+                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                          {slot.timeLabel}
+                        </span>
+                      )}
+                      <span className="text-xs font-extrabold text-slate-500">
+                        {t('wizard.slotProgress', {
+                          current: currentStep.slotStepNumber,
+                          total: currentStep.totalSlotSteps,
+                        })}
+                      </span>
+                    </div>
+                    <h2 className="text-3xl font-black text-slate-900">{slot.title}</h2>
+                  </div>
+
+                  {acceptsPeople && (
+                    <button
+                      type="button"
+                      onClick={() => addCardToSlot(slot)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t('wizard.addCard')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {slot.slotType === 'meal' ? (
+                <MealSlotEditor
+                  slot={slot}
+                  card={singleCard}
+                  symbolsById={symbolsById}
+                  onAddFood={() =>
+                    setPickerTarget({
+                      mode: 'meal_add_food',
+                      slotId: slot.id,
+                      cardId: singleCard.id,
+                    })
+                  }
+                  onReplaceFood={(foodIndex) =>
+                    setPickerTarget({
+                      mode: 'meal_replace_food',
+                      slotId: slot.id,
+                      cardId: singleCard.id,
+                      foodIndex,
+                    })
+                  }
+                  onUpdateCard={(next) =>
+                    setSlotEntries((prev) => ({
+                      ...prev,
+                      [slot.id]: [next],
+                    }))
+                  }
+                />
+              ) : slot.slotType === 'simple_symbol' ? (
+                <SimpleSymbolSlotEditor
+                  slot={slot}
+                  card={singleCard}
+                  symbolsById={symbolsById}
+                  onPickSymbol={() =>
+                    setPickerTarget({
+                      mode: 'assoc_primary',
+                      slotId: slot.id,
+                      cardId: singleCard.id,
+                    })
+                  }
+                  onUpdateCard={(next) =>
+                    setSlotEntries((prev) => ({
+                      ...prev,
+                      [slot.id]: [next],
+                    }))
+                  }
+                />
+              ) : (
+                <div className="space-y-4">
+                  {cards.map((card) => (
+                    <AssociationCardEditor
+                      key={card.id}
+                      slotId={slot.id}
+                      card={card}
+                      symbolsById={symbolsById}
+                      presentStaff={presentStaff}
+                      presentClients={presentClients}
+                      activeDragRole={activeDragPerson?.role ?? null}
+                      canRemove={cards.length > 1}
+                      onPickSymbol={() =>
+                        setPickerTarget({
+                          mode: 'assoc_primary',
+                          slotId: slot.id,
+                          cardId: card.id,
+                        })
+                      }
+                      onUpdateCard={(next) => updateCard(slot.id, next)}
+                      onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+
+          if (!acceptsPeople) {
+            return slotBody;
+          }
+
+          return (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={pointerWithin}
+              onDragStart={handleDragStart}
+              onDragEnd={handleDragEnd}
+              onDragCancel={() => setActiveDragPerson(null)}
+            >
+              <div className="space-y-6">
+                {/* Sticky Two-Band Source Pools shown only when this slot assigns people */}
+                <div className="sticky top-[132px] z-10 space-y-2.5 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-md">
+                  {/* Staff Pool */}
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3">
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
+                      <UserCheck className="h-3.5 w-3.5" />
+                      <span>{t('wizard.staffPoolTitle')}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {presentStaff.map((person) => (
+                        <DraggablePersonChip key={person.id} person={person} />
+                      ))}
+                      {presentStaff.length === 0 && (
+                        <span className="text-xs text-slate-500">
+                          {t('people.noStaffYet')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Client Pool */}
+                  <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
+                      <Users className="h-3.5 w-3.5" />
+                      <span>{t('wizard.clientsPoolTitle')}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {presentClients.map((person) => (
+                        <DraggablePersonChip
+                          key={person.id}
+                          person={person}
+                          unassignedWarning={!currentSlotAssignedClientSet.has(person.id)}
+                        />
+                      ))}
+                      {presentClients.length === 0 && (
+                        <span className="text-xs text-slate-500">
+                          {t('people.noClientsYet')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {slotBody}
+              </div>
+
+              <DragOverlay dropAnimation={null}>
+                {activeDragPerson ? (
+                  <div className="pointer-events-none rotate-1 rounded-2xl shadow-2xl">
+                    <PersonAvatar person={activeDragPerson} size="sm" />
+                  </div>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          );
+        })()}
+
+        {currentStep.kind === 'review' && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-3xl font-black text-slate-900">
+                {t('wizard.reviewTitle')}
+              </h2>
+              <p className="mt-1 text-sm font-medium text-slate-600">
+                {t('wizard.reviewSubtitle')}
+              </p>
             </div>
 
-            <DragOverlay dropAnimation={null}>
-              {activeDragPerson ? (
-                <div className="pointer-events-none rotate-1 rounded-2xl shadow-2xl">
-                  <PersonAvatar person={activeDragPerson} size="sm" />
+            {/* Attendance Summary */}
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h3 className="text-xl font-black text-slate-900">
+                  {t('wizard.stepAttendanceShort')}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setStepIndex(0)}
+                  className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                >
+                  {t('wizard.editStep')}
+                </button>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <div className="mb-2 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
+                    {t('common.staff')} ({presentStaff.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {presentStaff.map((p) => (
+                      <PersonAvatar key={p.id} person={p} size="sm" />
+                    ))}
+                  </div>
                 </div>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+                <div className="rounded-2xl border border-blue-200 bg-sky-50/50 p-4">
+                  <div className="mb-2 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
+                    {t('common.clients')} ({presentClients.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {presentClients.map((p) => (
+                      <PersonAvatar key={p.id} person={p} size="sm" />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* All Slots Summary */}
+            <div className="space-y-4">
+              {activeTemplate.slots.map((slot) => {
+                const cards = slotEntries[slot.id] ?? [];
+                const targetIdx = steps.findIndex((s) => s.id === `slot:${slot.id}`);
+                const configured = isSlotConfigured(slot, cards);
+
+                return (
+                  <section
+                    key={slot.id}
+                    className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs"
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-extrabold ${SECTION_BADGE_STYLES[slot.section]}`}
+                        >
+                          {sectionLabel(slot.section)}
+                        </span>
+                        {slot.startTime && (
+                          <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white tabular-nums">
+                            {slot.startTime}
+                            {slot.endTime ? ` – ${slot.endTime}` : ''}
+                          </span>
+                        )}
+                        <h3 className="text-xl font-black text-slate-900">
+                          {slot.title}
+                        </h3>
+                      </div>
+
+                      {slot.fillMode === 'fixed' ? (
+                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-extrabold text-slate-600">
+                          {t('wizard.fixedSlotBadge')}
+                        </span>
+                      ) : (
+                        targetIdx >= 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setStepIndex(targetIdx)}
+                            className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                          >
+                            {t('wizard.editStep')}
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    {slot.slotType === 'meal' ? (
+                      (() => {
+                        const mealCard = cards[0];
+                        const anchorId =
+                          slot.fixedSymbolId ??
+                          mealCard?.symbols.find((s) => s.role === 'primary')?.symbolId;
+                        const anchorSym = anchorId ? symbolsById.get(anchorId) : undefined;
+                        const foodRefs =
+                          mealCard?.symbols.filter((s) => s.role === 'food') ?? [];
+
+                        return (
+                          <div className="flex flex-wrap items-center gap-3">
+                            {anchorSym && (
+                              <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2">
+                                <img
+                                  src={anchorSym.imageUrl}
+                                  alt={anchorSym.label}
+                                  className="h-12 w-12 object-contain"
+                                />
+                                <span className="text-sm font-black text-slate-900">
+                                  {anchorSym.label}
+                                </span>
+                              </div>
+                            )}
+                            {foodRefs.length > 0 && (
+                              <>
+                                <ArrowRight className="h-5 w-5 text-amber-500" />
+                                {foodRefs.map((ref, idx) => {
+                                  const sym = symbolsById.get(ref.symbolId);
+                                  if (!sym) return null;
+                                  return (
+                                    <div
+                                      key={`${ref.symbolId}-${idx}`}
+                                      className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2"
+                                    >
+                                      <img
+                                        src={sym.imageUrl}
+                                        alt={ref.customLabel ?? sym.label}
+                                        className="h-10 w-10 object-contain"
+                                      />
+                                      <span className="text-xs font-extrabold text-slate-800">
+                                        {ref.customLabel || sym.label}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()
+                    ) : !configured ? (
+                      <p className="text-sm font-medium text-slate-400">
+                        {t('wizard.emptySlotSummary')}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {cards
+                          .filter(
+                            (c) =>
+                              c.symbols.length > 0 ||
+                              c.staffIds.length > 0 ||
+                              c.clientIds.length > 0 ||
+                              Boolean(c.label)
+                          )
+                          .map((card) => {
+                            const primaryId = card.symbols.find(
+                              (s) => s.role === 'primary'
+                            )?.symbolId;
+                            const primarySym = primaryId
+                              ? symbolsById.get(primaryId)
+                              : undefined;
+                            const staff = card.staffIds
+                              .map((id) => staffMap.get(id))
+                              .filter((p): p is Person => Boolean(p));
+                            const clients = card.clientIds
+                              .map((id) => clientMap.get(id))
+                              .filter((p): p is Person => Boolean(p));
+
+                            return (
+                              <div
+                                key={card.id}
+                                className="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5"
+                              >
+                                {primarySym && (
+                                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                                    <img
+                                      src={primarySym.imageUrl}
+                                      alt={primarySym.label}
+                                      className="h-12 w-12 object-contain"
+                                    />
+                                    <span className="text-sm font-black text-slate-900">
+                                      {primarySym.label}
+                                    </span>
+                                  </div>
+                                )}
+                                {card.label && (
+                                  <span className="text-sm font-bold text-slate-800">
+                                    {card.label}
+                                  </span>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {staff.map((p) => (
+                                    <PersonAvatar key={p.id} person={p} size="sm" />
+                                  ))}
+                                  {clients.map((p) => (
+                                    <PersonAvatar key={p.id} person={p} size="sm" />
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </div>
         )}
+
+        {/* Bottom Step Navigation Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          {safeStepIndex > 0 ? (
+            <button
+              type="button"
+              onClick={() => setStepIndex(safeStepIndex - 1)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>{t('common.back')}</span>
+            </button>
+          ) : (
+            <Link
+              to="/admin"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>{t('common.backToHome')}</span>
+            </Link>
+          )}
+
+          <span className="text-sm font-extrabold text-slate-500">
+            {t('wizard.stepCounter', {
+              current: safeStepIndex + 1,
+              total: steps.length,
+            })}
+          </span>
+
+          {!isLastStep ? (
+            <button
+              type="button"
+              onClick={() => setStepIndex(safeStepIndex + 1)}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 font-bold text-white hover:bg-blue-700"
+            >
+              <span>{t('common.next')}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handlePublish()}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
+            </button>
+          )}
+        </footer>
       </main>
 
       {pickerTarget && activePickerCard && (

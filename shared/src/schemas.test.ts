@@ -9,6 +9,7 @@ import {
   type SymbolItem,
 } from './schemas.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
+import { buildWizardSteps, slotAcceptsPeople } from './wizardSteps.js';
 
 describe('@plan-e/shared schemas', () => {
   it('validates HH:MM time strings strictly', () => {
@@ -187,5 +188,129 @@ describe('@plan-e/shared schemas', () => {
       query: 'draussen',
     });
     expect(search.results.map((s) => s.id)).toEqual(['sym-walk']);
+  });
+});
+
+describe('buildWizardSteps & slotAcceptsPeople', () => {
+  const baseSlot = {
+    templateId: 'tpl-1',
+    startTime: '10:00',
+    endTime: '11:00',
+    timeLabel: null,
+    fixedSymbolId: null,
+    dutyId: null,
+    targetClientIds: [],
+  };
+
+  it('orders daily-prompted chronology, sub-chronology, and plan-info slots step by step and skips fixed slots', () => {
+    const template = {
+      id: 'tpl-1',
+      name: 'Standard',
+      description: '',
+      enableSpecialAppointments: false,
+      slots: [
+        {
+          ...baseSlot,
+          id: 'slot-info-2',
+          section: 'plan_info' as const,
+          sortOrder: 10,
+          startTime: null,
+          endTime: null,
+          title: 'Küchendienst',
+          slotType: 'duty' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+        {
+          ...baseSlot,
+          id: 'slot-fixed',
+          section: 'chronology' as const,
+          sortOrder: 1,
+          title: 'Morgenkreis (fest)',
+          slotType: 'simple_symbol' as const,
+          fillMode: 'fixed' as const,
+          fixedSymbolId: 'sym-walk',
+        },
+        {
+          ...baseSlot,
+          id: 'slot-chron-2',
+          section: 'chronology' as const,
+          sortOrder: 3,
+          startTime: '12:30',
+          endTime: '13:30',
+          title: 'Mittagessen',
+          slotType: 'meal' as const,
+          fillMode: 'prompt_daily' as const,
+          fixedSymbolId: 'sym-lunch',
+        },
+        {
+          ...baseSlot,
+          id: 'slot-chron-1',
+          section: 'chronology' as const,
+          sortOrder: 2,
+          startTime: '08:30',
+          endTime: '09:30',
+          title: 'Frühstück',
+          slotType: 'meal' as const,
+          fillMode: 'prompt_daily' as const,
+          fixedSymbolId: 'sym-breakfast',
+        },
+      ],
+    };
+
+    const steps = buildWizardSteps([template], template);
+    expect(steps.map((s) => s.id)).toEqual([
+      'attendance',
+      'slot:slot-chron-1',
+      'slot:slot-chron-2',
+      'slot:slot-info-2',
+      'review',
+    ]);
+
+    const slotSteps = steps.filter((s) => s.kind === 'slot');
+    expect(slotSteps.map((s) => `${s.slotStepNumber}/${s.totalSlotSteps}`)).toEqual([
+      '1/3',
+      '2/3',
+      '3/3',
+    ]);
+  });
+
+  it('includes template and special_appointments steps when configured', () => {
+    const tplA = {
+      id: 'tpl-a',
+      name: 'Woche',
+      description: '',
+      enableSpecialAppointments: true,
+      slots: [
+        {
+          ...baseSlot,
+          templateId: 'tpl-a',
+          id: 's1',
+          section: 'chronology' as const,
+          sortOrder: 1,
+          title: 'Angebot',
+          slotType: 'activity_group' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+      ],
+    };
+    const tplB = { ...tplA, id: 'tpl-b', name: 'Wochenende' };
+
+    const steps = buildWizardSteps([tplA, tplB], tplA);
+    expect(steps.map((s) => s.id)).toEqual([
+      'attendance',
+      'template',
+      'special_appointments',
+      'slot:s1',
+      'review',
+    ]);
+  });
+
+  it('distinguishes symbol-only slots from person-assigning slots', () => {
+    expect(slotAcceptsPeople('meal')).toBe(false);
+    expect(slotAcceptsPeople('simple_symbol')).toBe(false);
+    expect(slotAcceptsPeople('symbol_person_assoc')).toBe(true);
+    expect(slotAcceptsPeople('activity_group')).toBe(true);
+    expect(slotAcceptsPeople('activity_group_alt')).toBe(true);
+    expect(slotAcceptsPeople('duty')).toBe(true);
   });
 });

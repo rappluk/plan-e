@@ -72,7 +72,8 @@ How every concept maps onto `AssociationCard`:
   - Checks if any `DailyPlan` (`date >= today`) uses the template. If so, returns usage details and requires explicit force-confirmation (`?force=true`, which clears affected current/future plans); otherwise deletes immediately.
 
 ### 4. Wizard Step Order & Appointment ↔ Group Activity Overlap Rule
-1. **Wizard Order:** `1. Anwesenheit → 2. Tagesablauf → 3. Besondere Termine → 4. Chronologie & Aktivitäts-Zuordnung → 5. Plan-Infos & Dienst-Zuweisung → 6. Prüfen & Ausspielen`.
+1. **Dynamic Step-by-Step Wizard Order (`buildWizardSteps`):** `1. Anwesenheit → [2. Tagesablauf (if multiple templates)] → [3. Besondere Termine (if enabled)] → Focused step per daily-prompted Chronology, Sub-Chronology & Plan-Info slot (sorted by section & sortOrder; skipping fixed slots) → Final Step: Prüfen & Ausspielen`.
+   - Every slot step shows only that single slot, hiding Staff/Client drag pools for person-less slot types (`meal`, `simple_symbol`) and showing an interactive stepper pill strip + Quick-Save button during mid-day edits.
 2. **Why *Besondere Termine* Comes Before *Aktivitäts-Zuordnung*:**
    - **Full-Slot Overlap** (`appt.startTime <= slot.startTime && appt.endTime && appt.endTime >= slot.endTime`): The client's card in the *Aktivitäts-Zuordnung* drag bar is dimmed/badged as *"Verplant (Ganzer Zeitraum)"* and does **not** trigger an unassigned-client warning.
    - **Partial Overlap** (any other time overlap between `appt` and `slot`, e.g., Group Activity `14:00–16:00` Board Games + Appointment `14:45–14:55` Brush Teeth):
@@ -123,7 +124,7 @@ flowchart LR
 **Goal:** Add local photo uploads for Staff & Clients, full multi-library `.zip` Symbol Management, reference-guarded deletion, and **Context + Frequency-Aware Symbol Picking**.
 
 ### Implemented Scope (Phase 2)
-- `@plan-e/shared`: Added `UpdatePersonInputSchema`, `CreateLibraryInputSchema`, `UpdateLibraryInputSchema`, `ReorderLibrariesInputSchema`, `UpdateSymbolInputSchema`, `RecordSymbolUsageInputSchema`, `SymbolUsageStatSchema`, `SymbolReferenceSchema`, `LibraryZipManifestSchema` (with optional `conceptKey`), `conceptKey`/`validForDate`/`translations` on `SymbolItemSchema`, and `priority` on `SymbolLibrarySchema`. Added `symbolRanking.ts` (`rankSymbolsForPicker`, `normalizeSearchText` with German umlaut folding, `inferPreferredCategory`).
+- `@plan-e/shared`: Added `UpdatePersonInputSchema`, `CreateLibraryInputSchema`, `UpdateLibraryInputSchema`, `ReorderLibrariesInputSchema`, `UpdateSymbolInputSchema`, `RecordSymbolUsageInputSchema`, `SymbolUsageStatSchema`, `SymbolReferenceSchema`, `LibraryZipManifestSchema` (with optional `conceptKey`), `conceptKey`/`validForDate`/`translations` on `SymbolItemSchema`, and `priority` on `SymbolLibrarySchema`. Added `symbolRanking.ts` (`rankSymbolsForPicker`, `normalizeSearchText` with German umlaut folding, `inferPreferredCategory`) and `wizardSteps.ts` (`buildWizardSteps`, `slotAcceptsPeople`).
 - `@plan-e/server`:
   - Idempotent SQLite migration adding `symbol_libraries.priority`, `symbols.concept_key`, `symbols.valid_for_date`, `symbols.translations_json`, and `symbol_usage_stats`.
   - Assigned canonical `conceptKey`s to all 22 built-in starter symbols (`meal:lunch`, `activity:walk`, etc.).
@@ -134,6 +135,7 @@ flowchart LR
   - `SymbolPickerModal.tsx`: Smart Symbol Picker v1 with **"Häufig gewählt"** top strip, suggested category boosting, umlaut-tolerant synonym/translation search, dynamic category `<datalist>`, and inline **"+ Eigenes Symbol"** upload with **"Dauerhaft" vs. "Nur für diesen Tag"** toggle.
   - `LibrariesSetupPage.tsx` (`/admin/libraries`): Activated via the **Symbolbibliotheken** big tile on `AdminDashboard.tsx`, featuring priority reordering (`↑`/`↓`), `.zip` import/export, dynamic category & `conceptKey` inputs, dynamic multi-language translation rows (`lang → label`), and read-only `customProps` display.
   - `AdminDashboard.tsx` & `DELETE /api/plans/:date`: Added a **Heutigen Plan zurücksetzen** button with 2-step inline confirmation on the homepage hero tile whenever today has a saved plan (`data.todayPlan !== null`), clearing `daily_plans`, `display_overrides`, and `duty_assignments` and broadcasting live to revert displays to `unplanned`.
+  - `PlanningWizardPage.tsx`: Refactored into a step-by-step wizard powered by `buildWizardSteps`, prompting each `prompt_daily` chronology, sub-chronology, and plan-info slot individually on its own focused step (showing Staff/Client drag pools only when `slotAcceptsPeople` is true), with an interactive stepper pill strip, Quick-Save during edits, and a **Prüfen & Ausspielen** summary step.
 
 ---
 
@@ -149,7 +151,7 @@ flowchart LR
   - Duties Setup CRUD (`assigneeCount >= 1`, opt-out `excludedClientIds`).
   - `computeAutoAssignment(date, dutyId, presentClientIds, mode: 'longest_since' | 'random')` + idempotent `duty_assignments` sync on `PUT /api/plans/:date`.
 - #### [MODIFY] `client/src/pages/PlanningWizardPage.tsx`
-  - Full dynamic step sequence: `1. Anwesenheit → 2. Tagesablauf → 3. Besondere Termine → 4. Chronologie & Aktivitäts-Zuordnung → 5. Plan-Infos & Dienst-Zuweisung`.
+  - Expand `buildWizardSteps` step handlers (`special_appointments`, `activity_group` / `activity_group_alt`, `duty`) within the per-slot step-by-step wizard flow (`1. Anwesenheit → [Tagesablauf] → [Besondere Termine] → Einzelne Chronologie- & Plan-Info-Slots Schritt für Schritt → Prüfen & Ausspielen`).
   - Group Builder (`activity_group` / `activity_group_alt`): auto-seed 1 group per present staff member, dismiss unused staff group, add staff-less group, merge/unmerge co-led staff groups, separate staff/client drop slots, full-slot appointment dimming, partial-appointment badges, and side-by-side Primary + Alternative symbol pickers.
 - #### [MODIFY] `server/src/services/projectionService.ts` & `client/src/pages/PlanDisplayPage.tsx`
   - Partial-overlap appointment embedding directly next to/under the client's portrait inside the Group Activity card, plus side-by-side Primary + Alternative activity rendering.
