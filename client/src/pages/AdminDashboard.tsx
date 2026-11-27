@@ -6,6 +6,7 @@ import {
   Images,
   ListTodo,
   Monitor,
+  RotateCcw,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -13,11 +14,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { AdminHeader } from '../components/AdminHeader';
-import { fetchBootstrap } from '../lib/api';
+import { fetchBootstrap, resetDailyPlan } from '../lib/api';
 
 export function AdminDashboard() {
   const { t } = useTranslation();
   const [data, setData] = useState<BootstrapPayload | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetchBootstrap();
@@ -29,6 +33,21 @@ export function AdminDashboard() {
     const timer = window.setInterval(() => void load(), 8000);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  const handleResetToday = async () => {
+    if (!data) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      await resetDailyPlan(data.todayDate);
+      setConfirmReset(false);
+      await load();
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setResetting(false);
+    }
+  };
 
   if (!data) {
     return (
@@ -51,49 +70,101 @@ export function AdminDashboard() {
       <main className="mx-auto max-w-6xl space-y-10 px-6 py-8">
         {/* Big-Tile Non-Technical Navigation Grid */}
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {/* Primary Hero Tile: Heute planen */}
-          <Link
-            to={`/admin/plan/${data.todayDate}`}
-            className="group col-span-1 flex flex-col justify-between rounded-3xl border-4 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-8 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg md:col-span-2"
-          >
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-6">
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-amber-500 text-white shadow-md">
-                  <CalendarCheck className="h-14 w-14" />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white">
-                      {data.todayDate}
-                    </span>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                        hasPlanToday
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-amber-200 text-amber-950'
-                      }`}
-                    >
-                      {hasPlanToday
-                        ? t('dashboard.statusPublishedBadge')
-                        : t('dashboard.statusUnplannedBadge')}
-                    </span>
+          {/* Primary Hero Tile: Heute planen + optional Reset sibling control */}
+          <div className="col-span-1 flex flex-col justify-between rounded-3xl border-4 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg md:col-span-2">
+            <Link
+              to={`/admin/plan/${data.todayDate}`}
+              className="group flex flex-col justify-between rounded-3xl p-8"
+            >
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-6">
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-amber-500 text-white shadow-md">
+                    <CalendarCheck className="h-14 w-14" />
                   </div>
-                  <h2 className="text-3xl font-black text-slate-900">
-                    {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
-                  </h2>
-                  <p className="text-base text-slate-700">
-                    {hasPlanToday
-                      ? t('dashboard.todayTileDescPublished', { date: data.todayDate })
-                      : t('dashboard.todayTileDescUnplanned', { date: data.todayDate })}
-                  </p>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white">
+                        {data.todayDate}
+                      </span>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                          hasPlanToday
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-amber-200 text-amber-950'
+                        }`}
+                      >
+                        {hasPlanToday
+                          ? t('dashboard.statusPublishedBadge')
+                          : t('dashboard.statusUnplannedBadge')}
+                      </span>
+                    </div>
+                    <h2 className="text-3xl font-black text-slate-900">
+                      {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
+                    </h2>
+                    <p className="text-base text-slate-700">
+                      {hasPlanToday
+                        ? t('dashboard.todayTileDescPublished', { date: data.todayDate })
+                        : t('dashboard.todayTileDescUnplanned', { date: data.todayDate })}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center self-end rounded-2xl bg-amber-500/15 text-amber-800 transition group-hover:bg-amber-500 group-hover:text-white sm:self-center">
+                  <ChevronRight className="h-8 w-8" />
                 </div>
               </div>
+            </Link>
 
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center self-end rounded-2xl bg-amber-500/15 text-amber-800 transition group-hover:bg-amber-500 group-hover:text-white sm:self-center">
-                <ChevronRight className="h-8 w-8" />
+            {data.todayPlan !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200/80 px-8 py-4">
+                {resetError ? (
+                  <p className="text-sm font-semibold text-rose-700">{resetError}</p>
+                ) : (
+                  <span />
+                )}
+
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetError(null);
+                      setConfirmReset(true);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white/90 px-4 py-2 text-sm font-bold text-amber-900 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    {t('dashboard.resetToday')}
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-rose-800">
+                      {t('dashboard.resetTodayConfirm')}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => void handleResetToday()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      {resetting ? t('dashboard.resetting') : t('dashboard.resetToday')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => {
+                        setConfirmReset(false);
+                        setResetError(null);
+                      }}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          </Link>
+            )}
+          </div>
 
           {/* Staff (Mitarbeiter) Tile - Emerald */}
           <Link

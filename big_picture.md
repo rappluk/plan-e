@@ -93,6 +93,7 @@ Skizzenhaft könnte ein Planungs-Flow folgendermaßen aussehen:
 ## Anpassungen im Tagesverlauf & Override-Modus
 
 - **Planungs-Flow erneut anpassen:** Mitarbeiter können die bereits ausgefüllten Planungs-Screens für den heutigen Tag jederzeit erneut öffnen und anpassen. Beim Speichern werden die Displays automatisch neu gerendert.
+- **Heutigen Plan zurücksetzen:** Über die Startseite (`/admin`) kann ein bereits veröffentlichter Tagesplan für heute per Button mit Bestätigung (`DELETE /api/plans/:date`) vollständig zurückgesetzt werden. Alle offenen Displays fallen sofort wieder live in den „Noch nicht geplant"-Zustand zurück.
 - **Override-Modus (2D-Canvas pro Display):** Für spontane Ausnahmen gibt es einen Override-Modus pro generiertem Display. Damit kann ein Mitarbeiter die Ansicht eines bestimmten Displays (nur für heute) frei als 2D-Board bearbeiten – Symbole und Personen verschieben, hinzufügen oder löschen –, ohne das Template oder andere Displays zu verändern.
 - **Hinweis bei Re-Generierung:** Wird der zentrale Planungs-Flow nach einem manuellen Override erneut durchlaufen und neu gerendert, werden die freien 2D-Overrides dieses Displays zurückgesetzt.
 

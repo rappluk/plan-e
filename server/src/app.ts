@@ -9,7 +9,7 @@ import path from 'node:path';
 import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from './db/index.js';
-import { dailyPlansTable, displayOverridesTable } from './db/schema.js';
+import { dailyPlansTable, displayOverridesTable, dutyAssignmentsTable } from './db/schema.js';
 import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
 import { registerPeopleRoutes } from './routes/people.js';
 import { buildDisplayPayload } from './services/projectionService.js';
@@ -170,6 +170,30 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     saveTx();
     hub.broadcastAllDisplays(date);
     return getDailyPlan(dbCtx.db, date);
+  });
+
+  app.delete<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {
+    const dateParse = DateStringSchema.safeParse(req.params.date);
+    if (!dateParse.success) {
+      return reply.code(400).send({ error: 'Invalid date format (YYYY-MM-DD)' });
+    }
+    const date = dateParse.data;
+
+    const deleteTx = dbCtx.sqlite.transaction(() => {
+      dbCtx.db.delete(dailyPlansTable).where(eq(dailyPlansTable.date, date)).run();
+      dbCtx.db
+        .delete(displayOverridesTable)
+        .where(eq(displayOverridesTable.date, date))
+        .run();
+      dbCtx.db
+        .delete(dutyAssignmentsTable)
+        .where(eq(dutyAssignmentsTable.date, date))
+        .run();
+    });
+
+    deleteTx();
+    hub.broadcastAllDisplays(date);
+    return reply.code(204).send();
   });
 
   // Display Render & WebSocket endpoints

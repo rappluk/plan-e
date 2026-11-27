@@ -225,4 +225,44 @@ describe('Phase 1 Backend Slice', () => {
     expect(lunchFull.cards[0].symbols[1].customLabel).toBe('Spaghetti Bolognese');
     expect(lunchFull.cards[0].symbols[2].symbol.id).toBe('sym-food-salad');
   });
+
+  it('DELETE /api/plans/:date deletes plan and reverts display to unplanned', async () => {
+    const { app } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}-reset`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const saveRes = await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-27',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [],
+        presentStaffIds: [],
+        slotEntries: {},
+      },
+    });
+    expect(saveRes.statusCode).toBe(200);
+
+    const beforeRes = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-27`,
+    });
+    expect(beforeRes.json().mode).toBe('structured');
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/plans/2026-11-27',
+    });
+    expect(delRes.statusCode).toBe(204);
+
+    const afterRes = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-27`,
+    });
+    expect(afterRes.statusCode).toBe(200);
+    expect(afterRes.json().mode).toBe('unplanned');
+  });
 });

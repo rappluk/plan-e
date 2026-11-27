@@ -133,6 +133,7 @@ flowchart LR
   - `PersonManagementView.tsx`: Photo selection on creation, photo upload/remove & inline rename on existing Staff/Client cards while keeping `PersonAvatar` clean (portrait + name only).
   - `SymbolPickerModal.tsx`: Smart Symbol Picker v1 with **"Häufig gewählt"** top strip, suggested category boosting, umlaut-tolerant synonym/translation search, dynamic category `<datalist>`, and inline **"+ Eigenes Symbol"** upload with **"Dauerhaft" vs. "Nur für diesen Tag"** toggle.
   - `LibrariesSetupPage.tsx` (`/admin/libraries`): Activated via the **Symbolbibliotheken** big tile on `AdminDashboard.tsx`, featuring priority reordering (`↑`/`↓`), `.zip` import/export, dynamic category & `conceptKey` inputs, dynamic multi-language translation rows (`lang → label`), and read-only `customProps` display.
+  - `AdminDashboard.tsx` & `DELETE /api/plans/:date`: Added a **Heutigen Plan zurücksetzen** button with 2-step inline confirmation on the homepage hero tile whenever today has a saved plan (`data.todayPlan !== null`), clearing `daily_plans`, `display_overrides`, and `duty_assignments` and broadcasting live to revert displays to `unplanned`.
 
 ---
 

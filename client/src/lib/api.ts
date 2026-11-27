@@ -261,6 +261,16 @@ export async function saveDailyPlan(
   return checkJson<DailyPlan>(res);
 }
 
+export async function resetDailyPlan(date: string): Promise<void> {
+  const res = await fetch(`/api/plans/${encodeURIComponent(date)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message ?? body?.error ?? `Request failed (${res.status})`);
+  }
+}
+
 export async function fetchDisplayRender(
   displayId: string,
   date?: string
