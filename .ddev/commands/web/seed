@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Seed Plan E with 4 random employees and 10 random clients
+## Description: Seed Plan E with 4 random employees and 10 random clients (with portrait photos)
 ## Usage: seed [--reset]
 ## Example: "ddev seed" or "ddev seed --reset"
 

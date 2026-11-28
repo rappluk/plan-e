@@ -1,19 +1,27 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ROLE_COLORS } from '@plan-e/shared';
 import { buildApp } from './app.js';
 import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
-import { seedRandomPeople } from './scripts/seedPeople.js';
+import { seedRandomPeople, type PortraitFetcher } from './scripts/seedPeople.js';
 import { classifyAppointmentOverlap } from './services/projectionService.js';
 
 describe('Phase 1 Backend Slice', () => {
   const appsToClose: Array<() => Promise<void>> = [];
+  const tempDirs: string[] = [];
 
   afterEach(async () => {
     while (appsToClose.length > 0) {
       const closeFn = appsToClose.pop();
       if (closeFn) await closeFn();
+    }
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir && fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     }
   });
 
@@ -275,7 +283,7 @@ describe('Phase 1 Backend Slice', () => {
     });
     appsToClose.push(() => app.close());
 
-    const first = seedRandomPeople(dbCtx);
+    const first = await seedRandomPeople(dbCtx);
     expect(first.createdStaff).toHaveLength(4);
     expect(first.createdClients).toHaveLength(10);
 
@@ -290,7 +298,7 @@ describe('Phase 1 Backend Slice', () => {
       expect(p.colorHex).toBe(p.role === 'staff' ? ROLE_COLORS.staff : ROLE_COLORS.client);
     }
 
-    const resetRes = seedRandomPeople(dbCtx, { reset: true });
+    const resetRes = await seedRandomPeople(dbCtx, { reset: true });
     expect(resetRes.createdStaff).toHaveLength(4);
     expect(resetRes.createdClients).toHaveLength(10);
 
@@ -299,5 +307,81 @@ describe('Phase 1 Backend Slice', () => {
     expect(people2).toHaveLength(14);
     expect(people2.filter((p) => p.role === 'staff')).toHaveLength(4);
     expect(people2.filter((p) => p.role === 'client')).toHaveLength(10);
+  });
+
+  it('seedRandomPeople saves gender-matched portrait photos, cleans up on reset, and falls back to initials on error', async () => {
+    const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-e-seed-img-'));
+    tempDirs.push(uploadsDir);
+
+    const { app, dbCtx } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir,
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const calls: Array<{ gender: 'female' | 'male'; index: number }> = [];
+    const fakeJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const mockFetch: PortraitFetcher = async (gender, index) => {
+      calls.push({ gender, index });
+      return fakeJpg;
+    };
+
+    const first = await seedRandomPeople(dbCtx, { uploadsDir, fetchPortrait: mockFetch });
+    const allFirst = [...first.createdStaff, ...first.createdClients];
+    expect(allFirst).toHaveLength(14);
+    expect(calls).toHaveLength(14);
+
+    // Unique portrait indices per gender
+    const femaleIndices = calls.filter((c) => c.gender === 'female').map((c) => c.index);
+    const maleIndices = calls.filter((c) => c.gender === 'male').map((c) => c.index);
+    expect(new Set(femaleIndices).size).toBe(femaleIndices.length);
+    expect(new Set(maleIndices).size).toBe(maleIndices.length);
+
+    const firstDiskPaths: string[] = [];
+    for (const p of allFirst) {
+      expect(p.photoUrl).toMatch(/^\/media\/uploads\/people\/person-.*\.jpg$/);
+      const diskPath = path.join(uploadsDir, p.photoUrl!.replace('/media/uploads/', ''));
+      expect(fs.existsSync(diskPath)).toBe(true);
+      firstDiskPaths.push(diskPath);
+    }
+
+    // Verify Fastify static serves the seeded portrait
+    const mediaRes = await app.inject({ method: 'GET', url: allFirst[0].photoUrl! });
+    expect(mediaRes.statusCode).toBe(200);
+    expect(mediaRes.rawPayload).toEqual(fakeJpg);
+
+    // Reset removes old photos and writes 14 fresh ones
+    const second = await seedRandomPeople(dbCtx, {
+      reset: true,
+      uploadsDir,
+      fetchPortrait: mockFetch,
+    });
+    const allSecond = [...second.createdStaff, ...second.createdClients];
+    expect(allSecond).toHaveLength(14);
+
+    for (const oldPath of firstDiskPaths) {
+      expect(fs.existsSync(oldPath)).toBe(false);
+    }
+    for (const p of allSecond) {
+      expect(p.photoUrl).toMatch(/^\/media\/uploads\/people\/person-.*\.jpg$/);
+      const diskPath = path.join(uploadsDir, p.photoUrl!.replace('/media/uploads/', ''));
+      expect(fs.existsSync(diskPath)).toBe(true);
+    }
+
+    // Offline / throwing fetcher falls back to photoUrl: null without crashing
+    const failingFetch: PortraitFetcher = async () => {
+      throw new Error('offline');
+    };
+    const fallback = await seedRandomPeople(dbCtx, {
+      reset: true,
+      uploadsDir,
+      fetchPortrait: failingFetch,
+    });
+    const allFallback = [...fallback.createdStaff, ...fallback.createdClients];
+    expect(allFallback).toHaveLength(14);
+    for (const p of allFallback) {
+      expect(p.photoUrl).toBeNull();
+    }
   });
 });
