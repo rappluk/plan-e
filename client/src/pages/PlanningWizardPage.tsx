@@ -370,41 +370,41 @@ function AssociationCardEditor({
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
   return (
-    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-3.5 shadow-xs">
+    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-2.5 shadow-xs">
       {canRemove && (
         <button
           type="button"
           onClick={onRemoveCard}
           title={t('wizard.removeCard')}
           aria-label={t('wizard.removeCard')}
-          className="absolute top-2.5 right-2.5 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          className="absolute top-2 right-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
         >
           <Trash2 className="h-4 w-4" />
         </button>
       )}
 
-      <div className="flex flex-1 flex-col gap-3">
+      <div className="flex flex-1 flex-col gap-2">
         {/* Prominent Visual Symbol Button */}
         <button
           type="button"
           onClick={onPickSymbol}
-          className="flex h-40 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center transition hover:border-blue-500 hover:bg-blue-50"
+          className="flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center transition hover:border-blue-500 hover:bg-blue-50"
         >
           {primarySymbol ? (
             <>
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-24 w-24 object-contain"
+                className="h-14 w-14 object-contain"
               />
-              <span className="line-clamp-1 text-sm font-black text-slate-900">
+              <span className="line-clamp-1 text-xs font-black text-slate-900">
                 {primarySymbol.label}
               </span>
             </>
           ) : (
             <>
-              <ImagePlus className="h-12 w-12 text-slate-400" />
-              <span className="text-sm font-bold text-slate-600">
+              <ImagePlus className="h-7 w-7 text-slate-400" />
+              <span className="text-xs font-bold text-slate-600">
                 {t('wizard.pickSymbol')}
               </span>
             </>
@@ -585,18 +585,18 @@ function MealSlotEditor({
   };
 
   return (
-    <div className="rounded-3xl border-2 border-amber-200 bg-amber-50/40 p-5">
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+    <div className="rounded-3xl border-2 border-amber-200 bg-amber-50/40 p-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         {/* Always-set locked Meal Anchor Symbol */}
-        <div className="flex h-44 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-white p-3 text-center shadow-xs lg:w-44">
+        <div className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-amber-400 bg-white p-2 text-center shadow-xs lg:w-32">
           {anchorSymbol ? (
             <>
               <img
                 src={anchorSymbol.imageUrl}
                 alt={anchorSymbol.label}
-                className="h-28 w-28 object-contain"
+                className="h-20 w-20 object-contain"
               />
-              <span className="line-clamp-1 text-base font-black text-slate-900">
+              <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {anchorSymbol.label}
               </span>
             </>
@@ -618,7 +618,7 @@ function MealSlotEditor({
               return (
                 <div
                   key={`${symRef.symbolId}-${idx}`}
-                  className="relative flex w-40 flex-col items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-3 shadow-xs"
+                  className="relative flex w-32 flex-col items-center gap-1.5 rounded-2xl border-2 border-slate-200 bg-white p-2 shadow-xs"
                 >
                   <button
                     type="button"
@@ -638,7 +638,7 @@ function MealSlotEditor({
                     <img
                       src={sym.imageUrl}
                       alt={sym.label}
-                      className="h-24 w-24 object-contain"
+                      className="h-16 w-16 object-contain"
                     />
                   </button>
 
@@ -656,9 +656,9 @@ function MealSlotEditor({
             <button
               type="button"
               onClick={onAddFood}
-              className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-400 bg-white/80 p-3 text-center text-amber-900 transition hover:border-amber-500 hover:bg-amber-50"
+              className="flex h-32 w-32 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-400 bg-white/80 p-2 text-center text-amber-900 transition hover:border-amber-500 hover:bg-amber-50"
             >
-              <Plus className="h-9 w-9 text-amber-600" />
+              <Plus className="h-7 w-7 text-amber-600" />
               <span className="text-xs font-extrabold">{t('wizard.addFoodItem')}</span>
             </button>
           </div>
@@ -686,28 +686,28 @@ function SimpleSymbolSlotEditor({
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
 
   return (
-    <div className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xs">
-      <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-stretch">
+    <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-stretch">
         <button
           type="button"
           onClick={onPickSymbol}
-          className="flex h-48 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center transition hover:border-blue-500 hover:bg-blue-50 sm:w-48"
+          className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-2.5 text-center transition hover:border-blue-500 hover:bg-blue-50 sm:w-36"
         >
           {primarySymbol ? (
             <>
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-32 w-32 object-contain"
+                className="h-20 w-20 object-contain"
               />
-              <span className="line-clamp-1 text-base font-black text-slate-900">
+              <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
               </span>
             </>
           ) : (
             <>
-              <ImagePlus className="h-12 w-12 text-slate-400" />
-              <span className="text-sm font-bold text-slate-600">
+              <ImagePlus className="h-8 w-8 text-slate-400" />
+              <span className="text-xs font-bold text-slate-600">
                 {t('wizard.pickSymbol')}
               </span>
             </>
@@ -1492,7 +1492,7 @@ export function PlanningWizardPage() {
                     onClick={() => addCardToSlot(slot)}
                     title={t('wizard.addCard')}
                     aria-label={t('wizard.addCard')}
-                    className="flex min-h-[300px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
+                    className="flex min-h-[240px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
                   >
                     <Plus className="h-10 w-10 stroke-[2.25]" />
                   </button>
