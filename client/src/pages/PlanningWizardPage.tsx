@@ -21,7 +21,16 @@ import type {
   Template,
   TemplateSlot,
 } from '@plan-e/shared';
-import { buildWizardSteps, slotAcceptsPeople } from '@plan-e/shared';
+import {
+  assignStaffToCardInSlot,
+  buildWizardSteps,
+  cleanSlotEntriesForPublish,
+  ensureSlotEntriesForTemplate,
+  isCardConfiguredForSlot,
+  isSlotConfigured,
+  slotAcceptsPeople,
+  syncSlotEntriesForStaffToggle,
+} from '@plan-e/shared';
 import {
   AlertCircle,
   ArrowLeft,
@@ -78,6 +87,36 @@ function DraggablePersonChip({
           <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
+    </div>
+  );
+}
+
+function DraggableAssignedStaff({
+  slotId,
+  cardId,
+  person,
+  onRemove,
+}: {
+  slotId: string;
+  cardId: string;
+  person: Person;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `card-staff:${slotId}:${cardId}:${person.id}`,
+    data: { person, sourceCardId: cardId },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={`inline-flex touch-none cursor-grab select-none active:cursor-grabbing ${
+        isDragging ? 'opacity-35 scale-95' : ''
+      }`}
+    >
+      <PersonAvatar person={person} size="md" onRemove={onRemove} />
     </div>
   );
 }
@@ -173,14 +212,24 @@ function RoleDropZone({
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
-          {assignedPeople.map((person) => (
-            <PersonAvatar
-              key={person.id}
-              person={person}
-              size="md"
-              onRemove={() => onRemovePerson(person.id)}
-            />
-          ))}
+          {assignedPeople.map((person) =>
+            isStaffZone ? (
+              <DraggableAssignedStaff
+                key={person.id}
+                slotId={slotId}
+                cardId={cardId}
+                person={person}
+                onRemove={() => onRemovePerson(person.id)}
+              />
+            ) : (
+              <PersonAvatar
+                key={person.id}
+                person={person}
+                size="md"
+                onRemove={() => onRemovePerson(person.id)}
+              />
+            )
+          )}
         </div>
       )}
     </div>
@@ -196,6 +245,7 @@ function AssociationCardEditor({
   activeDragRole,
   canRemove,
   onPickSymbol,
+  onAssignStaff,
   onUpdateCard,
   onRemoveCard,
 }: {
@@ -207,6 +257,7 @@ function AssociationCardEditor({
   activeDragRole: PersonRole | null;
   canRemove: boolean;
   onPickSymbol: () => void;
+  onAssignStaff: (staffId: string) => void;
   onUpdateCard: (next: AssociationCard) => void;
   onRemoveCard: () => void;
 }) {
@@ -302,8 +353,8 @@ function AssociationCardEditor({
               })
             }
             onQuickAssign={(pid) => {
-              if (pid && !card.staffIds.includes(pid)) {
-                onUpdateCard({ ...card, staffIds: [...card.staffIds, pid] });
+              if (pid) {
+                onAssignStaff(pid);
               }
             }}
           />
@@ -530,43 +581,6 @@ function SimpleSymbolSlotEditor({
   );
 }
 
-function ensureSlotEntriesForTemplate(
-  tpl: Template,
-  prev: Record<string, AssociationCard[]>
-): Record<string, AssociationCard[]> {
-  const next = { ...prev };
-  for (const slot of tpl.slots) {
-    if (!next[slot.id] || next[slot.id].length === 0) {
-      next[slot.id] = [
-        {
-          id: makeCardId(),
-          symbols: slot.fixedSymbolId
-            ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
-            : [],
-          staffIds: [],
-          clientIds: [],
-        },
-      ];
-    }
-  }
-  return next;
-}
-
-function isSlotConfigured(slot: TemplateSlot, cards: AssociationCard[]): boolean {
-  if (slot.slotType === 'meal') {
-    return cards.some(
-      (c) => c.symbols.some((s) => s.role === 'food') || Boolean(c.label)
-    );
-  }
-  return cards.some(
-    (c) =>
-      c.symbols.length > 0 ||
-      c.staffIds.length > 0 ||
-      c.clientIds.length > 0 ||
-      Boolean(c.label)
-  );
-}
-
 const SECTION_BADGE_STYLES: Record<SlotSection, string> = {
   chronology: 'bg-blue-100 text-blue-900',
   sub_chronology: 'bg-purple-100 text-purple-900',
@@ -612,18 +626,26 @@ export function PlanningWizardPage() {
         setPresentStaffIds(data.todayPlan.presentStaffIds);
         setSlotEntries(
           activeTpl
-            ? ensureSlotEntriesForTemplate(activeTpl, data.todayPlan.slotEntries)
+            ? ensureSlotEntriesForTemplate(
+                activeTpl,
+                data.todayPlan.slotEntries,
+                data.todayPlan.presentStaffIds,
+                makeCardId
+              )
             : data.todayPlan.slotEntries
         );
       } else {
+        const initialStaffIds = data.people
+          .filter((p) => p.role === 'staff')
+          .map((p) => p.id);
         setPresentClientIds(
           data.people.filter((p) => p.role === 'client').map((p) => p.id)
         );
-        setPresentStaffIds(
-          data.people.filter((p) => p.role === 'staff').map((p) => p.id)
-        );
+        setPresentStaffIds(initialStaffIds);
         setSlotEntries(
-          activeTpl ? ensureSlotEntriesForTemplate(activeTpl, {}) : {}
+          activeTpl
+            ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
+            : {}
         );
       }
     })();
@@ -714,7 +736,9 @@ export function PlanningWizardPage() {
 
   const selectTemplate = (nextTpl: Template) => {
     setTemplateId(nextTpl.id);
-    setSlotEntries((prev) => ensureSlotEntriesForTemplate(nextTpl, prev));
+    setSlotEntries((prev) =>
+      ensureSlotEntriesForTemplate(nextTpl, prev, presentStaffIds, makeCardId)
+    );
   };
 
   const toggleAttendance = (person: Person) => {
@@ -725,10 +749,23 @@ export function PlanningWizardPage() {
           : [...prev, person.id]
       );
     } else {
-      setPresentStaffIds((prev) =>
-        prev.includes(person.id)
-          ? prev.filter((id) => id !== person.id)
-          : [...prev, person.id]
+      const isNowPresent = !presentStaffIds.includes(person.id);
+      const nextPresentStaffIds = allStaff
+        .filter((p) =>
+          p.id === person.id ? isNowPresent : presentStaffIds.includes(p.id)
+        )
+        .map((p) => p.id);
+
+      setPresentStaffIds(nextPresentStaffIds);
+      setSlotEntries((prev) =>
+        syncSlotEntriesForStaffToggle(
+          activeTemplate,
+          prev,
+          person.id,
+          isNowPresent,
+          nextPresentStaffIds,
+          makeCardId
+        )
       );
     }
   };
@@ -741,6 +778,7 @@ export function PlanningWizardPage() {
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragPerson(null);
     const person = event.active.data.current?.person as Person | undefined;
+    const sourceCardId = event.active.data.current?.sourceCardId as string | undefined;
     const dropData = event.over?.data.current as
       | { slotId: string; cardId: string; acceptRole: PersonRole }
       | undefined;
@@ -749,8 +787,22 @@ export function PlanningWizardPage() {
     // Enforce strict separation: staff drops only into staff zones, clients only into client zones
     if (person.role !== dropData.acceptRole) return;
 
+    const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
+
     setSlotEntries((prev) => {
       const slotCards = prev[dropData.slotId] ?? [];
+      if (person.role === 'staff' && targetSlot) {
+        return {
+          ...prev,
+          [dropData.slotId]: assignStaffToCardInSlot(
+            targetSlot,
+            slotCards,
+            dropData.cardId,
+            person.id,
+            sourceCardId
+          ),
+        };
+      }
       return {
         ...prev,
         [dropData.slotId]: slotCards.map((c) => {
@@ -800,15 +852,12 @@ export function PlanningWizardPage() {
   const handlePublish = async () => {
     setSaving(true);
     try {
-      const presentSet = new Set([...presentClientIds, ...presentStaffIds]);
-      const cleanedEntries: Record<string, AssociationCard[]> = {};
-      for (const [slotId, cards] of Object.entries(slotEntries)) {
-        cleanedEntries[slotId] = cards.map((c) => ({
-          ...c,
-          staffIds: c.staffIds.filter((id) => presentSet.has(id)),
-          clientIds: c.clientIds.filter((id) => presentSet.has(id)),
-        }));
-      }
+      const cleanedEntries = cleanSlotEntriesForPublish(
+        activeTemplate,
+        slotEntries,
+        presentStaffIds,
+        presentClientIds
+      );
 
       await saveDailyPlan(targetDate, {
         status: 'published',
@@ -1203,6 +1252,17 @@ export function PlanningWizardPage() {
                           cardId: card.id,
                         })
                       }
+                      onAssignStaff={(staffId) => {
+                        setSlotEntries((prev) => ({
+                          ...prev,
+                          [slot.id]: assignStaffToCardInSlot(
+                            slot,
+                            prev[slot.id] ?? [],
+                            card.id,
+                            staffId
+                          ),
+                        }));
+                      }}
                       onUpdateCard={(next) => updateCard(slot.id, next)}
                       onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
                     />
@@ -1436,13 +1496,7 @@ export function PlanningWizardPage() {
                     ) : (
                       <div className="space-y-3">
                         {cards
-                          .filter(
-                            (c) =>
-                              c.symbols.length > 0 ||
-                              c.staffIds.length > 0 ||
-                              c.clientIds.length > 0 ||
-                              Boolean(c.label)
-                          )
+                          .filter((c) => isCardConfiguredForSlot(slot, c))
                           .map((card) => {
                             const primaryId = card.symbols.find(
                               (s) => s.role === 'primary'

@@ -59,6 +59,7 @@ export function PersonAvatar({ person, size = 'md', onRemove }: PersonAvatarProp
       {onRemove && (
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
