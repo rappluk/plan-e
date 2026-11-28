@@ -1077,7 +1077,7 @@ export function PlanningWizardPage() {
   const clientMap = new Map(presentClients.map((p) => [p.id, p]));
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-24">
       <header
         ref={headerRef}
         className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-2xs"
@@ -1222,41 +1222,19 @@ export function PlanningWizardPage() {
               )}
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {currentStep.kind !== 'review' ? (
-                <>
-                  {boot.todayPlan !== null && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void handlePublish()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                    >
-                      <Send className="h-4 w-4" />
-                      <span>{saving ? t('wizard.saving') : t('wizard.publishQuick')}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setStepIndex(safeStepIndex + 1)}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 font-bold text-white hover:bg-blue-700"
-                  >
-                    <span>{t('common.next')}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </>
-              ) : (
+            {currentStep.kind !== 'review' && boot.todayPlan !== null && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void handlePublish()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
-                  <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
+                  <span>{saving ? t('wizard.saving') : t('wizard.publishQuick')}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -1778,14 +1756,16 @@ export function PlanningWizardPage() {
             </div>
           </div>
         )}
+      </main>
 
-        {/* Bottom Step Navigation Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Floating Bottom Navigation Buttons */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-20 px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           {safeStepIndex > 0 ? (
             <button
               type="button"
               onClick={() => setStepIndex(safeStepIndex - 1)}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 font-bold text-slate-700 hover:bg-slate-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-3 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{t('common.back')}</span>
@@ -1793,25 +1773,18 @@ export function PlanningWizardPage() {
           ) : (
             <Link
               to="/admin"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 font-bold text-slate-700 hover:bg-slate-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-3 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{t('common.backToHome')}</span>
             </Link>
           )}
 
-          <span className="text-sm font-extrabold text-slate-500">
-            {t('wizard.stepCounter', {
-              current: safeStepIndex + 1,
-              total: steps.length,
-            })}
-          </span>
-
           {!isLastStep ? (
             <button
               type="button"
               onClick={() => setStepIndex(safeStepIndex + 1)}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 font-bold text-white hover:bg-blue-700"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-blue-700"
             >
               <span>{t('common.next')}</span>
               <ArrowRight className="h-4 w-4" />
@@ -1821,14 +1794,14 @@ export function PlanningWizardPage() {
               type="button"
               disabled={saving}
               onClick={() => void handlePublish()}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
             </button>
           )}
-        </footer>
-      </main>
+        </div>
+      </div>
 
       {pickerTarget && activePickerCard && (
         <SymbolPickerModal
