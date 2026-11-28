@@ -25,7 +25,7 @@ Build the **Plan E** prototype (`1 Server → 1 Wohngruppe → 1 Admin → X Dis
 - **Separate Pools Everywhere:**
   - Separate non-technical management pages (`/admin/staff` vs. `/admin/clients`) with clean single-field (`Name`) forms.
   - Separate attendance sections in Step 1 (*Mitarbeiter* vs. *Klienten*).
-  - Separate sticky drag source pools AND separate drop slots on every card (Staff drop slot on top, Client drop slot directly below—enforcing role-matching drops).
+  - Separate sticky Client drag source pool (employees come prefilled in the `n` side-by-side groups and can be dragged between cards or assigned per card—no redundant sticky Staff bar) AND separate drop slots on every card (Staff drop slot on top, Client drop slot directly below—enforcing role-matching drops).
 - **Visual-First Proportions:** Pictograms (`h-32`–`h-36`) and person portraits (`h-14`–`h-28`) dominate over text labels across Admin, Wizard, Symbol Picker, and Displays.
 - **Non-Technical Big-Tile UX:** The Admin homepage uses large, icon-driven descriptive tiles (*Heute planen*, *Mitarbeiter*, *Klienten*, *Plan-Displays*, plus upcoming phase tiles) instead of dense technical tables.
 
@@ -73,7 +73,7 @@ How every concept maps onto `AssociationCard`:
 
 ### 4. Wizard Step Order & Appointment ↔ Group Activity Overlap Rule
 1. **Dynamic Step-by-Step Wizard Order (`buildWizardSteps`):** `1. Anwesenheit → [2. Tagesablauf (if multiple templates)] → [3. Besondere Termine (if enabled)] → Focused step per daily-prompted Chronology, Sub-Chronology & Plan-Info slot (sorted by section & sortOrder; skipping fixed slots) → Final Step: Prüfen & Ausspielen`.
-   - Every slot step shows only that single slot, hiding Staff/Client drag pools for person-less slot types (`meal`, `simple_symbol`) and showing an interactive stepper pill strip + Quick-Save button during mid-day edits.
+   - Every slot step shows only that single slot, hiding the sticky Client drag pool for person-less slot types (`meal`, `simple_symbol`) and showing an interactive stepper pill strip + Quick-Save button during mid-day edits.
 2. **Why *Besondere Termine* Comes Before *Aktivitäts-Zuordnung*:**
    - **Full-Slot Overlap** (`appt.startTime <= slot.startTime && appt.endTime && appt.endTime >= slot.endTime`): The client's card in the *Aktivitäts-Zuordnung* drag bar is dimmed/badged as *"Verplant (Ganzer Zeitraum)"* and does **not** trigger an unassigned-client warning.
    - **Partial Overlap** (any other time overlap between `appt` and `slot`, e.g., Group Activity `14:00–16:00` Board Games + Appointment `14:45–14:55` Brush Teeth):
@@ -114,7 +114,7 @@ flowchart LR
 - `@plan-e/client`:
   - Non-technical Big-Tile Homepage (`AdminDashboard`) linking to `/admin/plan/:date`, `/admin/staff`, `/admin/clients`, `/admin/displays` (+ preview tiles for upcoming phases).
   - Separate Employee (`StaffManagementPage`) and Client (`ClientsManagementPage`) creation/management pages with clean portrait+name cards (`PersonAvatar` with emerald rounded-square vs. blue circle frames, no badges or subtitles).
-  - `PlanningWizardPage` with separate Employee & Client Attendance pools, separate sticky drag pools, separate green/blue drop slots on `symbol_person_assoc` cards, dedicated `MealSlotEditor` (locked meal symbol + `0..N` optional food icons/labels, no people), giant visual symbol buttons, and zero-lag `<DragOverlay dropAnimation={null}>` DnD.
+  - `PlanningWizardPage` with separate Employee & Client Attendance pools, sticky Client drag pool (with prefilled Employee groups), separate green/blue drop slots on `symbol_person_assoc` cards, dedicated `MealSlotEditor` (locked meal symbol + `0..N` optional food icons/labels, no people), giant visual symbol buttons, and zero-lag `<DragOverlay dropAnimation={null}>` DnD.
   - Read-only `PlanDisplayPage` (`/display/:displayId`) with giant pictograms, dedicated meal card layout, separated Staff/Client bands, 30s **"JETZT"-Indikator**, offline `localStorage` fallback, and midnight rollover.
 
 ---
@@ -136,7 +136,7 @@ flowchart LR
   - `SymbolPickerModal.tsx`: Smart Symbol Picker v1 with **"Häufig gewählt"** top strip, suggested category boosting, umlaut-tolerant synonym/translation search, dynamic category `<datalist>`, and inline **"+ Eigenes Symbol"** upload with **"Dauerhaft" vs. "Nur für diesen Tag"** toggle.
   - `LibrariesSetupPage.tsx` (`/admin/libraries`): Activated via the **Symbolbibliotheken** big tile on `AdminDashboard.tsx`, featuring priority reordering (`↑`/`↓`), `.zip` import/export, dynamic category & `conceptKey` inputs, dynamic multi-language translation rows (`lang → label`), and read-only `customProps` display.
   - `AdminDashboard.tsx` & `DELETE /api/plans/:date`: Added a **Heutigen Plan zurücksetzen** button with 2-step inline confirmation on the homepage hero tile whenever today has a saved plan (`data.todayPlan !== null`), clearing `daily_plans`, `display_overrides`, and `duty_assignments` and broadcasting live to revert displays to `unplanned`.
-  - `PlanningWizardPage.tsx` & `@plan-e/shared` (`wizardSteps.ts`): Refactored into a step-by-step wizard powered by `buildWizardSteps`, prompting each `prompt_daily` chronology, sub-chronology, and plan-info slot individually on its own focused step (showing Staff/Client drag pools only when `slotAcceptsPeople` is true), with an interactive stepper pill strip, Quick-Save during edits, automatic prefilling of `n` groups (one per present employee) for activity-planning slots (`symbol_person_assoc`, `activity_group`, `activity_group_alt`) synced with Step 1 attendance, co-lead staff drag-merging across cards, side-by-side horizontal group card layout (`min-w-[364px]`) with clear horizontal overflow controls (scroll buttons, edge fade indicators, and visible scrollbar), automatic omission of untouched prefilled staff-only cards in Review/Publish, and a **Prüfen & Ausspielen** summary step.
+  - `PlanningWizardPage.tsx` & `@plan-e/shared` (`wizardSteps.ts`): Refactored into a step-by-step wizard powered by `buildWizardSteps`, prompting each `prompt_daily` chronology, sub-chronology, and plan-info slot individually on its own focused step (showing the sticky Client drag pool only when `slotAcceptsPeople` is true; no separate Staff bar since employees come prefilled in the `n` groups and can be dragged across cards or assigned via dropdown), with an interactive stepper pill strip, Quick-Save during edits, automatic prefilling of `n` groups (one per present employee) for activity-planning slots (`symbol_person_assoc`, `activity_group`, `activity_group_alt`) synced with Step 1 attendance, co-lead staff drag-merging across cards, side-by-side horizontal group card layout (`min-w-[364px]`) with clear horizontal overflow controls (scroll buttons, edge fade indicators, and visible scrollbar), automatic omission of untouched prefilled staff-only cards in Review/Publish, and a **Prüfen & Ausspielen** summary step.
 
 ---
 
