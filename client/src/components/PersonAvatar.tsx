@@ -21,19 +21,19 @@ export function PersonAvatar({ person, size = 'md', onRemove }: PersonAvatarProp
 
   const sizeConfig = {
     sm: {
-      card: 'w-28 p-2 gap-1.5',
+      card: 'w-22 rounded-xl p-1 gap-1',
       portrait: 'h-14 w-14 text-lg',
-      nameText: 'text-xs font-bold',
+      nameText: 'text-xs leading-tight font-bold',
     },
     md: {
-      card: 'w-36 p-2.5 gap-2',
+      card: 'w-28 rounded-2xl p-1.5 gap-1',
       portrait: 'h-20 w-20 text-2xl',
-      nameText: 'text-sm font-extrabold',
+      nameText: 'text-sm leading-tight font-extrabold',
     },
     lg: {
-      card: 'w-44 p-3 gap-2.5',
+      card: 'w-36 rounded-2xl p-1.5 gap-1.5',
       portrait: 'h-28 w-28 text-3xl',
-      nameText: 'text-base font-extrabold',
+      nameText: 'text-base leading-tight font-extrabold',
     },
   }[size];
 
@@ -54,7 +54,7 @@ export function PersonAvatar({ person, size = 'md', onRemove }: PersonAvatarProp
 
   return (
     <div
-      className={`relative inline-flex flex-col items-center rounded-2xl text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
+      className={`relative inline-flex flex-col items-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
     >
       {onRemove && (
         <button

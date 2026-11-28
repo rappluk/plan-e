@@ -208,7 +208,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         </section>
 
         {/* People Grid */}
-        <section className={`rounded-3xl border-2 ${listBorder} bg-white p-7 shadow-xs`}>
+        <section className={`rounded-3xl border-2 ${listBorder} bg-white p-5 shadow-xs`}>
           <div className="mb-5 flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-600">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
             <span>{t('people.dsgvoHint')}</span>
@@ -221,11 +221,11 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
               {t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')}
             </div>
           ) : (
-            <div className="flex flex-wrap gap-5">
+            <div className="flex flex-wrap gap-2.5">
               {people.map((person) => (
                 <div
                   key={person.id}
-                  className="flex flex-col items-center gap-2 rounded-3xl border border-slate-200 bg-slate-50/60 p-3"
+                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-1.5"
                 >
                   <PersonAvatar
                     person={person}
@@ -234,7 +234,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                   />
 
                   {editingId === person.id ? (
-                    <div className="flex w-44 items-center gap-1">
+                    <div className="flex w-36 items-center gap-1">
                       <input
                         type="text"
                         value={editingName}

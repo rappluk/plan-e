@@ -244,14 +244,14 @@ function RoleDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-2xl border-2 border-dashed p-2.5 transition-colors ${containerStyle} ${
+      className={`rounded-2xl border-2 border-dashed p-1.5 transition-colors ${containerStyle} ${
         isWrongDrag ? 'opacity-50' : ''
       } ${grow ? 'flex flex-1 flex-col' : ''}`}
     >
       <div
-        className={`flex flex-wrap gap-2 ${
+        className={`flex flex-wrap gap-1.5 ${
           assignedPeople.length === 0 && availablePeople.length === 0
-            ? 'min-h-[98px]'
+            ? 'min-h-[86px]'
             : ''
         }`}
       >
@@ -282,7 +282,7 @@ function RoleDropZone({
             aria-label={actionLabel}
             title={actionLabel}
             aria-expanded={pickerOpen}
-            className={`inline-flex h-[98px] w-28 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed transition ${placeholderButtonStyle}`}
+            className={`inline-flex h-[86px] w-22 shrink-0 items-center justify-center rounded-xl border-2 border-dashed transition ${placeholderButtonStyle}`}
           >
             <Plus className="h-8 w-8 stroke-[2.25]" />
           </button>
@@ -296,9 +296,9 @@ function RoleDropZone({
           <div
             ref={popoverRef}
             style={popoverStyle}
-            className="fixed z-50 max-h-72 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
+            className="fixed z-50 max-h-72 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
           >
-            <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-wrap justify-center gap-1.5">
               {availablePeople.map((person) => (
                 <button
                   key={person.id}
@@ -1243,7 +1243,7 @@ export function PlanningWizardPage() {
         {currentStep.kind === 'attendance' && (
           <div className="space-y-6">
             {/* Separate Employee Attendance Pool */}
-            <section className="rounded-3xl border-4 border-emerald-500 bg-white p-6 shadow-xs">
+            <section className="rounded-3xl border-4 border-emerald-500 bg-white p-4 shadow-xs">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
@@ -1266,7 +1266,7 @@ export function PlanningWizardPage() {
                   {t('people.noStaffYet')}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-4">
+                <div className="flex flex-wrap gap-2">
                   {allStaff.map((person) => {
                     const isPresent = presentStaffIds.includes(person.id);
                     return (
@@ -1274,9 +1274,9 @@ export function PlanningWizardPage() {
                         key={person.id}
                         type="button"
                         onClick={() => toggleAttendance(person)}
-                        className={`flex flex-col items-center gap-2 rounded-3xl p-2 transition ${
+                        className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
                           isPresent
-                            ? 'bg-emerald-100/70 ring-4 ring-emerald-500'
+                            ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
                             : 'opacity-45 grayscale hover:opacity-75'
                         }`}
                       >
@@ -1299,7 +1299,7 @@ export function PlanningWizardPage() {
             </section>
 
             {/* Separate Client Attendance Pool */}
-            <section className="rounded-3xl border-4 border-blue-500 bg-white p-6 shadow-xs">
+            <section className="rounded-3xl border-4 border-blue-500 bg-white p-4 shadow-xs">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white">
@@ -1322,7 +1322,7 @@ export function PlanningWizardPage() {
                   {t('people.noClientsYet')}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-4">
+                <div className="flex flex-wrap gap-2">
                   {allClients.map((person) => {
                     const isPresent = presentClientIds.includes(person.id);
                     return (
@@ -1330,9 +1330,9 @@ export function PlanningWizardPage() {
                         key={person.id}
                         type="button"
                         onClick={() => toggleAttendance(person)}
-                        className={`flex flex-col items-center gap-2 rounded-3xl p-2 transition ${
+                        className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
                           isPresent
-                            ? 'bg-sky-100/70 ring-4 ring-blue-500'
+                            ? 'bg-sky-100/70 ring-2 ring-blue-500'
                             : 'opacity-45 grayscale hover:opacity-75'
                         }`}
                       >
@@ -1517,10 +1517,10 @@ export function PlanningWizardPage() {
                 {/* Sticky Client Pool shown only when this slot assigns people */}
                 <div
                   style={{ top: headerHeight + 8 }}
-                  className="sticky z-10 rounded-3xl border-2 border-blue-200 bg-white p-3.5 shadow-md"
+                  className="sticky z-10 rounded-2xl border-2 border-blue-200 bg-white p-2 shadow-md"
                 >
-                  <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
-                    <div className="flex flex-wrap gap-2.5">
+                  <div className="rounded-xl border border-blue-200 bg-sky-50/60 p-1.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {presentClients.map((person) => (
                         <DraggablePersonChip
                           key={person.id}
@@ -1572,21 +1572,21 @@ export function PlanningWizardPage() {
                 </button>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3">
                   <div className="mb-2 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
                     {t('common.staff')} ({presentStaff.length})
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {presentStaff.map((p) => (
                       <PersonAvatar key={p.id} person={p} size="sm" />
                     ))}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-blue-200 bg-sky-50/50 p-4">
+                <div className="rounded-2xl border border-blue-200 bg-sky-50/50 p-3">
                   <div className="mb-2 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
                     {t('common.clients')} ({presentClients.length})
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {presentClients.map((p) => (
                       <PersonAvatar key={p.id} person={p} size="sm" />
                     ))}
@@ -1737,7 +1737,7 @@ export function PlanningWizardPage() {
                                     {card.label}
                                   </span>
                                 )}
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   {staff.map((p) => (
                                     <PersonAvatar key={p.id} person={p} size="sm" />
                                   ))}

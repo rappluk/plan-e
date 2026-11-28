@@ -348,12 +348,12 @@ export function PlanDisplayPage() {
                             )}
 
                             {card.staff.length > 0 && (
-                              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3.5">
-                                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
+                              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-2">
+                                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
                                   <UserCheck className="h-4 w-4" />
                                   <span>{t('display.staffLabel')}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-3">
+                                <div className="flex flex-wrap gap-2">
                                   {card.staff.map((s) => (
                                     <PersonAvatar key={s.id} person={s} size="lg" />
                                   ))}
@@ -362,12 +362,12 @@ export function PlanDisplayPage() {
                             )}
 
                             {card.clients.length > 0 && (
-                              <div className="rounded-2xl border-2 border-blue-200 bg-sky-50/60 p-3.5">
-                                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
+                              <div className="rounded-2xl border-2 border-blue-200 bg-sky-50/60 p-2">
+                                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
                                   <Users className="h-4 w-4" />
                                   <span>{t('display.clientsLabel')}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-3">
+                                <div className="flex flex-wrap gap-2">
                                   {card.clients.map(({ person, embeddedAppointments }) => (
                                     <div key={person.id} className="space-y-2">
                                       <PersonAvatar person={person} size="lg" />
