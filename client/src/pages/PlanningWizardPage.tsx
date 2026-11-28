@@ -36,6 +36,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ImagePlus,
   Plus,
   Send,
@@ -43,7 +45,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PersonAvatar } from '../components/PersonAvatar';
@@ -128,6 +130,7 @@ function RoleDropZone({
   activeDragRole,
   assignedPeople,
   availablePeople,
+  grow = false,
   onRemovePerson,
   onQuickAssign,
 }: {
@@ -137,6 +140,7 @@ function RoleDropZone({
   activeDragRole: PersonRole | null;
   assignedPeople: Person[];
   availablePeople: Person[];
+  grow?: boolean;
   onRemovePerson: (personId: string) => void;
   onQuickAssign: (personId: string) => void;
 }) {
@@ -162,9 +166,9 @@ function RoleDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-2xl border-2 border-dashed p-3.5 transition-colors ${containerStyle} ${
+      className={`rounded-2xl border-2 border-dashed p-3 transition-colors ${containerStyle} ${
         isWrongDrag ? 'opacity-50' : ''
-      }`}
+      } ${grow ? 'flex flex-1 flex-col' : ''}`}
     >
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div
@@ -186,7 +190,7 @@ function RoleDropZone({
           <select
             value=""
             onChange={(e) => onQuickAssign(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+            className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
           >
             <option value="">
               {isStaffZone
@@ -206,12 +210,12 @@ function RoleDropZone({
         <div
           className={`py-4 text-center text-xs font-medium ${
             isStaffZone ? 'text-emerald-700/70' : 'text-blue-700/70'
-          }`}
+          } ${grow ? 'flex flex-1 items-center justify-center' : ''}`}
         >
           {isStaffZone ? t('wizard.staffDropEmpty') : t('wizard.clientsDropEmpty')}
         </div>
       ) : (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           {assignedPeople.map((person) =>
             isStaffZone ? (
               <DraggableAssignedStaff
@@ -286,20 +290,43 @@ function AssociationCardEditor({
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
   return (
-    <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch">
-        {/* Giant Visual Symbol Button */}
+    <div className="flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+      <div className="flex flex-1 flex-col gap-3.5">
+        {/* Top Bar: Note + Remove Button */}
+        <div className="flex items-center justify-between gap-2">
+          <input
+            type="text"
+            value={card.label ?? ''}
+            onChange={(e) =>
+              onUpdateCard({ ...card, label: e.target.value || undefined })
+            }
+            placeholder={t('wizard.cardLabelPlaceholder')}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
+          />
+          {canRemove && (
+            <button
+              type="button"
+              onClick={onRemoveCard}
+              title={t('wizard.removeCard')}
+              className="shrink-0 rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Prominent Visual Symbol Button */}
         <button
           type="button"
           onClick={onPickSymbol}
-          className="flex h-44 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center transition hover:border-blue-500 hover:bg-blue-50 lg:w-44"
+          className="flex h-40 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center transition hover:border-blue-500 hover:bg-blue-50"
         >
           {primarySymbol ? (
             <>
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-32 w-32 object-contain"
+                className="h-28 w-28 object-contain"
               />
               <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
@@ -315,69 +342,139 @@ function AssociationCardEditor({
           )}
         </button>
 
-        {/* Note + Strictly Separated Staff Pool (Top) & Client Pool (Bottom) */}
-        <div className="flex-1 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <input
-              type="text"
-              value={card.label ?? ''}
-              onChange={(e) =>
-                onUpdateCard({ ...card, label: e.target.value || undefined })
-              }
-              placeholder={t('wizard.cardLabelPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
-            />
-            {canRemove && (
-              <button
-                type="button"
-                onClick={onRemoveCard}
-                title={t('wizard.removeCard')}
-                className="rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 className="h-5 w-5" />
-              </button>
-            )}
+        {/* Strictly Separated Staff Pool (Top) & Client Pool (Bottom) */}
+        <RoleDropZone
+          slotId={slotId}
+          cardId={card.id}
+          acceptRole="staff"
+          activeDragRole={activeDragRole}
+          assignedPeople={assignedStaff}
+          availablePeople={availableStaff}
+          onRemovePerson={(pid) =>
+            onUpdateCard({
+              ...card,
+              staffIds: card.staffIds.filter((id) => id !== pid),
+            })
+          }
+          onQuickAssign={(pid) => {
+            if (pid) {
+              onAssignStaff(pid);
+            }
+          }}
+        />
+
+        <RoleDropZone
+          slotId={slotId}
+          cardId={card.id}
+          acceptRole="client"
+          activeDragRole={activeDragRole}
+          assignedPeople={assignedClients}
+          availablePeople={availableClients}
+          grow
+          onRemovePerson={(pid) =>
+            onUpdateCard({
+              ...card,
+              clientIds: card.clientIds.filter((id) => id !== pid),
+            })
+          }
+          onQuickAssign={(pid) => {
+            if (pid && !card.clientIds.includes(pid)) {
+              onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function HorizontalGroupsTrack({
+  count,
+  scrollToEndSignal,
+  children,
+}: {
+  count: number;
+  scrollToEndSignal: number;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [hasOverflow, setHasOverflow] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setHasOverflow(maxScroll > 2);
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft < maxScroll - 2);
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const el = trackRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => updateScrollState());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [count, updateScrollState]);
+
+  useEffect(() => {
+    if (scrollToEndSignal === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      const el = trackRef.current;
+      if (!el) return;
+      el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [scrollToEndSignal]);
+
+  return (
+    <div className="space-y-3">
+      {hasOverflow && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
+            {t('wizard.groupsScrollHint', { count })}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!canScrollLeft}
+              aria-label={t('wizard.scrollGroupsLeft')}
+              onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canScrollRight}
+              aria-label={t('wizard.scrollGroupsRight')}
+              onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
           </div>
+        </div>
+      )}
 
-          <RoleDropZone
-            slotId={slotId}
-            cardId={card.id}
-            acceptRole="staff"
-            activeDragRole={activeDragRole}
-            assignedPeople={assignedStaff}
-            availablePeople={availableStaff}
-            onRemovePerson={(pid) =>
-              onUpdateCard({
-                ...card,
-                staffIds: card.staffIds.filter((id) => id !== pid),
-              })
-            }
-            onQuickAssign={(pid) => {
-              if (pid) {
-                onAssignStaff(pid);
-              }
-            }}
-          />
+      <div className="relative">
+        {hasOverflow && canScrollLeft && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
+        )}
+        {hasOverflow && canScrollRight && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
+        )}
 
-          <RoleDropZone
-            slotId={slotId}
-            cardId={card.id}
-            acceptRole="client"
-            activeDragRole={activeDragRole}
-            assignedPeople={assignedClients}
-            availablePeople={availableClients}
-            onRemovePerson={(pid) =>
-              onUpdateCard({
-                ...card,
-                clientIds: card.clientIds.filter((id) => id !== pid),
-              })
-            }
-            onQuickAssign={(pid) => {
-              if (pid && !card.clientIds.includes(pid)) {
-                onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
-              }
-            }}
-          />
+        <div
+          ref={trackRef}
+          onScroll={updateScrollState}
+          className="groups-scroll-track flex flex-nowrap items-stretch gap-4 overflow-x-auto pb-3 scroll-smooth"
+        >
+          {children}
         </div>
       </div>
     </div>
@@ -606,6 +703,7 @@ export function PlanningWizardPage() {
   const [activeDragPerson, setActiveDragPerson] = useState<Person | null>(null);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
+  const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -840,6 +938,7 @@ export function PlanningWizardPage() {
         },
       ],
     }));
+    setScrollToEndSignal((n) => n + 1);
   };
 
   const removeCardFromSlot = (slotId: string, cardId: string) => {
@@ -885,7 +984,7 @@ export function PlanningWizardPage() {
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-5xl px-6 pt-4 pb-3">
+        <div className="mx-auto max-w-7xl px-6 pt-4 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Link
@@ -977,7 +1076,7 @@ export function PlanningWizardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-8 px-6 py-8">
+      <main className="mx-auto max-w-7xl space-y-8 px-6 py-8">
         {currentStep.kind === 'attendance' && (
           <div className="space-y-8">
             <p className="text-sm font-medium text-slate-600">
@@ -1234,40 +1333,47 @@ export function PlanningWizardPage() {
                   }
                 />
               ) : (
-                <div className="space-y-4">
+                <HorizontalGroupsTrack
+                  count={cards.length}
+                  scrollToEndSignal={scrollToEndSignal}
+                >
                   {cards.map((card) => (
-                    <AssociationCardEditor
+                    <div
                       key={card.id}
-                      slotId={slot.id}
-                      card={card}
-                      symbolsById={symbolsById}
-                      presentStaff={presentStaff}
-                      presentClients={presentClients}
-                      activeDragRole={activeDragPerson?.role ?? null}
-                      canRemove={cards.length > 1}
-                      onPickSymbol={() =>
-                        setPickerTarget({
-                          mode: 'assoc_primary',
-                          slotId: slot.id,
-                          cardId: card.id,
-                        })
-                      }
-                      onAssignStaff={(staffId) => {
-                        setSlotEntries((prev) => ({
-                          ...prev,
-                          [slot.id]: assignStaffToCardInSlot(
-                            slot,
-                            prev[slot.id] ?? [],
-                            card.id,
-                            staffId
-                          ),
-                        }));
-                      }}
-                      onUpdateCard={(next) => updateCard(slot.id, next)}
-                      onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
-                    />
+                      className="min-w-[364px] max-w-[460px] flex-1 shrink-0"
+                    >
+                      <AssociationCardEditor
+                        slotId={slot.id}
+                        card={card}
+                        symbolsById={symbolsById}
+                        presentStaff={presentStaff}
+                        presentClients={presentClients}
+                        activeDragRole={activeDragPerson?.role ?? null}
+                        canRemove={cards.length > 1}
+                        onPickSymbol={() =>
+                          setPickerTarget({
+                            mode: 'assoc_primary',
+                            slotId: slot.id,
+                            cardId: card.id,
+                          })
+                        }
+                        onAssignStaff={(staffId) => {
+                          setSlotEntries((prev) => ({
+                            ...prev,
+                            [slot.id]: assignStaffToCardInSlot(
+                              slot,
+                              prev[slot.id] ?? [],
+                              card.id,
+                              staffId
+                            ),
+                          }));
+                        }}
+                        onUpdateCard={(next) => updateCard(slot.id, next)}
+                        onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
+                      />
+                    </div>
                   ))}
-                </div>
+                </HorizontalGroupsTrack>
               )}
             </div>
           );
