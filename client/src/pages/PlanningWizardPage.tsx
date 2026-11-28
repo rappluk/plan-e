@@ -47,6 +47,7 @@ import {
   Users,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PersonAvatar } from '../components/PersonAvatar';
@@ -147,11 +148,79 @@ function RoleDropZone({
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+  }>({ left: 12, top: 12 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const { isOver, setNodeRef } = useDroppable({
     id: `drop:${slotId}:${cardId}:${acceptRole}`,
     data: { slotId, cardId, acceptRole },
   });
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        triggerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setPickerOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPickerOpen(false);
+      }
+    };
+    const handleResize = () => setPickerOpen(false);
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [pickerOpen]);
+
+  useEffect(() => {
+    if (availablePeople.length === 0) {
+      setPickerOpen(false);
+    }
+  }, [availablePeople.length]);
+
+  const togglePicker = () => {
+    if (pickerOpen) {
+      setPickerOpen(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const popoverWidth = Math.min(320, window.innerWidth - 24);
+      const estimatedHeight = 260;
+      const left = Math.max(
+        12,
+        Math.min(rect.left, window.innerWidth - popoverWidth - 12)
+      );
+      const openAbove =
+        rect.bottom + 8 + estimatedHeight > window.innerHeight - 12 &&
+        rect.top > estimatedHeight + 12;
+      setPopoverStyle(
+        openAbove
+          ? { left, bottom: window.innerHeight - rect.top + 8 }
+          : { left, top: rect.bottom + 8 }
+      );
+    }
+    setPickerOpen(true);
+  };
 
   const isMatchingDrag = activeDragRole === acceptRole;
   const isWrongDrag = activeDragRole !== null && activeDragRole !== acceptRole;
@@ -164,6 +233,14 @@ function RoleDropZone({
       ? 'border-blue-600 bg-sky-100 ring-2 ring-blue-400'
       : 'border-blue-300 bg-sky-50/50';
 
+  const placeholderButtonStyle = isStaffZone
+    ? 'border-emerald-400/80 bg-white/60 text-emerald-600 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-700'
+    : 'border-blue-400/80 bg-white/60 text-blue-600 hover:border-blue-600 hover:bg-sky-50 hover:text-blue-700';
+
+  const actionLabel = isStaffZone
+    ? t('wizard.quickAssignStaff')
+    : t('wizard.quickAssignClient');
+
   return (
     <div
       ref={setNodeRef}
@@ -171,72 +248,74 @@ function RoleDropZone({
         isWrongDrag ? 'opacity-50' : ''
       } ${grow ? 'flex flex-1 flex-col' : ''}`}
     >
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div
-          className={`inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wider uppercase ${
-            isStaffZone ? 'text-emerald-800' : 'text-blue-800'
-          }`}
-        >
-          {isStaffZone ? (
-            <UserCheck className="h-4 w-4" />
+      <div
+        className={`flex flex-wrap gap-2 ${
+          assignedPeople.length === 0 && availablePeople.length === 0
+            ? 'min-h-[132px]'
+            : ''
+        }`}
+      >
+        {assignedPeople.map((person) =>
+          isStaffZone ? (
+            <DraggableAssignedStaff
+              key={person.id}
+              slotId={slotId}
+              cardId={cardId}
+              person={person}
+              onRemove={() => onRemovePerson(person.id)}
+            />
           ) : (
-            <Users className="h-4 w-4" />
-          )}
-          <span>
-            {isStaffZone ? t('wizard.staffDropLabel') : t('wizard.clientsDropLabel')}
-          </span>
-        </div>
+            <PersonAvatar
+              key={person.id}
+              person={person}
+              size="md"
+              onRemove={() => onRemovePerson(person.id)}
+            />
+          )
+        )}
 
         {availablePeople.length > 0 && (
-          <select
-            value=""
-            onChange={(e) => onQuickAssign(e.target.value)}
-            className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700"
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={togglePicker}
+            aria-label={actionLabel}
+            title={actionLabel}
+            aria-expanded={pickerOpen}
+            className={`inline-flex h-[132px] w-36 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed transition ${placeholderButtonStyle}`}
           >
-            <option value="">
-              {isStaffZone
-                ? t('wizard.quickAssignStaff')
-                : t('wizard.quickAssignClient')}
-            </option>
-            {availablePeople.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            <Plus className="h-9 w-9 stroke-[2.25]" />
+          </button>
         )}
       </div>
 
-      {assignedPeople.length === 0 ? (
-        <div
-          className={`py-4 text-center text-xs font-medium ${
-            isStaffZone ? 'text-emerald-700/70' : 'text-blue-700/70'
-          } ${grow ? 'flex flex-1 items-center justify-center' : ''}`}
-        >
-          {isStaffZone ? t('wizard.staffDropEmpty') : t('wizard.clientsDropEmpty')}
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {assignedPeople.map((person) =>
-            isStaffZone ? (
-              <DraggableAssignedStaff
-                key={person.id}
-                slotId={slotId}
-                cardId={cardId}
-                person={person}
-                onRemove={() => onRemovePerson(person.id)}
-              />
-            ) : (
-              <PersonAvatar
-                key={person.id}
-                person={person}
-                size="md"
-                onRemove={() => onRemovePerson(person.id)}
-              />
-            )
-          )}
-        </div>
-      )}
+      {pickerOpen &&
+        availablePeople.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={popoverStyle}
+            className="fixed z-50 max-h-72 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
+          >
+            <div className="flex flex-wrap justify-center gap-2">
+              {availablePeople.map((person) => (
+                <button
+                  key={person.id}
+                  type="button"
+                  onClick={() => {
+                    onQuickAssign(person.id);
+                    setPickerOpen(false);
+                  }}
+                  className="rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  <PersonAvatar person={person} size="sm" />
+                </button>
+              ))}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -291,31 +370,20 @@ function AssociationCardEditor({
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
   return (
-    <div className="flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
-      <div className="flex flex-1 flex-col gap-3.5">
-        {/* Top Bar: Note + Remove Button */}
-        <div className="flex items-center justify-between gap-2">
-          <input
-            type="text"
-            value={card.label ?? ''}
-            onChange={(e) =>
-              onUpdateCard({ ...card, label: e.target.value || undefined })
-            }
-            placeholder={t('wizard.cardLabelPlaceholder')}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
-          />
-          {canRemove && (
-            <button
-              type="button"
-              onClick={onRemoveCard}
-              title={t('wizard.removeCard')}
-              className="shrink-0 rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-            >
-              <Trash2 className="h-5 w-5" />
-            </button>
-          )}
-        </div>
+    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+      {canRemove && (
+        <button
+          type="button"
+          onClick={onRemoveCard}
+          title={t('wizard.removeCard')}
+          aria-label={t('wizard.removeCard')}
+          className="absolute top-2.5 right-2.5 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
 
+      <div className="flex flex-1 flex-col gap-3.5">
         {/* Prominent Visual Symbol Button */}
         <button
           type="button"
@@ -327,7 +395,7 @@ function AssociationCardEditor({
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-28 w-28 object-contain"
+                className="h-24 w-24 object-contain"
               />
               <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
@@ -392,12 +460,10 @@ function AssociationCardEditor({
 function HorizontalGroupsTrack({
   count,
   scrollToEndSignal,
-  headerAction,
   children,
 }: {
   count: number;
   scrollToEndSignal: number;
-  headerAction?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -436,39 +502,30 @@ function HorizontalGroupsTrack({
 
   return (
     <div className="space-y-3">
-      {(hasOverflow || headerAction) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {hasOverflow ? (
-            <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
-              {t('wizard.groupsScrollHint', { count })}
-            </span>
-          ) : (
-            <div />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {headerAction}
-            {hasOverflow && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={!canScrollLeft}
-                  aria-label={t('wizard.scrollGroupsLeft')}
-                  onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!canScrollRight}
-                  aria-label={t('wizard.scrollGroupsRight')}
-                  onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-              </div>
-            )}
+      {hasOverflow && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
+            {t('wizard.groupsScrollHint', { count })}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!canScrollLeft}
+              aria-label={t('wizard.scrollGroupsLeft')}
+              onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canScrollRight}
+              aria-label={t('wizard.scrollGroupsRight')}
+              onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
           </div>
         </div>
       )}
@@ -1170,12 +1227,6 @@ export function PlanningWizardPage() {
                       {currentStep.slot.timeLabel}
                     </span>
                   )}
-                  <span className="text-xs font-extrabold text-slate-500">
-                    {t('wizard.slotProgress', {
-                      current: currentStep.slotStepNumber,
-                      total: currentStep.totalSlotSteps,
-                    })}
-                  </span>
                 </div>
               )}
             </div>
@@ -1431,16 +1482,6 @@ export function PlanningWizardPage() {
                 <HorizontalGroupsTrack
                   count={cards.length}
                   scrollToEndSignal={scrollToEndSignal}
-                  headerAction={
-                    <button
-                      type="button"
-                      onClick={() => addCardToSlot(slot)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-2xs hover:bg-slate-50"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{t('wizard.addCard')}</span>
-                    </button>
-                  }
                 >
                   {cards.map((card) => (
                     <div
@@ -1477,6 +1518,15 @@ export function PlanningWizardPage() {
                       />
                     </div>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => addCardToSlot(slot)}
+                    title={t('wizard.addCard')}
+                    aria-label={t('wizard.addCard')}
+                    className="flex min-h-[360px] w-28 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
+                  >
+                    <Plus className="h-10 w-10 stroke-[2.25]" />
+                  </button>
                 </HorizontalGroupsTrack>
               )}
             </div>
@@ -1501,10 +1551,6 @@ export function PlanningWizardPage() {
                   className="sticky z-10 rounded-3xl border-2 border-blue-200 bg-white p-3.5 shadow-md"
                 >
                   <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
-                      <Users className="h-3.5 w-3.5" />
-                      <span>{t('wizard.clientsPoolTitle')}</span>
-                    </div>
                     <div className="flex flex-wrap gap-2.5">
                       {presentClients.map((person) => (
                         <DraggablePersonChip
