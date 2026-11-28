@@ -120,7 +120,7 @@ function DraggableAssignedStaff({
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
-      <PersonAvatar person={person} size="md" onRemove={onRemove} />
+      <PersonAvatar person={person} size="sm" onRemove={onRemove} />
     </div>
   );
 }
@@ -244,14 +244,14 @@ function RoleDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-2xl border-2 border-dashed p-3 transition-colors ${containerStyle} ${
+      className={`rounded-2xl border-2 border-dashed p-2.5 transition-colors ${containerStyle} ${
         isWrongDrag ? 'opacity-50' : ''
       } ${grow ? 'flex flex-1 flex-col' : ''}`}
     >
       <div
         className={`flex flex-wrap gap-2 ${
           assignedPeople.length === 0 && availablePeople.length === 0
-            ? 'min-h-[132px]'
+            ? 'min-h-[98px]'
             : ''
         }`}
       >
@@ -268,7 +268,7 @@ function RoleDropZone({
             <PersonAvatar
               key={person.id}
               person={person}
-              size="md"
+              size="sm"
               onRemove={() => onRemovePerson(person.id)}
             />
           )
@@ -282,9 +282,9 @@ function RoleDropZone({
             aria-label={actionLabel}
             title={actionLabel}
             aria-expanded={pickerOpen}
-            className={`inline-flex h-[132px] w-36 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed transition ${placeholderButtonStyle}`}
+            className={`inline-flex h-[98px] w-28 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed transition ${placeholderButtonStyle}`}
           >
-            <Plus className="h-9 w-9 stroke-[2.25]" />
+            <Plus className="h-8 w-8 stroke-[2.25]" />
           </button>
         )}
       </div>
@@ -370,7 +370,7 @@ function AssociationCardEditor({
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
   return (
-    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
+    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-3.5 shadow-xs">
       {canRemove && (
         <button
           type="button"
@@ -383,7 +383,7 @@ function AssociationCardEditor({
         </button>
       )}
 
-      <div className="flex flex-1 flex-col gap-3.5">
+      <div className="flex flex-1 flex-col gap-3">
         {/* Prominent Visual Symbol Button */}
         <button
           type="button"
@@ -501,50 +501,41 @@ function HorizontalGroupsTrack({
   }, [scrollToEndSignal]);
 
   return (
-    <div className="space-y-3">
-      {hasOverflow && (
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
-            {t('wizard.groupsScrollHint', { count })}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canScrollLeft}
-              aria-label={t('wizard.scrollGroupsLeft')}
-              onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              disabled={!canScrollRight}
-              aria-label={t('wizard.scrollGroupsRight')}
-              onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
+    <div className="relative">
+      {hasOverflow && canScrollLeft && (
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
+      )}
+      {hasOverflow && canScrollRight && (
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
       )}
 
-      <div className="relative">
-        {hasOverflow && canScrollLeft && (
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
-        )}
-        {hasOverflow && canScrollRight && (
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
-        )}
-
-        <div
-          ref={trackRef}
-          onScroll={updateScrollState}
-          className="groups-scroll-track flex flex-nowrap items-stretch gap-4 overflow-x-auto pb-3 scroll-smooth"
+      {hasOverflow && canScrollLeft && (
+        <button
+          type="button"
+          aria-label={t('wizard.scrollGroupsLeft')}
+          onClick={() => trackRef.current?.scrollBy({ left: -310, behavior: 'smooth' })}
+          className="absolute top-1/2 -left-3 z-20 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
         >
-          {children}
-        </div>
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+      )}
+      {hasOverflow && canScrollRight && (
+        <button
+          type="button"
+          aria-label={t('wizard.scrollGroupsRight')}
+          onClick={() => trackRef.current?.scrollBy({ left: 310, behavior: 'smooth' })}
+          className="absolute top-1/2 -right-3 z-20 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-right-4"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      )}
+
+      <div
+        ref={trackRef}
+        onScroll={updateScrollState}
+        className="groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto pb-3 scroll-smooth"
+      >
+        {children}
       </div>
     </div>
   );
@@ -1486,7 +1477,7 @@ export function PlanningWizardPage() {
                   {cards.map((card) => (
                     <div
                       key={card.id}
-                      className="min-w-[364px] max-w-[460px] flex-1 shrink-0"
+                      className="min-w-[292px] max-w-[380px] flex-1 shrink-0"
                     >
                       <AssociationCardEditor
                         slotId={slot.id}
@@ -1523,7 +1514,7 @@ export function PlanningWizardPage() {
                     onClick={() => addCardToSlot(slot)}
                     title={t('wizard.addCard')}
                     aria-label={t('wizard.addCard')}
-                    className="flex min-h-[360px] w-28 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
+                    className="flex min-h-[300px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
                   >
                     <Plus className="h-10 w-10 stroke-[2.25]" />
                   </button>
