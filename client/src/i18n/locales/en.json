@@ -105,7 +105,6 @@
     "emptySlotSummary": "No entry selected yet",
     "attendanceStaffTitle": "Which employees are working today?",
     "attendanceClientsTitle": "Which clients are here today?",
-    "attendanceHint": "Tap any portrait to toggle present or absent for today.",
     "manageStaffLink": "Manage Employees",
     "manageClientsLink": "Manage Clients",
     "present": "Present",

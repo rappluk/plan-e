@@ -1078,11 +1078,7 @@ export function PlanningWizardPage() {
 
       <main className="mx-auto max-w-7xl space-y-8 px-6 py-8">
         {currentStep.kind === 'attendance' && (
-          <div className="space-y-8">
-            <p className="text-sm font-medium text-slate-600">
-              {t('wizard.attendanceHint')}
-            </p>
-
+          <div className="space-y-6">
             {/* Separate Employee Attendance Pool */}
             <section className="rounded-3xl border-4 border-emerald-500 bg-white p-6 shadow-xs">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
