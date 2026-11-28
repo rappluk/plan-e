@@ -66,7 +66,7 @@ Diese können sehr verschieden sein:
 
     zumeist generelle Planinfo: In diesem Feld wird ein Klient einem Dienst zugewiesen. Für den Mitarbeiter ergeben sich hier Erleichterungen wie eine automatische Fälligkeitsabfrage und Dokumentation, wer zuletzt für welchen Dienst eingeteilt war.
 
-Je nachdem, wie der gewählte Tagesablauf im Setup ausstaffiert wurde, gestaltet sich dann auch der für den Mitarbeiter sichtbare Planungs-Flow: Informationen über den Tag werden in möglichst wenig redundanter Weise **Schritt für Schritt** abgefragt. Jeder als `prompt_daily` markierte Chronologie-, Sub-Chronologie- und Plan-Info-Slot bekommt dafür eine eigene fokussierte Seite (bei Mahlzeiten oder reinen Symbol-Slots werden keine Personen-Pools eingeblendet), abgeschlossen durch eine Übersichts- und Freigabeseite (**Prüfen & Ausspielen**) sowie eine anklickbare Schritt-Leiste für gezielte Direkt-Anpassungen.
+Je nachdem, wie der gewählte Tagesablauf im Setup ausstaffiert wurde, gestaltet sich dann auch der für den Mitarbeiter sichtbare Planungs-Flow: Informationen über den Tag werden in möglichst wenig redundanter Weise **Schritt für Schritt** abgefragt. Jeder als `prompt_daily` markierte Chronologie-, Sub-Chronologie- und Plan-Info-Slot bekommt dafür eine eigene fokussierte Seite (bei Mahlzeiten oder reinen Symbol-Slots werden keine Personen-Pools eingeblendet), abgeschlossen durch eine Übersichts- und Freigabeseite (**Prüfen & Ausspielen**). Oben wird kompakt der aktuelle Abschnitt als Kopfzeile mit einem direkt danebenliegenden Schritt-Auswahlmenü (Dropdown) für schnelle Rücksprünge und direkte Anpassungen angezeigt.
 
 Skizzenhaft gestaltet sich der Planungs-Flow folgendermaßen:
 
