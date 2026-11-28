@@ -226,7 +226,6 @@ export function SymbolPickerModal({
             <Search className="pointer-events-none absolute top-3 left-3.5 h-5 w-5 text-slate-400" />
             <input
               type="text"
-              autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('symbolPicker.searchPlaceholder')}
