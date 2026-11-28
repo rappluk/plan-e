@@ -36,6 +36,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -391,10 +392,12 @@ function AssociationCardEditor({
 function HorizontalGroupsTrack({
   count,
   scrollToEndSignal,
+  headerAction,
   children,
 }: {
   count: number;
   scrollToEndSignal: number;
+  headerAction?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -433,30 +436,39 @@ function HorizontalGroupsTrack({
 
   return (
     <div className="space-y-3">
-      {hasOverflow && (
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
-            {t('wizard.groupsScrollHint', { count })}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canScrollLeft}
-              aria-label={t('wizard.scrollGroupsLeft')}
-              onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              disabled={!canScrollRight}
-              aria-label={t('wizard.scrollGroupsRight')}
-              onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
+      {(hasOverflow || headerAction) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {hasOverflow ? (
+            <span className="inline-flex items-center rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-2xs">
+              {t('wizard.groupsScrollHint', { count })}
+            </span>
+          ) : (
+            <div />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {headerAction}
+            {hasOverflow && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!canScrollLeft}
+                  aria-label={t('wizard.scrollGroupsLeft')}
+                  onClick={() => trackRef.current?.scrollBy({ left: -380, behavior: 'smooth' })}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!canScrollRight}
+                  aria-label={t('wizard.scrollGroupsRight')}
+                  onClick={() => trackRef.current?.scrollBy({ left: 380, behavior: 'smooth' })}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -704,6 +716,10 @@ export function PlanningWizardPage() {
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState<number>(124);
+  const stepMenuRef = useRef<HTMLDivElement>(null);
+  const [stepMenuOpen, setStepMenuOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -766,6 +782,47 @@ export function PlanningWizardPage() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [safeStepIndex]);
 
+  useEffect(() => {
+    setStepMenuOpen(false);
+  }, [safeStepIndex]);
+
+  useEffect(() => {
+    if (!stepMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (stepMenuRef.current && !stepMenuRef.current.contains(event.target as Node)) {
+        setStepMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setStepMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [stepMenuOpen]);
+
+  const isLoaded = Boolean(boot && activeTemplate && currentStep);
+  const currentStepId = currentStep?.id;
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    const el = headerRef.current;
+    if (!el) return;
+    const measure = () => {
+      setHeaderHeight(Math.ceil(el.getBoundingClientRect().height));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isLoaded, currentStepId]);
+
   const symbolsById = useMemo(
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
     [boot]
@@ -816,19 +873,18 @@ export function PlanningWizardPage() {
     return t('wizard.sectionPlanInfo');
   };
 
-  const stepPillLabel = (stepItem: (typeof steps)[number], idx: number): string => {
-    const num = idx + 1;
+  const stepTitle = (stepItem: (typeof steps)[number]): string => {
     switch (stepItem.kind) {
       case 'attendance':
-        return `${num}. ${t('wizard.stepAttendanceShort')}`;
+        return t('wizard.stepAttendanceShort');
       case 'template':
-        return `${num}. ${t('wizard.stepTemplateShort')}`;
+        return t('wizard.stepTemplateShort');
       case 'special_appointments':
-        return `${num}. ${t('wizard.stepSpecialAppointmentsShort')}`;
+        return t('wizard.stepSpecialAppointmentsShort');
       case 'slot':
-        return `${num}. ${stepItem.slot.startTime ? `${stepItem.slot.startTime} ` : ''}${stepItem.slot.title}`;
+        return stepItem.slot.title;
       case 'review':
-        return `${num}. ${t('wizard.stepReviewShort')}`;
+        return t('wizard.stepReviewShort');
     }
   };
 
@@ -974,8 +1030,11 @@ export function PlanningWizardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-6 pt-4 pb-3">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-2xs"
+      >
+        <div className="mx-auto max-w-7xl px-6 pt-3.5 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Link
@@ -984,16 +1043,19 @@ export function PlanningWizardPage() {
               >
                 <ArrowLeft className="h-5 w-5" />
               </Link>
-              <div>
-                <h1 className="text-xl font-black text-slate-900">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold text-slate-600">
                   {t('wizard.title', { date: targetDate })}
-                </h1>
-                <div className="text-xs font-extrabold text-blue-700">
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-xs font-extrabold text-blue-700">
                   {t('wizard.stepCounter', {
                     current: safeStepIndex + 1,
                     total: steps.length,
                   })}
-                </div>
+                </span>
               </div>
             </div>
 
@@ -1034,36 +1096,128 @@ export function PlanningWizardPage() {
             </div>
           </div>
 
-          {/* Interactive Horizontal Stepper Strip */}
-          <nav
-            aria-label="Wizard Steps"
-            className="mt-3 flex gap-2 overflow-x-auto pb-1"
-          >
-            {steps.map((stepItem, idx) => {
-              const isActive = idx === safeStepIndex;
-              const configured =
-                stepItem.kind === 'slot' &&
-                isSlotConfigured(stepItem.slot, slotEntries[stepItem.slot.id] ?? []);
-
-              return (
-                <button
-                  key={stepItem.id}
-                  type="button"
-                  onClick={() => setStepIndex(idx)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : configured
-                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
+          {/* Current Section Header + Quick Step-Switcher Dropdown */}
+          <div className="mt-2.5 space-y-1.5">
+            {currentStep.kind === 'slot' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold ${SECTION_BADGE_STYLES[currentStep.slot.section]}`}
                 >
-                  {configured && !isActive && <Check className="h-3.5 w-3.5" />}
-                  <span>{stepPillLabel(stepItem, idx)}</span>
-                </button>
-              );
-            })}
-          </nav>
+                  {sectionLabel(currentStep.slot.section)}
+                </span>
+                {currentStep.slot.startTime && (
+                  <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white tabular-nums">
+                    {currentStep.slot.startTime}
+                    {currentStep.slot.endTime ? ` – ${currentStep.slot.endTime}` : ''}
+                  </span>
+                )}
+                {currentStep.slot.timeLabel && (
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                    {currentStep.slot.timeLabel}
+                  </span>
+                )}
+                <span className="text-xs font-extrabold text-slate-500">
+                  {t('wizard.slotProgress', {
+                    current: currentStep.slotStepNumber,
+                    total: currentStep.totalSlotSteps,
+                  })}
+                </span>
+              </div>
+            )}
+
+            <div ref={stepMenuRef} className="relative inline-block">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={stepMenuOpen}
+                aria-label={t('wizard.stepMenuLabel')}
+                onClick={() => setStepMenuOpen((v) => !v)}
+                className="group -mx-2 inline-flex items-center gap-2.5 rounded-2xl px-2 py-1 text-left transition hover:bg-slate-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                  {stepTitle(currentStep)}
+                </h1>
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition group-hover:border-blue-300 group-hover:bg-blue-50 group-hover:text-blue-700">
+                  <ChevronDown
+                    className={`h-5 w-5 transition-transform duration-150 ${
+                      stepMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {stepMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={t('wizard.stepMenuLabel')}
+                  className="absolute top-full left-0 z-40 mt-2 w-80 max-w-[calc(100vw-3rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white py-1.5 shadow-xl ring-1 ring-slate-900/5"
+                >
+                  <div className="border-b border-slate-100 px-3.5 py-2 text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+                    {t('wizard.stepMenuHeading')}
+                  </div>
+                  <div className="max-h-[min(65vh,420px)] overflow-y-auto py-1">
+                    {steps.map((stepItem, idx) => {
+                      const isActive = idx === safeStepIndex;
+                      const configured =
+                        stepItem.kind === 'slot' &&
+                        isSlotConfigured(stepItem.slot, slotEntries[stepItem.slot.id] ?? []);
+
+                      return (
+                        <button
+                          key={stepItem.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setStepIndex(idx);
+                            setStepMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition ${
+                            isActive
+                              ? 'bg-blue-50 text-blue-900'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${
+                                isActive
+                                  ? 'bg-blue-600 text-white'
+                                  : configured
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {configured && !isActive ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                idx + 1
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-bold">
+                                {stepTitle(stepItem)}
+                              </div>
+                              {stepItem.kind === 'slot' && stepItem.slot.startTime && (
+                                <div className="text-xs font-semibold text-slate-500 tabular-nums">
+                                  {stepItem.slot.startTime}
+                                  {stepItem.slot.endTime ? ` – ${stepItem.slot.endTime}` : ''}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {isActive && (
+                            <span className="shrink-0 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-extrabold text-blue-800">
+                              {t('wizard.currentStepBadge')}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -1186,7 +1340,7 @@ export function PlanningWizardPage() {
 
         {currentStep.kind === 'template' && (
           <div className="space-y-6">
-            <h2 className="text-2xl font-black text-slate-900">
+            <h2 className="text-lg font-bold text-slate-700">
               {t('wizard.stepTemplateTitle')}
             </h2>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1229,50 +1383,6 @@ export function PlanningWizardPage() {
 
           const slotBody = (
             <div className="space-y-6">
-              {/* Focused Step Slot Header */}
-              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-extrabold ${SECTION_BADGE_STYLES[slot.section]}`}
-                      >
-                        {sectionLabel(slot.section)}
-                      </span>
-                      {slot.startTime && (
-                        <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white tabular-nums">
-                          {slot.startTime}
-                          {slot.endTime ? ` – ${slot.endTime}` : ''}
-                        </span>
-                      )}
-                      {slot.timeLabel && (
-                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                          {slot.timeLabel}
-                        </span>
-                      )}
-                      <span className="text-xs font-extrabold text-slate-500">
-                        {t('wizard.slotProgress', {
-                          current: currentStep.slotStepNumber,
-                          total: currentStep.totalSlotSteps,
-                        })}
-                      </span>
-                    </div>
-                    <h2 className="text-3xl font-black text-slate-900">{slot.title}</h2>
-                  </div>
-
-                  {acceptsPeople && (
-                    <button
-                      type="button"
-                      onClick={() => addCardToSlot(slot)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{t('wizard.addCard')}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
               {slot.slotType === 'meal' ? (
                 <MealSlotEditor
                   slot={slot}
@@ -1323,6 +1433,16 @@ export function PlanningWizardPage() {
                 <HorizontalGroupsTrack
                   count={cards.length}
                   scrollToEndSignal={scrollToEndSignal}
+                  headerAction={
+                    <button
+                      type="button"
+                      onClick={() => addCardToSlot(slot)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-2xs hover:bg-slate-50"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t('wizard.addCard')}</span>
+                    </button>
+                  }
                 >
                   {cards.map((card) => (
                     <div
@@ -1378,7 +1498,10 @@ export function PlanningWizardPage() {
             >
               <div className="space-y-6">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
-                <div className="sticky top-[132px] z-10 rounded-3xl border-2 border-blue-200 bg-white p-3.5 shadow-md">
+                <div
+                  style={{ top: headerHeight + 8 }}
+                  className="sticky z-10 rounded-3xl border-2 border-blue-200 bg-white p-3.5 shadow-md"
+                >
                   <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
                     <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
                       <Users className="h-3.5 w-3.5" />
@@ -1417,14 +1540,9 @@ export function PlanningWizardPage() {
 
         {currentStep.kind === 'review' && (
           <div className="space-y-6">
-            <div>
-              <h2 className="text-3xl font-black text-slate-900">
-                {t('wizard.reviewTitle')}
-              </h2>
-              <p className="mt-1 text-sm font-medium text-slate-600">
-                {t('wizard.reviewSubtitle')}
-              </p>
-            </div>
+            <p className="text-sm font-medium text-slate-600">
+              {t('wizard.reviewSubtitle')}
+            </p>
 
             {/* Attendance Summary */}
             <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
