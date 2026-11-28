@@ -122,7 +122,7 @@
     "changeSymbol": "Symbol ändern",
     "cardLabelPlaceholder": "Optionale kurze Notiz (z. B. Gericht oder Ort)...",
     "staffDropLabel": "Begleitung (Mitarbeiter)",
-    "staffDropEmpty": "Mitarbeiter hierher ziehen oder unten wählen",
+    "staffDropEmpty": "Mitarbeiter aus anderer Gruppe hierher ziehen oder oben wählen",
     "quickAssignStaff": "+ Mitarbeiter zuordnen",
     "clientsDropLabel": "Teilnehmer (Klienten)",
     "clientsDropEmpty": "Klienten hierher ziehen oder unten wählen",

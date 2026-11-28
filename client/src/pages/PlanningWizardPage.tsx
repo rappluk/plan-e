@@ -1391,27 +1391,8 @@ export function PlanningWizardPage() {
               onDragCancel={() => setActiveDragPerson(null)}
             >
               <div className="space-y-6">
-                {/* Sticky Two-Band Source Pools shown only when this slot assigns people */}
-                <div className="sticky top-[132px] z-10 space-y-2.5 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-md">
-                  {/* Staff Pool */}
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
-                      <UserCheck className="h-3.5 w-3.5" />
-                      <span>{t('wizard.staffPoolTitle')}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      {presentStaff.map((person) => (
-                        <DraggablePersonChip key={person.id} person={person} />
-                      ))}
-                      {presentStaff.length === 0 && (
-                        <span className="text-xs text-slate-500">
-                          {t('people.noStaffYet')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Client Pool */}
+                {/* Sticky Client Pool shown only when this slot assigns people */}
+                <div className="sticky top-[132px] z-10 rounded-3xl border-2 border-blue-200 bg-white p-3.5 shadow-md">
                   <div className="rounded-2xl border border-blue-200 bg-sky-50/60 p-3">
                     <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
                       <Users className="h-3.5 w-3.5" />

@@ -122,7 +122,7 @@
     "changeSymbol": "Change Symbol",
     "cardLabelPlaceholder": "Optional short note (e.g., dish or place)...",
     "staffDropLabel": "Employees (Staff)",
-    "staffDropEmpty": "Drag employees here or select below",
+    "staffDropEmpty": "Drag an employee from another group here or select above",
     "quickAssignStaff": "+ Assign employee",
     "clientsDropLabel": "Clients (Participants)",
     "clientsDropEmpty": "Drag clients here or select below",
