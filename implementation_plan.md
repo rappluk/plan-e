@@ -114,7 +114,7 @@ flowchart LR
 - `@plan-e/client`:
   - Non-technical Big-Tile Homepage (`AdminDashboard`) linking to `/admin/plan/:date`, `/admin/staff`, `/admin/clients`, `/admin/displays` (+ preview tiles for upcoming phases).
   - Separate Employee (`StaffManagementPage`) and Client (`ClientsManagementPage`) creation/management pages with clean portrait+name cards (`PersonAvatar` with emerald rounded-square vs. blue circle frames, no badges or subtitles).
-  - `PlanningWizardPage` with separate Employee & Client Attendance pools, sticky Client drag pool (with prefilled Employee groups), separate green/blue drop slots on `symbol_person_assoc` cards, dedicated `MealSlotEditor` (locked meal symbol + `0..N` optional food icons/labels, no people), giant visual symbol buttons, and zero-lag `<DragOverlay dropAnimation={null}>` DnD.
+  - `PlanningWizardPage` with compact Employee & Client Attendance pools (without above-widget hint text), sticky Client drag pool (with prefilled Employee groups), separate green/blue drop slots on `symbol_person_assoc` cards, dedicated `MealSlotEditor` (locked meal symbol + `0..N` optional food icons/labels, no people), giant visual symbol buttons, and zero-lag `<DragOverlay dropAnimation={null}>` DnD.
   - Read-only `PlanDisplayPage` (`/display/:displayId`) with giant pictograms, dedicated meal card layout, separated Staff/Client bands, 30s **"JETZT"-Indikator**, offline `localStorage` fallback, and midnight rollover.
 
 ---
