@@ -106,7 +106,7 @@ function DraggableAssignedStaff({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-staff:${slotId}:${cardId}:${person.id}`,
-    data: { person, sourceCardId: cardId },
+    data: { person },
   });
 
   return (
@@ -876,7 +876,6 @@ export function PlanningWizardPage() {
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragPerson(null);
     const person = event.active.data.current?.person as Person | undefined;
-    const sourceCardId = event.active.data.current?.sourceCardId as string | undefined;
     const dropData = event.over?.data.current as
       | { slotId: string; cardId: string; acceptRole: PersonRole }
       | undefined;
@@ -885,19 +884,15 @@ export function PlanningWizardPage() {
     // Enforce strict separation: staff drops only into staff zones, clients only into client zones
     if (person.role !== dropData.acceptRole) return;
 
-    const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
-
     setSlotEntries((prev) => {
       const slotCards = prev[dropData.slotId] ?? [];
-      if (person.role === 'staff' && targetSlot) {
+      if (person.role === 'staff') {
         return {
           ...prev,
           [dropData.slotId]: assignStaffToCardInSlot(
-            targetSlot,
             slotCards,
             dropData.cardId,
-            person.id,
-            sourceCardId
+            person.id
           ),
         };
       }
@@ -905,10 +900,6 @@ export function PlanningWizardPage() {
         ...prev,
         [dropData.slotId]: slotCards.map((c) => {
           if (c.id !== dropData.cardId) return c;
-          if (person.role === 'staff') {
-            if (c.staffIds.includes(person.id)) return c;
-            return { ...c, staffIds: [...c.staffIds, person.id] };
-          }
           if (c.clientIds.includes(person.id)) return c;
           return { ...c, clientIds: [...c.clientIds, person.id] };
         }),
@@ -1357,7 +1348,6 @@ export function PlanningWizardPage() {
                           setSlotEntries((prev) => ({
                             ...prev,
                             [slot.id]: assignStaffToCardInSlot(
-                              slot,
                               prev[slot.id] ?? [],
                               card.id,
                               staffId
