@@ -14,7 +14,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
-    allowedHosts: ['.ddev.site', 'localhost', '127.0.0.1'],
+    allowedHosts: ['.ddev.site', 'localhost', '127.0.0.1', '.fritz.box'],
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3000',
