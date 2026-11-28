@@ -9,7 +9,16 @@ import {
   type SymbolItem,
 } from './schemas.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
-import { buildWizardSteps, slotAcceptsPeople } from './wizardSteps.js';
+import {
+  assignStaffToCardInSlot,
+  buildWizardSteps,
+  cleanSlotEntriesForPublish,
+  ensureSlotEntriesForTemplate,
+  isSlotConfigured,
+  slotAcceptsPeople,
+  slotPrefillsStaffGroups,
+  syncSlotEntriesForStaffToggle,
+} from './wizardSteps.js';
 
 describe('@plan-e/shared schemas', () => {
   it('validates HH:MM time strings strictly', () => {
@@ -312,5 +321,274 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(slotAcceptsPeople('activity_group')).toBe(true);
     expect(slotAcceptsPeople('activity_group_alt')).toBe(true);
     expect(slotAcceptsPeople('duty')).toBe(true);
+  });
+
+  it('identifies activity slots that prefill staff groups', () => {
+    expect(slotPrefillsStaffGroups('symbol_person_assoc')).toBe(true);
+    expect(slotPrefillsStaffGroups('activity_group')).toBe(true);
+    expect(slotPrefillsStaffGroups('activity_group_alt')).toBe(true);
+    expect(slotPrefillsStaffGroups('meal')).toBe(false);
+    expect(slotPrefillsStaffGroups('simple_symbol')).toBe(false);
+    expect(slotPrefillsStaffGroups('duty')).toBe(false);
+  });
+
+  it('prefills n groups for present staff on daily activity slots while keeping non-activity slots single', () => {
+    let seq = 0;
+    const nextId = () => `c-${++seq}`;
+    const template = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: false,
+      slots: [
+        {
+          ...baseSlot,
+          id: 'slot-meal',
+          section: 'chronology' as const,
+          sortOrder: 1,
+          title: 'Frühstück',
+          slotType: 'meal' as const,
+          fillMode: 'prompt_daily' as const,
+          fixedSymbolId: 'sym-breakfast',
+        },
+        {
+          ...baseSlot,
+          id: 'slot-assoc',
+          section: 'chronology' as const,
+          sortOrder: 2,
+          title: 'Vormittags-Angebot',
+          slotType: 'symbol_person_assoc' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+        {
+          ...baseSlot,
+          id: 'slot-group',
+          section: 'chronology' as const,
+          sortOrder: 3,
+          title: 'Nachmittags-Angebot',
+          slotType: 'activity_group' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+        {
+          ...baseSlot,
+          id: 'slot-group-alt',
+          section: 'chronology' as const,
+          sortOrder: 4,
+          title: 'Ausflug',
+          slotType: 'activity_group_alt' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+        {
+          ...baseSlot,
+          id: 'slot-duty',
+          section: 'plan_info' as const,
+          sortOrder: 5,
+          title: 'Küchendienst',
+          slotType: 'duty' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+        {
+          ...baseSlot,
+          id: 'slot-fixed-assoc',
+          section: 'chronology' as const,
+          sortOrder: 6,
+          title: 'Fest',
+          slotType: 'symbol_person_assoc' as const,
+          fillMode: 'fixed' as const,
+          fixedSymbolId: 'sym-walk',
+        },
+      ],
+    };
+
+    const entries = ensureSlotEntriesForTemplate(
+      template,
+      {},
+      ['s1', 's2', 's3'],
+      nextId
+    );
+    expect(entries['slot-meal']).toHaveLength(1);
+    expect(entries['slot-meal'][0].staffIds).toEqual([]);
+    expect(entries['slot-duty']).toHaveLength(1);
+    expect(entries['slot-fixed-assoc']).toHaveLength(1);
+    expect(entries['slot-assoc'].map((c) => c.staffIds)).toEqual([['s1'], ['s2'], ['s3']]);
+    expect(entries['slot-group'].map((c) => c.staffIds)).toEqual([['s1'], ['s2'], ['s3']]);
+    expect(entries['slot-group-alt'].map((c) => c.staffIds)).toEqual([['s1'], ['s2'], ['s3']]);
+
+    // Falls back to 1 empty card when 0 staff are present
+    const zeroStaffEntries = ensureSlotEntriesForTemplate(template, {}, [], nextId);
+    expect(zeroStaffEntries['slot-assoc']).toHaveLength(1);
+    expect(zeroStaffEntries['slot-assoc'][0].staffIds).toEqual([]);
+
+    // Preserves already existing entries
+    const preserved = ensureSlotEntriesForTemplate(
+      template,
+      {
+        'slot-assoc': [
+          {
+            id: 'saved-1',
+            symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1'],
+          },
+        ],
+      },
+      ['s1', 's2'],
+      nextId
+    );
+    expect(preserved['slot-assoc']).toHaveLength(1);
+    expect(preserved['slot-assoc'][0].id).toBe('saved-1');
+  });
+
+  it('syncs prefilled activity groups when staff attendance is toggled', () => {
+    let seq = 0;
+    const nextId = () => `c-${++seq}`;
+    const slot = {
+      ...baseSlot,
+      id: 'slot-assoc',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      title: 'Angebot',
+      slotType: 'symbol_person_assoc' as const,
+      fillMode: 'prompt_daily' as const,
+    };
+    const template = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: false,
+      slots: [slot],
+    };
+
+    let entries = ensureSlotEntriesForTemplate(template, {}, ['s1', 's2'], nextId);
+    // Give s2 a symbol so their card is non-pristine
+    entries = {
+      ...entries,
+      'slot-assoc': entries['slot-assoc'].map((c) =>
+        c.staffIds[0] === 's2'
+          ? { ...c, symbols: [{ symbolId: 'sym-walk', role: 'primary' }] }
+          : c
+      ),
+    };
+
+    // Marking s1 absent removes their untouched solo card
+    entries = syncSlotEntriesForStaffToggle(template, entries, 's1', false, ['s2'], nextId);
+    expect(entries['slot-assoc']).toHaveLength(1);
+    expect(entries['slot-assoc'][0].staffIds).toEqual(['s2']);
+    expect(entries['slot-assoc'][0].symbols).toHaveLength(1);
+
+    // Re-adding s1 while s2 is present inserts s1 before s2 in orderedPresentStaffIds order
+    entries = syncSlotEntriesForStaffToggle(
+      template,
+      entries,
+      's1',
+      true,
+      ['s1', 's2'],
+      nextId
+    );
+    expect(entries['slot-assoc'].map((c) => c.staffIds)).toEqual([['s1'], ['s2']]);
+
+    // Marking s1 and s2 absent strips s2 from its configured card and drops s1's pristine card
+    entries = syncSlotEntriesForStaffToggle(template, entries, 's1', false, ['s2'], nextId);
+    entries = syncSlotEntriesForStaffToggle(template, entries, 's2', false, [], nextId);
+    expect(entries['slot-assoc']).toHaveLength(1);
+    expect(entries['slot-assoc'][0].staffIds).toEqual([]);
+    expect(entries['slot-assoc'][0].symbols).toHaveLength(1);
+
+    // Re-adding s1 when only a staff-less configured card exists appends s1's card
+    entries = syncSlotEntriesForStaffToggle(
+      template,
+      entries,
+      's1',
+      true,
+      ['s1'],
+      nextId
+    );
+    expect(entries['slot-assoc'].map((c) => c.staffIds)).toEqual([[], ['s1']]);
+
+    // When all cards are pristine empty (0 staff -> 1 staff), replaces the placeholder
+    const zeroInit = ensureSlotEntriesForTemplate(template, {}, [], nextId);
+    const replacedPlaceholder = syncSlotEntriesForStaffToggle(
+      template,
+      zeroInit,
+      's1',
+      true,
+      ['s1'],
+      nextId
+    );
+    expect(replacedPlaceholder['slot-assoc']).toHaveLength(1);
+    expect(replacedPlaceholder['slot-assoc'][0].staffIds).toEqual(['s1']);
+  });
+
+  it('merges co-led staff groups cleanly and omits untouched solo-staff cards on configured/publish checks', () => {
+    let seq = 0;
+    const nextId = () => `c-${++seq}`;
+    const slot = {
+      ...baseSlot,
+      id: 'slot-assoc',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      title: 'Angebot',
+      slotType: 'symbol_person_assoc' as const,
+      fillMode: 'prompt_daily' as const,
+    };
+    const template = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: false,
+      slots: [slot],
+    };
+
+    let entries = ensureSlotEntriesForTemplate(template, {}, ['s1', 's2', 's3'], nextId);
+    // Untouched prefilled staff-only cards are NOT marked configured
+    expect(isSlotConfigured(slot, entries['slot-assoc'])).toBe(false);
+
+    // Drag s2 from pool / quick-assign onto s1's card -> s2's untouched solo card is removed
+    const [card1, , card3] = entries['slot-assoc'];
+    let updatedCards = assignStaffToCardInSlot(
+      slot,
+      entries['slot-assoc'],
+      card1.id,
+      's2'
+    );
+    expect(updatedCards).toHaveLength(2);
+    expect(updatedCards[0].staffIds).toEqual(['s1', 's2']);
+
+    // Drag s3 directly from card3 onto card1 -> s3 moves and card3 is dropped since pristine
+    updatedCards = assignStaffToCardInSlot(
+      slot,
+      updatedCards,
+      card1.id,
+      's3',
+      card3.id
+    );
+    expect(updatedCards).toHaveLength(1);
+    expect(updatedCards[0].staffIds).toEqual(['s1', 's2', 's3']);
+
+    // Give card1 a symbol and an absent client, keep another untouched card for s4
+    const withSymbol = [
+      {
+        ...updatedCards[0],
+        symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
+        clientIds: ['c1', 'c-absent'],
+      },
+      {
+        id: 'c-untouched',
+        symbols: [],
+        staffIds: ['s4'],
+        clientIds: [],
+      },
+    ];
+    expect(isSlotConfigured(slot, withSymbol)).toBe(true);
+
+    const published = cleanSlotEntriesForPublish(
+      template,
+      { 'slot-assoc': withSymbol },
+      ['s1', 's2', 's4'],
+      ['c1']
+    );
+    expect(published['slot-assoc']).toHaveLength(1);
+    expect(published['slot-assoc'][0].staffIds).toEqual(['s1', 's2']);
+    expect(published['slot-assoc'][0].clientIds).toEqual(['c1']);
   });
 });

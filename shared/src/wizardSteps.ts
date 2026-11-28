@@ -1,4 +1,10 @@
-import type { SlotSection, SlotType, Template, TemplateSlot } from './schemas.js';
+import type {
+  AssociationCard,
+  SlotSection,
+  SlotType,
+  Template,
+  TemplateSlot,
+} from './schemas.js';
 
 export type WizardStep =
   | { id: 'attendance'; kind: 'attendance' }
@@ -25,6 +31,291 @@ const SECTION_ORDER: Record<SlotSection, number> = {
  */
 export function slotAcceptsPeople(slotType: SlotType): boolean {
   return slotType !== 'meal' && slotType !== 'simple_symbol';
+}
+
+/**
+ * Returns true for activity-planning slot types that should be prefilled with
+ * one group card per present employee.
+ */
+export function slotPrefillsStaffGroups(slotType: SlotType): boolean {
+  return (
+    slotType === 'symbol_person_assoc' ||
+    slotType === 'activity_group' ||
+    slotType === 'activity_group_alt'
+  );
+}
+
+/**
+ * Returns true when a card contains symbols beyond the slot's default fixedSymbolId.
+ */
+export function hasNonDefaultSymbols(slot: TemplateSlot, card: AssociationCard): boolean {
+  if (card.symbols.length === 0) return false;
+  if (
+    slot.fixedSymbolId &&
+    card.symbols.length === 1 &&
+    card.symbols[0].symbolId === slot.fixedSymbolId &&
+    card.symbols[0].role === 'primary'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Returns true when a card has no non-default symbols, no people, and no label.
+ */
+export function isCardPristineEmpty(slot: TemplateSlot, card: AssociationCard): boolean {
+  return (
+    !hasNonDefaultSymbols(slot, card) &&
+    card.staffIds.length === 0 &&
+    card.clientIds.length === 0 &&
+    !card.label?.trim()
+  );
+}
+
+/**
+ * Returns true when a card is an untouched prefilled solo-staff group card.
+ */
+export function isPristineStaffSoloCard(
+  slot: TemplateSlot,
+  card: AssociationCard,
+  staffId: string
+): boolean {
+  return (
+    !hasNonDefaultSymbols(slot, card) &&
+    card.clientIds.length === 0 &&
+    !card.label?.trim() &&
+    card.staffIds.length === 1 &&
+    card.staffIds[0] === staffId
+  );
+}
+
+/**
+ * Returns true when a single card holds meaningful daily configuration for its slot.
+ * Untouched prefilled staff-only cards in activity slots are not considered configured.
+ */
+export function isCardConfiguredForSlot(
+  slot: TemplateSlot,
+  card: AssociationCard
+): boolean {
+  if (slot.slotType === 'meal') {
+    return card.symbols.some((s) => s.role === 'food') || Boolean(card.label?.trim());
+  }
+  if (slotPrefillsStaffGroups(slot.slotType)) {
+    return (
+      hasNonDefaultSymbols(slot, card) ||
+      card.clientIds.length > 0 ||
+      Boolean(card.label?.trim())
+    );
+  }
+  return (
+    hasNonDefaultSymbols(slot, card) ||
+    card.staffIds.length > 0 ||
+    card.clientIds.length > 0 ||
+    Boolean(card.label?.trim())
+  );
+}
+
+/**
+ * Returns true when at least one card in the slot is configured.
+ */
+export function isSlotConfigured(
+  slot: TemplateSlot,
+  cards: AssociationCard[]
+): boolean {
+  return cards.some((c) => isCardConfiguredForSlot(slot, c));
+}
+
+function createEmptyCardForSlot(
+  slot: TemplateSlot,
+  createCardId: () => string,
+  staffIds: string[] = []
+): AssociationCard {
+  return {
+    id: createCardId(),
+    symbols: slot.fixedSymbolId
+      ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
+      : [],
+    staffIds,
+    clientIds: [],
+  };
+}
+
+/**
+ * Ensures every slot in the active template has initial card entries.
+ * Daily-prompted activity slots with present staff are prefilled with one card per present employee.
+ */
+export function ensureSlotEntriesForTemplate(
+  template: Template,
+  prev: Record<string, AssociationCard[]>,
+  presentStaffIds: string[],
+  createCardId: () => string
+): Record<string, AssociationCard[]> {
+  const next = { ...prev };
+  for (const slot of template.slots) {
+    if (!next[slot.id] || next[slot.id].length === 0) {
+      if (
+        slot.fillMode === 'prompt_daily' &&
+        slotPrefillsStaffGroups(slot.slotType) &&
+        presentStaffIds.length > 0
+      ) {
+        next[slot.id] = presentStaffIds.map((staffId) =>
+          createEmptyCardForSlot(slot, createCardId, [staffId])
+        );
+      } else {
+        next[slot.id] = [createEmptyCardForSlot(slot, createCardId)];
+      }
+    }
+  }
+  return next;
+}
+
+/**
+ * Keeps prefilled activity-slot groups synchronized when an employee is toggled present/absent.
+ */
+export function syncSlotEntriesForStaffToggle(
+  template: Template,
+  prev: Record<string, AssociationCard[]>,
+  staffId: string,
+  isNowPresent: boolean,
+  orderedPresentStaffIds: string[],
+  createCardId: () => string
+): Record<string, AssociationCard[]> {
+  const next = { ...prev };
+  for (const slot of template.slots) {
+    if (slot.fillMode !== 'prompt_daily' || !slotPrefillsStaffGroups(slot.slotType)) {
+      continue;
+    }
+
+    const cards = next[slot.id] ?? [];
+    if (!isNowPresent) {
+      const remaining: AssociationCard[] = [];
+      for (const card of cards) {
+        const hadStaff = card.staffIds.includes(staffId);
+        const updatedCard = hadStaff
+          ? { ...card, staffIds: card.staffIds.filter((id) => id !== staffId) }
+          : card;
+        if (hadStaff && isCardPristineEmpty(slot, updatedCard)) {
+          continue;
+        }
+        remaining.push(updatedCard);
+      }
+      next[slot.id] =
+        remaining.length > 0 ? remaining : [createEmptyCardForSlot(slot, createCardId)];
+    } else {
+      if (cards.some((c) => c.staffIds.includes(staffId))) {
+        continue;
+      }
+      if (cards.length === 1 && isCardPristineEmpty(slot, cards[0])) {
+        next[slot.id] = [{ ...cards[0], staffIds: [staffId] }];
+        continue;
+      }
+
+      const newCard = createEmptyCardForSlot(slot, createCardId, [staffId]);
+      const targetOrderIdx = orderedPresentStaffIds.indexOf(staffId);
+      if (targetOrderIdx === -1) {
+        next[slot.id] = [...cards, newCard];
+        continue;
+      }
+
+      const insertIdx = cards.findIndex((c) => {
+        const firstStaff = c.staffIds[0];
+        if (!firstStaff) return false;
+        const idx = orderedPresentStaffIds.indexOf(firstStaff);
+        return idx > targetOrderIdx;
+      });
+
+      if (insertIdx === -1) {
+        next[slot.id] = [...cards, newCard];
+      } else {
+        next[slot.id] = [
+          ...cards.slice(0, insertIdx),
+          newCard,
+          ...cards.slice(insertIdx),
+        ];
+      }
+    }
+  }
+  return next;
+}
+
+/**
+ * Assigns an employee to a card inside a slot, supporting both dragging from the pool/quick-assign
+ * (cleaning up any untouched solo card for that employee) and dragging from another card (co-lead merge).
+ */
+export function assignStaffToCardInSlot(
+  slot: TemplateSlot,
+  cards: AssociationCard[],
+  targetCardId: string,
+  staffId: string,
+  sourceCardId?: string
+): AssociationCard[] {
+  if (sourceCardId && sourceCardId === targetCardId) {
+    return cards;
+  }
+
+  const updated = cards.map((card) => {
+    if (card.id === targetCardId) {
+      if (card.staffIds.includes(staffId)) return card;
+      return { ...card, staffIds: [...card.staffIds, staffId] };
+    }
+    if (sourceCardId && card.id === sourceCardId) {
+      return {
+        ...card,
+        staffIds: card.staffIds.filter((id) => id !== staffId),
+      };
+    }
+    return card;
+  });
+
+  if (updated.length <= 1) {
+    return updated;
+  }
+
+  if (sourceCardId) {
+    return updated.filter(
+      (card) => !(card.id === sourceCardId && isCardPristineEmpty(slot, card))
+    );
+  }
+
+  return updated.filter(
+    (card) => !(card.id !== targetCardId && isPristineStaffSoloCard(slot, card, staffId))
+  );
+}
+
+/**
+ * Strips absent people and omits untouched prefilled staff-only cards in activity slots before publishing.
+ */
+export function cleanSlotEntriesForPublish(
+  template: Template,
+  slotEntries: Record<string, AssociationCard[]>,
+  presentStaffIds: string[],
+  presentClientIds: string[]
+): Record<string, AssociationCard[]> {
+  const presentStaffSet = new Set(presentStaffIds);
+  const presentClientSet = new Set(presentClientIds);
+  const slotsById = new Map(template.slots.map((s) => [s.id, s]));
+
+  const cleaned: Record<string, AssociationCard[]> = {};
+  for (const [slotId, cards] of Object.entries(slotEntries)) {
+    const slot = slotsById.get(slotId);
+    const mapped = cards.map((card) => ({
+      ...card,
+      staffIds: card.staffIds.filter((id) => presentStaffSet.has(id)),
+      clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
+    }));
+
+    if (
+      slot &&
+      slot.fillMode === 'prompt_daily' &&
+      slotPrefillsStaffGroups(slot.slotType)
+    ) {
+      cleaned[slotId] = mapped.filter((card) => isCardConfiguredForSlot(slot, card));
+    } else {
+      cleaned[slotId] = mapped;
+    }
+  }
+  return cleaned;
 }
 
 /**
