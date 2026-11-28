@@ -519,7 +519,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(replacedPlaceholder['slot-assoc'][0].staffIds).toEqual(['s1']);
   });
 
-  it('merges co-led staff groups cleanly and omits untouched solo-staff cards on configured/publish checks', () => {
+  it('allows an employee to belong to multiple groups while omitting untouched solo-staff cards on configured/publish checks', () => {
     let seq = 0;
     const nextId = () => `c-${++seq}`;
     const slot = {
@@ -539,39 +539,38 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       slots: [slot],
     };
 
-    let entries = ensureSlotEntriesForTemplate(template, {}, ['s1', 's2', 's3'], nextId);
+    const entries = ensureSlotEntriesForTemplate(template, {}, ['s1', 's2', 's3'], nextId);
     // Untouched prefilled staff-only cards are NOT marked configured
     expect(isSlotConfigured(slot, entries['slot-assoc'])).toBe(false);
 
-    // Drag s2 from pool / quick-assign onto s1's card -> s2's untouched solo card is removed
-    const [card1, , card3] = entries['slot-assoc'];
-    let updatedCards = assignStaffToCardInSlot(
-      slot,
-      entries['slot-assoc'],
-      card1.id,
-      's2'
-    );
-    expect(updatedCards).toHaveLength(2);
+    // Assign s2 onto card1 -> s2 is added to card1 AND stays on card2 (multi-group allowed)
+    const [card1, card2] = entries['slot-assoc'];
+    let updatedCards = assignStaffToCardInSlot(entries['slot-assoc'], card1.id, 's2');
+    expect(updatedCards).toHaveLength(3);
+    expect(updatedCards[0].staffIds).toEqual(['s1', 's2']);
+    expect(updatedCards[1].staffIds).toEqual(['s2']);
+
+    // Assigning an already-present employee (s1) onto card1 does not duplicate
+    updatedCards = assignStaffToCardInSlot(updatedCards, card1.id, 's1');
     expect(updatedCards[0].staffIds).toEqual(['s1', 's2']);
 
-    // Drag s3 directly from card3 onto card1 -> s3 moves and card3 is dropped since pristine
-    updatedCards = assignStaffToCardInSlot(
-      slot,
-      updatedCards,
-      card1.id,
-      's3',
-      card3.id
-    );
-    expect(updatedCards).toHaveLength(1);
-    expect(updatedCards[0].staffIds).toEqual(['s1', 's2', 's3']);
+    // Assign s1 onto card2 as well so s1 and s2 both appear in multiple configured groups
+    updatedCards = assignStaffToCardInSlot(updatedCards, card2.id, 's1');
+    expect(updatedCards[1].staffIds).toEqual(['s2', 's1']);
 
-    // Give card1 a symbol and an absent client, keep another untouched card for s4
-    const withSymbol = [
+    // Configure card1 and card2 (with an absent client), keep card3 (s3) and s4 untouched
+    const withSymbols = [
       {
         ...updatedCards[0],
         symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
         clientIds: ['c1', 'c-absent'],
       },
+      {
+        ...updatedCards[1],
+        symbols: [{ symbolId: 'sym-games', role: 'primary' as const }],
+        clientIds: ['c1'],
+      },
+      updatedCards[2],
       {
         id: 'c-untouched',
         symbols: [],
@@ -579,16 +578,18 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
         clientIds: [],
       },
     ];
-    expect(isSlotConfigured(slot, withSymbol)).toBe(true);
+    expect(isSlotConfigured(slot, withSymbols)).toBe(true);
 
     const published = cleanSlotEntriesForPublish(
       template,
-      { 'slot-assoc': withSymbol },
-      ['s1', 's2', 's4'],
+      { 'slot-assoc': withSymbols },
+      ['s1', 's2', 's3', 's4'],
       ['c1']
     );
-    expect(published['slot-assoc']).toHaveLength(1);
+    expect(published['slot-assoc']).toHaveLength(2);
     expect(published['slot-assoc'][0].staffIds).toEqual(['s1', 's2']);
     expect(published['slot-assoc'][0].clientIds).toEqual(['c1']);
+    expect(published['slot-assoc'][1].staffIds).toEqual(['s2', 's1']);
+    expect(published['slot-assoc'][1].clientIds).toEqual(['c1']);
   });
 });
