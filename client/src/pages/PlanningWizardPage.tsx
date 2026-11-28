@@ -377,7 +377,7 @@ function AssociationCardEditor({
           onClick={onRemoveCard}
           title={t('wizard.removeCard')}
           aria-label={t('wizard.removeCard')}
-          className="absolute top-2 right-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          className="absolute top-2 right-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -503,10 +503,10 @@ function HorizontalGroupsTrack({
   return (
     <div className="relative">
       {hasOverflow && canScrollLeft && (
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
       )}
       {hasOverflow && canScrollRight && (
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
       )}
 
       {hasOverflow && canScrollLeft && (
@@ -514,7 +514,7 @@ function HorizontalGroupsTrack({
           type="button"
           aria-label={t('wizard.scrollGroupsLeft')}
           onClick={() => trackRef.current?.scrollBy({ left: -310, behavior: 'smooth' })}
-          className="absolute top-1/2 -left-3 z-20 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
+          className="absolute top-1/2 -left-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -524,7 +524,7 @@ function HorizontalGroupsTrack({
           type="button"
           aria-label={t('wizard.scrollGroupsRight')}
           onClick={() => trackRef.current?.scrollBy({ left: 310, behavior: 'smooth' })}
-          className="absolute top-1/2 -right-3 z-20 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-right-4"
+          className="absolute top-1/2 -right-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-right-4"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -533,7 +533,9 @@ function HorizontalGroupsTrack({
       <div
         ref={trackRef}
         onScroll={updateScrollState}
-        className="groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto pb-3 scroll-smooth"
+        className={`groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto scroll-smooth ${
+          hasOverflow ? 'pb-2.5' : 'pb-0.5'
+        }`}
       >
         {children}
       </div>
@@ -765,7 +767,7 @@ export function PlanningWizardPage() {
   const [saving, setSaving] = useState(false);
   const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
   const headerRef = useRef<HTMLElement>(null);
-  const [headerHeight, setHeaderHeight] = useState<number>(124);
+  const [headerHeight, setHeaderHeight] = useState<number>(64);
   const stepMenuRef = useRef<HTMLDivElement>(null);
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
 
@@ -862,7 +864,7 @@ export function PlanningWizardPage() {
     const el = headerRef.current;
     if (!el) return;
     const measure = () => {
-      setHeaderHeight(Math.ceil(el.getBoundingClientRect().height));
+      setHeaderHeight(Math.floor(el.getBoundingClientRect().height));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -909,7 +911,7 @@ export function PlanningWizardPage() {
 
   if (!boot || !activeTemplate || !currentStep) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-600">
+      <div className="flex min-h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
@@ -1073,16 +1075,18 @@ export function PlanningWizardPage() {
     : undefined;
 
   const isLastStep = safeStepIndex >= steps.length - 1;
+  const isPeopleSlotStep =
+    currentStep.kind === 'slot' && slotAcceptsPeople(currentStep.slot.slotType);
   const staffMap = new Map(presentStaff.map((p) => [p.id, p]));
   const clientMap = new Map(presentClients.map((p) => [p.id, p]));
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="flex min-h-dvh flex-col bg-slate-50">
       <header
         ref={headerRef}
-        className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-2xs"
+        className="sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white shadow-2xs"
       >
-        <div className="mx-auto max-w-7xl px-6 py-3">
+        <div className="mx-auto max-w-7xl px-6 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
               <div className="flex shrink-0 items-center gap-2.5">
@@ -1239,7 +1243,11 @@ export function PlanningWizardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-6 py-5">
+      <main
+        className={`mx-auto w-full max-w-7xl flex-1 px-6 ${
+          isPeopleSlotStep ? 'pt-0 pb-1' : 'py-4'
+        }`}
+      >
         {currentStep.kind === 'attendance' && (
           <div className="space-y-6">
             {/* Separate Employee Attendance Pool */}
@@ -1513,13 +1521,13 @@ export function PlanningWizardPage() {
               onDragEnd={handleDragEnd}
               onDragCancel={() => setActiveDragPerson(null)}
             >
-              <div className="space-y-5">
+              <div className="flex flex-col">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
                 <div
-                  style={{ top: headerHeight + 8 }}
-                  className="sticky z-10 rounded-2xl border-2 border-blue-200 bg-white p-2 shadow-md"
+                  style={{ top: headerHeight }}
+                  className="sticky z-20 -mx-4 bg-slate-50 px-4 py-2.5"
                 >
-                  <div className="rounded-xl border border-blue-200 bg-sky-50/60 p-1.5">
+                  <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
                     <div className="flex flex-wrap gap-1.5">
                       {presentClients.map((person) => (
                         <DraggablePersonChip
@@ -1759,13 +1767,13 @@ export function PlanningWizardPage() {
       </main>
 
       {/* Floating Bottom Navigation Buttons */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-20 px-6">
+      <div className="pointer-events-none sticky bottom-0 z-20 shrink-0 px-6 pt-2 pb-3">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           {safeStepIndex > 0 ? (
             <button
               type="button"
               onClick={() => setStepIndex(safeStepIndex - 1)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-3 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{t('common.back')}</span>
@@ -1773,7 +1781,7 @@ export function PlanningWizardPage() {
           ) : (
             <Link
               to="/admin"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-3 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{t('common.backToHome')}</span>
@@ -1784,7 +1792,7 @@ export function PlanningWizardPage() {
             <button
               type="button"
               onClick={() => setStepIndex(safeStepIndex + 1)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-blue-700"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-blue-700"
             >
               <span>{t('common.next')}</span>
               <ArrowRight className="h-4 w-4" />
@@ -1794,7 +1802,7 @@ export function PlanningWizardPage() {
               type="button"
               disabled={saving}
               onClick={() => void handlePublish()}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3 font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
+              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
