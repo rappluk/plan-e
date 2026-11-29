@@ -1,3 +1,4 @@
+import { hasClientEndedDayBeforeSlot } from './appointmentOverlap.js';
 import type {
   AssociationCard,
   PersonRole,
@@ -407,13 +408,51 @@ export function removePersonFromCardInSlot(
 }
 
 /**
+ * Removes clients whose day has ended (`endsDay` appointment with `startTime <= slot.startTime`)
+ * from any timed non-`plan_info` slot cards in `slotEntries`.
+ */
+export function pruneEndedClientsFromSlotEntries(
+  template: Template,
+  slotEntries: Record<string, AssociationCard[]>,
+  specialAppointments: AssociationCard[]
+): Record<string, AssociationCard[]> {
+  const slotsById = new Map(template.slots.map((s) => [s.id, s]));
+  let changed = false;
+  const next: Record<string, AssociationCard[]> = {};
+
+  for (const [slotId, cards] of Object.entries(slotEntries)) {
+    const slot = slotsById.get(slotId);
+    if (!slot || !slot.startTime || slot.section === 'plan_info') {
+      next[slotId] = cards;
+      continue;
+    }
+
+    const updatedCards = cards.map((card) => {
+      const filtered = card.clientIds.filter(
+        (cid) => !hasClientEndedDayBeforeSlot(slot, cid, specialAppointments)
+      );
+      if (filtered.length !== card.clientIds.length) {
+        changed = true;
+        return { ...card, clientIds: filtered };
+      }
+      return card;
+    });
+
+    next[slotId] = updatedCards;
+  }
+
+  return changed ? next : slotEntries;
+}
+
+/**
  * Strips absent people and omits untouched prefilled staff-only cards in activity slots before publishing.
  */
 export function cleanSlotEntriesForPublish(
   template: Template,
   slotEntries: Record<string, AssociationCard[]>,
   presentStaffIds: string[],
-  presentClientIds: string[]
+  presentClientIds: string[],
+  specialAppointments: AssociationCard[] = []
 ): Record<string, AssociationCard[]> {
   const presentStaffSet = new Set(presentStaffIds);
   const presentClientSet = new Set(presentClientIds);
@@ -422,6 +461,8 @@ export function cleanSlotEntriesForPublish(
   const cleaned: Record<string, AssociationCard[]> = {};
   for (const [slotId, cards] of Object.entries(slotEntries)) {
     const slot = slotsById.get(slotId);
+    const checkEndsDay =
+      Boolean(slot?.startTime) && slot?.section !== 'plan_info';
     const mapped = cards.map((card) => {
       if (slot?.slotType === 'duty') {
         return {
@@ -440,7 +481,12 @@ export function cleanSlotEntriesForPublish(
       return {
         ...card,
         staffIds: card.staffIds.filter((id) => presentStaffSet.has(id)),
-        clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
+        clientIds: card.clientIds.filter(
+          (id) =>
+            presentClientSet.has(id) &&
+            (!checkEndsDay ||
+              !hasClientEndedDayBeforeSlot(slot!, id, specialAppointments))
+        ),
       };
     });
 

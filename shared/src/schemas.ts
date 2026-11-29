@@ -232,6 +232,7 @@ export const AssociationCardSchema = z.object({
   startTime: TimeStringSchema.optional(),
   endTime: TimeStringSchema.optional(),
   label: z.string().max(120).optional(),
+  endsDay: z.boolean().optional(),
 });
 export type AssociationCard = z.infer<typeof AssociationCardSchema>;
 
@@ -344,6 +345,7 @@ export const EmbeddedAppointmentSchema = z.object({
   startTime: z.string().optional(),
   endTime: z.string().optional(),
   label: z.string().optional(),
+  endsDay: z.boolean().optional(),
   symbols: z.array(ProjectedSymbolSchema),
 });
 export type EmbeddedAppointment = z.infer<typeof EmbeddedAppointmentSchema>;
@@ -362,6 +364,7 @@ export const ProjectedCardSchema = z.object({
   startTime: z.string().optional(),
   endTime: z.string().optional(),
   label: z.string().optional(),
+  endsDay: z.boolean().optional(),
   isSpecialAppointment: z.boolean().optional(),
 });
 export type ProjectedCard = z.infer<typeof ProjectedCardSchema>;

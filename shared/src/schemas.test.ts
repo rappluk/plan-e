@@ -13,6 +13,7 @@ import {
   buildChronologyTimeline,
   classifyAppointmentOverlap,
   getClientSlotAppointmentState,
+  hasClientEndedDayBeforeSlot,
 } from './appointmentOverlap.js';
 import {
   assignClientToCardInSlot,
@@ -25,6 +26,7 @@ import {
   getInitialWizardStepIndex,
   isCardConfiguredForSlot,
   isSlotConfigured,
+  pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
   setCardSymbolByRole,
   slotAcceptsPeople,
@@ -1244,5 +1246,125 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     expect(cleanedAppts.map((a) => a.id)).toEqual(['a1', 'a2']);
     expect(cleanedAppts[1].staffIds).toEqual([]);
     expect(cleanedAppts[1].clientIds).toEqual(['c1']);
+  });
+
+  it('detects endsDay appointments and strips ended clients from subsequent timed slots on publish', () => {
+    const appts = [
+      {
+        id: 'appt-early-leave',
+        symbols: [{ symbolId: 'sym-rest', role: 'primary' as const }],
+        staffIds: [],
+        clientIds: ['c1'],
+        startTime: '13:30',
+        endsDay: true,
+      },
+      {
+        id: 'appt-normal',
+        symbols: [{ symbolId: 'sym-physio', role: 'primary' as const }],
+        staffIds: [],
+        clientIds: ['c2'],
+        startTime: '10:00',
+        endTime: '11:00',
+        endsDay: false,
+      },
+    ];
+
+    expect(hasClientEndedDayBeforeSlot({ startTime: '10:00' }, 'c1', appts)).toBe(false);
+    expect(hasClientEndedDayBeforeSlot({ startTime: '13:30' }, 'c1', appts)).toBe(true);
+    expect(hasClientEndedDayBeforeSlot({ startTime: '14:00' }, 'c1', appts)).toBe(true);
+    expect(hasClientEndedDayBeforeSlot({ startTime: '14:00' }, 'c2', appts)).toBe(false);
+
+    const tpl = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: true,
+      slots: [
+        {
+          id: 'slot-forenoon',
+          templateId: 'tpl-1',
+          section: 'chronology' as const,
+          sortOrder: 1,
+          startTime: '10:00',
+          endTime: '12:00',
+          timeLabel: null,
+          title: 'Vormittag',
+          slotType: 'activity_group' as const,
+          fillMode: 'prompt_daily' as const,
+          fixedSymbolId: null,
+          dutyId: null,
+          targetClientIds: [],
+        },
+        {
+          id: 'slot-afternoon',
+          templateId: 'tpl-1',
+          section: 'chronology' as const,
+          sortOrder: 2,
+          startTime: '14:00',
+          endTime: '16:00',
+          timeLabel: null,
+          title: 'Nachmittag',
+          slotType: 'activity_group_alt' as const,
+          fillMode: 'prompt_daily' as const,
+          fixedSymbolId: null,
+          dutyId: null,
+          targetClientIds: [],
+        },
+      ],
+    };
+
+    const cleaned = cleanSlotEntriesForPublish(
+      tpl,
+      {
+        'slot-forenoon': [
+          {
+            id: 'g1',
+            symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1', 'c2'],
+          },
+        ],
+        'slot-afternoon': [
+          {
+            id: 'g2',
+            symbols: [{ symbolId: 'sym-games', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1', 'c2'],
+          },
+        ],
+      },
+      ['s1'],
+      ['c1', 'c2'],
+      appts
+    );
+
+    expect(cleaned['slot-forenoon'][0].clientIds).toEqual(['c1', 'c2']);
+    expect(cleaned['slot-afternoon'][0].clientIds).toEqual(['c2']);
+
+    // Retroactive pruning helper removes c1 immediately from slot-afternoon while keeping slot-forenoon
+    const pruned = pruneEndedClientsFromSlotEntries(
+      tpl,
+      {
+        'slot-forenoon': [
+          {
+            id: 'g1',
+            symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1', 'c2'],
+          },
+        ],
+        'slot-afternoon': [
+          {
+            id: 'g2',
+            symbols: [{ symbolId: 'sym-games', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1', 'c2'],
+          },
+        ],
+      },
+      appts
+    );
+    expect(pruned['slot-forenoon'][0].clientIds).toEqual(['c1', 'c2']);
+    expect(pruned['slot-afternoon'][0].clientIds).toEqual(['c2']);
   });
 });

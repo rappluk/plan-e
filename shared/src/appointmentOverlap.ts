@@ -84,6 +84,27 @@ export function getClientSlotAppointmentState(
 }
 
 /**
+ * Returns true if the client has an `endsDay` special appointment whose startTime
+ * is at or before this chronology slot's startTime (so they should not appear
+ * in activity pools from that time onward).
+ */
+export function hasClientEndedDayBeforeSlot(
+  slot: Pick<TemplateSlot, 'startTime'>,
+  clientId: string,
+  specialAppointments: AssociationCard[]
+): boolean {
+  if (!slot.startTime) return false;
+  const slotStartMins = timeToMinutes(slot.startTime);
+  return specialAppointments.some(
+    (appt) =>
+      appt.endsDay === true &&
+      appt.clientIds.includes(clientId) &&
+      Boolean(appt.startTime) &&
+      slotStartMins >= timeToMinutes(appt.startTime!)
+  );
+}
+
+/**
  * Interleaves between-slot special appointments (those with `'none'` overlap
  * against every timed chronology slot) in chronological order between slots.
  */
