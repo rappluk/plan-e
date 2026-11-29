@@ -109,7 +109,7 @@ function DraggableAssignedStaff({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-staff:${slotId}:${cardId}:${person.id}`,
-    data: { person },
+    data: { person, sourceCardId: cardId },
   });
 
   return (
@@ -1002,7 +1002,10 @@ export function PlanningWizardPage() {
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragPerson(null);
-    const person = event.active.data.current?.person as Person | undefined;
+    const activeData = event.active.data.current as
+      | { person?: Person; sourceCardId?: string }
+      | undefined;
+    const person = activeData?.person;
     const dropData = event.over?.data.current as
       | { slotId: string; cardId: string; acceptRole: PersonRole }
       | undefined;
@@ -1014,12 +1017,16 @@ export function PlanningWizardPage() {
     setSlotEntries((prev) => {
       const slotCards = prev[dropData.slotId] ?? [];
       if (person.role === 'staff') {
+        const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
+        if (!targetSlot) return prev;
         return {
           ...prev,
           [dropData.slotId]: assignStaffToCardInSlot(
+            targetSlot,
             slotCards,
             dropData.cardId,
-            person.id
+            person.id,
+            activeData?.sourceCardId
           ),
         };
       }
@@ -1547,6 +1554,7 @@ export function PlanningWizardPage() {
                           setSlotEntries((prev) => ({
                             ...prev,
                             [slot.id]: assignStaffToCardInSlot(
+                              slot,
                               prev[slot.id] ?? [],
                               card.id,
                               staffId
