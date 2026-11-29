@@ -1,15 +1,21 @@
 import type {
   BootstrapPayload,
+  CreateDutyInput,
   CreateLibraryInput,
   CreatePersonInput,
   DailyPlan,
   DisplayRenderPayload,
+  Duty,
+  DutyAutoAssignInput,
+  DutyAutoAssignResult,
+  DutyHistoryResponse,
   Person,
   RecordSymbolUsageInput,
   SaveDailyPlanInput,
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
+  UpdateDutyInput,
   UpdateLibraryInput,
   UpdatePersonInput,
   UpdateSymbolInput,
@@ -278,4 +284,58 @@ export async function fetchDisplayRender(
   const qs = date ? `?date=${encodeURIComponent(date)}` : '';
   const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}/render${qs}`);
   return checkJson<DisplayRenderPayload>(res);
+}
+
+// Duties
+export async function fetchDuties(): Promise<Duty[]> {
+  const res = await fetch('/api/duties');
+  return checkJson<Duty[]>(res);
+}
+
+export async function createDuty(input: CreateDutyInput): Promise<Duty> {
+  const res = await fetch('/api/duties', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<Duty>(res);
+}
+
+export async function updateDuty(id: string, input: UpdateDutyInput): Promise<Duty> {
+  const res = await fetch(`/api/duties/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<Duty>(res);
+}
+
+export async function deleteDuty(id: string): Promise<void> {
+  const res = await fetch(`/api/duties/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
+export async function fetchDutyHistory(
+  id: string,
+  beforeDate?: string
+): Promise<DutyHistoryResponse> {
+  const qs = beforeDate ? `?beforeDate=${encodeURIComponent(beforeDate)}` : '';
+  const res = await fetch(`/api/duties/${encodeURIComponent(id)}/history${qs}`);
+  return checkJson<DutyHistoryResponse>(res);
+}
+
+export async function autoAssignDuty(
+  id: string,
+  input: DutyAutoAssignInput
+): Promise<DutyAutoAssignResult> {
+  const res = await fetch(`/api/duties/${encodeURIComponent(id)}/auto-assign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<DutyAutoAssignResult>(res);
 }

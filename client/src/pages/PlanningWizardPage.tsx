@@ -17,6 +17,8 @@ import {
 import type {
   AssociationCard,
   BootstrapPayload,
+  Duty,
+  DutyAutoAssignMode,
   Person,
   PersonRole,
   SlotSection,
@@ -29,14 +31,19 @@ import {
   assignPersonToNewCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
+  classifyAppointmentOverlap,
   cleanSlotEntriesForPublish,
+  cleanSpecialAppointmentsForPublish,
   ensureSlotEntriesForTemplate,
+  getClientSlotAppointmentState,
   getInitialWizardStepIndex,
   isCardConfiguredForSlot,
   isSlotConfigured,
   removePersonFromCardInSlot,
+  setCardSymbolByRole,
   slotAcceptsPeople,
   syncSlotEntriesForStaffToggle,
+  timeToMinutes,
 } from '@plan-e/shared';
 import {
   AlertCircle,
@@ -46,9 +53,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   ImagePlus,
+  Pencil,
   Plus,
   Send,
+  Shuffle,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
@@ -59,7 +70,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
-import { fetchBootstrap, saveDailyPlan } from '../lib/api';
+import {
+  autoAssignDuty,
+  fetchBootstrap,
+  fetchDutyHistory,
+  saveDailyPlan,
+} from '../lib/api';
 
 const TRASH_DROPPABLE_ID = 'wizard-trash-dropzone';
 
@@ -81,15 +97,28 @@ function makeCardId(): string {
 function DraggablePersonChip({
   person,
   unassignedWarning,
+  dimmed = false,
+  badgeText,
+  badgeTone = 'amber',
 }: {
   person: Person;
   unassignedWarning?: boolean;
+  dimmed?: boolean;
+  badgeText?: string;
+  badgeTone?: 'amber' | 'slate' | 'rose';
 }) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `person:${person.id}`,
     data: { person },
   });
+
+  const badgeStyles =
+    badgeTone === 'rose'
+      ? 'border-rose-200 bg-rose-50 text-rose-800'
+      : badgeTone === 'slate'
+        ? 'border-slate-200 bg-slate-100 text-slate-700'
+        : 'border-amber-300 bg-amber-50 text-amber-900';
 
   // Intentionally no CSS transform or transition on source chip:
   // <DragOverlay> renders the floating card at 1:1 cursor speed with zero lag.
@@ -100,8 +129,8 @@ function DraggablePersonChip({
       {...attributes}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-      className={`touch-drag-item relative inline-flex cursor-grab active:cursor-grabbing ${
-        isDragging ? 'opacity-35 scale-95' : ''
+      className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
+        isDragging ? 'opacity-35 scale-95' : dimmed ? 'opacity-55' : ''
       }`}
     >
       <PersonAvatar person={person} size="sm" />
@@ -113,6 +142,14 @@ function DraggablePersonChip({
           <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
+      {badgeText && (
+        <span
+          title={badgeText}
+          className={`w-full truncate rounded-md border px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
+        >
+          {badgeText}
+        </span>
+      )}
     </div>
   );
 }
@@ -122,11 +159,13 @@ function DraggableAssignedPerson({
   cardId,
   person,
   onRemove,
+  extraBadges,
 }: {
   slotId: string;
   cardId: string;
   person: Person;
   onRemove: () => void;
+  extraBadges?: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
@@ -140,11 +179,12 @@ function DraggableAssignedPerson({
       {...attributes}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-      className={`touch-drag-item inline-flex cursor-grab active:cursor-grabbing ${
+      className={`touch-drag-item inline-flex flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
       <PersonAvatar person={person} size="sm" onRemove={onRemove} />
+      {extraBadges}
     </div>
   );
 }
@@ -197,6 +237,7 @@ function RoleDropZone({
   grow = false,
   onRemovePerson,
   onQuickAssign,
+  renderPersonBadges,
 }: {
   slotId: string;
   cardId: string;
@@ -208,6 +249,7 @@ function RoleDropZone({
   grow?: boolean;
   onRemovePerson: (personId: string) => void;
   onQuickAssign: (personId: string) => void;
+  renderPersonBadges?: (person: Person) => ReactNode;
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
@@ -319,6 +361,7 @@ function RoleDropZone({
             cardId={cardId}
             person={person}
             onRemove={() => onRemovePerson(person.id)}
+            extraBadges={renderPersonBadges?.(person)}
           />
         ))}
 
@@ -371,26 +414,34 @@ function RoleDropZone({
 function AssociationCardEditor({
   slotId,
   card,
+  supportsAlternative,
   symbolsById,
   presentStaff,
   presentClients,
+  partialAppointmentsByClientId,
   activeDragRole,
   activeDragSourceCardId,
   canRemove,
   onPickSymbol,
+  onPickAlternative,
+  onClearAlternative,
   onAssignStaff,
   onUpdateCard,
   onRemoveCard,
 }: {
   slotId: string;
   card: AssociationCard;
+  supportsAlternative: boolean;
   symbolsById: Map<string, SymbolItem>;
   presentStaff: Person[];
   presentClients: Person[];
+  partialAppointmentsByClientId: Map<string, AssociationCard[]>;
   activeDragRole: PersonRole | null;
   activeDragSourceCardId: string | null;
   canRemove: boolean;
   onPickSymbol: () => void;
+  onPickAlternative: () => void;
+  onClearAlternative: () => void;
   onAssignStaff: (staffId: string) => void;
   onUpdateCard: (next: AssociationCard) => void;
   onRemoveCard: () => void;
@@ -407,6 +458,8 @@ function AssociationCardEditor({
 
   const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
+  const altSymbolId = card.symbols.find((s) => s.role === 'alternative')?.symbolId;
+  const altSymbol = altSymbolId ? symbolsById.get(altSymbolId) : undefined;
 
   const staffMap = useMemo(
     () => new Map(presentStaff.map((p) => [p.id, p])),
@@ -451,33 +504,107 @@ function AssociationCardEditor({
       )}
 
       <div className="flex flex-1 flex-col gap-2">
-        {/* Prominent Visual Symbol Button */}
-        <button
-          type="button"
-          onClick={onPickSymbol}
-          className="flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center transition hover:border-blue-500 hover:bg-blue-50"
-        >
-          {primarySymbol ? (
-            <>
-              <img
-                src={primarySymbol.imageUrl}
-                alt={primarySymbol.label}
-                draggable={false}
-                className="pointer-events-none h-14 w-14 select-none object-contain"
-              />
-              <span className="line-clamp-1 text-xs font-black text-slate-900">
-                {primarySymbol.label}
-              </span>
-            </>
-          ) : (
-            <>
-              <ImagePlus className="h-7 w-7 text-slate-400" />
-              <span className="text-xs font-bold text-slate-600">
-                {t('wizard.pickSymbol')}
-              </span>
-            </>
-          )}
-        </button>
+        {/* Prominent Visual Symbol Button(s) */}
+        {supportsAlternative ? (
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={onPickSymbol}
+              className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-1.5 text-center transition hover:border-blue-500 hover:bg-blue-50"
+            >
+              {primarySymbol ? (
+                <>
+                  <img
+                    src={primarySymbol.imageUrl}
+                    alt={primarySymbol.label}
+                    draggable={false}
+                    className="pointer-events-none h-12 w-12 select-none object-contain"
+                  />
+                  <span className="line-clamp-1 text-[11px] font-black text-slate-900">
+                    {primarySymbol.label}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="h-6 w-6 text-slate-400" />
+                  <span className="text-[11px] font-bold text-slate-600">
+                    {t('wizard.primaryActivityLabel')}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={onPickAlternative}
+                className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50"
+              >
+                {altSymbol ? (
+                  <>
+                    <img
+                      src={altSymbol.imageUrl}
+                      alt={altSymbol.label}
+                      draggable={false}
+                      className="pointer-events-none h-12 w-12 select-none object-contain"
+                    />
+                    <span className="line-clamp-1 text-[11px] font-black text-amber-950">
+                      {altSymbol.label}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="h-6 w-6 text-amber-500" />
+                    <span className="text-[11px] font-bold text-amber-900">
+                      {t('wizard.pickAlternative')}
+                    </span>
+                  </>
+                )}
+              </button>
+              {altSymbol && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearAlternative();
+                  }}
+                  title={t('wizard.clearAlternative')}
+                  aria-label={t('wizard.clearAlternative')}
+                  className="absolute -top-1.5 -left-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-white text-xs font-bold text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onPickSymbol}
+            className="flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center transition hover:border-blue-500 hover:bg-blue-50"
+          >
+            {primarySymbol ? (
+              <>
+                <img
+                  src={primarySymbol.imageUrl}
+                  alt={primarySymbol.label}
+                  draggable={false}
+                  className="pointer-events-none h-14 w-14 select-none object-contain"
+                />
+                <span className="line-clamp-1 text-xs font-black text-slate-900">
+                  {primarySymbol.label}
+                </span>
+              </>
+            ) : (
+              <>
+                <ImagePlus className="h-7 w-7 text-slate-400" />
+                <span className="text-xs font-bold text-slate-600">
+                  {t('wizard.pickSymbol')}
+                </span>
+              </>
+            )}
+          </button>
+        )}
 
         {/* Strictly Separated Staff Pool (Top) & Client Pool (Bottom) */}
         <RoleDropZone
@@ -521,7 +648,626 @@ function AssociationCardEditor({
               onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
             }
           }}
+          renderPersonBadges={(person) => {
+            const partials = partialAppointmentsByClientId.get(person.id) ?? [];
+            if (partials.length === 0) return null;
+            return (
+              <div className="flex w-22 flex-col gap-0.5">
+                {partials.map((appt) => {
+                  const symId = appt.symbols[0]?.symbolId;
+                  const sym = symId ? symbolsById.get(symId) : undefined;
+                  const text = `${appt.startTime ?? ''} ${appt.label || sym?.label || ''}`.trim();
+                  return (
+                    <span
+                      key={appt.id}
+                      title={text}
+                      className="truncate rounded-md border border-amber-300 bg-amber-50 px-1 py-0.5 text-center text-[10px] font-extrabold text-amber-900"
+                    >
+                      {text}
+                    </span>
+                  );
+                })}
+              </div>
+            );
+          }}
         />
+      </div>
+    </div>
+  );
+}
+
+function DutySlotEditor({
+  slot,
+  duty,
+  card,
+  symbolsById,
+  presentClients,
+  activeDragRole,
+  autoFillBadge,
+  shortfall,
+  busyMode,
+  onSuggest,
+  onUpdateCard,
+}: {
+  slot: TemplateSlot;
+  duty?: Duty;
+  card: AssociationCard;
+  symbolsById: Map<string, SymbolItem>;
+  presentClients: Person[];
+  activeDragRole: PersonRole | null;
+  autoFillBadge: boolean;
+  shortfall: boolean;
+  busyMode: DutyAutoAssignMode | null;
+  onSuggest: (mode: DutyAutoAssignMode) => void;
+  onUpdateCard: (next: AssociationCard) => void;
+}) {
+  const { t } = useTranslation();
+
+  const { isOver, setNodeRef } = useDroppable({
+    id: `drop-card:${slot.id}:${card.id}`,
+    data: { kind: 'card', slotId: slot.id, cardId: card.id } satisfies WizardDropData,
+  });
+
+  const isCardOver = isOver && activeDragRole === 'client';
+  const symbolId =
+    duty?.symbolId ??
+    card.symbols.find((s) => s.role === 'primary')?.symbolId ??
+    slot.fixedSymbolId;
+  const dutySym = symbolId ? symbolsById.get(symbolId) : undefined;
+  const targetCount = duty?.assigneeCount ?? 1;
+  const excludedSet = useMemo(
+    () => new Set(duty?.excludedClientIds ?? []),
+    [duty?.excludedClientIds]
+  );
+
+  const clientMap = useMemo(
+    () => new Map(presentClients.map((p) => [p.id, p])),
+    [presentClients]
+  );
+  const assignedClients = card.clientIds
+    .map((id) => clientMap.get(id))
+    .filter((p): p is Person => Boolean(p));
+  const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
+  const capacityMet = assignedClients.length >= targetCount;
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded-3xl border-2 p-5 shadow-xs transition-colors ${
+        isCardOver
+          ? 'border-blue-500 bg-sky-50/40 ring-2 ring-blue-400/70'
+          : 'border-teal-200 bg-white'
+      }`}
+    >
+      <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border-2 border-teal-300 bg-teal-50/60 p-2">
+            {dutySym ? (
+              <img
+                src={dutySym.imageUrl}
+                alt={dutySym.label}
+                draggable={false}
+                className="pointer-events-none h-20 w-20 select-none object-contain"
+              />
+            ) : (
+              <ClipboardCheck className="h-10 w-10 text-teal-600" />
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-black text-slate-900">
+              {duty?.name ?? slot.title}
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
+                  capacityMet
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {t('wizard.dutyCapacityCounter', {
+                  assigned: assignedClients.length,
+                  target: targetCount,
+                })}
+              </span>
+              {autoFillBadge && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-3 py-0.5 text-xs font-extrabold text-teal-900">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {t('wizard.dutyAutoFilledBadge')}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busyMode !== null}
+            onClick={() => onSuggest('longest_since')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-sm font-extrabold text-teal-900 transition hover:bg-teal-100 disabled:opacity-50"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>{t('wizard.dutyAutoSuggestBtn')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={busyMode !== null}
+            onClick={() => onSuggest('random')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Shuffle className="h-4 w-4" />
+            <span>{t('wizard.dutyRandomBtn')}</span>
+          </button>
+        </div>
+      </div>
+
+      {shortfall && assignedClients.length < targetCount && (
+        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900">
+          {t('wizard.dutyShortfallHint', {
+            assigned: assignedClients.length,
+            target: targetCount,
+          })}
+        </div>
+      )}
+
+      <RoleDropZone
+        slotId={slot.id}
+        cardId={card.id}
+        acceptRole="client"
+        activeDragRole={activeDragRole}
+        isCardOver={isCardOver}
+        assignedPeople={assignedClients}
+        availablePeople={availableClients}
+        onRemovePerson={(pid) =>
+          onUpdateCard({
+            ...card,
+            staffIds: [],
+            clientIds: card.clientIds.filter((id) => id !== pid),
+          })
+        }
+        onQuickAssign={(pid) => {
+          if (pid && !card.clientIds.includes(pid)) {
+            onUpdateCard({
+              ...card,
+              staffIds: [],
+              clientIds: [...card.clientIds, pid],
+            });
+          }
+        }}
+        renderPersonBadges={(person) =>
+          excludedSet.has(person.id) ? (
+            <span className="w-22 truncate rounded-md border border-rose-300 bg-rose-50 px-1 py-0.5 text-center text-[10px] font-extrabold text-rose-800">
+              {t('wizard.dutyExcludedOverride')}
+            </span>
+          ) : null
+        }
+      />
+    </div>
+  );
+}
+
+function addMinutesToTime(hhmm: string, deltaMinutes: number): string {
+  const mins = Math.min(23 * 60 + 59, timeToMinutes(hhmm) + deltaMinutes);
+  const h = String(Math.floor(mins / 60)).padStart(2, '0');
+  const m = String(mins % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function SpecialAppointmentsStep({
+  appointments,
+  draftSymbolId,
+  onSetDraftSymbolId,
+  onOpenSymbolPicker,
+  presentClients,
+  allClientsById,
+  chronologySlots,
+  symbolsById,
+  onChangeAppointments,
+}: {
+  appointments: AssociationCard[];
+  draftSymbolId: string | null;
+  onSetDraftSymbolId: (id: string | null) => void;
+  onOpenSymbolPicker: () => void;
+  presentClients: Person[];
+  allClientsById: Map<string, Person>;
+  chronologySlots: TemplateSlot[];
+  symbolsById: Map<string, SymbolItem>;
+  onChangeAppointments: (next: AssociationCard[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [startTime, setStartTime] = useState('14:00');
+  const [endTime, setEndTime] = useState('');
+  const [label, setLabel] = useState('');
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const presentSet = useMemo(
+    () => new Set(presentClients.map((c) => c.id)),
+    [presentClients]
+  );
+  const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
+
+  const sortedAppointments = useMemo(
+    () =>
+      appointments
+        .slice()
+        .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? '')),
+    [appointments]
+  );
+
+  const resetForm = () => {
+    setEditingId(null);
+    setStartTime('14:00');
+    setEndTime('');
+    setLabel('');
+    setSelectedClientIds([]);
+    setFormError(null);
+    onSetDraftSymbolId('sym-physio');
+  };
+
+  const toggleClient = (cid: string) => {
+    setSelectedClientIds((prev) =>
+      prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]
+    );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (!startTime || selectedClientIds.length === 0) return;
+    if (endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+      setFormError(t('wizard.appointmentEndError'));
+      return;
+    }
+    if (!draftSymbolId && !label.trim()) return;
+
+    const nextCard: AssociationCard = {
+      id: editingId ?? `appt-${Math.random().toString(36).slice(2, 10)}`,
+      symbols: draftSymbolId ? [{ symbolId: draftSymbolId, role: 'primary' }] : [],
+      staffIds: [],
+      clientIds: selectedClientIds,
+      startTime,
+      endTime: endTime || undefined,
+      label: label.trim() || undefined,
+    };
+
+    if (editingId) {
+      onChangeAppointments(
+        appointments.map((a) => (a.id === editingId ? nextCard : a))
+      );
+    } else {
+      onChangeAppointments([...appointments, nextCard]);
+    }
+    resetForm();
+  };
+
+  const startEdit = (appt: AssociationCard) => {
+    setEditingId(appt.id);
+    setStartTime(appt.startTime ?? '14:00');
+    setEndTime(appt.endTime ?? '');
+    setLabel(appt.label ?? '');
+    setSelectedClientIds(appt.clientIds);
+    setFormError(null);
+    onSetDraftSymbolId(appt.symbols[0]?.symbolId ?? null);
+  };
+
+  const canSubmit =
+    Boolean(startTime) &&
+    selectedClientIds.length > 0 &&
+    (Boolean(draftSymbolId) || Boolean(label.trim()));
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm font-medium text-slate-600">
+        {t('wizard.appointmentsSubtitle')}
+      </p>
+
+      {/* Add / Edit Appointment Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-4 rounded-3xl border-2 border-amber-300 bg-white p-5 shadow-xs"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-black text-slate-900">
+            {editingId
+              ? t('wizard.appointmentEditTitle')
+              : t('wizard.appointmentAddTitle')}
+          </h2>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-xl border border-slate-300 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              {t('common.cancel')}
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-4 md:flex-row md:items-start">
+          <button
+            type="button"
+            onClick={onOpenSymbolPicker}
+            className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 md:w-36"
+          >
+            {draftSym ? (
+              <>
+                <img
+                  src={draftSym.imageUrl}
+                  alt={draftSym.label}
+                  className="h-20 w-20 object-contain"
+                />
+                <span className="line-clamp-1 text-xs font-black text-slate-900">
+                  {draftSym.label}
+                </span>
+              </>
+            ) : (
+              <>
+                <ImagePlus className="h-8 w-8 text-amber-600" />
+                <span className="text-xs font-bold text-amber-900">
+                  {t('wizard.pickSymbol')}
+                </span>
+              </>
+            )}
+          </button>
+
+          <div className="flex-1 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                  {t('wizard.appointmentStartLabel')}
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                    {t('wizard.appointmentEndLabel')}
+                  </label>
+                  {endTime && (
+                    <button
+                      type="button"
+                      onClick={() => setEndTime('')}
+                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                    >
+                      {t('wizard.appointmentClearEnd')}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[
+                    { label: '+15m', mins: 15 },
+                    { label: '+30m', mins: 30 },
+                    { label: '+1h', mins: 60 },
+                    { label: '+2h', mins: 120 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setEndTime(addMinutesToTime(startTime || '14:00', preset.mins))
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                {t('wizard.appointmentLabelLabel')}
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder={t('wizard.appointmentLabelPlaceholder')}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+            {t('wizard.appointmentClientsLabel')}
+          </div>
+          {presentClients.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
+              {t('people.noClientsYet')}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
+              {presentClients.map((client) => {
+                const selected = selectedClientIds.includes(client.id);
+                return (
+                  <button
+                    key={client.id}
+                    type="button"
+                    onClick={() => toggleClient(client.id)}
+                    className={`rounded-2xl p-1 transition ${
+                      selected
+                        ? 'bg-blue-100 ring-2 ring-blue-600'
+                        : 'opacity-70 hover:bg-white hover:opacity-100'
+                    }`}
+                  >
+                    <PersonAvatar person={client} size="sm" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {formError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
+            {formError}
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-45"
+          >
+            <Plus className="h-4 w-4" />
+            <span>
+              {editingId
+                ? t('wizard.appointmentSaveBtn')
+                : t('wizard.appointmentAddBtn')}
+            </span>
+          </button>
+        </div>
+      </form>
+
+      {/* Scheduled Appointments List */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-extrabold tracking-wider text-slate-500 uppercase">
+          {t('wizard.appointmentListTitle', { count: sortedAppointments.length })}
+        </h3>
+
+        {sortedAppointments.length === 0 ? (
+          <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            {t('wizard.appointmentEmptyList')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {sortedAppointments.map((appt) => {
+              const symId = appt.symbols[0]?.symbolId;
+              const sym = symId ? symbolsById.get(symId) : undefined;
+              const hasAbsent = appt.clientIds.some((cid) => !presentSet.has(cid));
+
+              const overlaps = chronologySlots
+                .map((slot) => ({
+                  slot,
+                  kind: classifyAppointmentOverlap(
+                    slot.startTime,
+                    slot.endTime,
+                    appt.startTime,
+                    appt.endTime
+                  ),
+                }))
+                .filter((x) => x.kind !== 'none');
+
+              return (
+                <div
+                  key={appt.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center"
+                >
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-black text-white tabular-nums">
+                      {appt.startTime}
+                      {appt.endTime ? ` – ${appt.endTime}` : ''}
+                    </div>
+                    {sym && (
+                      <img
+                        src={sym.imageUrl}
+                        alt={sym.label}
+                        className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 p-1 object-contain"
+                      />
+                    )}
+                    <div className="space-y-1">
+                      <div className="text-base font-black text-slate-900">
+                        {appt.label || sym?.label || t('display.specialAppointmentBadge')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {overlaps.length === 0 ? (
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                            {t('wizard.appointmentOverlapBetween')}
+                          </span>
+                        ) : (
+                          overlaps.map(({ slot, kind }) => (
+                            <span
+                              key={slot.id}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                                kind === 'full'
+                                  ? 'bg-amber-200 text-amber-950'
+                                  : 'bg-sky-100 text-sky-900'
+                              }`}
+                            >
+                              {kind === 'full'
+                                ? t('wizard.appointmentOverlapFull', {
+                                    slot: slot.title,
+                                  })
+                                : t('wizard.appointmentOverlapPartial', {
+                                    slot: slot.title,
+                                  })}
+                            </span>
+                          ))
+                        )}
+                        {hasAbsent && (
+                          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                            {t('wizard.appointmentAbsentWarning')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {appt.clientIds.map((cid) => {
+                        const person = allClientsById.get(cid);
+                        if (!person) return null;
+                        return (
+                          <div
+                            key={cid}
+                            className={!presentSet.has(cid) ? 'opacity-45 grayscale' : ''}
+                          >
+                            <PersonAvatar person={person} size="sm" />
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(appt)}
+                        aria-label={t('wizard.editStep')}
+                        className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeAppointments(
+                            appointments.filter((a) => a.id !== appt.id)
+                          )
+                        }
+                        aria-label={t('common.delete')}
+                        className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -860,8 +1606,10 @@ const SECTION_BADGE_STYLES: Record<SlotSection, string> = {
 
 type PickerTarget =
   | { mode: 'assoc_primary'; slotId: string; cardId: string }
+  | { mode: 'assoc_alternative'; slotId: string; cardId: string }
   | { mode: 'meal_add_food'; slotId: string; cardId: string }
-  | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number };
+  | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number }
+  | { mode: 'appointment_draft' };
 
 interface ActiveDragItem {
   person: Person;
@@ -881,6 +1629,21 @@ export function PlanningWizardPage() {
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
   const [slotEntries, setSlotEntries] = useState<Record<string, AssociationCard[]>>({});
+  const [specialAppointments, setSpecialAppointments] = useState<AssociationCard[]>([]);
+  const [appointmentDraftSymbolId, setAppointmentDraftSymbolId] = useState<string | null>(
+    'sym-physio'
+  );
+  const [dutyLastAssignedByDutyId, setDutyLastAssignedByDutyId] = useState<
+    Record<string, Record<string, string | null>>
+  >({});
+  const [dutyMetaBySlotId, setDutyMetaBySlotId] = useState<
+    Record<string, { autoFilled: boolean; shortfall: boolean }>
+  >({});
+  const [dutyBusyBySlotId, setDutyBusyBySlotId] = useState<
+    Record<string, DutyAutoAssignMode | null>
+  >({});
+  const autoFilledDutySlotsRef = useRef<Set<string>>(new Set());
+  const fetchedDutyHistoryRef = useRef<Set<string>>(new Set());
   const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
   const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
@@ -906,6 +1669,8 @@ export function PlanningWizardPage() {
   useEffect(() => {
     let cancelled = false;
     setReturnToReview(false);
+    autoFilledDutySlotsRef.current.clear();
+    fetchedDutyHistoryRef.current.clear();
     void (async () => {
       const data = await fetchBootstrap(routeDate);
       if (cancelled) return;
@@ -922,6 +1687,7 @@ export function PlanningWizardPage() {
       if (hasExistingTodayPlan && data.todayPlan) {
         setPresentClientIds(data.todayPlan.presentClientIds);
         setPresentStaffIds(data.todayPlan.presentStaffIds);
+        setSpecialAppointments(data.todayPlan.specialAppointments ?? []);
         setSlotEntries(
           activeTpl
             ? ensureSlotEntriesForTemplate(
@@ -940,6 +1706,7 @@ export function PlanningWizardPage() {
           data.people.filter((p) => p.role === 'client').map((p) => p.id)
         );
         setPresentStaffIds(initialStaffIds);
+        setSpecialAppointments([]);
         setSlotEntries(
           activeTpl
             ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
@@ -1023,6 +1790,98 @@ export function PlanningWizardPage() {
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
     [boot]
   );
+
+  const dutiesById = useMemo(
+    () => new Map((boot?.duties ?? []).map((d) => [d.id, d])),
+    [boot]
+  );
+
+  // Auto-fill Duty slots once on first entry if unplanned, and load history dates
+  useEffect(() => {
+    if (
+      !isLoaded ||
+      currentStep?.kind !== 'slot' ||
+      currentStep.slot.slotType !== 'duty' ||
+      !currentStep.slot.dutyId ||
+      !targetDate
+    ) {
+      return;
+    }
+
+    const slot = currentStep.slot;
+    const dutyId = slot.dutyId!;
+    const existingCards = slotEntries[slot.id] ?? [];
+    const hasAssignedClients = existingCards.some((c) => c.clientIds.length > 0);
+    let cancelled = false;
+
+    if (
+      !hasAssignedClients &&
+      !autoFilledDutySlotsRef.current.has(slot.id) &&
+      presentClientIds.length > 0
+    ) {
+      autoFilledDutySlotsRef.current.add(slot.id);
+      fetchedDutyHistoryRef.current.add(dutyId);
+      setDutyBusyBySlotId((prev) => ({ ...prev, [slot.id]: 'longest_since' }));
+      void autoAssignDuty(dutyId, {
+        date: targetDate,
+        presentClientIds,
+        mode: 'longest_since',
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setDutyLastAssignedByDutyId((prev) => ({
+            ...prev,
+            [dutyId]: res.lastAssignedByClientId,
+          }));
+          setDutyMetaBySlotId((prev) => ({
+            ...prev,
+            [slot.id]: { autoFilled: true, shortfall: res.shortfall },
+          }));
+          setSlotEntries((prev) => {
+            const currCards = prev[slot.id] ?? [];
+            if (currCards.some((c) => c.clientIds.length > 0)) {
+              return prev;
+            }
+            const baseCard = currCards[0] ?? {
+              id: makeCardId(),
+              symbols: slot.fixedSymbolId
+                ? [{ symbolId: slot.fixedSymbolId, role: 'primary' as const }]
+                : [],
+              staffIds: [],
+              clientIds: [],
+            };
+            return {
+              ...prev,
+              [slot.id]: [
+                {
+                  ...baseCard,
+                  staffIds: [],
+                  clientIds: res.assignedClientIds,
+                },
+              ],
+            };
+          });
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setDutyBusyBySlotId((prev) => ({ ...prev, [slot.id]: null }));
+          }
+        });
+    } else if (!fetchedDutyHistoryRef.current.has(dutyId)) {
+      fetchedDutyHistoryRef.current.add(dutyId);
+      void fetchDutyHistory(dutyId, targetDate).then((hist) => {
+        if (cancelled) return;
+        setDutyLastAssignedByDutyId((prev) => ({
+          ...prev,
+          [dutyId]: hist.lastAssignedByClientId,
+        }));
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, currentStep, targetDate, presentClientIds, slotEntries]);
 
   const allStaff = useMemo(
     () => (boot?.people ?? []).filter((p) => p.role === 'staff'),
@@ -1155,6 +2014,11 @@ export function PlanningWizardPage() {
         (s) => s.id === activeData.sourceSlotId
       );
       if (!targetSlot) return;
+      setDutyMetaBySlotId((prev) =>
+        prev[targetSlot.id]?.autoFilled
+          ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+          : prev
+      );
       setSlotEntries((prev) => ({
         ...prev,
         [targetSlot.id]: removePersonFromCardInSlot(
@@ -1173,6 +2037,12 @@ export function PlanningWizardPage() {
 
     const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
     if (!targetSlot) return;
+
+    setDutyMetaBySlotId((prev) =>
+      prev[targetSlot.id]?.autoFilled
+        ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+        : prev
+    );
 
     if (dropData.kind === 'add-group') {
       setSlotEntries((prev) => ({
@@ -1218,10 +2088,61 @@ export function PlanningWizardPage() {
   };
 
   const updateCard = (slotId: string, nextCard: AssociationCard) => {
+    setDutyMetaBySlotId((prev) =>
+      prev[slotId]?.autoFilled
+        ? { ...prev, [slotId]: { ...prev[slotId], autoFilled: false } }
+        : prev
+    );
     setSlotEntries((prev) => ({
       ...prev,
       [slotId]: (prev[slotId] ?? []).map((c) => (c.id === nextCard.id ? nextCard : c)),
     }));
+  };
+
+  const handleDutySuggest = async (
+    slot: TemplateSlot,
+    mode: DutyAutoAssignMode
+  ) => {
+    if (!slot.dutyId || !targetDate) return;
+    setDutyBusyBySlotId((prev) => ({ ...prev, [slot.id]: mode }));
+    try {
+      const res = await autoAssignDuty(slot.dutyId, {
+        date: targetDate,
+        presentClientIds,
+        mode,
+      });
+      setDutyLastAssignedByDutyId((prev) => ({
+        ...prev,
+        [slot.dutyId!]: res.lastAssignedByClientId,
+      }));
+      setDutyMetaBySlotId((prev) => ({
+        ...prev,
+        [slot.id]: { autoFilled: mode === 'longest_since', shortfall: res.shortfall },
+      }));
+      setSlotEntries((prev) => {
+        const curr = prev[slot.id] ?? [];
+        const baseCard = curr[0] ?? {
+          id: makeCardId(),
+          symbols: slot.fixedSymbolId
+            ? [{ symbolId: slot.fixedSymbolId, role: 'primary' as const }]
+            : [],
+          staffIds: [],
+          clientIds: [],
+        };
+        return {
+          ...prev,
+          [slot.id]: [
+            {
+              ...baseCard,
+              staffIds: [],
+              clientIds: res.assignedClientIds,
+            },
+          ],
+        };
+      });
+    } finally {
+      setDutyBusyBySlotId((prev) => ({ ...prev, [slot.id]: null }));
+    }
   };
 
   const addCardToSlot = (slot: TemplateSlot) => {
@@ -1264,6 +2185,10 @@ export function PlanningWizardPage() {
           presentStaffIds,
           presentClientIds
         );
+        const cleanedAppointments = cleanSpecialAppointmentsForPublish(
+          specialAppointments,
+          presentClientIds
+        );
 
         const savedPlan = await saveDailyPlan(targetDate, {
           status: 'published',
@@ -1271,7 +2196,7 @@ export function PlanningWizardPage() {
           presentClientIds,
           presentStaffIds,
           slotEntries: cleanedEntries,
-          specialAppointments: [],
+          specialAppointments: cleanedAppointments,
           confirmResetOverrides: true,
         });
         setBoot((prev) => (prev ? { ...prev, todayPlan: savedPlan } : prev));
@@ -1296,6 +2221,10 @@ export function PlanningWizardPage() {
         presentStaffIds,
         presentClientIds
       );
+      const cleanedAppointments = cleanSpecialAppointmentsForPublish(
+        specialAppointments,
+        presentClientIds
+      );
 
       await saveDailyPlan(targetDate, {
         status: 'published',
@@ -1303,7 +2232,7 @@ export function PlanningWizardPage() {
         presentClientIds,
         presentStaffIds,
         slotEntries: cleanedEntries,
-        specialAppointments: [],
+        specialAppointments: cleanedAppointments,
         confirmResetOverrides: true,
       });
       navigate('/admin');
@@ -1312,9 +2241,10 @@ export function PlanningWizardPage() {
     }
   };
 
-  const activePickerCard = pickerTarget
-    ? (slotEntries[pickerTarget.slotId] ?? []).find((c) => c.id === pickerTarget.cardId)
-    : undefined;
+  const activePickerCard =
+    pickerTarget && pickerTarget.mode !== 'appointment_draft'
+      ? (slotEntries[pickerTarget.slotId] ?? []).find((c) => c.id === pickerTarget.cardId)
+      : undefined;
 
   const isLastStep = safeStepIndex >= steps.length - 1;
   const isEditingFromReview = returnToReview && currentStep.kind !== 'review';
@@ -1322,6 +2252,10 @@ export function PlanningWizardPage() {
     currentStep.kind === 'slot' && slotAcceptsPeople(currentStep.slot.slotType);
   const staffMap = new Map(presentStaff.map((p) => [p.id, p]));
   const clientMap = new Map(presentClients.map((p) => [p.id, p]));
+  const allClientsById = new Map(allClients.map((p) => [p.id, p]));
+  const chronologySlots = activeTemplate.slots.filter(
+    (s) => s.section !== 'plan_info' && Boolean(s.startTime)
+  );
 
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50">
@@ -1388,8 +2322,13 @@ export function PlanningWizardPage() {
                       {steps.map((stepItem, idx) => {
                         const isActive = idx === safeStepIndex;
                         const configured =
-                          stepItem.kind === 'slot' &&
-                          isSlotConfigured(stepItem.slot, slotEntries[stepItem.slot.id] ?? []);
+                          (stepItem.kind === 'slot' &&
+                            isSlotConfigured(
+                              stepItem.slot,
+                              slotEntries[stepItem.slot.id] ?? []
+                            )) ||
+                          (stepItem.kind === 'special_appointments' &&
+                            specialAppointments.length > 0);
 
                         return (
                           <button
@@ -1640,10 +2579,31 @@ export function PlanningWizardPage() {
           </div>
         )}
 
+        {currentStep.kind === 'special_appointments' && (
+          <SpecialAppointmentsStep
+            appointments={specialAppointments}
+            draftSymbolId={appointmentDraftSymbolId}
+            onSetDraftSymbolId={setAppointmentDraftSymbolId}
+            onOpenSymbolPicker={() => setPickerTarget({ mode: 'appointment_draft' })}
+            presentClients={presentClients}
+            allClientsById={allClientsById}
+            chronologySlots={chronologySlots}
+            symbolsById={symbolsById}
+            onChangeAppointments={setSpecialAppointments}
+          />
+        )}
+
         {currentStep.kind === 'slot' && (() => {
           const slot = currentStep.slot;
           const cards = slotEntries[slot.id] ?? [];
           const acceptsPeople = slotAcceptsPeople(slot.slotType);
+          const isDutySlot = slot.slotType === 'duty';
+          const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+          const excludedSet = new Set(duty?.excludedClientIds ?? []);
+          const lastAssignedMap = slot.dutyId
+            ? dutyLastAssignedByDutyId[slot.dutyId] ?? {}
+            : {};
+
           const singleCard = cards[0] ?? {
             id: `${slot.slotType}-${slot.id}`,
             symbols: slot.fixedSymbolId
@@ -1652,6 +2612,23 @@ export function PlanningWizardPage() {
             staffIds: [],
             clientIds: [],
           };
+
+          const partialAppointmentsByClientId = new Map<string, AssociationCard[]>();
+          if (!isDutySlot && slot.startTime) {
+            for (const client of presentClients) {
+              const state = getClientSlotAppointmentState(
+                slot,
+                client.id,
+                specialAppointments
+              );
+              if (state.partialAppointments.length > 0) {
+                partialAppointmentsByClientId.set(
+                  client.id,
+                  state.partialAppointments
+                );
+              }
+            }
+          }
 
           const slotBody = (
             <div className="space-y-6">
@@ -1701,6 +2678,30 @@ export function PlanningWizardPage() {
                     }))
                   }
                 />
+              ) : isDutySlot ? (
+                <DutySlotEditor
+                  slot={slot}
+                  duty={duty}
+                  card={singleCard}
+                  symbolsById={symbolsById}
+                  presentClients={presentClients}
+                  activeDragRole={activeDrag?.person.role ?? null}
+                  autoFillBadge={Boolean(dutyMetaBySlotId[slot.id]?.autoFilled)}
+                  shortfall={Boolean(dutyMetaBySlotId[slot.id]?.shortfall)}
+                  busyMode={dutyBusyBySlotId[slot.id] ?? null}
+                  onSuggest={(mode) => void handleDutySuggest(slot, mode)}
+                  onUpdateCard={(next) => {
+                    setDutyMetaBySlotId((prev) =>
+                      prev[slot.id]?.autoFilled
+                        ? { ...prev, [slot.id]: { ...prev[slot.id], autoFilled: false } }
+                        : prev
+                    );
+                    setSlotEntries((prev) => ({
+                      ...prev,
+                      [slot.id]: [next],
+                    }));
+                  }}
+                />
               ) : (
                 <HorizontalGroupsTrack
                   count={cards.length}
@@ -1714,9 +2715,11 @@ export function PlanningWizardPage() {
                       <AssociationCardEditor
                         slotId={slot.id}
                         card={card}
+                        supportsAlternative={slot.slotType === 'activity_group_alt'}
                         symbolsById={symbolsById}
                         presentStaff={presentStaff}
                         presentClients={presentClients}
+                        partialAppointmentsByClientId={partialAppointmentsByClientId}
                         activeDragRole={activeDrag?.person.role ?? null}
                         activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
                         canRemove={cards.length > 1}
@@ -1726,6 +2729,19 @@ export function PlanningWizardPage() {
                             slotId: slot.id,
                             cardId: card.id,
                           })
+                        }
+                        onPickAlternative={() =>
+                          setPickerTarget({
+                            mode: 'assoc_alternative',
+                            slotId: slot.id,
+                            cardId: card.id,
+                          })
+                        }
+                        onClearAlternative={() =>
+                          updateCard(
+                            slot.id,
+                            setCardSymbolByRole(card, 'alternative', null)
+                          )
                         }
                         onAssignStaff={(staffId) => {
                           setSlotEntries((prev) => ({
@@ -1778,13 +2794,68 @@ export function PlanningWizardPage() {
                 >
                   <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
                     <div className="flex flex-wrap gap-1.5">
-                      {presentClients.map((person) => (
-                        <DraggablePersonChip
-                          key={person.id}
-                          person={person}
-                          unassignedWarning={!currentSlotAssignedClientSet.has(person.id)}
-                        />
-                      ))}
+                      {presentClients.map((person) => {
+                        if (isDutySlot) {
+                          const isExcluded = excludedSet.has(person.id);
+                          const lastDate = lastAssignedMap[person.id] ?? null;
+                          return (
+                            <DraggablePersonChip
+                              key={person.id}
+                              person={person}
+                              unassignedWarning={false}
+                              dimmed={isExcluded}
+                              badgeTone={isExcluded ? 'rose' : 'slate'}
+                              badgeText={
+                                isExcluded
+                                  ? t('duties.excludedBadge')
+                                  : lastDate
+                                    ? t('wizard.dutyLastDone', { date: lastDate })
+                                    : t('wizard.dutyNeverDone')
+                              }
+                            />
+                          );
+                        }
+
+                        const apptState = getClientSlotAppointmentState(
+                          slot,
+                          person.id,
+                          specialAppointments
+                        );
+                        const fullAppt = apptState.fullAppointments[0];
+                        const partialAppt = apptState.partialAppointments[0];
+                        const fullTimeLabel = fullAppt
+                          ? `${fullAppt.startTime ?? ''}${
+                              fullAppt.endTime ? `–${fullAppt.endTime}` : ''
+                            }`
+                          : '';
+                        const partialLabel = partialAppt
+                          ? `${partialAppt.startTime ?? ''} ${
+                              partialAppt.label ||
+                              (partialAppt.symbols[0]?.symbolId
+                                ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
+                                : '') ||
+                              ''
+                            }`.trim()
+                          : undefined;
+
+                        return (
+                          <DraggablePersonChip
+                            key={person.id}
+                            person={person}
+                            unassignedWarning={
+                              !currentSlotAssignedClientSet.has(person.id) &&
+                              !apptState.isFullOverlap
+                            }
+                            dimmed={apptState.isFullOverlap}
+                            badgeTone="amber"
+                            badgeText={
+                              apptState.isFullOverlap
+                                ? t('wizard.fullOverlapBadge', { time: fullTimeLabel })
+                                : partialLabel
+                            }
+                          />
+                        );
+                      })}
                       {presentClients.length === 0 && (
                         <span className="text-xs text-slate-500">
                           {t('people.noClientsYet')}
@@ -1865,6 +2936,87 @@ export function PlanningWizardPage() {
                 </div>
               </div>
             </section>
+
+            {/* Special Appointments Summary */}
+            {activeTemplate.enableSpecialAppointments && (() => {
+              const apptsIdx = steps.findIndex((s) => s.kind === 'special_appointments');
+              const canEditAppts = apptsIdx >= 0;
+              const sortedAppts = cleanSpecialAppointmentsForPublish(
+                specialAppointments,
+                presentClientIds
+              );
+
+              return (
+                <section
+                  onClick={canEditAppts ? () => openStepFromReview(apptsIdx) : undefined}
+                  className={`rounded-3xl border border-slate-200 bg-white p-6 shadow-xs ${
+                    canEditAppts
+                      ? 'group cursor-pointer transition hover:border-blue-400 hover:shadow-sm'
+                      : ''
+                  }`}
+                >
+                  <div className="mb-4 flex items-center justify-between gap-2">
+                    <h3 className="text-xl font-black text-slate-900">
+                      {t('wizard.stepSpecialAppointmentsShort')} ({sortedAppts.length})
+                    </h3>
+                    {canEditAppts && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openStepFromReview(apptsIdx);
+                        }}
+                        className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50 group-hover:border-blue-400 group-hover:bg-blue-50 group-hover:text-blue-700"
+                      >
+                        {t('wizard.editStep')}
+                      </button>
+                    )}
+                  </div>
+
+                  {sortedAppts.length === 0 ? (
+                    <p className="text-sm font-medium text-slate-400">
+                      {t('wizard.appointmentEmptyList')}
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {sortedAppts.map((appt) => {
+                        const symId = appt.symbols[0]?.symbolId;
+                        const sym = symId ? symbolsById.get(symId) : undefined;
+                        return (
+                          <div
+                            key={appt.id}
+                            className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-3"
+                          >
+                            <span className="rounded-xl bg-slate-900 px-3 py-1 text-xs font-black text-white tabular-nums">
+                              {appt.startTime}
+                              {appt.endTime ? `–${appt.endTime}` : ''}
+                            </span>
+                            {sym && (
+                              <img
+                                src={sym.imageUrl}
+                                alt={sym.label}
+                                className="h-10 w-10 object-contain"
+                              />
+                            )}
+                            <span className="text-sm font-extrabold text-slate-900">
+                              {appt.label || sym?.label}
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {appt.clientIds
+                                .map((cid) => clientMap.get(cid))
+                                .filter((p): p is Person => Boolean(p))
+                                .map((p) => (
+                                  <PersonAvatar key={p.id} person={p} size="sm" />
+                                ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* All Slots Summary */}
             <div className="space-y-4">
@@ -1988,6 +3140,10 @@ export function PlanningWizardPage() {
                             const primarySym = primaryId
                               ? symbolsById.get(primaryId)
                               : undefined;
+                            const altId = card.symbols.find(
+                              (s) => s.role === 'alternative'
+                            )?.symbolId;
+                            const altSym = altId ? symbolsById.get(altId) : undefined;
                             const staff = card.staffIds
                               .map((id) => staffMap.get(id))
                               .filter((p): p is Person => Boolean(p));
@@ -2009,6 +3165,18 @@ export function PlanningWizardPage() {
                                     />
                                     <span className="text-sm font-black text-slate-900">
                                       {primarySym.label}
+                                    </span>
+                                  </div>
+                                )}
+                                {altSym && (
+                                  <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
+                                    <img
+                                      src={altSym.imageUrl}
+                                      alt={altSym.label}
+                                      className="h-12 w-12 object-contain"
+                                    />
+                                    <span className="text-sm font-black text-amber-950">
+                                      {altSym.label}
                                     </span>
                                   </div>
                                 )}
@@ -2103,20 +3271,37 @@ export function PlanningWizardPage() {
         </div>
       </div>
 
-      {pickerTarget && activePickerCard && (
+      {pickerTarget && (pickerTarget.mode === 'appointment_draft' || activePickerCard) && (
         <SymbolPickerModal
           symbols={boot.symbols}
-          slotId={pickerTarget.slotId}
+          slotId={
+            pickerTarget.mode === 'appointment_draft'
+              ? undefined
+              : pickerTarget.slotId
+          }
           slotType={
-            activeTemplate.slots.find((s) => s.id === pickerTarget.slotId)?.slotType
+            pickerTarget.mode === 'appointment_draft'
+              ? undefined
+              : activeTemplate.slots.find((s) => s.id === pickerTarget.slotId)?.slotType
           }
           planDate={targetDate}
           usageStats={boot.symbolUsage}
-          initialCategory={pickerTarget.mode === 'assoc_primary' ? undefined : 'food'}
+          initialCategory={
+            pickerTarget.mode === 'appointment_draft'
+              ? 'therapy'
+              : pickerTarget.mode === 'assoc_primary' ||
+                  pickerTarget.mode === 'assoc_alternative'
+                ? undefined
+                : 'food'
+          }
           selectedSymbolId={
-            pickerTarget.mode === 'assoc_primary'
-              ? activePickerCard.symbols.find((s) => s.role === 'primary')?.symbolId
-              : undefined
+            pickerTarget.mode === 'appointment_draft'
+              ? appointmentDraftSymbolId ?? undefined
+              : pickerTarget.mode === 'assoc_primary'
+                ? activePickerCard?.symbols.find((s) => s.role === 'primary')?.symbolId
+                : pickerTarget.mode === 'assoc_alternative'
+                  ? activePickerCard?.symbols.find((s) => s.role === 'alternative')?.symbolId
+                  : undefined
           }
           onSymbolCreated={(createdSym) => {
             setBoot((prev) =>
@@ -2124,11 +3309,25 @@ export function PlanningWizardPage() {
             );
           }}
           onSelect={(sym) => {
+            if (pickerTarget.mode === 'appointment_draft') {
+              setAppointmentDraftSymbolId(sym.id);
+              setPickerTarget(null);
+              return;
+            }
+            if (!activePickerCard) {
+              setPickerTarget(null);
+              return;
+            }
             if (pickerTarget.mode === 'assoc_primary') {
-              updateCard(pickerTarget.slotId, {
-                ...activePickerCard,
-                symbols: [{ symbolId: sym.id, role: 'primary' }],
-              });
+              updateCard(
+                pickerTarget.slotId,
+                setCardSymbolByRole(activePickerCard, 'primary', sym.id)
+              );
+            } else if (pickerTarget.mode === 'assoc_alternative') {
+              updateCard(
+                pickerTarget.slotId,
+                setCardSymbolByRole(activePickerCard, 'alternative', sym.id)
+              );
             } else if (pickerTarget.mode === 'meal_add_food') {
               updateCard(pickerTarget.slotId, {
                 ...activePickerCard,

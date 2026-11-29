@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   CalendarClock,
   ChevronRight,
+  ClipboardCheck,
   Images,
   ListTodo,
   Monitor,
@@ -233,6 +234,28 @@ export function AdminDashboard() {
               </div>
             </div>
             <ChevronRight className="h-7 w-7 shrink-0 text-indigo-700 transition group-hover:translate-x-1" />
+          </Link>
+
+          {/* Duties (Dienste) Tile - Teal */}
+          <Link
+            to="/admin/duties"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-teal-500 bg-teal-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-teal-50 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm">
+                <ClipboardCheck className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-teal-200/80 px-3 py-0.5 text-xs font-extrabold text-teal-950">
+                  {t('dashboard.countDuties', { count: data.duties.length })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.dutiesTileTitle')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.dutiesTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-teal-700 transition group-hover:translate-x-1" />
           </Link>
 
           {/* Plan-Displays Tile */}
