@@ -141,25 +141,24 @@ flowchart LR
 
 ---
 
-## Phase 3: All Slot Types, Appointments-Before-Groups & Group-Level Duties
+## Phase 3: All Slot Types, Appointments-Before-Groups & Group-Level Duties (Completed)
 
-**Goal:** Expand the Planning Wizard and Projection Engine to support all slot types from `big_picture.md`: `simple_symbol`, `activity_group`, `activity_group_alt` (side-by-side rain/alternative), `Besondere Termine` (with partial-vs-full overlap logic), and group-level `Dienst-Zuweisung` (multi-client capacity, opt-out exclusions, and history-based auto-assignment).
+**Goal:** Expand the Planning Wizard and Projection Engine to support all slot types from `big_picture.md`: `simple_symbol`, `activity_group`, `activity_group_alt` (side-by-side rain/alternative), `Besondere Termine` (chronology-integrated partial/full/between-slot rendering), and group-level `Dienst-Zuweisung` (multi-client capacity, opt-out exclusions, and history-based auto-assignment).
 
-### Proposed Changes (Phase 3)
-- #### [MODIFY] `server/src/db/schema.ts` & `shared/src/schemas.ts`
-  - Add `duties` (`id`, `name`, `symbolId`, `assigneeCount`, `excludedClientIds`) and `duty_assignments` (`date`, `dutyId`, `clientId`, unique composite index).
-  - Expand `TemplateSlot.slotType`: `'simple_symbol' | 'symbol_person_assoc' | 'activity_group' | 'activity_group_alt' | 'duty'`.
-- #### [NEW] `server/src/services/dutyService.ts` & `server/src/routes/duties.ts`
-  - Duties Setup CRUD (`assigneeCount >= 1`, opt-out `excludedClientIds`).
-  - `computeAutoAssignment(date, dutyId, presentClientIds, mode: 'longest_since' | 'random')` + idempotent `duty_assignments` sync on `PUT /api/plans/:date`.
-- #### [MODIFY] `client/src/pages/PlanningWizardPage.tsx`
-  - Expand `buildWizardSteps` step handlers (`special_appointments`, `activity_group` / `activity_group_alt`, `duty`) within the per-slot step-by-step wizard flow (`1. Anwesenheit → [Tagesablauf] → [Besondere Termine] → Einzelne Chronologie- & Plan-Info-Slots Schritt für Schritt → Prüfen & Ausspielen`).
-  - Group Builder (`activity_group` / `activity_group_alt`): builds on the shared `n`-group staff prefill & additive multi-group/co-led staff helpers with dismissable groups, adding staff-less groups, full-slot appointment dimming, partial-appointment badges, and side-by-side Primary + Alternative symbol pickers.
-- #### [MODIFY] `server/src/services/projectionService.ts` & `client/src/pages/PlanDisplayPage.tsx`
-  - Partial-overlap appointment embedding directly next to/under the client's portrait inside the Group Activity card, plus side-by-side Primary + Alternative activity rendering.
-
-### Phase 3 Verification
-- Automated `vitest` tests for multi-client duty auto-assignment, opt-out exclusions, idempotent re-save, and partial-vs-full appointment overlap embedding.
+### Implemented Scope (Phase 3)
+- `@plan-e/shared`:
+  - `shared/src/appointmentOverlap.ts`: Shared `classifyAppointmentOverlap` (`none`/`partial`/`full`), `getClientSlotAppointmentState` (wizard full-overlap dimming & partial-overlap pills), and `buildChronologyTimeline` (chronological interleaving of between-slot appointments).
+  - `shared/src/schemas.ts`: Added `DutySchema`, `CreateDutyInputSchema`, `UpdateDutyInputSchema`, `DutyAssignmentRecordSchema`, `DutyAutoAssignModeSchema`, `DutyAutoAssignInputSchema`, `DutyAutoAssignResultSchema`, `DutyHistoryResponseSchema`, `ProjectedCardSchema.isSpecialAppointment`, and `BootstrapPayloadSchema.duties`.
+  - `shared/src/wizardSteps.ts`: Added `setCardSymbolByRole` (independent `'primary'` / `'alternative'` updates), `cleanSpecialAppointmentsForPublish`, and `duty` / `simple_symbol` configuration & publish cleanup rules.
+- `@plan-e/server`:
+  - `server/src/db/bootstrap.ts`: Seeded default `duty-kitchen` (*Küchendienst*) and idempotently upgraded `tpl-basic` (`enableSpecialAppointments: true`, `slot-forenoon` → `activity_group`, `slot-afternoon` → `activity_group_alt`, `slot-duty-kitchen` (`duty`, `plan_info`), and `slot-day-info` (`simple_symbol`, `plan_info`)).
+  - `server/src/services/dutyService.ts` & `server/src/routes/duties.ts`: Duties CRUD (`GET/POST/PUT/DELETE /api/duties` with `409 DUTY_IN_USE` reference guard), `GET /api/duties/:id/history`, `POST /api/duties/:id/auto-assign` (`longest_since` strictly `< date` + `random` with `excludedClientIds` & `shortfall`), idempotent `syncDutyAssignmentsForPlan` inside `PUT /api/plans/:date`, and DSGVO exclusion scrubbing in `DELETE /api/people/:id`.
+  - `server/src/services/projectionService.ts`: Live duty title/symbol projection, `partial` appointment embedding under assigned clients, `full`-slot and unembedded `partial` appointment cards (`isSpecialAppointment: true`, `staff: []`) inside timed chronology slots, and chronologically sorted `specialAppointments`.
+- `@plan-e/client`:
+  - `AdminDashboard.tsx` & `DutiesSetupPage.tsx` (`/admin/duties`): Added big teal **Dienste** tile (and narrowed Phase 4 preview tile to **Tagesabläufe**); full Duty CRUD, `assigneeCount` stepper, clickable Client exclusion grid, `409` reference display, and per-client history drawer.
+  - `PlanningWizardPage.tsx`: Added `special_appointments` step (symbol, `startTime`, optional `endTime` + duration presets, label, client multi-select, live overlap preview badges), side-by-side Primary + Alternative pickers on `activity_group_alt`, full-slot dimming (`Verplant`) & partial badges in sticky Client pool/cards, and `DutySlotEditor` with automatic `longest_since` prefill, one-click `Am längsten her` / `Zufällig`, per-client last-assigned pool badges, and badged manual exclusion overrides.
+  - `PlanDisplayPage.tsx`: 2-column responsive layout separating Chronology and `Plan-Infos & Dienste` sidebar, chronological interleaving of between-slot appointments, staff-less full-slot appointment cards inside slots, Termin-Icon + timeslot text directly below client portraits for partial overlaps, side-by-side Primary + Alternative rendering with *Bei Regen / Alternative* cue, and clean `duty` / `simple_symbol` cards.
+  - `server/src/phase3.test.ts` & `shared/src/schemas.test.ts`: Automated `vitest` suite covering overlap classification, timeline interleaving, Duties CRUD/`409` guard, multi-client `longest_since`/`random` auto-assignment, idempotent plan sync, DSGVO cleanup, and display projection.
 
 ---
 
