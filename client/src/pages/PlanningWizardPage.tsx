@@ -1581,15 +1581,21 @@ export function PlanningWizardPage() {
             </p>
 
             {/* Attendance Summary */}
-            <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+            <section
+              onClick={() => setStepIndex(0)}
+              className="group cursor-pointer rounded-3xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-blue-400 hover:shadow-sm"
+            >
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h3 className="text-xl font-black text-slate-900">
                   {t('wizard.stepAttendanceShort')}
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setStepIndex(0)}
-                  className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setStepIndex(0);
+                  }}
+                  className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50 group-hover:border-blue-400 group-hover:bg-blue-50 group-hover:text-blue-700"
                 >
                   {t('wizard.editStep')}
                 </button>
@@ -1624,11 +1630,17 @@ export function PlanningWizardPage() {
                 const cards = slotEntries[slot.id] ?? [];
                 const targetIdx = steps.findIndex((s) => s.id === `slot:${slot.id}`);
                 const configured = isSlotConfigured(slot, cards);
+                const canEdit = slot.fillMode !== 'fixed' && targetIdx >= 0;
 
                 return (
                   <section
                     key={slot.id}
-                    className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs"
+                    onClick={canEdit ? () => setStepIndex(targetIdx) : undefined}
+                    className={`rounded-3xl border border-slate-200 bg-white p-6 shadow-xs ${
+                      canEdit
+                        ? 'group cursor-pointer transition hover:border-blue-400 hover:shadow-sm'
+                        : ''
+                    }`}
                   >
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1653,11 +1665,14 @@ export function PlanningWizardPage() {
                           {t('wizard.fixedSlotBadge')}
                         </span>
                       ) : (
-                        targetIdx >= 0 && (
+                        canEdit && (
                           <button
                             type="button"
-                            onClick={() => setStepIndex(targetIdx)}
-                            className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setStepIndex(targetIdx);
+                            }}
+                            className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50 group-hover:border-blue-400 group-hover:bg-blue-50 group-hover:text-blue-700"
                           >
                             {t('wizard.editStep')}
                           </button>
