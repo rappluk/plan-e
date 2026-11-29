@@ -26,6 +26,7 @@ import type {
 } from '@plan-e/shared';
 import {
   assignClientToCardInSlot,
+  assignPersonToNewCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
   cleanSlotEntriesForPublish,
@@ -61,6 +62,11 @@ import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import { fetchBootstrap, saveDailyPlan } from '../lib/api';
 
 const TRASH_DROPPABLE_ID = 'wizard-trash-dropzone';
+
+type WizardDropData =
+  | { kind: 'trash' }
+  | { kind: 'card'; slotId: string; cardId: string }
+  | { kind: 'add-group'; slotId: string };
 
 const trashAwareCollisionDetection: CollisionDetection = (args) => {
   const collisions = pointerWithin(args);
@@ -148,7 +154,7 @@ function TrashDropZone({ visible }: { visible: boolean }) {
   const { isOver, setNodeRef } = useDroppable({
     id: TRASH_DROPPABLE_ID,
     disabled: !visible,
-    data: { isTrash: true },
+    data: { kind: 'trash' } satisfies WizardDropData,
   });
 
   return (
@@ -185,6 +191,7 @@ function RoleDropZone({
   cardId,
   acceptRole,
   activeDragRole,
+  isCardOver,
   assignedPeople,
   availablePeople,
   grow = false,
@@ -195,6 +202,7 @@ function RoleDropZone({
   cardId: string;
   acceptRole: PersonRole;
   activeDragRole: PersonRole | null;
+  isCardOver: boolean;
   assignedPeople: Person[];
   availablePeople: Person[];
   grow?: boolean;
@@ -211,11 +219,6 @@ function RoleDropZone({
   }>({ left: 12, top: 12 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-
-  const { isOver, setNodeRef } = useDroppable({
-    id: `drop:${slotId}:${cardId}:${acceptRole}`,
-    data: { slotId, cardId, acceptRole },
-  });
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -281,10 +284,10 @@ function RoleDropZone({
   const isWrongDrag = activeDragRole !== null && activeDragRole !== acceptRole;
 
   const containerStyle = isStaffZone
-    ? isOver && isMatchingDrag
+    ? isCardOver && isMatchingDrag
       ? 'border-emerald-600 bg-emerald-100 ring-2 ring-emerald-400'
       : 'border-emerald-300 bg-emerald-50/50'
-    : isOver && isMatchingDrag
+    : isCardOver && isMatchingDrag
       ? 'border-blue-600 bg-sky-100 ring-2 ring-blue-400'
       : 'border-blue-300 bg-sky-50/50';
 
@@ -298,7 +301,6 @@ function RoleDropZone({
 
   return (
     <div
-      ref={setNodeRef}
       className={`rounded-2xl border-2 border-dashed p-1.5 transition-colors ${containerStyle} ${
         isWrongDrag ? 'opacity-50' : ''
       } ${grow ? 'flex flex-1 flex-col' : ''}`}
@@ -373,6 +375,7 @@ function AssociationCardEditor({
   presentStaff,
   presentClients,
   activeDragRole,
+  activeDragSourceCardId,
   canRemove,
   onPickSymbol,
   onAssignStaff,
@@ -385,6 +388,7 @@ function AssociationCardEditor({
   presentStaff: Person[];
   presentClients: Person[];
   activeDragRole: PersonRole | null;
+  activeDragSourceCardId: string | null;
   canRemove: boolean;
   onPickSymbol: () => void;
   onAssignStaff: (staffId: string) => void;
@@ -392,6 +396,14 @@ function AssociationCardEditor({
   onRemoveCard: () => void;
 }) {
   const { t } = useTranslation();
+
+  const { isOver, setNodeRef } = useDroppable({
+    id: `drop-card:${slotId}:${card.id}`,
+    data: { kind: 'card', slotId, cardId: card.id } satisfies WizardDropData,
+  });
+
+  const isActiveDropTarget =
+    isOver && activeDragRole !== null && activeDragSourceCardId !== card.id;
 
   const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
@@ -415,8 +427,17 @@ function AssociationCardEditor({
   const availableStaff = presentStaff.filter((p) => !card.staffIds.includes(p.id));
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
+  const cardContainerHighlight = isActiveDropTarget
+    ? activeDragRole === 'staff'
+      ? 'border-emerald-500 bg-emerald-50/30 ring-2 ring-emerald-400/70'
+      : 'border-blue-500 bg-sky-50/30 ring-2 ring-blue-400/70'
+    : 'border-slate-200 bg-white';
+
   return (
-    <div className="relative flex h-full flex-col rounded-3xl border-2 border-slate-200 bg-white p-2.5 shadow-xs">
+    <div
+      ref={setNodeRef}
+      className={`relative flex h-full flex-col rounded-3xl border-2 p-2.5 shadow-xs transition-colors ${cardContainerHighlight}`}
+    >
       {canRemove && (
         <button
           type="button"
@@ -464,6 +485,7 @@ function AssociationCardEditor({
           cardId={card.id}
           acceptRole="staff"
           activeDragRole={activeDragRole}
+          isCardOver={isActiveDropTarget}
           assignedPeople={assignedStaff}
           availablePeople={availableStaff}
           onRemovePerson={(pid) =>
@@ -484,6 +506,7 @@ function AssociationCardEditor({
           cardId={card.id}
           acceptRole="client"
           activeDragRole={activeDragRole}
+          isCardOver={isActiveDropTarget}
           assignedPeople={assignedClients}
           availablePeople={availableClients}
           grow
@@ -501,6 +524,46 @@ function AssociationCardEditor({
         />
       </div>
     </div>
+  );
+}
+
+function AddGroupDropButton({
+  slotId,
+  activeDragRole,
+  onAdd,
+}: {
+  slotId: string;
+  activeDragRole: PersonRole | null;
+  onAdd: () => void;
+}) {
+  const { t } = useTranslation();
+  const { isOver, setNodeRef } = useDroppable({
+    id: `drop-add-group:${slotId}`,
+    data: { kind: 'add-group', slotId } satisfies WizardDropData,
+  });
+
+  const buttonStyle =
+    isOver && activeDragRole === 'staff'
+      ? 'border-emerald-600 bg-emerald-100 text-emerald-700 ring-2 ring-emerald-400 scale-[1.02]'
+      : isOver && activeDragRole === 'client'
+        ? 'border-blue-600 bg-sky-100 text-blue-700 ring-2 ring-blue-400 scale-[1.02]'
+        : activeDragRole === 'staff'
+          ? 'border-emerald-300 bg-emerald-50/40 text-emerald-500'
+          : activeDragRole === 'client'
+            ? 'border-blue-300 bg-sky-50/40 text-blue-500'
+            : 'border-slate-300 bg-white/70 text-slate-400 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600';
+
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      onClick={onAdd}
+      title={t('wizard.addCard')}
+      aria-label={t('wizard.addCard')}
+      className={`flex min-h-[240px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed transition ${buttonStyle}`}
+    >
+      <Plus className="h-10 w-10 stroke-[2.25]" />
+    </button>
   );
 }
 
@@ -1105,16 +1168,27 @@ export function PlanningWizardPage() {
       return;
     }
 
-    const dropData = event.over?.data.current as
-      | { slotId?: string; cardId?: string; acceptRole?: PersonRole }
-      | undefined;
-    if (!dropData?.slotId || !dropData.cardId || !dropData.acceptRole) return;
-
-    // Enforce strict separation: staff drops only into staff zones, clients only into client zones
-    if (person.role !== dropData.acceptRole) return;
+    const dropData = event.over?.data.current as WizardDropData | undefined;
+    if (!dropData || dropData.kind === 'trash') return;
 
     const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
     if (!targetSlot) return;
+
+    if (dropData.kind === 'add-group') {
+      setSlotEntries((prev) => ({
+        ...prev,
+        [targetSlot.id]: assignPersonToNewCardInSlot(
+          targetSlot,
+          prev[targetSlot.id] ?? [],
+          person.id,
+          person.role,
+          makeCardId,
+          activeData?.sourceCardId
+        ),
+      }));
+      setScrollToEndSignal((n) => n + 1);
+      return;
+    }
 
     setSlotEntries((prev) => {
       const slotCards = prev[targetSlot.id] ?? [];
@@ -1124,7 +1198,7 @@ export function PlanningWizardPage() {
           [targetSlot.id]: assignStaffToCardInSlot(
             targetSlot,
             slotCards,
-            dropData.cardId!,
+            dropData.cardId,
             person.id,
             activeData?.sourceCardId
           ),
@@ -1135,7 +1209,7 @@ export function PlanningWizardPage() {
         [targetSlot.id]: assignClientToCardInSlot(
           targetSlot,
           slotCards,
-          dropData.cardId!,
+          dropData.cardId,
           person.id,
           activeData?.sourceCardId
         ),
@@ -1644,6 +1718,7 @@ export function PlanningWizardPage() {
                         presentStaff={presentStaff}
                         presentClients={presentClients}
                         activeDragRole={activeDrag?.person.role ?? null}
+                        activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
                         canRemove={cards.length > 1}
                         onPickSymbol={() =>
                           setPickerTarget({
@@ -1668,15 +1743,11 @@ export function PlanningWizardPage() {
                       />
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => addCardToSlot(slot)}
-                    title={t('wizard.addCard')}
-                    aria-label={t('wizard.addCard')}
-                    className="flex min-h-[240px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed border-slate-300 bg-white/70 text-slate-400 transition hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600"
-                  >
-                    <Plus className="h-10 w-10 stroke-[2.25]" />
-                  </button>
+                  <AddGroupDropButton
+                    slotId={slot.id}
+                    activeDragRole={activeDrag?.person.role ?? null}
+                    onAdd={() => addCardToSlot(slot)}
+                  />
                 </HorizontalGroupsTrack>
               )}
             </div>
