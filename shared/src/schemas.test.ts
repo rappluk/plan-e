@@ -12,6 +12,7 @@ import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
   buildChronologyTimeline,
   classifyAppointmentOverlap,
+  getClientDayEndingAppointment,
   getClientSlotAppointmentState,
   hasClientEndedDayBeforeSlot,
 } from './appointmentOverlap.js';
@@ -1273,6 +1274,10 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     expect(hasClientEndedDayBeforeSlot({ startTime: '13:30' }, 'c1', appts)).toBe(true);
     expect(hasClientEndedDayBeforeSlot({ startTime: '14:00' }, 'c1', appts)).toBe(true);
     expect(hasClientEndedDayBeforeSlot({ startTime: '14:00' }, 'c2', appts)).toBe(false);
+    expect(getClientDayEndingAppointment({ startTime: '10:00' }, 'c1', appts)).toBeNull();
+    expect(getClientDayEndingAppointment({ startTime: '14:00' }, 'c1', appts)?.id).toBe(
+      'appt-early-leave'
+    );
 
     const tpl = {
       id: 'tpl-1',
