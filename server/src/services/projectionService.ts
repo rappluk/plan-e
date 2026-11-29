@@ -1,5 +1,6 @@
 import {
   classifyAppointmentOverlap,
+  hasClientEndedDayBeforeSlot,
   type AssociationCard,
   type DisplayRenderPayload,
   type EmbeddedAppointment,
@@ -240,6 +241,7 @@ export function buildDisplayPayload(
             startTime: appt.startTime,
             endTime: appt.endTime,
             label: appt.label,
+            endsDay: appt.endsDay,
             symbols: resolveSymbols(appt.symbols),
           };
         });
@@ -252,6 +254,7 @@ export function buildDisplayPayload(
     startTime: card.startTime,
     endTime: card.endTime,
     label: card.label,
+    endsDay: card.endsDay,
   });
 
   const buildOverlappingAppointmentCards = (
@@ -282,6 +285,7 @@ export function buildDisplayPayload(
           startTime: appt.startTime,
           endTime: appt.endTime,
           label: appt.label,
+          endsDay: appt.endsDay,
           isSpecialAppointment: true,
         });
       } else if (overlap === 'partial') {
@@ -300,6 +304,7 @@ export function buildDisplayPayload(
             startTime: appt.startTime,
             endTime: appt.endTime,
             label: appt.label,
+            endsDay: appt.endsDay,
             isSpecialAppointment: true,
           });
         }
@@ -428,7 +433,17 @@ export function buildDisplayPayload(
         ];
       }
 
-      const projectedRegular = effectiveCards.map((c) =>
+      const visibleRegularCards = allowOverlappingAppointments
+        ? effectiveCards.map((c) => ({
+            ...c,
+            clientIds: c.clientIds.filter(
+              (cid) =>
+                !hasClientEndedDayBeforeSlot(slot, cid, sortedSpecialAppointments)
+            ),
+          }))
+        : effectiveCards;
+
+      const projectedRegular = visibleRegularCards.map((c) =>
         projectCard(c, slot.startTime, slot.endTime, embeddedPairs)
       );
       const apptExtras = allowOverlappingAppointments

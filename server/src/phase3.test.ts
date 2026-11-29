@@ -410,4 +410,81 @@ describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Dut
       'appt-unassigned-partial',
     ]);
   });
+
+  it('excludes clients with endsDay appointments from projected timed slots at or after startTime', async () => {
+    const { app } = await createTestApp();
+
+    const makeClient = async (name: string) =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/people',
+          payload: { name, role: 'client' },
+        })
+      ).json();
+
+    const anna = await makeClient('Anna');
+    const ben = await makeClient('Ben');
+
+    // Simulate a plan where Anna was already placed in both 10:00 and 14:00,
+    // and also has an endsDay appointment at 13:30.
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-29',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id, ben.id],
+        presentStaffIds: [],
+        slotEntries: {
+          'slot-forenoon': [
+            {
+              id: 'g-1',
+              symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+              staffIds: [],
+              clientIds: [anna.id, ben.id],
+            },
+          ],
+          'slot-afternoon': [
+            {
+              id: 'g-2',
+              symbols: [{ symbolId: 'sym-games', role: 'primary' }],
+              staffIds: [],
+              clientIds: [anna.id, ben.id],
+            },
+          ],
+        },
+        specialAppointments: [
+          {
+            id: 'appt-early-leave',
+            symbols: [{ symbolId: 'sym-rest', role: 'primary' }],
+            staffIds: [],
+            clientIds: [anna.id],
+            startTime: '13:30',
+            endsDay: true,
+          },
+        ],
+      },
+    });
+
+    const payload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-29`,
+      })
+    ).json();
+
+    const forenoon = payload.slots.find(
+      (s: { slot: { id: string } }) => s.slot.id === 'slot-forenoon'
+    );
+    expect(
+      forenoon.cards[0].clients.map((c: { person: { id: string } }) => c.person.id)
+    ).toEqual([anna.id, ben.id]);
+
+    const afternoon = payload.slots.find(
+      (s: { slot: { id: string } }) => s.slot.id === 'slot-afternoon'
+    );
+    expect(
+      afternoon.cards[0].clients.map((c: { person: { id: string } }) => c.person.id)
+    ).toEqual([ben.id]);
+  });
 });
