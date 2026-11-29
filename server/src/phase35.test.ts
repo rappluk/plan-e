@@ -344,6 +344,32 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
       (s: { slot: { id: string } }) => s.slot.id === 'slot-lunch'
     );
     expect(tvLunch.subSteps).toEqual([]);
+
+    // Empty simple_symbol cards (unconfigured Tagesinfo) project cards: [] instead of ghost boxes
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-30',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id],
+        presentStaffIds: [staff1.id],
+        slotEntries: {
+          'slot-day-info': [
+            { id: 'c-empty-info', symbols: [], staffIds: [], clientIds: [] },
+          ],
+        },
+      },
+    });
+    const emptyInfoTv = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-30`,
+      })
+    ).json();
+    const emptyTvInfoSlot = emptyInfoTv.slots.find(
+      (s: { slot: { id: string } }) => s.slot.id === 'slot-day-info'
+    );
+    expect(emptyTvInfoSlot.cards).toEqual([]);
   });
 
   it('guards sub-step symbol deletion with 409 Conflict when referenced by a template or active plan override', async () => {

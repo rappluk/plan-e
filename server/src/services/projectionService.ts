@@ -539,13 +539,15 @@ export function buildDisplayPayload(
             },
           ];
         }
-        const simpleCards = effectiveCards.map((c) => ({
-          id: c.id,
-          symbols: resolveSymbols(c.symbols),
-          staff: [],
-          clients: [],
-          label: c.label,
-        }));
+        const simpleCards = effectiveCards
+          .map((c) => ({
+            id: c.id,
+            symbols: resolveSymbols(c.symbols),
+            staff: [],
+            clients: [],
+            label: c.label,
+          }))
+          .filter((c) => c.symbols.length > 0 || Boolean(c.label?.trim()));
         singleClientSlots.push({
           slot,
           cards: [...simpleCards, ...fullApptCards],
@@ -687,13 +689,15 @@ export function buildDisplayPayload(
           ];
         }
 
-        const simpleCards = effectiveCards.map((c) => ({
-          id: c.id,
-          symbols: resolveSymbols(c.symbols),
-          staff: [],
-          clients: [],
-          label: c.label,
-        }));
+        const simpleCards = effectiveCards
+          .map((c) => ({
+            id: c.id,
+            symbols: resolveSymbols(c.symbols),
+            staff: [],
+            clients: [],
+            label: c.label,
+          }))
+          .filter((c) => c.symbols.length > 0 || Boolean(c.label?.trim()));
         const apptExtras = allowOverlappingAppointments
           ? buildOverlappingAppointmentCards(
               slot.id,
