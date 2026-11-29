@@ -297,6 +297,45 @@ export function assignClientToCardInSlot(
 }
 
 /**
+ * Assigns a person (staff or client) to a newly created card appended at the end of a slot.
+ * When `sourceCardId` is provided (drag & drop from an existing card), the person is moved out
+ * of the source card and the source card is removed if it becomes completely empty.
+ * Without `sourceCardId` (drag from top pool), a new card is appended with the person assigned.
+ */
+export function assignPersonToNewCardInSlot(
+  slot: TemplateSlot,
+  cards: AssociationCard[],
+  personId: string,
+  role: PersonRole,
+  createCardId: () => string,
+  sourceCardId?: string
+): AssociationCard[] {
+  const key = role === 'staff' ? 'staffIds' : 'clientIds';
+  const updatedExisting = sourceCardId
+    ? cards.map((card) =>
+        card.id === sourceCardId
+          ? { ...card, [key]: card[key].filter((id) => id !== personId) }
+          : card
+      )
+    : cards;
+
+  const newCard: AssociationCard = {
+    ...createEmptyCardForSlot(slot, createCardId),
+    [key]: [personId],
+  };
+
+  const withNewCard = [...updatedExisting, newCard];
+
+  if (!sourceCardId) {
+    return withNewCard;
+  }
+
+  return withNewCard.filter(
+    (card) => !(card.id === sourceCardId && isCardPristineEmpty(slot, card))
+  );
+}
+
+/**
  * Removes an assigned person (staff or client) from a card inside a slot.
  * Auto-removes the card if it becomes completely empty and more than one card exists;
  * always keeps at least one card in the slot.

@@ -11,6 +11,7 @@ import {
 import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
   assignClientToCardInSlot,
+  assignPersonToNewCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
   cleanSlotEntriesForPublish,
@@ -845,5 +846,124 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(afterLastRemove).toHaveLength(1);
     expect(afterLastRemove[0].id).toBe('only');
     expect(afterLastRemove[0].staffIds).toEqual([]);
+  });
+
+  it('creates a new group card when dropping onto the add-group target from pool or existing cards', () => {
+    let seq = 0;
+    const nextId = () => `new-${++seq}`;
+    const slotWithFixed = {
+      ...baseSlot,
+      id: 'slot-assoc',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      title: 'Angebot',
+      slotType: 'symbol_person_assoc' as const,
+      fillMode: 'prompt_daily' as const,
+      fixedSymbolId: 'sym-walk',
+    };
+
+    const initialCards = [
+      {
+        id: 'c1',
+        symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
+        staffIds: ['s1', 's2'],
+        clientIds: [],
+      },
+      {
+        id: 'c2',
+        symbols: [{ symbolId: 'sym-games', role: 'primary' as const }],
+        staffIds: ['s3'],
+        clientIds: ['cl1'],
+      },
+      {
+        id: 'c3',
+        symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
+        staffIds: ['s4'],
+        clientIds: [],
+      },
+    ];
+
+    // 1. Dropping a client from the top pool (no sourceCardId) appends a new card with fixedSymbolId
+    let cards = assignPersonToNewCardInSlot(
+      slotWithFixed,
+      initialCards,
+      'cl2',
+      'client',
+      nextId
+    );
+    expect(cards).toHaveLength(4);
+    expect(cards[3]).toEqual({
+      id: 'new-1',
+      symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+      staffIds: [],
+      clientIds: ['cl2'],
+    });
+
+    // 2. Moving a person from a non-empty source card keeps the source card and creates a new card
+    cards = assignPersonToNewCardInSlot(
+      slotWithFixed,
+      cards,
+      's2',
+      'staff',
+      nextId,
+      'c1'
+    );
+    expect(cards).toHaveLength(5);
+    expect(cards.find((c) => c.id === 'c1')?.staffIds).toEqual(['s1']);
+    expect(cards[4]).toEqual({
+      id: 'new-2',
+      symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+      staffIds: ['s2'],
+      clientIds: [],
+    });
+
+    cards = assignPersonToNewCardInSlot(
+      slotWithFixed,
+      cards,
+      'cl1',
+      'client',
+      nextId,
+      'c2'
+    );
+    expect(cards).toHaveLength(6);
+    expect(cards.find((c) => c.id === 'c2')?.clientIds).toEqual([]);
+    expect(cards[5].clientIds).toEqual(['cl1']);
+
+    // 3. Moving the sole person out of an otherwise empty source card destroys the empty source card
+    cards = assignPersonToNewCardInSlot(
+      slotWithFixed,
+      cards,
+      's4',
+      'staff',
+      nextId,
+      'c3'
+    );
+    expect(cards.find((c) => c.id === 'c3')).toBeUndefined();
+    expect(cards[cards.length - 1]).toEqual({
+      id: 'new-4',
+      symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+      staffIds: ['s4'],
+      clientIds: [],
+    });
+
+    // 4. Moving the sole person from the only remaining card leaves just the newly created card (no ghost empty card)
+    const soloSlot = { ...slotWithFixed, fixedSymbolId: null };
+    const onlyCard = [{ id: 'only', symbols: [], staffIds: ['s1'], clientIds: [] }];
+    const afterSoloMove = assignPersonToNewCardInSlot(
+      soloSlot,
+      onlyCard,
+      's1',
+      'staff',
+      nextId,
+      'only'
+    );
+    expect(afterSoloMove).toEqual([
+      {
+        id: 'new-5',
+        symbols: [],
+        staffIds: ['s1'],
+        clientIds: [],
+      },
+    ]);
   });
 });
