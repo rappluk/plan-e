@@ -165,7 +165,7 @@ export function classifySingleClientPartialOverlap(
   if (aEnd <= sStart || aStart >= sEnd) return 'none';
   if (aStart <= sStart && aEnd >= sEnd) return 'full';
   if (endsDay && aStart > sStart && aStart < sEnd) return 'trailing';
-  if (aStart < sStart && aEnd > sStart && aEnd < sEnd) return 'leading';
+  if (aStart <= sStart && aEnd > sStart && aEnd < sEnd) return 'leading';
   if (aStart > sStart && aStart < sEnd && aEnd >= sEnd) return 'trailing';
   return 'interior';
 }

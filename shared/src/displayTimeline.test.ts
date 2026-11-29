@@ -137,13 +137,34 @@ describe('displayTimeline helpers', () => {
   describe('buildSingleClientTimeline', () => {
     it('classifies leading, trailing, interior, full, and none overlaps accurately', () => {
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '13:30', '14:15')).toBe('leading');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '14:00', '14:30')).toBe('leading');
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '15:30', '16:15')).toBe('trailing');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '15:30', '16:00')).toBe('trailing');
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '14:45', '14:55')).toBe('interior');
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '14:00', '16:00')).toBe('full');
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '13:30', '13:50')).toBe('none');
       expect(classifySingleClientPartialOverlap('14:00', '16:00', '15:00', undefined, true)).toBe(
         'trailing'
       );
+    });
+
+    it('cleaves exact-start and exact-end appointments into their own rows and shifts slot boundaries', () => {
+      const slots = [makeSlot('s-after', 'Nachmittags-Angebot', '14:00', '16:00', 1)];
+      const exactStart = makeAppointment('a-physio', 'Physiotherapie', '14:00', '14:30');
+      const exactEnd = makeAppointment('a-pickup', 'Abholung', '15:30', '16:00');
+
+      const startOnly = buildSingleClientTimeline(slots, [exactStart]);
+      expect(startOnly.map((item) => item.kind)).toEqual(['appointment', 'slot']);
+      expect(startOnly[0].kind === 'appointment' && startOnly[0].placement).toBe('leading');
+      expect(startOnly[1].kind === 'slot' && startOnly[1].displayStartTime).toBe('14:30');
+      expect(startOnly[1].kind === 'slot' && startOnly[1].displayEndTime).toBe('16:00');
+      expect(startOnly[1].kind === 'slot' && startOnly[1].interiorAppointments).toEqual([]);
+
+      const endOnly = buildSingleClientTimeline(slots, [exactEnd]);
+      expect(endOnly.map((item) => item.kind)).toEqual(['slot', 'appointment']);
+      expect(endOnly[0].kind === 'slot' && endOnly[0].displayStartTime).toBe('14:00');
+      expect(endOnly[0].kind === 'slot' && endOnly[0].displayEndTime).toBe('15:30');
+      expect(endOnly[1].kind === 'appointment' && endOnly[1].placement).toBe('trailing');
     });
 
     it('trims slot boundaries for leading/trailing overlaps and keeps interior overlaps inside the slot', () => {
