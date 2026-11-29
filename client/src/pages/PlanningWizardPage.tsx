@@ -37,8 +37,10 @@ import {
   ensureSlotEntriesForTemplate,
   getClientSlotAppointmentState,
   getInitialWizardStepIndex,
+  hasClientEndedDayBeforeSlot,
   isCardConfiguredForSlot,
   isSlotConfigured,
+  pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
   setCardSymbolByRole,
   slotAcceptsPeople,
@@ -49,12 +51,15 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  CalendarCheck2,
+  CalendarPlus,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   ImagePlus,
+  LogOut,
   Pencil,
   Plus,
   Send,
@@ -94,18 +99,30 @@ function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function formatShortDutyDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}.${parts[1]}.`;
+}
+
 function DraggablePersonChip({
   person,
   unassignedWarning,
   dimmed = false,
   badgeText,
   badgeTone = 'amber',
+  overlayBadge,
 }: {
   person: Person;
   unassignedWarning?: boolean;
   dimmed?: boolean;
   badgeText?: string;
   badgeTone?: 'amber' | 'slate' | 'rose';
+  overlayBadge?: {
+    title: string;
+    time: string;
+    activity: string;
+  };
 }) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -130,10 +147,34 @@ function DraggablePersonChip({
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
       className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
-        isDragging ? 'opacity-35 scale-95' : dimmed ? 'opacity-55' : ''
+        isDragging ? 'opacity-35 scale-95' : dimmed && !overlayBadge ? 'opacity-55' : ''
       }`}
     >
-      <PersonAvatar person={person} size="sm" />
+      <div className="relative">
+        <div className={overlayBadge ? 'opacity-65' : ''}>
+          <PersonAvatar person={person} size="sm" />
+        </div>
+        {overlayBadge && (
+          <div
+            title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
+            className="pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl bg-amber-950/85 px-1 text-center text-white shadow-sm backdrop-blur-[1px]"
+          >
+            <span className="text-[9px] font-black tracking-wider text-amber-300 uppercase leading-none">
+              {overlayBadge.title}
+            </span>
+            {overlayBadge.time && (
+              <span className="mt-0.5 text-[9px] font-extrabold leading-none tabular-nums">
+                {overlayBadge.time}
+              </span>
+            )}
+            {overlayBadge.activity && (
+              <span className="mt-0.5 w-full truncate text-[9px] font-bold text-amber-100 leading-none">
+                {overlayBadge.activity}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
       {unassignedWarning && (
         <span
           title={t('wizard.unassignedWarning')}
@@ -142,7 +183,7 @@ function DraggablePersonChip({
           <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
-      {badgeText && (
+      {badgeText && !overlayBadge && (
         <span
           title={badgeText}
           className={`w-full truncate rounded-md border px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
@@ -682,6 +723,7 @@ function DutySlotEditor({
   card,
   symbolsById,
   presentClients,
+  lastAssignedByClientId,
   activeDragRole,
   autoFillBadge,
   shortfall,
@@ -694,6 +736,7 @@ function DutySlotEditor({
   card: AssociationCard;
   symbolsById: Map<string, SymbolItem>;
   presentClients: Person[];
+  lastAssignedByClientId: Record<string, string | null>;
   activeDragRole: PersonRole | null;
   autoFillBadge: boolean;
   shortfall: boolean;
@@ -835,13 +878,24 @@ function DutySlotEditor({
             });
           }
         }}
-        renderPersonBadges={(person) =>
-          excludedSet.has(person.id) ? (
-            <span className="w-22 truncate rounded-md border border-rose-300 bg-rose-50 px-1 py-0.5 text-center text-[10px] font-extrabold text-rose-800">
-              {t('wizard.dutyExcludedOverride')}
-            </span>
-          ) : null
-        }
+        renderPersonBadges={(person) => {
+          const lastDate = lastAssignedByClientId[person.id] ?? null;
+          const isExcluded = excludedSet.has(person.id);
+          return (
+            <div className="flex w-22 flex-col gap-0.5">
+              <span className="w-full truncate rounded-md border border-slate-200 bg-slate-100 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-slate-700">
+                {lastDate
+                  ? t('wizard.dutyLastDone', { date: formatShortDutyDate(lastDate) })
+                  : t('wizard.dutyNeverDone')}
+              </span>
+              {isExcluded && (
+                <span className="w-full truncate rounded-md border border-rose-300 bg-rose-50 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-rose-800">
+                  {t('wizard.dutyExcludedOverride')}
+                </span>
+              )}
+            </div>
+          );
+        }}
       />
     </div>
   );
@@ -864,6 +918,7 @@ function SpecialAppointmentsStep({
   chronologySlots,
   symbolsById,
   onChangeAppointments,
+  onSkipToNext,
 }: {
   appointments: AssociationCard[];
   draftSymbolId: string | null;
@@ -874,12 +929,14 @@ function SpecialAppointmentsStep({
   chronologySlots: TemplateSlot[];
   symbolsById: Map<string, SymbolItem>;
   onChangeAppointments: (next: AssociationCard[]) => void;
+  onSkipToNext: () => void;
 }) {
   const { t } = useTranslation();
+  const [showForm, setShowForm] = useState<boolean>(() => appointments.length > 0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [startTime, setStartTime] = useState('14:00');
   const [endTime, setEndTime] = useState('');
-  const [label, setLabel] = useState('');
+  const [endsDay, setEndsDay] = useState(false);
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -901,7 +958,7 @@ function SpecialAppointmentsStep({
     setEditingId(null);
     setStartTime('14:00');
     setEndTime('');
-    setLabel('');
+    setEndsDay(false);
     setSelectedClientIds([]);
     setFormError(null);
     onSetDraftSymbolId('sym-physio');
@@ -916,21 +973,20 @@ function SpecialAppointmentsStep({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!startTime || selectedClientIds.length === 0) return;
-    if (endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+    if (!startTime || selectedClientIds.length === 0 || !draftSymbolId) return;
+    if (!endsDay && endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
       setFormError(t('wizard.appointmentEndError'));
       return;
     }
-    if (!draftSymbolId && !label.trim()) return;
 
     const nextCard: AssociationCard = {
       id: editingId ?? `appt-${Math.random().toString(36).slice(2, 10)}`,
-      symbols: draftSymbolId ? [{ symbolId: draftSymbolId, role: 'primary' }] : [],
+      symbols: [{ symbolId: draftSymbolId, role: 'primary' }],
       staffIds: [],
       clientIds: selectedClientIds,
       startTime,
-      endTime: endTime || undefined,
-      label: label.trim() || undefined,
+      endTime: endsDay ? undefined : endTime || undefined,
+      endsDay: endsDay || undefined,
     };
 
     if (editingId) {
@@ -944,19 +1000,66 @@ function SpecialAppointmentsStep({
   };
 
   const startEdit = (appt: AssociationCard) => {
+    setShowForm(true);
     setEditingId(appt.id);
     setStartTime(appt.startTime ?? '14:00');
     setEndTime(appt.endTime ?? '');
-    setLabel(appt.label ?? '');
+    setEndsDay(Boolean(appt.endsDay));
     setSelectedClientIds(appt.clientIds);
     setFormError(null);
     onSetDraftSymbolId(appt.symbols[0]?.symbolId ?? null);
   };
 
   const canSubmit =
-    Boolean(startTime) &&
-    selectedClientIds.length > 0 &&
-    (Boolean(draftSymbolId) || Boolean(label.trim()));
+    Boolean(startTime) && selectedClientIds.length > 0 && Boolean(draftSymbolId);
+
+  if (!showForm && appointments.length === 0) {
+    return (
+      <div className="space-y-6 py-4">
+        <p className="text-sm font-medium text-slate-600">
+          {t('wizard.appointmentsSubtitle')}
+        </p>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="group flex min-h-[210px] flex-col items-center justify-center gap-4 rounded-3xl border-4 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-8 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-amber-500 hover:shadow-md"
+          >
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-sm transition group-hover:scale-105">
+              <CalendarPlus className="h-11 w-11" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-2xl font-black text-slate-900">
+                {t('wizard.appointmentsGateAddTitle')}
+              </div>
+              <p className="text-sm font-medium text-slate-600">
+                {t('wizard.appointmentsGateAddDesc')}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSkipToNext}
+            className="group flex min-h-[210px] flex-col items-center justify-center gap-4 rounded-3xl border-4 border-slate-300 bg-white p-8 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-blue-500 hover:bg-blue-50/40 hover:shadow-md"
+          >
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-800 text-white shadow-sm transition group-hover:scale-105 group-hover:bg-blue-600">
+              <CalendarCheck2 className="h-11 w-11" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-2xl font-black text-slate-900">
+                {t('wizard.appointmentsGateNoneTitle')}
+              </div>
+              <p className="text-sm font-medium text-slate-600">
+                {t('wizard.appointmentsGateNoneDesc')}
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -1028,62 +1131,79 @@ function SpecialAppointmentsStep({
                 />
               </div>
 
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                    {t('wizard.appointmentEndLabel')}
-                  </label>
-                  {endTime && (
-                    <button
-                      type="button"
-                      onClick={() => setEndTime('')}
-                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                    >
-                      {t('wizard.appointmentClearEnd')}
-                    </button>
-                  )}
+              {!endsDay && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                      {t('wizard.appointmentEndLabel')}
+                    </label>
+                    {endTime && (
+                      <button
+                        type="button"
+                        onClick={() => setEndTime('')}
+                        className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                      >
+                        {t('wizard.appointmentClearEnd')}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {[
+                      { label: '+15m', mins: 15 },
+                      { label: '+30m', mins: 30 },
+                      { label: '+1h', mins: 60 },
+                      { label: '+2h', mins: 120 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setEndTime(addMinutesToTime(startTime || '14:00', preset.mins))
+                        }
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <input
-                  type="time"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                />
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
-                    { label: '+15m', mins: 15 },
-                    { label: '+30m', mins: 30 },
-                    { label: '+1h', mins: 60 },
-                    { label: '+2h', mins: 120 },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() =>
-                        setEndTime(addMinutesToTime(startTime || '14:00', preset.mins))
-                      }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                {t('wizard.appointmentLabelLabel')}
-              </label>
+            {/* Ends Day Toggle */}
+            <label
+              className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition ${
+                endsDay
+                  ? 'border-indigo-500 bg-indigo-50/70'
+                  : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+              }`}
+            >
               <input
-                type="text"
-                maxLength={120}
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder={t('wizard.appointmentLabelPlaceholder')}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                type="checkbox"
+                checked={endsDay}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setEndsDay(checked);
+                  if (checked) setEndTime('');
+                }}
+                className="h-5 w-5 accent-indigo-600"
               />
-            </div>
+              <LogOut className="h-5 w-5 shrink-0 text-indigo-700" />
+              <div className="min-w-0">
+                <div className="text-sm font-black text-slate-900">
+                  {t('wizard.appointmentEndsDayLabel')}
+                </div>
+                <div className="text-xs font-medium text-slate-600">
+                  {t('wizard.appointmentEndsDayHint')}
+                </div>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -1188,9 +1308,17 @@ function SpecialAppointmentsStep({
                     )}
                     <div className="space-y-1">
                       <div className="text-base font-black text-slate-900">
-                        {appt.label || sym?.label || t('display.specialAppointmentBadge')}
+                        {sym?.label || t('display.specialAppointmentBadge')}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
+                        {appt.endsDay && appt.startTime && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                            <LogOut className="h-3 w-3" />
+                            {t('wizard.appointmentEndsDayBadge', {
+                              time: appt.startTime,
+                            })}
+                          </span>
+                        )}
                         {overlaps.length === 0 ? (
                           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
                             {t('wizard.appointmentOverlapBetween')}
@@ -2170,6 +2298,13 @@ export function PlanningWizardPage() {
     }));
   };
 
+  const handleChangeSpecialAppointments = (nextAppointments: AssociationCard[]) => {
+    setSpecialAppointments(nextAppointments);
+    setSlotEntries((prev) =>
+      pruneEndedClientsFromSlotEntries(activeTemplate, prev, nextAppointments)
+    );
+  };
+
   const openStepFromReview = (idx: number) => {
     setReturnToReview(true);
     setStepIndex(idx);
@@ -2179,15 +2314,16 @@ export function PlanningWizardPage() {
     if (boot.todayPlan !== null) {
       setSaving(true);
       try {
+        const cleanedAppointments = cleanSpecialAppointmentsForPublish(
+          specialAppointments,
+          presentClientIds
+        );
         const cleanedEntries = cleanSlotEntriesForPublish(
           activeTemplate,
           slotEntries,
           presentStaffIds,
-          presentClientIds
-        );
-        const cleanedAppointments = cleanSpecialAppointmentsForPublish(
-          specialAppointments,
-          presentClientIds
+          presentClientIds,
+          cleanedAppointments
         );
 
         const savedPlan = await saveDailyPlan(targetDate, {
@@ -2215,15 +2351,16 @@ export function PlanningWizardPage() {
   const handlePublish = async () => {
     setSaving(true);
     try {
+      const cleanedAppointments = cleanSpecialAppointmentsForPublish(
+        specialAppointments,
+        presentClientIds
+      );
       const cleanedEntries = cleanSlotEntriesForPublish(
         activeTemplate,
         slotEntries,
         presentStaffIds,
-        presentClientIds
-      );
-      const cleanedAppointments = cleanSpecialAppointmentsForPublish(
-        specialAppointments,
-        presentClientIds
+        presentClientIds,
+        cleanedAppointments
       );
 
       await saveDailyPlan(targetDate, {
@@ -2589,7 +2726,14 @@ export function PlanningWizardPage() {
             allClientsById={allClientsById}
             chronologySlots={chronologySlots}
             symbolsById={symbolsById}
-            onChangeAppointments={setSpecialAppointments}
+            onChangeAppointments={handleChangeSpecialAppointments}
+            onSkipToNext={() => {
+              if (isEditingFromReview) {
+                void handleSaveAndReturnToReview();
+              } else {
+                setStepIndex(Math.min(steps.length - 1, safeStepIndex + 1));
+              }
+            }}
           />
         )}
 
@@ -2604,6 +2748,13 @@ export function PlanningWizardPage() {
             ? dutyLastAssignedByDutyId[slot.dutyId] ?? {}
             : {};
 
+          const slotPresentClients =
+            !isDutySlot && slot.startTime && slot.section !== 'plan_info'
+              ? presentClients.filter(
+                  (c) => !hasClientEndedDayBeforeSlot(slot, c.id, specialAppointments)
+                )
+              : presentClients;
+
           const singleCard = cards[0] ?? {
             id: `${slot.slotType}-${slot.id}`,
             symbols: slot.fixedSymbolId
@@ -2615,7 +2766,7 @@ export function PlanningWizardPage() {
 
           const partialAppointmentsByClientId = new Map<string, AssociationCard[]>();
           if (!isDutySlot && slot.startTime) {
-            for (const client of presentClients) {
+            for (const client of slotPresentClients) {
               const state = getClientSlotAppointmentState(
                 slot,
                 client.id,
@@ -2685,6 +2836,7 @@ export function PlanningWizardPage() {
                   card={singleCard}
                   symbolsById={symbolsById}
                   presentClients={presentClients}
+                  lastAssignedByClientId={lastAssignedMap}
                   activeDragRole={activeDrag?.person.role ?? null}
                   autoFillBadge={Boolean(dutyMetaBySlotId[slot.id]?.autoFilled)}
                   shortfall={Boolean(dutyMetaBySlotId[slot.id]?.shortfall)}
@@ -2718,7 +2870,7 @@ export function PlanningWizardPage() {
                         supportsAlternative={slot.slotType === 'activity_group_alt'}
                         symbolsById={symbolsById}
                         presentStaff={presentStaff}
-                        presentClients={presentClients}
+                        presentClients={slotPresentClients}
                         partialAppointmentsByClientId={partialAppointmentsByClientId}
                         activeDragRole={activeDrag?.person.role ?? null}
                         activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
@@ -2794,7 +2946,7 @@ export function PlanningWizardPage() {
                 >
                   <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
                     <div className="flex flex-wrap gap-1.5">
-                      {presentClients.map((person) => {
+                      {(isDutySlot ? presentClients : slotPresentClients).map((person) => {
                         if (isDutySlot) {
                           const isExcluded = excludedSet.has(person.id);
                           const lastDate = lastAssignedMap[person.id] ?? null;
@@ -2809,7 +2961,9 @@ export function PlanningWizardPage() {
                                 isExcluded
                                   ? t('duties.excludedBadge')
                                   : lastDate
-                                    ? t('wizard.dutyLastDone', { date: lastDate })
+                                    ? t('wizard.dutyLastDone', {
+                                        date: formatShortDutyDate(lastDate),
+                                      })
                                     : t('wizard.dutyNeverDone')
                               }
                             />
@@ -2827,6 +2981,13 @@ export function PlanningWizardPage() {
                           ? `${fullAppt.startTime ?? ''}${
                               fullAppt.endTime ? `–${fullAppt.endTime}` : ''
                             }`
+                          : '';
+                        const fullActivityLabel = fullAppt
+                          ? fullAppt.label ||
+                            (fullAppt.symbols[0]?.symbolId
+                              ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
+                              : '') ||
+                            ''
                           : '';
                         const partialLabel = partialAppt
                           ? `${partialAppt.startTime ?? ''} ${
@@ -2848,15 +3009,22 @@ export function PlanningWizardPage() {
                             }
                             dimmed={apptState.isFullOverlap}
                             badgeTone="amber"
-                            badgeText={
+                            overlayBadge={
                               apptState.isFullOverlap
-                                ? t('wizard.fullOverlapBadge', { time: fullTimeLabel })
-                                : partialLabel
+                                ? {
+                                    title: t('wizard.fullOverlapTitle'),
+                                    time: fullTimeLabel,
+                                    activity: fullActivityLabel,
+                                  }
+                                : undefined
+                            }
+                            badgeText={
+                              apptState.isFullOverlap ? undefined : partialLabel
                             }
                           />
                         );
                       })}
-                      {presentClients.length === 0 && (
+                      {(isDutySlot ? presentClients : slotPresentClients).length === 0 && (
                         <span className="text-xs text-slate-500">
                           {t('people.noClientsYet')}
                         </span>
@@ -3001,6 +3169,14 @@ export function PlanningWizardPage() {
                             <span className="text-sm font-extrabold text-slate-900">
                               {appt.label || sym?.label}
                             </span>
+                            {appt.endsDay && appt.startTime && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                                <LogOut className="h-3 w-3" />
+                                {t('wizard.appointmentEndsDayBadge', {
+                                  time: appt.startTime,
+                                })}
+                              </span>
+                            )}
                             <div className="flex flex-wrap gap-1.5">
                               {appt.clientIds
                                 .map((cid) => clientMap.get(cid))
@@ -3148,6 +3324,18 @@ export function PlanningWizardPage() {
                               .map((id) => staffMap.get(id))
                               .filter((p): p is Person => Boolean(p));
                             const clients = card.clientIds
+                              .filter(
+                                (id) =>
+                                  !(
+                                    slot.startTime &&
+                                    slot.section !== 'plan_info' &&
+                                    hasClientEndedDayBeforeSlot(
+                                      slot,
+                                      id,
+                                      specialAppointments
+                                    )
+                                  )
+                              )
                               .map((id) => clientMap.get(id))
                               .filter((p): p is Person => Boolean(p));
 
