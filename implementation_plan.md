@@ -174,58 +174,26 @@ flowchart LR
 
 ---
 
-## Phase 3.5: Parameterized Views (Lunch Room TV & Client Room Tablet), Detailed Sub-Steps & Wizard Refinements (Planned)
+## Phase 3.5: Parameterized Views (Lunch Room TV & Client Room Tablet), Detailed Sub-Steps & Wizard Refinements (Completed)
 
 **Goal:** Refine the starter template, wizard logic, and display projection before Phase 4's full Template Builder so two real-world display views work end-to-end: a compact `16:9` **Lunch Room TV** (*Jetzt & Als Nächstes* + full-day info/duties) and a portrait **Client Room Tablet** (client-filtered full-day chronology, *Freie Zeit* placeholders, boundary-trimmed partial appointments, and detailed nested slot sub-steps).
 
-### Data Model & Schema Changes
-- **Nested Slot Sub-Steps (`TemplateSlotSubStep`):**
-  - Stored as `sub_steps_json` on `template_slots` (nested fixed visual checklist inside a parent slot—never standalone timeline slots).
-  - Fields: `id`, `symbolId`, `label?`, `durationLabel?`, `attachDailyFood?: boolean`, `targetClientIds: string[]`.
-- **View Blueprint Config (`TemplateViewConfig`):**
-  - Add `chronologyWindowMode: 'full' | 'current_and_next'` (default `'full'`), `showSubSteps: boolean` (default `false`), and `layoutMode: 'standard' | 'tv_landscape' | 'tablet_portrait'` (default `'standard'`).
-- **Parameterized Display Assignments (`display_view_assignments`):**
-  - Add `targetClientId: string | null` and `showSubStepsOverride: boolean | null` so reusable Template Views (like *Klienten-Zimmer*) parameterize per physical Display.
-- **Per-Day Sub-Step Overrides (`DailyPlan`):**
-  - Add `slotSubStepOverrides: Record<string, DailySubStepOverride[]>` persisted on `daily_plans` (`slot_sub_step_overrides_json`) allowing staff to toggle template sub-steps on/off, tweak labels/durations, swap symbols, or add a temporary step for today.
-
-### Starter Template (`tpl-basic`), Built-In Symbols & Seeded Displays
-- **Fixed vs. Daily-Prompted Slots on `tpl-basic`:**
-  - Set `slot-morning` (*Frühstück*, `08:30–09:30`) and `slot-teatime` (*Tee-Zeit*, `16:00–16:30`) to `fillMode: 'fixed'` (automatically skipped in `buildWizardSteps`, rendered on displays).
-  - Keep `slot-forenoon`, `slot-lunch`, `slot-afternoon`, `slot-duty-kitchen`, and `slot-day-info` as `prompt_daily`.
-- **Built-In Sub-Step Pictograms & Seeded Lunch Checklist:**
-  - Add built-in TEACCH SVG pictograms for routine micro-steps (*Hände waschen*, *Tisch decken*, *Beten*, *Essen*).
-  - Seed 4 default sub-steps on `slot-lunch`: *Hände waschen*, *Tisch decken*, *Beten*, and *10 Minuten essen* (`attachDailyFood: true`).
-- **Two Reusable Views on `tpl-basic` & Two Seeded Displays:**
-  - `view-basic-group` (*Speisesaal (Gruppenansicht)*): `viewType: 'group_overview'`, `chronologyWindowMode: 'current_and_next'`, `showSubSteps: false`, `layoutMode: 'tv_landscape'`.
-  - `view-basic-client` (*Klienten-Zimmer (Einzelansicht)*): `viewType: 'single_client'`, `chronologyWindowMode: 'full'`, `showSubSteps: true`, `layoutMode: 'tablet_portrait'`.
-  - Seed `disp-1` (*Speisesaal TV* → `view-basic-group`) and `disp-2` (*Klienten-Tablet* → `view-basic-client`).
-
-### Projection & Display Rendering Rules
-- **Lunch Room TV (`tv_landscape` + `current_and_next`):**
-  - `16:9` viewport-fit grid (no scroll on TV, graceful responsive fallback on narrow viewports): compact weekday-colored header, left column stacked vertically as **„Jetzt“** (larger, top) + **„Als Nächstes“** (compact, bottom), right sidebar for full-day `Tagesinfo` symbols and `Duties`.
-  - **Smart 2-Slot Window:** Active slot → `[Current, Next]`; before first slot or during a gap → `[Next, Following]`; during last slot → `[Current]` alone; after last slot → calm *„Tag abgeschlossen / Feierabend“* screen.
-  - **Between-Slot Special Appointments:** Main chronology drives the 2-slot window; any between-slot appointments falling inside or right before/between the shown slots appear as a compact callout strip so they never crowd out the next main group slot.
-- **Client Room Portrait Tablet (`tablet_portrait` + `single_client`):**
-  - **Header:** Weekday color + target client's portrait and name.
-  - **Top Info & Duty Strip:** Shows general full-day symbols (`simple_symbol` in `plan_info`), plus any Duty **only if the target client is assigned** (highlighted as *„Dein Dienst“*).
-  - **Vertical Full-Day Chronology:** Past slots subtly dimmed & compacted; active slot highlighted with **`JETZT`**.
-  - **Activity Groups & *Freie Zeit*:** Show only group cards containing the target client (displaying activity, alternative if any, staff, and **only the *other* clients** under *„Mit dabei“* — omitting the target client's own portrait, and omitting the client band for 1-on-1). Unassigned activity slots render a neutral **„Freie Zeit“** placeholder instead of disappearing.
-  - **Partial-Overlap Special Appointments:**
-    - *Leading boundary overlap* (`appt.startTime < slot.startTime < appt.endTime < slot.endTime`): render appointment **before** the slot and push the slot's displayed `startTime` to `appt.endTime`.
-    - *Trailing boundary overlap* (`slot.startTime < appt.startTime < slot.endTime < appt.endTime`): trim the slot's displayed `endTime` to `appt.startTime` and render appointment **after** the slot.
-    - *Interior overlap*: render appointment **next to** the slot/symbol area it falls into temporally.
-  - **`endsDay` Appointments:** Trim any overlapping slot to end at `appt.startTime`, render the appointment, and hide all subsequent slots (including meals).
-  - **Nested Sub-Step Replacement:** When `showSubSteps` resolves to `true` and the slot has visible sub-steps (after `targetClientIds` & daily overrides), the sub-step strip **replaces the parent slot's primary symbol card completely**, attaching today's daily `food` icons onto the `attachDailyFood` eating sub-step (or beside the strip).
-  - **Absent Target Client:** Render a calm *„Heute abwesend / kein Plan“* screen.
-
-### Wizard & `/admin/displays` Scope
-- **Wizard Sub-Step Customization:** Collapsible **„Einzelschritte anpassen“** panel inside slot wizard steps that have nested sub-steps (collapsed by default → 0 extra clicks on normal days), letting staff toggle steps on/off, edit labels/durations, swap symbols, or add a temporary step for today.
-- **Minimal `/admin/displays` Controls:** Add a minimal **target client selector dropdown** on the Client Room display card (leaving full Display CRUD, View switching, and Per-Display Language for Phase 4), plus a small **dev-only clock switcher** on `/admin/displays` to open any display with a chosen test time (`?time=HH:MM`).
-
-### Phase 3.5 Verification
-- Automated `vitest` suite covering the smart 2-slot Lunch Room window (before start, active, gap, last slot, after end, between-slot callouts), Client Room filtering (other-clients-only, *Dein Dienst*, *Freie Zeit*, absent screen, `endsDay`, leading/trailing/interior appointment overlap trimming), sub-step replacement & daily overrides, and `fixed` meal slots.
-- Run `ddev exec npm run typecheck && ddev exec npm test && ddev exec npm run build`.
+### Implemented Scope (Phase 3.5)
+- `@plan-e/shared`:
+  - `shared/src/schemas.ts`: Added `TemplateSlotSubStepSchema`, `DailySubStepItemSchema`, `ChronologyWindowModeSchema` (`'full' | 'current_and_next'`), `ViewLayoutModeSchema` (`'standard' | 'tv_landscape' | 'tablet_portrait'`), `DisplayViewAssignmentSchema`, `UpdateDisplayAssignmentInputSchema`, `ProjectedSubStepSchema`, `TemplateSlot.subSteps`, `DailyPlan.slotSubStepOverrides`, `BootstrapPayload.displayAssignments`, `ProjectedSlot.isFreeTime`, and single-client status fields on `DisplayRenderPayloadSchema` (`targetClient`, `targetClientMissing`, `targetClientAbsent`, `effectiveShowSubSteps`).
+  - `shared/src/displayTimeline.ts` & `shared/src/displayTimeline.test.ts`: Added `minutesToTime`, `selectLunchRoomWindow` (smart 2-slot window + between-slot callouts), `classifySingleClientPartialOverlap`, and `buildSingleClientTimeline` (leading/trailing boundary trimming, interior placement, and deduplication).
+- `@plan-e/server`:
+  - `server/src/db/schema.ts` & `server/src/db/index.ts`: Added `template_slots.sub_steps_json`, `display_view_assignments.target_client_id`, `display_view_assignments.show_sub_steps_override`, and `daily_plans.slot_sub_step_overrides_json` with idempotent `ALTER TABLE` migrations.
+  - `server/src/assets/builtinSymbols.ts`: Added 4 built-in TEACCH SVG pictograms (`sym-wash-hands`, `sym-set-table`, `sym-pray`, `sym-eat-meal`).
+  - `server/src/db/bootstrap.ts`: Seeded `disp-1` (*Speisesaal TV* → `view-basic-group`) and `disp-2` (*Klienten-Tablet* → `view-basic-client`), set `slot-morning` (*Frühstück*) and `slot-teatime` (*Tee-Zeit*) to `fillMode: 'fixed'`, and seeded 4 default sub-steps on `slot-lunch` (*Hände waschen*, *Tisch decken*, *Beten*, *Essen* with `durationLabel: '10 Min.'` and `attachDailyFood: true`).
+  - `server/src/routes/displays.ts` & `server/src/app.ts`: Added `PUT /api/displays/:displayId/assignment` (with live WebSocket push), included `displayAssignments` in `GET /api/bootstrap`, and persisted `slotSubStepOverrides` in `PUT /api/plans/:date`.
+  - `server/src/routes/people.ts`, `server/src/services/symbolService.ts`, `server/src/scripts/seedPeople.ts`: Cleared `display_view_assignments.targetClientId` on DSGVO deletion, added sub-step reference checks (`409 SYMBOL_IN_USE`), and auto-bound `disp-2` to `createdClients[0]` during `seedRandomPeople`.
+  - `server/src/services/projectionService.ts`: Implemented parameterized `single_client` filtering (missing/absent states, other-clients-only, *Dein Dienst*, *Freie Zeit*, `endsDay` hiding subsequent slots including meals, and `subSteps` resolution with view default → display override → `targetClientIds` → daily overrides → `conceptKey` swaps).
+  - `server/src/phase35.test.ts`: Automated `vitest` coverage verifying seeded displays/views/fixed slots/sub-steps, assignment validation & DSGVO cleanup, single-client projection, and `409` sub-step symbol reference guards.
+- `@plan-e/client`:
+  - `client/src/pages/DisplaysOverviewPage.tsx` & `client/src/lib/api.ts`: Added view badges, minimal target client `<select>` dropdown for `single_client` displays, and dev-only clock switcher (`?time=HH:MM`).
+  - `client/src/pages/PlanningWizardPage.tsx`: Added collapsed-by-default `SlotSubStepsDrawer` (*Einzelschritte anpassen*) with per-day step toggling, label/duration editing, symbol swapping, temporary step addition, and default restore.
+  - `client/src/pages/PlanDisplayPage.tsx`: Implemented `16:9` viewport-fit **Lunch Room TV** (*Jetzt & Als Nächstes* + between-slot callouts + full-day sidebar), **Client Room Portrait Tablet** (client header, top *Dein Dienst* & Info strip, compacted past slots, *Freie Zeit*, boundary-trimmed partial overlaps, interior overlaps, and full sub-step replacement with food icon attachment), and `?time=HH:MM` simulation support.
 
 ---
 
@@ -234,13 +202,13 @@ flowchart LR
 **Goal:** Unlock full Setup for **Tagesabläufe** (sections, slots, sub-chronologies, nested sub-step authoring, live edit rollout), add **Current/Next Item Focus Detail Views** (*"Jetzt & Als Nächstes"*), add **Per-Display Language Selection** (for foreign clients), and let Admin create/manage Displays and route any View (incl. `targetClientId` & `showSubStepsOverride`) to any `/display/:displayId` URL in real time. *(Also includes an optional future wizard refinement: a button-invoked **Display-Vorschau** on „Prüfen & Ausspielen“, hidden by default.)*
 
 ### Proposed Changes (Phase 4)
-- #### [NEW] `server/src/routes/templates.ts` & `server/src/routes/displays.ts`
+- #### [NEW] `server/src/routes/templates.ts` & [MODIFY] `server/src/routes/displays.ts`
   - Full CRUD for `templates`, `template_slots`, and `template_views`.
   - Expand `ViewTypeSchema` to `'group_overview' | 'single_client' | 'current_item_focus' | 'custom_sections'`:
     - **`current_item_focus`:** Renders only the active (or next upcoming) chronology item (e.g., *Nachmittags-Angebot*) in extra-large TEACCH detail view—ideal for a room tablet right next to an activity space! Can also optionally filter to a specific slot or client.
   - Add **`language: z.string().default('de')`** onto `Display` (`displays.language` column + `ALTER TABLE` migration) so foreign clients' personal displays render UI strings and symbol `translations[display.language]` in their preferred language independently of the German Admin UI.
   - Live template edit rollout + guarded template delete (`?force=true`).
-  - Admin display routing (`PUT /api/displays/:displayId/assignment`) with live WebSocket push.
+  - Full Display CRUD and live View/Language/Sub-step routing via `PUT /api/displays/:displayId/assignment` with WebSocket push.
 - #### [NEW] `client/src/pages/setup/TemplatesSetupPage.tsx`, `DisplaysSetupPage.tsx`
   - Visual *Tagesablauf* & View builder (wired to Homepage big tiles) and per-display View + Language assignment in `DisplaysOverviewPage` / `DisplaysSetupPage`.
 - #### [MODIFY] `client/src/pages/PlanDisplayPage.tsx`
