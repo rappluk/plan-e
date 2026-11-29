@@ -38,6 +38,7 @@ import {
   ensureSlotEntriesForTemplate,
   formatLocalizedDate,
   formatLocalizedShortDate,
+  getClientDayEndingAppointment,
   getClientSlotAppointmentState,
   getInitialWizardStepIndex,
   hasClientEndedDayBeforeSlot,
@@ -61,6 +62,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  History,
   ImagePlus,
   LogOut,
   Pencil,
@@ -103,19 +105,55 @@ function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function getLongestSinceClientIds(
+  presentClients: Person[],
+  excludedSet: Set<string>,
+  lastAssignedByClientId: Record<string, string | null>,
+  hasLoadedHistory: boolean
+): Set<string> {
+  if (!hasLoadedHistory) return new Set();
+  const eligible = presentClients.filter((c) => !excludedSet.has(c.id));
+  if (eligible.length === 0) return new Set();
+
+  const neverDone = eligible.filter((c) => (lastAssignedByClientId[c.id] ?? null) === null);
+  if (neverDone.length > 0) {
+    return new Set(neverDone.map((c) => c.id));
+  }
+
+  let earliestDate: string | null = null;
+  for (const c of eligible) {
+    const d = lastAssignedByClientId[c.id] ?? null;
+    if (d && (earliestDate === null || d < earliestDate)) {
+      earliestDate = d;
+    }
+  }
+  if (!earliestDate) return new Set();
+  return new Set(
+    eligible
+      .filter((c) => (lastAssignedByClientId[c.id] ?? null) === earliestDate)
+      .map((c) => c.id)
+  );
+}
+
 function DraggablePersonChip({
   person,
   unassignedWarning,
   dimmed = false,
+  disabled = false,
   badgeText,
+  badgeTitle,
   badgeTone = 'amber',
+  cornerBubble,
   overlayBadge,
 }: {
   person: Person;
   unassignedWarning?: boolean;
   dimmed?: boolean;
+  disabled?: boolean;
   badgeText?: string;
-  badgeTone?: 'amber' | 'slate' | 'rose';
+  badgeTitle?: string;
+  badgeTone?: 'amber' | 'slate' | 'rose' | 'red';
+  cornerBubble?: ReactNode;
   overlayBadge?: {
     title: string;
     time: string;
@@ -126,30 +164,45 @@ function DraggablePersonChip({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `person:${person.id}`,
     data: { person },
+    disabled,
   });
 
   const badgeStyles =
-    badgeTone === 'rose'
-      ? 'border-rose-200 bg-rose-50 text-rose-800'
-      : badgeTone === 'slate'
-        ? 'border-slate-200 bg-slate-100 text-slate-700'
-        : 'border-amber-300 bg-amber-50 text-amber-900';
+    badgeTone === 'red'
+      ? 'rounded-full border-red-600 bg-red-600 text-white shadow-2xs'
+      : badgeTone === 'rose'
+        ? 'rounded-md border-rose-200 bg-rose-50 text-rose-800'
+        : badgeTone === 'slate'
+          ? 'rounded-md border-slate-200 bg-slate-100 text-slate-700'
+          : 'rounded-md border-amber-300 bg-amber-50 text-amber-900';
 
   // Intentionally no CSS transform or transition on source chip:
   // <DragOverlay> renders the floating card at 1:1 cursor speed with zero lag.
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
+      {...(disabled ? {} : listeners)}
+      {...(disabled ? {} : attributes)}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-      className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
+      className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 ${
+        disabled
+          ? 'cursor-not-allowed select-none'
+          : 'cursor-grab active:cursor-grabbing'
+      } ${
         isDragging ? 'opacity-35 scale-95' : dimmed && !overlayBadge ? 'opacity-55' : ''
       }`}
     >
       <div className="relative">
-        <div className={overlayBadge ? 'opacity-65' : ''}>
+        <div
+          className={
+            disabled
+              ? 'opacity-50 grayscale'
+              : overlayBadge
+                ? 'opacity-65'
+                : ''
+          }
+        >
           <PersonAvatar person={person} size="sm" />
         </div>
         {overlayBadge && (
@@ -181,10 +234,11 @@ function DraggablePersonChip({
           <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
+      {!unassignedWarning && cornerBubble}
       {badgeText && !overlayBadge && (
         <span
-          title={badgeText}
-          className={`w-full truncate rounded-md border px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
+          title={badgeTitle ?? badgeText}
+          className={`w-full truncate border px-1.5 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
         >
           {badgeText}
         </span>
@@ -199,12 +253,14 @@ function DraggableAssignedPerson({
   person,
   onRemove,
   extraBadges,
+  cornerBubble,
 }: {
   slotId: string;
   cardId: string;
   person: Person;
   onRemove: () => void;
   extraBadges?: ReactNode;
+  cornerBubble?: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
@@ -218,11 +274,12 @@ function DraggableAssignedPerson({
       {...attributes}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-      className={`touch-drag-item inline-flex flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
+      className={`touch-drag-item relative inline-flex flex-col items-center gap-0.5 cursor-grab active:cursor-grabbing ${
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
       <PersonAvatar person={person} size="sm" onRemove={onRemove} />
+      {cornerBubble}
       {extraBadges}
     </div>
   );
@@ -277,6 +334,7 @@ function RoleDropZone({
   onRemovePerson,
   onQuickAssign,
   renderPersonBadges,
+  renderPersonCornerBubble,
 }: {
   slotId: string;
   cardId: string;
@@ -289,6 +347,7 @@ function RoleDropZone({
   onRemovePerson: (personId: string) => void;
   onQuickAssign: (personId: string) => void;
   renderPersonBadges?: (person: Person) => ReactNode;
+  renderPersonCornerBubble?: (person: Person) => ReactNode;
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
@@ -401,6 +460,7 @@ function RoleDropZone({
             person={person}
             onRemove={() => onRemovePerson(person.id)}
             extraBadges={renderPersonBadges?.(person)}
+            cornerBubble={renderPersonCornerBubble?.(person)}
           />
         ))}
 
@@ -437,9 +497,10 @@ function RoleDropZone({
                     onQuickAssign(person.id);
                     setPickerOpen(false);
                   }}
-                  className="rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   <PersonAvatar person={person} size="sm" />
+                  {renderPersonCornerBubble?.(person)}
                 </button>
               ))}
             </div>
@@ -722,6 +783,7 @@ function DutySlotEditor({
   symbolsById,
   presentClients,
   lastAssignedByClientId,
+  longestSinceClientIds,
   activeDragRole,
   autoFillBadge,
   shortfall,
@@ -735,6 +797,7 @@ function DutySlotEditor({
   symbolsById: Map<string, SymbolItem>;
   presentClients: Person[];
   lastAssignedByClientId: Record<string, string | null>;
+  longestSinceClientIds: Set<string>;
   activeDragRole: PersonRole | null;
   autoFillBadge: boolean;
   shortfall: boolean;
@@ -896,6 +959,16 @@ function DutySlotEditor({
             </div>
           );
         }}
+        renderPersonCornerBubble={(person) =>
+          longestSinceClientIds.has(person.id) ? (
+            <span
+              title={t('wizard.dutyLongestSinceBubble')}
+              className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-teal-600 text-white shadow-xs"
+            >
+              <History className="h-3.5 w-3.5" />
+            </span>
+          ) : null
+        }
       />
     </div>
   );
@@ -2957,9 +3030,20 @@ export function PlanningWizardPage() {
           const isDutySlot = slot.slotType === 'duty';
           const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
           const excludedSet = new Set(duty?.excludedClientIds ?? []);
+          const hasLoadedDutyHistory = Boolean(
+            slot.dutyId && dutyLastAssignedByDutyId[slot.dutyId]
+          );
           const lastAssignedMap = slot.dutyId
             ? dutyLastAssignedByDutyId[slot.dutyId] ?? {}
             : {};
+          const longestSinceClientIds = isDutySlot
+            ? getLongestSinceClientIds(
+                presentClients,
+                excludedSet,
+                lastAssignedMap,
+                hasLoadedDutyHistory
+              )
+            : new Set<string>();
 
           const slotPresentClients =
             !isDutySlot && slot.startTime && slot.section !== 'plan_info'
@@ -3050,6 +3134,7 @@ export function PlanningWizardPage() {
                   symbolsById={symbolsById}
                   presentClients={presentClients}
                   lastAssignedByClientId={lastAssignedMap}
+                  longestSinceClientIds={longestSinceClientIds}
                   activeDragRole={activeDrag?.person.role ?? null}
                   autoFillBadge={Boolean(dutyMetaBySlotId[slot.id]?.autoFilled)}
                   shortfall={Boolean(dutyMetaBySlotId[slot.id]?.shortfall)}
@@ -3194,10 +3279,11 @@ export function PlanningWizardPage() {
                 >
                   <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
                     <div className="flex flex-wrap gap-1.5">
-                      {(isDutySlot ? presentClients : slotPresentClients).map((person) => {
+                      {presentClients.map((person) => {
                         if (isDutySlot) {
                           const isExcluded = excludedSet.has(person.id);
                           const lastDate = lastAssignedMap[person.id] ?? null;
+                          const isLongestSince = longestSinceClientIds.has(person.id);
                           return (
                             <DraggablePersonChip
                               key={person.id}
@@ -3205,6 +3291,16 @@ export function PlanningWizardPage() {
                               unassignedWarning={false}
                               dimmed={isExcluded}
                               badgeTone={isExcluded ? 'rose' : 'slate'}
+                              cornerBubble={
+                                isLongestSince ? (
+                                  <span
+                                    title={t('wizard.dutyLongestSinceBubble')}
+                                    className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-teal-600 text-white shadow-xs"
+                                  >
+                                    <History className="h-3.5 w-3.5" />
+                                  </span>
+                                ) : undefined
+                              }
                               badgeText={
                                 isExcluded
                                   ? t('duties.excludedBadge')
@@ -3213,6 +3309,41 @@ export function PlanningWizardPage() {
                                         date: formatLocalizedShortDate(lastDate, i18n.language),
                                       })
                                     : t('wizard.dutyNeverDone')
+                              }
+                            />
+                          );
+                        }
+
+                        const endedAppt =
+                          slot.startTime && slot.section !== 'plan_info'
+                            ? getClientDayEndingAppointment(
+                                slot,
+                                person.id,
+                                specialAppointments
+                              )
+                            : null;
+                        if (endedAppt) {
+                          const endedActivityLabel =
+                            endedAppt.label ||
+                            (endedAppt.symbols[0]?.symbolId
+                              ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
+                              : '') ||
+                            '';
+                          const endedPillText = t('wizard.endedDayPill', {
+                            time: endedAppt.startTime ?? '',
+                          });
+                          return (
+                            <DraggablePersonChip
+                              key={person.id}
+                              person={person}
+                              disabled
+                              unassignedWarning={false}
+                              badgeTone="red"
+                              badgeText={endedPillText}
+                              badgeTitle={
+                                endedActivityLabel
+                                  ? `${endedPillText} (${endedActivityLabel})`
+                                  : endedPillText
                               }
                             />
                           );
@@ -3272,7 +3403,7 @@ export function PlanningWizardPage() {
                           />
                         );
                       })}
-                      {(isDutySlot ? presentClients : slotPresentClients).length === 0 && (
+                      {presentClients.length === 0 && (
                         <span className="text-xs text-slate-500">
                           {t('people.noClientsYet')}
                         </span>
