@@ -10,8 +10,10 @@ import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from './db/index.js';
 import { dailyPlansTable, displayOverridesTable, dutyAssignmentsTable } from './db/schema.js';
+import { registerDutyRoutes } from './routes/duties.js';
 import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
 import { registerPeopleRoutes } from './routes/people.js';
+import { listDuties, syncDutyAssignmentsForPlan } from './services/dutyService.js';
 import { buildDisplayPayload } from './services/projectionService.js';
 import {
   getDailyPlan,
@@ -83,6 +85,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       libraries: listLibraries(dbCtx.db),
       symbols: listEnabledSymbols(dbCtx.db, symbolDate),
       symbolUsage: listSymbolUsageStats(dbCtx.db),
+      duties: listDuties(dbCtx.db),
       templates: listTemplates(dbCtx.db),
       views: listViews(dbCtx.db),
       displays: listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id)),
@@ -93,6 +96,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
 
   registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
   registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
+  registerDutyRoutes(app, dbCtx, hub);
 
   // Daily Plan endpoints
   app.get<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {
@@ -159,6 +163,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
           },
         })
         .run();
+
+      // Sync duty assignment history idempotently for this date
+      syncDutyAssignmentsForPlan(
+        dbCtx.db,
+        date,
+        input.templateId,
+        input.slotEntries
+      );
 
       // Clear any 2D overrides for this date when re-planning
       dbCtx.db

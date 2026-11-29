@@ -1,14 +1,15 @@
-import type {
-  AssociationCard,
-  DisplayRenderPayload,
-  EmbeddedAppointment,
-  OverrideCanvasItem,
-  PersonRole,
-  ProjectedCard,
-  ProjectedSlot,
-  ProjectedSymbol,
-  ResolvedPerson,
-  SymbolItem,
+import {
+  classifyAppointmentOverlap,
+  type AssociationCard,
+  type DisplayRenderPayload,
+  type EmbeddedAppointment,
+  type OverrideCanvasItem,
+  type PersonRole,
+  type ProjectedCard,
+  type ProjectedSlot,
+  type ProjectedSymbol,
+  type ResolvedPerson,
+  type SymbolItem,
 } from '@plan-e/shared';
 import { and, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
@@ -19,6 +20,7 @@ import {
   symbolsTable,
   templateViewsTable,
 } from '../db/schema.js';
+import { listDuties } from './dutyService.js';
 import {
   getDailyPlan,
   getLocalTodayDate,
@@ -30,35 +32,9 @@ import {
   safeJsonParse,
 } from './repository.js';
 
+export { classifyAppointmentOverlap };
+
 const UNKNOWN_PERSON_LABEL = 'Unbekannte Person';
-
-function timeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-}
-
-/**
- * Classifies overlap between a special appointment and a chronology slot:
- * - 'none': no overlap
- * - 'full': appointment covers the entire slot duration
- * - 'partial': appointment overlaps part of the slot (renders next to client inside group card)
- */
-export function classifyAppointmentOverlap(
-  slotStart?: string | null,
-  slotEnd?: string | null,
-  apptStart?: string,
-  apptEnd?: string
-): 'none' | 'partial' | 'full' {
-  if (!slotStart || !apptStart) return 'none';
-  const sStart = timeToMinutes(slotStart);
-  const sEnd = slotEnd ? timeToMinutes(slotEnd) : sStart + 60;
-  const aStart = timeToMinutes(apptStart);
-  const aEnd = apptEnd ? timeToMinutes(apptEnd) : aStart + 15;
-
-  if (aEnd <= sStart || aStart >= sEnd) return 'none';
-  if (aStart <= sStart && aEnd >= sEnd) return 'full';
-  return 'partial';
-}
 
 export function buildDisplayPayload(
   db: AppDb,
@@ -169,8 +145,9 @@ export function buildDisplayPayload(
     };
   }
 
-  // 4. Build lookup maps (including DSGVO Unknown Person & conceptKey priority swap)
+  // 4. Build lookup maps (including DSGVO Unknown Person, Duties, & conceptKey priority swap)
   const peopleById = new Map(listPeople(db).map((p) => [p.id, p]));
+  const dutiesById = new Map(listDuties(db).map((d) => [d.id, d]));
   const allSymbolRows = db.select().from(symbolsTable).all().map(mapSymbolRow);
   const symbolsById = new Map<string, SymbolItem>(
     allSymbolRows.map((s) => [s.id, s])
@@ -235,29 +212,37 @@ export function buildDisplayPayload(
       })
       .filter((x): x is ProjectedSymbol => x !== null);
 
+  const sortedSpecialAppointments = plan.specialAppointments
+    .slice()
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+
   const projectCard = (
     card: AssociationCard,
     slotStart?: string | null,
-    slotEnd?: string | null
+    slotEnd?: string | null,
+    embeddedPairs?: Set<string>
   ): ProjectedCard => ({
     id: card.id,
     symbols: resolveSymbols(card.symbols),
     staff: card.staffIds.map((id) => resolvePerson(id, 'staff')),
     clients: card.clientIds.map((clientId) => {
-      const embeddedAppointments: EmbeddedAppointment[] = plan.specialAppointments
+      const embeddedAppointments: EmbeddedAppointment[] = sortedSpecialAppointments
         .filter(
           (appt) =>
             appt.clientIds.includes(clientId) &&
             classifyAppointmentOverlap(slotStart, slotEnd, appt.startTime, appt.endTime) ===
               'partial'
         )
-        .map((appt) => ({
-          id: appt.id,
-          startTime: appt.startTime,
-          endTime: appt.endTime,
-          label: appt.label,
-          symbols: resolveSymbols(appt.symbols),
-        }));
+        .map((appt) => {
+          embeddedPairs?.add(`${appt.id}:${clientId}`);
+          return {
+            id: appt.id,
+            startTime: appt.startTime,
+            endTime: appt.endTime,
+            label: appt.label,
+            symbols: resolveSymbols(appt.symbols),
+          };
+        });
 
       return {
         person: resolvePerson(clientId, 'client'),
@@ -269,10 +254,68 @@ export function buildDisplayPayload(
     label: card.label,
   });
 
+  const buildOverlappingAppointmentCards = (
+    slotId: string,
+    slotStart: string | null,
+    slotEnd: string | null,
+    embeddedPairs: Set<string>
+  ): ProjectedCard[] => {
+    if (!slotStart) return [];
+    const extras: ProjectedCard[] = [];
+
+    for (const appt of sortedSpecialAppointments) {
+      const overlap = classifyAppointmentOverlap(
+        slotStart,
+        slotEnd,
+        appt.startTime,
+        appt.endTime
+      );
+      if (overlap === 'full') {
+        extras.push({
+          id: `appt-full:${slotId}:${appt.id}`,
+          symbols: resolveSymbols(appt.symbols),
+          staff: [],
+          clients: appt.clientIds.map((cid) => ({
+            person: resolvePerson(cid, 'client'),
+            embeddedAppointments: [],
+          })),
+          startTime: appt.startTime,
+          endTime: appt.endTime,
+          label: appt.label,
+          isSpecialAppointment: true,
+        });
+      } else if (overlap === 'partial') {
+        const unembeddedClientIds = appt.clientIds.filter(
+          (cid) => !embeddedPairs.has(`${appt.id}:${cid}`)
+        );
+        if (unembeddedClientIds.length > 0) {
+          extras.push({
+            id: `appt-partial:${slotId}:${appt.id}`,
+            symbols: resolveSymbols(appt.symbols),
+            staff: [],
+            clients: unembeddedClientIds.map((cid) => ({
+              person: resolvePerson(cid, 'client'),
+              embeddedAppointments: [],
+            })),
+            startTime: appt.startTime,
+            endTime: appt.endTime,
+            label: appt.label,
+            isSpecialAppointment: true,
+          });
+        }
+      }
+    }
+
+    return extras;
+  };
+
   const projectedSlots: ProjectedSlot[] = template.slots
     .filter((slot) => selectedView.config.includedSections.includes(slot.section))
     .map((slot) => {
       const rawCards = plan.slotEntries[slot.id] ?? [];
+      const embeddedPairs = new Set<string>();
+      const allowOverlappingAppointments =
+        slot.section !== 'plan_info' && Boolean(slot.startTime);
 
       if (slot.slotType === 'meal') {
         const anchorId =
@@ -287,17 +330,88 @@ export function buildDisplayPayload(
           ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
           ...resolveSymbols(foodRefs),
         ];
+        const mealCard: ProjectedCard = {
+          id: rawCards[0]?.id ?? `meal:${slot.id}`,
+          symbols: mealSymbols,
+          staff: [],
+          clients: [],
+          label: rawCards[0]?.label,
+        };
+        const apptExtras = allowOverlappingAppointments
+          ? buildOverlappingAppointmentCards(
+              slot.id,
+              slot.startTime,
+              slot.endTime,
+              embeddedPairs
+            )
+          : [];
         return {
           slot,
-          cards: [
+          cards: [mealCard, ...apptExtras],
+        };
+      }
+
+      if (slot.slotType === 'duty') {
+        const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+        const effectiveSlot = duty ? { ...slot, title: duty.name } : slot;
+        const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
+
+        const dutyCards: ProjectedCard[] = rawCards.map((c) => {
+          const symId =
+            duty?.symbolId ??
+            c.symbols.find((s) => s.role === 'primary')?.symbolId ??
+            fallbackSymbolId;
+          const resolvedSym = symId ? resolveSymbolById(symId) : undefined;
+          return {
+            id: c.id,
+            symbols: resolvedSym ? [{ role: 'primary', symbol: resolvedSym }] : [],
+            staff: [],
+            clients: c.clientIds.map((cid) => ({
+              person: resolvePerson(cid, 'client'),
+              embeddedAppointments: [],
+            })),
+            label: c.label,
+          };
+        });
+
+        return {
+          slot: effectiveSlot,
+          cards: dutyCards,
+        };
+      }
+
+      if (slot.slotType === 'simple_symbol') {
+        let effectiveCards = rawCards;
+        if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+          effectiveCards = [
             {
-              id: rawCards[0]?.id ?? `meal:${slot.id}`,
-              symbols: mealSymbols,
-              staff: [],
-              clients: [],
-              label: rawCards[0]?.label,
+              id: `fixed:${slot.id}`,
+              symbols: [{ symbolId: slot.fixedSymbolId, role: 'primary' }],
+              staffIds: [],
+              clientIds: [],
             },
-          ],
+          ];
+        }
+
+        const simpleCards = effectiveCards.map((c) => ({
+          id: c.id,
+          symbols: resolveSymbols(c.symbols),
+          staff: [],
+          clients: [],
+          label: c.label,
+        }));
+        const apptExtras = allowOverlappingAppointments
+          ? buildOverlappingAppointmentCards(
+              slot.id,
+              slot.startTime,
+              slot.endTime,
+              embeddedPairs
+            )
+          : [];
+
+        return {
+          slot,
+          cards: [...simpleCards, ...apptExtras],
         };
       }
 
@@ -314,9 +428,21 @@ export function buildDisplayPayload(
         ];
       }
 
+      const projectedRegular = effectiveCards.map((c) =>
+        projectCard(c, slot.startTime, slot.endTime, embeddedPairs)
+      );
+      const apptExtras = allowOverlappingAppointments
+        ? buildOverlappingAppointmentCards(
+            slot.id,
+            slot.startTime,
+            slot.endTime,
+            embeddedPairs
+          )
+        : [];
+
       return {
         slot,
-        cards: effectiveCards.map((c) => projectCard(c, slot.startTime, slot.endTime)),
+        cards: [...projectedRegular, ...apptExtras],
       };
     });
 
@@ -329,7 +455,7 @@ export function buildDisplayPayload(
     presentClients: plan.presentClientIds.map((id) => resolvePerson(id, 'client')),
     presentStaff: plan.presentStaffIds.map((id) => resolvePerson(id, 'staff')),
     slots: projectedSlots,
-    specialAppointments: plan.specialAppointments.map((a) => projectCard(a)),
+    specialAppointments: sortedSpecialAppointments.map((a) => projectCard(a)),
     updatedAt: plan.updatedAt,
     serverTimeIso,
   };

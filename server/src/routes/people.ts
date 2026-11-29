@@ -15,6 +15,7 @@ import {
   unlinkUploadIfOwned,
   validateImageExtension,
 } from '../lib/multipart.js';
+import { removeClientFromDutyExclusions } from '../services/dutyService.js';
 import { listPeople } from '../services/repository.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
@@ -144,8 +145,9 @@ export function registerPeopleRoutes(
       return reply.code(404).send({ error: 'Person not found' });
     }
 
-    // DSGVO: remove local photo file + duty history + person row immediately
+    // DSGVO: remove local photo file + duty history + duty exclusions + person row immediately
     unlinkUploadIfOwned(uploadsDir, existing.photoUrl);
+    removeClientFromDutyExclusions(dbCtx.db, req.params.id);
     dbCtx.db
       .delete(dutyAssignmentsTable)
       .where(eq(dutyAssignmentsTable.clientId, req.params.id))

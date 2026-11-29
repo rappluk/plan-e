@@ -4,6 +4,7 @@ import type { AppDb } from './index.js';
 import {
   displaysTable,
   displayViewAssignmentsTable,
+  dutiesTable,
   symbolLibrariesTable,
   symbolsTable,
   templateSlotsTable,
@@ -14,6 +15,7 @@ import {
 export const DEFAULT_DISPLAY_ID = 'disp-1';
 export const DEFAULT_TEMPLATE_ID = 'tpl-basic';
 export const DEFAULT_VIEW_ID = 'view-basic-group';
+export const DEFAULT_DUTY_ID = 'duty-kitchen';
 
 export function ensureBootstrapData(db: AppDb): void {
   // 1. Ensure built-in TEACCH starter symbol library
@@ -88,15 +90,34 @@ export function ensureBootstrapData(db: AppDb): void {
       .run();
   }
 
-  // 3. Phase 1 thin slice: Ensure starter Tagesablauf (meals + symbol-person associations)
+  // 3. Ensure default Küchendienst Duty exists
+  const existingDefaultDuty = db
+    .select()
+    .from(dutiesTable)
+    .where(eq(dutiesTable.id, DEFAULT_DUTY_ID))
+    .get();
+  if (!existingDefaultDuty) {
+    db.insert(dutiesTable)
+      .values({
+        id: DEFAULT_DUTY_ID,
+        name: 'Küchendienst',
+        symbolId: 'sym-kitchen-duty',
+        assigneeCount: 1,
+        excludedClientIdsJson: '[]',
+      })
+      .run();
+  }
+
+  // 4. Starter Tagesablauf (meals, activity groups + alt, duties, simple info, special appointments)
   const anyTemplate = db.select().from(templatesTable).limit(1).get();
   if (!anyTemplate) {
     db.insert(templatesTable)
       .values({
         id: DEFAULT_TEMPLATE_ID,
         name: 'Basis-Tagesplan',
-        description: 'Standard-Tagesablauf mit Mahlzeiten und Symbol-Personen-Zuordnungen',
-        enableSpecialAppointments: false,
+        description:
+          'Standard-Tagesablauf mit Mahlzeiten, Angeboten (inkl. Alternative), Diensten und Besonderen Terminen',
+        enableSpecialAppointments: true,
       })
       .run();
 
@@ -125,7 +146,7 @@ export function ensureBootstrapData(db: AppDb): void {
         endTime: '12:00',
         timeLabel: 'Vormittag',
         title: 'Vormittags-Angebot',
-        slotType: 'symbol_person_assoc',
+        slotType: 'activity_group',
         fillMode: 'prompt_daily',
         fixedSymbolId: null,
         dutyId: null,
@@ -155,7 +176,7 @@ export function ensureBootstrapData(db: AppDb): void {
         endTime: '16:00',
         timeLabel: 'Nachmittag',
         title: 'Nachmittags-Angebot',
-        slotType: 'symbol_person_assoc',
+        slotType: 'activity_group_alt',
         fillMode: 'prompt_daily',
         fixedSymbolId: null,
         dutyId: null,
@@ -173,6 +194,36 @@ export function ensureBootstrapData(db: AppDb): void {
         slotType: 'meal',
         fillMode: 'prompt_daily',
         fixedSymbolId: 'sym-coffee-break',
+        dutyId: null,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-duty-kitchen',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'plan_info',
+        sortOrder: 1,
+        startTime: null,
+        endTime: null,
+        timeLabel: null,
+        title: 'Küchendienst',
+        slotType: 'duty',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: 'sym-kitchen-duty',
+        dutyId: DEFAULT_DUTY_ID,
+        targetClientIdsJson: '[]',
+      },
+      {
+        id: 'slot-day-info',
+        templateId: DEFAULT_TEMPLATE_ID,
+        section: 'plan_info',
+        sortOrder: 2,
+        startTime: null,
+        endTime: null,
+        timeLabel: null,
+        title: 'Tagesinfo',
+        slotType: 'simple_symbol',
+        fillMode: 'prompt_daily',
+        fixedSymbolId: null,
         dutyId: null,
         targetClientIdsJson: '[]',
       },
@@ -215,6 +266,11 @@ export function ensureBootstrapData(db: AppDb): void {
       .get();
 
     if (basicTemplate) {
+      db.update(templatesTable)
+        .set({ enableSpecialAppointments: true })
+        .where(eq(templatesTable.id, DEFAULT_TEMPLATE_ID))
+        .run();
+
       db.update(templateSlotsTable)
         .set({
           slotType: 'meal',
@@ -222,6 +278,13 @@ export function ensureBootstrapData(db: AppDb): void {
           fixedSymbolId: 'sym-breakfast',
         })
         .where(eq(templateSlotsTable.id, 'slot-morning'))
+        .run();
+
+      db.update(templateSlotsTable)
+        .set({
+          slotType: 'activity_group',
+        })
+        .where(eq(templateSlotsTable.id, 'slot-forenoon'))
         .run();
 
       db.update(templateSlotsTable)
@@ -237,6 +300,7 @@ export function ensureBootstrapData(db: AppDb): void {
         .set({
           startTime: '14:00',
           endTime: '16:00',
+          slotType: 'activity_group_alt',
         })
         .where(eq(templateSlotsTable.id, 'slot-afternoon'))
         .run();
@@ -261,6 +325,58 @@ export function ensureBootstrapData(db: AppDb): void {
             slotType: 'meal',
             fillMode: 'prompt_daily',
             fixedSymbolId: 'sym-coffee-break',
+            dutyId: null,
+            targetClientIdsJson: '[]',
+          })
+          .run();
+      }
+
+      const dutyKitchenSlot = db
+        .select()
+        .from(templateSlotsTable)
+        .where(eq(templateSlotsTable.id, 'slot-duty-kitchen'))
+        .get();
+
+      if (!dutyKitchenSlot) {
+        db.insert(templateSlotsTable)
+          .values({
+            id: 'slot-duty-kitchen',
+            templateId: DEFAULT_TEMPLATE_ID,
+            section: 'plan_info',
+            sortOrder: 1,
+            startTime: null,
+            endTime: null,
+            timeLabel: null,
+            title: 'Küchendienst',
+            slotType: 'duty',
+            fillMode: 'prompt_daily',
+            fixedSymbolId: 'sym-kitchen-duty',
+            dutyId: DEFAULT_DUTY_ID,
+            targetClientIdsJson: '[]',
+          })
+          .run();
+      }
+
+      const dayInfoSlot = db
+        .select()
+        .from(templateSlotsTable)
+        .where(eq(templateSlotsTable.id, 'slot-day-info'))
+        .get();
+
+      if (!dayInfoSlot) {
+        db.insert(templateSlotsTable)
+          .values({
+            id: 'slot-day-info',
+            templateId: DEFAULT_TEMPLATE_ID,
+            section: 'plan_info',
+            sortOrder: 2,
+            startTime: null,
+            endTime: null,
+            timeLabel: null,
+            title: 'Tagesinfo',
+            slotType: 'simple_symbol',
+            fillMode: 'prompt_daily',
+            fixedSymbolId: null,
             dutyId: null,
             targetClientIdsJson: '[]',
           })
