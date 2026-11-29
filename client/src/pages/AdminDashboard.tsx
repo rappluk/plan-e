@@ -1,4 +1,4 @@
-import type { BootstrapPayload } from '@plan-e/shared';
+import { formatLocalizedDate, type BootstrapPayload } from '@plan-e/shared';
 import {
   CalendarCheck,
   CalendarClock,
@@ -18,7 +18,7 @@ import { AdminHeader } from '../components/AdminHeader';
 import { fetchBootstrap, resetDailyPlan } from '../lib/api';
 
 export function AdminDashboard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -59,6 +59,7 @@ export function AdminDashboard() {
   }
 
   const hasPlanToday = data.todayPlan?.status === 'published';
+  const formattedTodayDate = formatLocalizedDate(data.todayDate, i18n.language);
   const staffCount = data.people.filter((p) => p.role === 'staff').length;
   const clientCount = data.people.filter((p) => p.role === 'client').length;
   const onlineDisplays = data.displays.filter((d) => (d.onlineCount ?? 0) > 0).length;
@@ -85,7 +86,7 @@ export function AdminDashboard() {
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-extrabold text-white">
-                        {data.todayDate}
+                        {formattedTodayDate}
                       </span>
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-extrabold ${
@@ -104,8 +105,8 @@ export function AdminDashboard() {
                     </h2>
                     <p className="text-base text-slate-700">
                       {hasPlanToday
-                        ? t('dashboard.todayTileDescPublished', { date: data.todayDate })
-                        : t('dashboard.todayTileDescUnplanned', { date: data.todayDate })}
+                        ? t('dashboard.todayTileDescPublished', { date: formattedTodayDate })
+                        : t('dashboard.todayTileDescUnplanned', { date: formattedTodayDate })}
                     </p>
                   </div>
                 </div>

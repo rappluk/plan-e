@@ -1,10 +1,11 @@
-import type {
-  BootstrapPayload,
-  Duty,
-  DutyHistoryResponse,
-  Person,
-  SymbolItem,
-  SymbolReference,
+import {
+  formatLocalizedDate,
+  type BootstrapPayload,
+  type Duty,
+  type DutyHistoryResponse,
+  type Person,
+  type SymbolItem,
+  type SymbolReference,
 } from '@plan-e/shared';
 import {
   Ban,
@@ -210,7 +211,7 @@ function DutyFormFields({
 }
 
 export function DutiesSetupPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [createForm, setCreateForm] = useState<DutyFormState>(emptyDutyForm);
   const [creating, setCreating] = useState(false);
@@ -567,7 +568,9 @@ export function DutiesSetupPage() {
                                         <span className="text-[11px] font-bold text-slate-600 tabular-nums">
                                           {isExcluded
                                             ? t('duties.excludedBadge')
-                                            : lastDate ?? t('duties.neverDone')}
+                                            : lastDate
+                                              ? formatLocalizedDate(lastDate, i18n.language)
+                                              : t('duties.neverDone')}
                                         </span>
                                       </div>
                                     );
@@ -590,7 +593,7 @@ export function DutiesSetupPage() {
                                         key={rec.id}
                                         className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums"
                                       >
-                                        {rec.date}:{' '}
+                                        {formatLocalizedDate(rec.date, i18n.language)}:{' '}
                                         {clientsById.get(rec.clientId)?.name ??
                                           t('common.unknownPerson')}
                                       </span>

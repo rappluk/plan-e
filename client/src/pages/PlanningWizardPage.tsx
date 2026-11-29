@@ -35,6 +35,8 @@ import {
   cleanSlotEntriesForPublish,
   cleanSpecialAppointmentsForPublish,
   ensureSlotEntriesForTemplate,
+  formatLocalizedDate,
+  formatLocalizedShortDate,
   getClientSlotAppointmentState,
   getInitialWizardStepIndex,
   hasClientEndedDayBeforeSlot,
@@ -97,12 +99,6 @@ const trashAwareCollisionDetection: CollisionDetection = (args) => {
 
 function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function formatShortDutyDate(isoDate: string): string {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  return `${parts[2]}.${parts[1]}.`;
 }
 
 function DraggablePersonChip({
@@ -744,7 +740,7 @@ function DutySlotEditor({
   onSuggest: (mode: DutyAutoAssignMode) => void;
   onUpdateCard: (next: AssociationCard) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const { isOver, setNodeRef } = useDroppable({
     id: `drop-card:${slot.id}:${card.id}`,
@@ -885,7 +881,9 @@ function DutySlotEditor({
             <div className="flex w-22 flex-col gap-0.5">
               <span className="w-full truncate rounded-md border border-slate-200 bg-slate-100 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-slate-700">
                 {lastDate
-                  ? t('wizard.dutyLastDone', { date: formatShortDutyDate(lastDate) })
+                  ? t('wizard.dutyLastDone', {
+                      date: formatLocalizedShortDate(lastDate, i18n.language),
+                    })
                   : t('wizard.dutyNeverDone')}
               </span>
               {isExcluded && (
@@ -1746,7 +1744,7 @@ interface ActiveDragItem {
 }
 
 export function PlanningWizardPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { date: routeDate } = useParams<{ date: string }>();
   const navigate = useNavigate();
 
@@ -2412,7 +2410,9 @@ export function PlanningWizardPage() {
                 </Link>
                 <div className="leading-tight">
                   <div className="text-xs font-extrabold text-slate-600">
-                    {t('wizard.title', { date: targetDate })}
+                    {t('wizard.title', {
+                      date: formatLocalizedDate(targetDate, i18n.language),
+                    })}
                   </div>
                   <div className="text-[11px] font-extrabold text-blue-700">
                     {t('wizard.stepCounter', {
@@ -2962,7 +2962,7 @@ export function PlanningWizardPage() {
                                   ? t('duties.excludedBadge')
                                   : lastDate
                                     ? t('wizard.dutyLastDone', {
-                                        date: formatShortDutyDate(lastDate),
+                                        date: formatLocalizedShortDate(lastDate, i18n.language),
                                       })
                                     : t('wizard.dutyNeverDone')
                               }

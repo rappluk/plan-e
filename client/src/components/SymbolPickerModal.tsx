@@ -1,4 +1,5 @@
 import {
+  formatLocalizedDate,
   rankSymbolsForPicker,
   type SlotType,
   type SymbolItem,
@@ -36,7 +37,7 @@ export function SymbolPickerModal({
   onSelect,
   onClose,
 }: SymbolPickerModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>(() => {
     if (initialCategory && symbols.some((s) => s.category === initialCategory)) {
@@ -195,7 +196,9 @@ export function SymbolPickerModal({
                       : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  {t('symbolPicker.uploadScopeOneOff', { date: planDate })}
+                  {t('symbolPicker.uploadScopeOneOff', {
+                    date: formatLocalizedDate(planDate, i18n.language),
+                  })}
                 </button>
               </div>
             )}
