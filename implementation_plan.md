@@ -83,9 +83,9 @@ How every concept maps onto `AssociationCard`:
      - In the Wizard, the client's card displays a compact appointment badge (`14:45 Zähneputzen`).
      - In the **Group Activity View on Displays**, that appointment (`14:45–14:55` + pictogram + label) renders **directly beneath/next to that client's portrait inside the Group Activity card**.
      - In the **Single-Client View on Displays**, partial overlaps follow three temporal shapes:
-       1. *Leading boundary overlap* (`appt.startTime < slot.startTime < appt.endTime < slot.endTime`, e.g. `13:30–14:15` Therapy into `14:00–16:00` Activity): render the appointment **before** the slot and push the slot's displayed start time to `appt.endTime` (`14:15–16:00`).
-       2. *Trailing boundary overlap* (`slot.startTime < appt.startTime < slot.endTime < appt.endTime`, e.g. `15:30–16:15` into `14:00–16:00`): trim the slot's displayed end time to `appt.startTime` (`14:00–15:30`) and render the appointment **after** the slot.
-       3. *Interior overlap* (`slot.startTime <= appt.startTime` and `appt.endTime <= slot.endTime`): render the appointment **next to** the slot/symbol area it falls into temporally.
+       1. *Leading boundary overlap* (`appt.startTime <= slot.startTime < appt.endTime < slot.endTime`, e.g. `13:30–14:15` or `14:00–14:30` Therapy at the start of `14:00–16:00` Activity): render the appointment **before** the slot and push the slot's displayed start time to `appt.endTime` (`14:15–16:00` / `14:30–16:00`).
+       2. *Trailing boundary overlap* (`slot.startTime < appt.startTime < slot.endTime <= appt.endTime`, e.g. `15:30–16:00` or `15:30–16:15` at the end of `14:00–16:00`): trim the slot's displayed end time to `appt.startTime` (`14:00–15:30`) and render the appointment **after** the slot.
+       3. *Interior overlap* (`slot.startTime < appt.startTime` and `appt.endTime < slot.endTime`): render the appointment **next to** the slot/symbol area it falls into temporally.
      - Unassigned activity slots on the **Single-Client View** render a neutral **"Freie Zeit"** placeholder rather than disappearing.
 
 ### 5. Distinct Per-Display URLs, Parameterized Views & Admin-Controlled Assignment
