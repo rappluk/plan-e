@@ -74,24 +74,6 @@ export function isCardPristineEmpty(slot: TemplateSlot, card: AssociationCard): 
 }
 
 /**
- * Returns true when a card is an untouched prefilled solo-staff group card
- * with no non-default symbols, no clients, no label, and only the single staff member.
- */
-export function isPristineStaffSoloCard(
-  slot: TemplateSlot,
-  card: AssociationCard,
-  staffId: string
-): boolean {
-  return (
-    !hasNonDefaultSymbols(slot, card) &&
-    card.clientIds.length === 0 &&
-    !card.label?.trim() &&
-    card.staffIds.length === 1 &&
-    card.staffIds[0] === staffId
-  );
-}
-
-/**
  * Returns true when a single card holds meaningful daily configuration for its slot.
  * Untouched prefilled staff-only cards in activity slots are not considered configured.
  */
@@ -241,10 +223,11 @@ export function syncSlotEntriesForStaffToggle(
 }
 
 /**
- * Adds an employee to a target card inside a slot without removing them from other cards,
- * allowing an employee to be assigned to multiple groups simultaneously.
- * When dragging from an otherwise completely empty solo-staff source card (`sourceCardId`),
- * that empty source card is removed.
+ * Assigns an employee to a target card inside a slot.
+ * When `sourceCardId` is provided (drag & drop from an existing card), the employee is moved
+ * out of the source card (never left as a copy) and the source card is destroyed if it becomes
+ * completely empty; otherwise it is kept. Without `sourceCardId` (`+` quick-assign), the
+ * assignment is additive so an employee can belong to multiple groups simultaneously.
  */
 export function assignStaffToCardInSlot(
   slot: TemplateSlot,
@@ -261,9 +244,17 @@ export function assignStaffToCardInSlot(
   }
 
   const updated = cards.map((card) => {
-    if (card.id !== targetCardId) return card;
-    if (card.staffIds.includes(staffId)) return card;
-    return { ...card, staffIds: [...card.staffIds, staffId] };
+    if (card.id === targetCardId) {
+      if (card.staffIds.includes(staffId)) return card;
+      return { ...card, staffIds: [...card.staffIds, staffId] };
+    }
+    if (sourceCardId && card.id === sourceCardId) {
+      return {
+        ...card,
+        staffIds: card.staffIds.filter((id) => id !== staffId),
+      };
+    }
+    return card;
   });
 
   if (!sourceCardId || updated.length <= 1) {
@@ -271,7 +262,7 @@ export function assignStaffToCardInSlot(
   }
 
   return updated.filter(
-    (card) => !(card.id === sourceCardId && isPristineStaffSoloCard(slot, card, staffId))
+    (card) => !(card.id === sourceCardId && isCardPristineEmpty(slot, card))
   );
 }
 

@@ -594,7 +594,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(published['slot-assoc'][1].clientIds).toEqual(['c1']);
   });
 
-  it('destroys an untouched solo-staff source card on drag while keeping non-empty source cards', () => {
+  it('moves employee on drag (destroying empty source card, keeping non-empty source card) while keeping quick-assign additive', () => {
     let seq = 0;
     const nextId = () => `c-${++seq}`;
     const slot = {
@@ -617,7 +617,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     const entries = ensureSlotEntriesForTemplate(template, {}, ['s1', 's2'], nextId);
     const [leftCard, rightCard] = entries['slot-assoc'];
 
-    // 1. Dragging s2 from an untouched empty solo-staff card destroys the empty source card
+    // 1. Dragging s2 from an untouched empty solo-staff card moves s2 and destroys the empty source card
     const afterEmptyDrag = assignStaffToCardInSlot(
       slot,
       entries['slot-assoc'],
@@ -640,7 +640,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(afterSelfDrag).toHaveLength(2);
     expect(afterSelfDrag[1].staffIds).toEqual(['s2']);
 
-    // 3. Dragging from a source card with a symbol keeps the source card
+    // 3. Dragging from a source card with a symbol moves s2 out and keeps the source card
     const withSymbol = entries['slot-assoc'].map((c) =>
       c.id === rightCard.id
         ? { ...c, symbols: [{ symbolId: 'sym-games', role: 'primary' as const }] }
@@ -655,9 +655,9 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     );
     expect(afterSymbolDrag).toHaveLength(2);
     expect(afterSymbolDrag[0].staffIds).toEqual(['s1', 's2']);
-    expect(afterSymbolDrag[1].staffIds).toEqual(['s2']);
+    expect(afterSymbolDrag[1].staffIds).toEqual([]);
 
-    // 4. Dragging from a source card with clients keeps the source card
+    // 4. Dragging from a source card with clients moves s2 out and keeps the source card
     const withClient = entries['slot-assoc'].map((c) =>
       c.id === rightCard.id ? { ...c, clientIds: ['c1'] } : c
     );
@@ -670,9 +670,9 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     );
     expect(afterClientDrag).toHaveLength(2);
     expect(afterClientDrag[0].staffIds).toEqual(['s1', 's2']);
-    expect(afterClientDrag[1].staffIds).toEqual(['s2']);
+    expect(afterClientDrag[1].staffIds).toEqual([]);
 
-    // 5. Dragging from a source card with another employee keeps the source card
+    // 5. Dragging from a source card with another employee moves s2 out and keeps the source card
     const withCoLead = entries['slot-assoc'].map((c) =>
       c.id === rightCard.id ? { ...c, staffIds: ['s2', 's3'] } : c
     );
@@ -685,9 +685,9 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     );
     expect(afterCoLeadDrag).toHaveLength(2);
     expect(afterCoLeadDrag[0].staffIds).toEqual(['s1', 's2']);
-    expect(afterCoLeadDrag[1].staffIds).toEqual(['s2', 's3']);
+    expect(afterCoLeadDrag[1].staffIds).toEqual(['s3']);
 
-    // 6. Quick-assign without sourceCardId keeps the empty solo-staff card intact
+    // 6. Quick-assign without sourceCardId keeps the empty solo-staff card intact (additive)
     const afterQuickAssign = assignStaffToCardInSlot(
       slot,
       entries['slot-assoc'],
