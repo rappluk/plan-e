@@ -17,6 +17,7 @@ import {
 import type {
   AssociationCard,
   BootstrapPayload,
+  DailySubStepItem,
   Duty,
   DutyAutoAssignMode,
   Person,
@@ -64,6 +65,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  RotateCcw,
   Send,
   Shuffle,
   Sparkles,
@@ -1724,6 +1726,208 @@ function SimpleSymbolSlotEditor({
   );
 }
 
+function SlotSubStepsDrawer({
+  slot,
+  overrideSteps,
+  symbolsById,
+  onChangeSteps,
+  onResetSteps,
+  onPickSymbol,
+  onAddStep,
+}: {
+  slot: TemplateSlot;
+  overrideSteps: DailySubStepItem[] | undefined;
+  symbolsById: Map<string, SymbolItem>;
+  onChangeSteps: (next: DailySubStepItem[]) => void;
+  onResetSteps: () => void;
+  onPickSymbol: (subStepId: string) => void;
+  onAddStep: () => void;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+
+  const templateDefaults = slot.subSteps ?? [];
+  const defaultIds = useMemo(
+    () => new Set(templateDefaults.map((s) => s.id)),
+    [templateDefaults]
+  );
+
+  const effectiveSteps: DailySubStepItem[] = useMemo(() => {
+    if (overrideSteps) return overrideSteps;
+    return templateDefaults.map((s) => ({
+      ...s,
+      enabled: true,
+    }));
+  }, [overrideSteps, templateDefaults]);
+
+  const activeCount = effectiveSteps.filter((s) => s.enabled !== false).length;
+
+  return (
+    <div className="rounded-3xl border-2 border-slate-200 bg-white shadow-xs">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-slate-50"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-sm font-black text-slate-900">
+            {t('wizard.subStepsToggle', {
+              active: activeCount,
+              total: effectiveSteps.length,
+            })}
+          </span>
+          {overrideSteps && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+              {t('wizard.subStepsTitle')}
+            </span>
+          )}
+        </div>
+        <ChevronDown
+          className={`h-5 w-5 shrink-0 text-slate-500 transition-transform ${
+            expanded ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {expanded && (
+        <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500">
+              {t('wizard.subStepsHint')}
+            </span>
+            {overrideSteps && (
+              <button
+                type="button"
+                onClick={onResetSteps}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{t('wizard.subStepsResetBtn')}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            {effectiveSteps.map((step, idx) => {
+              const sym = symbolsById.get(step.symbolId);
+              const isEnabled = step.enabled !== false;
+              const isTemporary = !defaultIds.has(step.id);
+
+              return (
+                <div
+                  key={step.id}
+                  className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3 transition ${
+                    isEnabled
+                      ? 'border-slate-200 bg-slate-50'
+                      : 'border-slate-200 bg-slate-100/70 opacity-60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeSteps(
+                        effectiveSteps.map((item) =>
+                          item.id === step.id ? { ...item, enabled: !isEnabled } : item
+                        )
+                      )
+                    }
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 text-xs font-black transition ${
+                      isEnabled
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-slate-300 bg-white text-slate-400'
+                    }`}
+                    aria-label={step.label || sym?.label || `Step ${idx + 1}`}
+                  >
+                    {isEnabled ? <Check className="h-4 w-4" /> : idx + 1}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onPickSymbol(step.id)}
+                    title={t('wizard.subStepsChangeSymbol')}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white p-1.5 transition hover:border-blue-500"
+                  >
+                    {sym ? (
+                      <img
+                        src={sym.imageUrl}
+                        alt={sym.label}
+                        className="h-9 w-9 object-contain"
+                      />
+                    ) : (
+                      <ImagePlus className="h-5 w-5 text-slate-400" />
+                    )}
+                  </button>
+
+                  <div className="grid min-w-[200px] flex-1 gap-2 sm:grid-cols-[1fr_140px]">
+                    <input
+                      type="text"
+                      value={step.label ?? ''}
+                      placeholder={sym?.label || t('wizard.subStepsLabelPlaceholder')}
+                      onChange={(e) =>
+                        onChangeSteps(
+                          effectiveSteps.map((item) =>
+                            item.id === step.id
+                              ? { ...item, label: e.target.value || undefined }
+                              : item
+                          )
+                        )
+                      }
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={step.durationLabel ?? ''}
+                      placeholder={t('wizard.subStepsDurationPlaceholder')}
+                      onChange={(e) =>
+                        onChangeSteps(
+                          effectiveSteps.map((item) =>
+                            item.id === step.id
+                              ? { ...item, durationLabel: e.target.value || undefined }
+                              : item
+                          )
+                        )
+                      }
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {step.attachDailyFood && (
+                    <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-900">
+                      {t('wizard.subStepsFoodAttached')}
+                    </span>
+                  )}
+
+                  {isTemporary && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeSteps(effectiveSteps.filter((item) => item.id !== step.id))
+                      }
+                      title={t('wizard.subStepsRemove')}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onAddStep}
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-2 text-xs font-extrabold text-slate-700 transition hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t('wizard.subStepsAddBtn')}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SECTION_BADGE_STYLES: Record<SlotSection, string> = {
   chronology: 'bg-blue-100 text-blue-900',
   sub_chronology: 'bg-purple-100 text-purple-900',
@@ -1735,6 +1939,8 @@ type PickerTarget =
   | { mode: 'assoc_alternative'; slotId: string; cardId: string }
   | { mode: 'meal_add_food'; slotId: string; cardId: string }
   | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number }
+  | { mode: 'substep_symbol'; slotId: string; subStepId: string }
+  | { mode: 'substep_add'; slotId: string }
   | { mode: 'appointment_draft' };
 
 interface ActiveDragItem {
@@ -1755,6 +1961,9 @@ export function PlanningWizardPage() {
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
   const [slotEntries, setSlotEntries] = useState<Record<string, AssociationCard[]>>({});
+  const [slotSubStepOverrides, setSlotSubStepOverrides] = useState<
+    Record<string, DailySubStepItem[]>
+  >({});
   const [specialAppointments, setSpecialAppointments] = useState<AssociationCard[]>([]);
   const [appointmentDraftSymbolId, setAppointmentDraftSymbolId] = useState<string | null>(
     'sym-physio'
@@ -1814,6 +2023,7 @@ export function PlanningWizardPage() {
         setPresentClientIds(data.todayPlan.presentClientIds);
         setPresentStaffIds(data.todayPlan.presentStaffIds);
         setSpecialAppointments(data.todayPlan.specialAppointments ?? []);
+        setSlotSubStepOverrides(data.todayPlan.slotSubStepOverrides ?? {});
         setSlotEntries(
           activeTpl
             ? ensureSlotEntriesForTemplate(
@@ -1833,6 +2043,7 @@ export function PlanningWizardPage() {
         );
         setPresentStaffIds(initialStaffIds);
         setSpecialAppointments([]);
+        setSlotSubStepOverrides({});
         setSlotEntries(
           activeTpl
             ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
@@ -2331,6 +2542,7 @@ export function PlanningWizardPage() {
           presentStaffIds,
           slotEntries: cleanedEntries,
           specialAppointments: cleanedAppointments,
+          slotSubStepOverrides,
           confirmResetOverrides: true,
         });
         setBoot((prev) => (prev ? { ...prev, todayPlan: savedPlan } : prev));
@@ -2368,6 +2580,7 @@ export function PlanningWizardPage() {
         presentStaffIds,
         slotEntries: cleanedEntries,
         specialAppointments: cleanedAppointments,
+        slotSubStepOverrides,
         confirmResetOverrides: true,
       });
       navigate('/admin');
@@ -2377,7 +2590,7 @@ export function PlanningWizardPage() {
   };
 
   const activePickerCard =
-    pickerTarget && pickerTarget.mode !== 'appointment_draft'
+    pickerTarget && 'cardId' in pickerTarget
       ? (slotEntries[pickerTarget.slotId] ?? []).find((c) => c.id === pickerTarget.cardId)
       : undefined;
 
@@ -2917,6 +3130,41 @@ export function PlanningWizardPage() {
                     onAdd={() => addCardToSlot(slot)}
                   />
                 </HorizontalGroupsTrack>
+              )}
+
+              {((slot.subSteps?.length ?? 0) > 0 ||
+                Boolean(slotSubStepOverrides[slot.id])) && (
+                <SlotSubStepsDrawer
+                  slot={slot}
+                  overrideSteps={slotSubStepOverrides[slot.id]}
+                  symbolsById={symbolsById}
+                  onChangeSteps={(nextSteps) =>
+                    setSlotSubStepOverrides((prev) => ({
+                      ...prev,
+                      [slot.id]: nextSteps,
+                    }))
+                  }
+                  onResetSteps={() =>
+                    setSlotSubStepOverrides((prev) => {
+                      const next = { ...prev };
+                      delete next[slot.id];
+                      return next;
+                    })
+                  }
+                  onPickSymbol={(subStepId) =>
+                    setPickerTarget({
+                      mode: 'substep_symbol',
+                      slotId: slot.id,
+                      subStepId,
+                    })
+                  }
+                  onAddStep={() =>
+                    setPickerTarget({
+                      mode: 'substep_add',
+                      slotId: slot.id,
+                    })
+                  }
+                />
               )}
             </div>
           );
@@ -3459,7 +3707,11 @@ export function PlanningWizardPage() {
         </div>
       </div>
 
-      {pickerTarget && (pickerTarget.mode === 'appointment_draft' || activePickerCard) && (
+      {pickerTarget &&
+        (pickerTarget.mode === 'appointment_draft' ||
+          pickerTarget.mode === 'substep_symbol' ||
+          pickerTarget.mode === 'substep_add' ||
+          activePickerCard) && (
         <SymbolPickerModal
           symbols={boot.symbols}
           slotId={
@@ -3477,10 +3729,10 @@ export function PlanningWizardPage() {
           initialCategory={
             pickerTarget.mode === 'appointment_draft'
               ? 'therapy'
-              : pickerTarget.mode === 'assoc_primary' ||
-                  pickerTarget.mode === 'assoc_alternative'
-                ? undefined
-                : 'food'
+              : pickerTarget.mode === 'meal_add_food' ||
+                  pickerTarget.mode === 'meal_replace_food'
+                ? 'food'
+                : undefined
           }
           selectedSymbolId={
             pickerTarget.mode === 'appointment_draft'
@@ -3499,6 +3751,39 @@ export function PlanningWizardPage() {
           onSelect={(sym) => {
             if (pickerTarget.mode === 'appointment_draft') {
               setAppointmentDraftSymbolId(sym.id);
+              setPickerTarget(null);
+              return;
+            }
+            if (pickerTarget.mode === 'substep_symbol' || pickerTarget.mode === 'substep_add') {
+              const targetSlot = activeTemplate.slots.find(
+                (s) => s.id === pickerTarget.slotId
+              );
+              const baseSteps: DailySubStepItem[] =
+                slotSubStepOverrides[pickerTarget.slotId] ??
+                (targetSlot?.subSteps ?? []).map((s) => ({ ...s, enabled: true }));
+
+              if (pickerTarget.mode === 'substep_symbol') {
+                setSlotSubStepOverrides((prev) => ({
+                  ...prev,
+                  [pickerTarget.slotId]: baseSteps.map((s) =>
+                    s.id === pickerTarget.subStepId
+                      ? { ...s, symbolId: sym.id, label: sym.label }
+                      : s
+                  ),
+                }));
+              } else {
+                const newStep: DailySubStepItem = {
+                  id: `sub-daily-${Math.random().toString(36).slice(2, 9)}`,
+                  symbolId: sym.id,
+                  label: sym.label,
+                  targetClientIds: [],
+                  enabled: true,
+                };
+                setSlotSubStepOverrides((prev) => ({
+                  ...prev,
+                  [pickerTarget.slotId]: [...baseSteps, newStep],
+                }));
+              }
               setPickerTarget(null);
               return;
             }

@@ -5,6 +5,7 @@ import type {
   CreatePersonInput,
   DailyPlan,
   DisplayRenderPayload,
+  DisplayViewAssignment,
   Duty,
   DutyAutoAssignInput,
   DutyAutoAssignResult,
@@ -15,6 +16,7 @@ import type {
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
+  UpdateDisplayAssignmentInput,
   UpdateDutyInput,
   UpdateLibraryInput,
   UpdatePersonInput,
@@ -284,6 +286,18 @@ export async function fetchDisplayRender(
   const qs = date ? `?date=${encodeURIComponent(date)}` : '';
   const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}/render${qs}`);
   return checkJson<DisplayRenderPayload>(res);
+}
+
+export async function updateDisplayAssignment(
+  displayId: string,
+  input: UpdateDisplayAssignmentInput
+): Promise<DisplayViewAssignment> {
+  const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}/assignment`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<DisplayViewAssignment>(res);
 }
 
 // Duties

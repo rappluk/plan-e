@@ -108,7 +108,13 @@
   },
   "displaysPage": {
     "title": "Plan-Displays",
-    "subtitle": "Jedes Display hat eine feste, schreibgeschützte Kiosk-Adresse und aktualisiert sich automatisch live."
+    "subtitle": "Jedes Display hat eine feste, schreibgeschützte Kiosk-Adresse und aktualisiert sich automatisch live.",
+    "assignedViewLabel": "Ansicht",
+    "targetClientLabel": "Klient für dieses Display",
+    "noClientSelected": "— Klient wählen —",
+    "savingAssignment": "Speichere...",
+    "devClockTitle": "Test-Uhrzeit (Dev)",
+    "devClockRealtime": "Echtzeit"
   },
   "wizard": {
     "title": "Tagesplanung – {{date}}",
@@ -200,7 +206,17 @@
     "dutyShortfallHint": "Weniger wählbare Klienten anwesend als gewünscht ({{assigned}} von {{target}}).",
     "dutyExcludedOverride": "Ausgenommen (manuell)",
     "dutyNeverDone": "Noch nie",
-    "dutyLastDone": "Zuletzt: {{date}}"
+    "dutyLastDone": "Zuletzt: {{date}}",
+    "subStepsToggle": "Einzelschritte anpassen ({{active}} von {{total}} aktiv)",
+    "subStepsTitle": "Einzelschritte für heute anpassen",
+    "subStepsHint": "Standardmäßig eingeklappt – Änderungen gelten nur für heute.",
+    "subStepsAddBtn": "+ Einzelschritt hinzufügen",
+    "subStepsResetBtn": "Standard wiederherstellen",
+    "subStepsLabelPlaceholder": "Schritt-Bezeichnung...",
+    "subStepsDurationPlaceholder": "Dauer (z. B. 10 Min.)",
+    "subStepsFoodAttached": "Mit heutigem Essen",
+    "subStepsChangeSymbol": "Symbol ändern",
+    "subStepsRemove": "Schritt entfernen"
   },
   "symbolPicker": {
     "title": "Symbol auswählen",
@@ -263,15 +279,30 @@
   },
   "display": {
     "now": "JETZT",
+    "next": "Als Nächstes",
+    "following": "Danach",
     "done": "Erledigt",
+    "dayCompleteTitle": "Tag abgeschlossen",
+    "dayCompleteSubtitle": "Für heute stehen keine weiteren Programmpunkte an. Schönen Feierabend!",
     "waitingTitle": "Tagesplan wird vorbereitet",
     "waitingSubtitle": "Sobald der Plan für heute freigegeben wurde, erscheint er automatisch hier.",
     "cachedOfflineHint": "Offline-Zwischenspeicher aktiv – Verbindung wird wiederhergestellt...",
     "staffLabel": "Begleitung (Mitarbeiter)",
     "clientsLabel": "Teilnehmer (Klienten)",
+    "otherClientsLabel": "Mit dabei",
     "emptySlot": "Kein Eintrag gesteckt",
     "alternativeBadge": "Bei Regen / Alternative",
     "specialAppointmentBadge": "Besonderer Termin",
-    "planInfoTitle": "Plan-Infos & Dienste"
+    "planInfoTitle": "Plan-Infos & Dienste",
+    "yourDutyBadge": "Dein Dienst",
+    "freeTimeTitle": "Freie Zeit",
+    "freeTimeSubtitle": "Gerade kein festes Gruppenangebot",
+    "clientMissingTitle": "Kein Klient ausgewählt",
+    "clientMissingSubtitle": "Bitte wähle in den Plan-Displays einen Klienten für dieses Tablet aus.",
+    "clientAbsentTitle": "Heute nicht da",
+    "clientAbsentSubtitle": "{{name}} ist heute als abwesend eingetragen.",
+    "stepNumber": "Schritt {{number}}",
+    "betweenAppointmentCallout": "Zwischentermin",
+    "simulatedTimeBadge": "Testzeit {{time}}"
   }
 }

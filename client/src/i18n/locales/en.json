@@ -108,7 +108,13 @@
   },
   "displaysPage": {
     "title": "Plan Displays",
-    "subtitle": "Each display has a permanent read-only kiosk URL and updates live automatically."
+    "subtitle": "Each display has a permanent read-only kiosk URL and updates live automatically.",
+    "assignedViewLabel": "View",
+    "targetClientLabel": "Client for this display",
+    "noClientSelected": "— Select client —",
+    "savingAssignment": "Saving...",
+    "devClockTitle": "Test time (Dev)",
+    "devClockRealtime": "Live clock"
   },
   "wizard": {
     "title": "Daily Planning – {{date}}",
@@ -200,7 +206,17 @@
     "dutyShortfallHint": "Fewer eligible clients present than required ({{assigned}} of {{target}}).",
     "dutyExcludedOverride": "Excluded (manual)",
     "dutyNeverDone": "Never",
-    "dutyLastDone": "Last: {{date}}"
+    "dutyLastDone": "Last: {{date}}",
+    "subStepsToggle": "Customize sub-steps ({{active}} of {{total}} active)",
+    "subStepsTitle": "Customize sub-steps for today",
+    "subStepsHint": "Collapsed by default – changes apply to today only.",
+    "subStepsAddBtn": "+ Add sub-step",
+    "subStepsResetBtn": "Restore defaults",
+    "subStepsLabelPlaceholder": "Step label...",
+    "subStepsDurationPlaceholder": "Duration (e.g., 10 min)",
+    "subStepsFoodAttached": "With today's meal",
+    "subStepsChangeSymbol": "Change symbol",
+    "subStepsRemove": "Remove step"
   },
   "symbolPicker": {
     "title": "Choose a Symbol",
@@ -263,15 +279,30 @@
   },
   "display": {
     "now": "NOW",
+    "next": "Up Next",
+    "following": "Later",
     "done": "Completed",
+    "dayCompleteTitle": "Day Complete",
+    "dayCompleteSubtitle": "No more scheduled activities for today. Have a relaxing evening!",
     "waitingTitle": "Preparing Today's Schedule",
     "waitingSubtitle": "As soon as today's schedule is published, it will appear here automatically.",
     "cachedOfflineHint": "Showing cached schedule – reconnecting...",
     "staffLabel": "Employees (Staff)",
     "clientsLabel": "Clients (Participants)",
+    "otherClientsLabel": "With",
     "emptySlot": "No item pinned",
     "alternativeBadge": "Rain / Alternative",
     "specialAppointmentBadge": "Special Appointment",
-    "planInfoTitle": "Plan Info & Duties"
+    "planInfoTitle": "Plan Info & Duties",
+    "yourDutyBadge": "Your Duty",
+    "freeTimeTitle": "Free Time",
+    "freeTimeSubtitle": "No fixed group activity right now",
+    "clientMissingTitle": "No Client Selected",
+    "clientMissingSubtitle": "Please select a client for this tablet in Plan Displays.",
+    "clientAbsentTitle": "Not Here Today",
+    "clientAbsentSubtitle": "{{name}} is marked absent today.",
+    "stepNumber": "Step {{number}}",
+    "betweenAppointmentCallout": "Appointment",
+    "simulatedTimeBadge": "Test time {{time}}"
   }
 }
