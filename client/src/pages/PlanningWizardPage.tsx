@@ -759,6 +759,7 @@ export function PlanningWizardPage() {
 
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [stepIndex, setStepIndex] = useState<number>(0);
+  const [returnToReview, setReturnToReview] = useState<boolean>(false);
   const [presentClientIds, setPresentClientIds] = useState<string[]>([]);
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
@@ -779,6 +780,7 @@ export function PlanningWizardPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setReturnToReview(false);
     void (async () => {
       const data = await fetchBootstrap(routeDate);
       if (cancelled) return;
@@ -840,6 +842,10 @@ export function PlanningWizardPage() {
     () => (boot && activeTemplate ? buildWizardSteps(boot.templates, activeTemplate) : []),
     [boot, activeTemplate]
   );
+  const reviewStepIndex = useMemo(() => {
+    const idx = steps.findIndex((s) => s.kind === 'review');
+    return idx >= 0 ? idx : Math.max(0, steps.length - 1);
+  }, [steps]);
   const safeStepIndex = Math.min(stepIndex, Math.max(0, steps.length - 1));
   const currentStep = steps[safeStepIndex];
 
@@ -1060,6 +1066,44 @@ export function PlanningWizardPage() {
     }));
   };
 
+  const openStepFromReview = (idx: number) => {
+    setReturnToReview(true);
+    setStepIndex(idx);
+  };
+
+  const handleSaveAndReturnToReview = async () => {
+    if (boot.todayPlan !== null) {
+      setSaving(true);
+      try {
+        const cleanedEntries = cleanSlotEntriesForPublish(
+          activeTemplate,
+          slotEntries,
+          presentStaffIds,
+          presentClientIds
+        );
+
+        const savedPlan = await saveDailyPlan(targetDate, {
+          status: 'published',
+          templateId: activeTemplate.id,
+          presentClientIds,
+          presentStaffIds,
+          slotEntries: cleanedEntries,
+          specialAppointments: [],
+          confirmResetOverrides: true,
+        });
+        setBoot((prev) => (prev ? { ...prev, todayPlan: savedPlan } : prev));
+        setReturnToReview(false);
+        setStepIndex(reviewStepIndex);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    setReturnToReview(false);
+    setStepIndex(reviewStepIndex);
+  };
+
   const handlePublish = async () => {
     setSaving(true);
     try {
@@ -1090,6 +1134,7 @@ export function PlanningWizardPage() {
     : undefined;
 
   const isLastStep = safeStepIndex >= steps.length - 1;
+  const isEditingFromReview = returnToReview && currentStep.kind !== 'review';
   const isPeopleSlotStep =
     currentStep.kind === 'slot' && slotAcceptsPeople(currentStep.slot.slotType);
   const staffMap = new Map(presentStaff.map((p) => [p.id, p]));
@@ -1169,6 +1214,9 @@ export function PlanningWizardPage() {
                             type="button"
                             role="menuitem"
                             onClick={() => {
+                              if (stepItem.kind === 'review') {
+                                setReturnToReview(false);
+                              }
                               setStepIndex(idx);
                               setStepMenuOpen(false);
                             }}
@@ -1241,7 +1289,7 @@ export function PlanningWizardPage() {
               )}
             </div>
 
-            {currentStep.kind !== 'review' && boot.todayPlan !== null && (
+            {currentStep.kind !== 'review' && boot.todayPlan !== null && !returnToReview && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1582,7 +1630,7 @@ export function PlanningWizardPage() {
 
             {/* Attendance Summary */}
             <section
-              onClick={() => setStepIndex(0)}
+              onClick={() => openStepFromReview(0)}
               className="group cursor-pointer rounded-3xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-blue-400 hover:shadow-sm"
             >
               <div className="mb-4 flex items-center justify-between gap-2">
@@ -1593,7 +1641,7 @@ export function PlanningWizardPage() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setStepIndex(0);
+                    openStepFromReview(0);
                   }}
                   className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50 group-hover:border-blue-400 group-hover:bg-blue-50 group-hover:text-blue-700"
                 >
@@ -1635,7 +1683,7 @@ export function PlanningWizardPage() {
                 return (
                   <section
                     key={slot.id}
-                    onClick={canEdit ? () => setStepIndex(targetIdx) : undefined}
+                    onClick={canEdit ? () => openStepFromReview(targetIdx) : undefined}
                     className={`rounded-3xl border border-slate-200 bg-white p-6 shadow-xs ${
                       canEdit
                         ? 'group cursor-pointer transition hover:border-blue-400 hover:shadow-sm'
@@ -1670,7 +1718,7 @@ export function PlanningWizardPage() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setStepIndex(targetIdx);
+                              openStepFromReview(targetIdx);
                             }}
                             className="rounded-xl border border-slate-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-50 group-hover:border-blue-400 group-hover:bg-blue-50 group-hover:text-blue-700"
                           >
@@ -1798,45 +1846,65 @@ export function PlanningWizardPage() {
 
       {/* Floating Bottom Navigation Buttons */}
       <div className="pointer-events-none sticky bottom-0 z-20 shrink-0 px-6 pt-2 pb-3">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          {safeStepIndex > 0 ? (
-            <button
-              type="button"
-              onClick={() => setStepIndex(safeStepIndex - 1)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>{t('common.back')}</span>
-            </button>
-          ) : (
-            <Link
-              to="/admin"
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>{t('common.backToHome')}</span>
-            </Link>
-          )}
-
-          {!isLastStep ? (
-            <button
-              type="button"
-              onClick={() => setStepIndex(safeStepIndex + 1)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-blue-700"
-            >
-              <span>{t('common.next')}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
+        <div
+          className={`mx-auto flex max-w-7xl items-center gap-4 ${
+            isEditingFromReview ? 'justify-end' : 'justify-between'
+          }`}
+        >
+          {isEditingFromReview ? (
             <button
               type="button"
               disabled={saving}
-              onClick={() => void handlePublish()}
+              onClick={() => void handleSaveAndReturnToReview()}
               className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
             >
-              <Send className="h-4 w-4" />
-              <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
+              <Check className="h-4 w-4" />
+              <span>
+                {saving ? t('wizard.saving') : t('wizard.saveAndReturnToOverview')}
+              </span>
             </button>
+          ) : (
+            <>
+              {safeStepIndex > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setStepIndex(safeStepIndex - 1)}
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>{t('common.back')}</span>
+                </button>
+              ) : (
+                <Link
+                  to="/admin"
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>{t('common.backToHome')}</span>
+                </Link>
+              )}
+
+              {!isLastStep ? (
+                <button
+                  type="button"
+                  onClick={() => setStepIndex(safeStepIndex + 1)}
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-blue-700"
+                >
+                  <span>{t('common.next')}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handlePublish()}
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-2.5 font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>{saving ? t('wizard.saving') : t('wizard.publishPlan')}</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
