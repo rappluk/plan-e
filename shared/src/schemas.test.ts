@@ -10,15 +10,23 @@ import {
 } from './schemas.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
+  buildChronologyTimeline,
+  classifyAppointmentOverlap,
+  getClientSlotAppointmentState,
+} from './appointmentOverlap.js';
+import {
   assignClientToCardInSlot,
   assignPersonToNewCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
   cleanSlotEntriesForPublish,
+  cleanSpecialAppointmentsForPublish,
   ensureSlotEntriesForTemplate,
   getInitialWizardStepIndex,
+  isCardConfiguredForSlot,
   isSlotConfigured,
   removePersonFromCardInSlot,
+  setCardSymbolByRole,
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
   syncSlotEntriesForStaffToggle,
@@ -965,5 +973,276 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
         clientIds: [],
       },
     ]);
+  });
+});
+
+describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
+  it('classifies none, partial, and full overlaps including missing endTime defaults and boundaries', () => {
+    expect(classifyAppointmentOverlap('14:00', '16:00', '12:00', '14:00')).toBe('none');
+    expect(classifyAppointmentOverlap('14:00', '16:00', '16:00', '16:30')).toBe('none');
+    expect(classifyAppointmentOverlap('14:00', '16:00', '14:45')).toBe('partial'); // 14:45–15:00
+    expect(classifyAppointmentOverlap('14:00', '16:00', '14:00', '16:00')).toBe('full');
+    expect(classifyAppointmentOverlap('14:00', '16:00', '13:00', '17:00')).toBe('full');
+    expect(classifyAppointmentOverlap('14:00', null, '14:00', '15:00')).toBe('full'); // default 60m slot
+    expect(classifyAppointmentOverlap(null, null, '14:00', '15:00')).toBe('none');
+  });
+
+  it('computes full and partial slot appointment state per client', () => {
+    const slot = { startTime: '14:00', endTime: '16:00' };
+    const appts = [
+      {
+        id: 'a-partial',
+        symbols: [{ symbolId: 'sym-brush-teeth', role: 'primary' as const }],
+        staffIds: [],
+        clientIds: ['c1'],
+        startTime: '14:45',
+        endTime: '14:55',
+      },
+      {
+        id: 'a-full',
+        symbols: [{ symbolId: 'sym-physio', role: 'primary' as const }],
+        staffIds: [],
+        clientIds: ['c2'],
+        startTime: '13:30',
+        endTime: '16:30',
+      },
+    ];
+
+    const c1State = getClientSlotAppointmentState(slot, 'c1', appts);
+    expect(c1State.isFullOverlap).toBe(false);
+    expect(c1State.partialAppointments.map((a) => a.id)).toEqual(['a-partial']);
+
+    const c2State = getClientSlotAppointmentState(slot, 'c2', appts);
+    expect(c2State.isFullOverlap).toBe(true);
+    expect(c2State.fullAppointments.map((a) => a.id)).toEqual(['a-full']);
+  });
+
+  it('builds chronology timeline interleaving between-slot appointments chronologically', () => {
+    const makeSlot = (id: string, startTime: string, endTime: string) => ({
+      slot: {
+        id,
+        templateId: 'tpl-1',
+        section: 'chronology' as const,
+        sortOrder: 1,
+        startTime,
+        endTime,
+        timeLabel: null,
+        title: id,
+        slotType: 'activity_group' as const,
+        fillMode: 'prompt_daily' as const,
+        fixedSymbolId: null,
+        dutyId: null,
+        targetClientIds: [],
+      },
+      cards: [],
+    });
+
+    const slots = [
+      makeSlot('s-morning', '08:30', '09:30'),
+      makeSlot('s-lunch', '12:30', '13:30'),
+      makeSlot('s-afternoon', '14:00', '16:00'),
+    ];
+
+    const appts = [
+      {
+        id: 'a-after',
+        symbols: [],
+        staff: [],
+        clients: [],
+        startTime: '16:30',
+        endTime: '17:00',
+      },
+      {
+        id: 'a-between',
+        symbols: [],
+        staff: [],
+        clients: [],
+        startTime: '13:35',
+        endTime: '13:50',
+      },
+      {
+        id: 'a-overlapping',
+        symbols: [],
+        staff: [],
+        clients: [],
+        startTime: '14:30',
+        endTime: '14:45',
+      },
+      {
+        id: 'a-before',
+        symbols: [],
+        staff: [],
+        clients: [],
+        startTime: '08:00',
+        endTime: '08:15',
+      },
+    ];
+
+    const timeline = buildChronologyTimeline(slots, appts);
+    expect(
+      timeline.map((item) =>
+        item.kind === 'slot' ? `slot:${item.slot.slot.id}` : `appt:${item.appointment.id}`
+      )
+    ).toEqual([
+      'appt:a-before',
+      'slot:s-morning',
+      'slot:s-lunch',
+      'appt:a-between',
+      'slot:s-afternoon',
+      'appt:a-after',
+    ]);
+  });
+
+  it('sets and clears primary and alternative card symbols independently', () => {
+    const base = {
+      id: 'c1',
+      symbols: [],
+      staffIds: [],
+      clientIds: [],
+    };
+
+    const withPrimary = setCardSymbolByRole(base, 'primary', 'sym-walk');
+    expect(withPrimary.symbols).toEqual([{ symbolId: 'sym-walk', role: 'primary' }]);
+
+    const withBoth = setCardSymbolByRole(withPrimary, 'alternative', 'sym-games');
+    expect(withBoth.symbols).toEqual([
+      { symbolId: 'sym-walk', role: 'primary' },
+      { symbolId: 'sym-games', role: 'alternative' },
+    ]);
+
+    const updatedPrimary = setCardSymbolByRole(withBoth, 'primary', 'sym-sports');
+    expect(updatedPrimary.symbols).toEqual([
+      { symbolId: 'sym-sports', role: 'primary' },
+      { symbolId: 'sym-games', role: 'alternative' },
+    ]);
+
+    const clearedAlt = setCardSymbolByRole(updatedPrimary, 'alternative', null);
+    expect(clearedAlt.symbols).toEqual([{ symbolId: 'sym-sports', role: 'primary' }]);
+  });
+
+  it('evaluates duty and simple_symbol configuration and cleans publish payloads', () => {
+    const dutySlot = {
+      id: 'slot-duty',
+      templateId: 'tpl-1',
+      section: 'plan_info' as const,
+      sortOrder: 1,
+      startTime: null,
+      endTime: null,
+      timeLabel: null,
+      title: 'Küchendienst',
+      slotType: 'duty' as const,
+      fillMode: 'prompt_daily' as const,
+      fixedSymbolId: 'sym-kitchen-duty',
+      dutyId: 'duty-kitchen',
+      targetClientIds: [],
+    };
+    const simpleSlot = {
+      ...dutySlot,
+      id: 'slot-info',
+      title: 'Tagesinfo',
+      slotType: 'simple_symbol' as const,
+      fixedSymbolId: null,
+      dutyId: null,
+    };
+    const tpl = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: true,
+      slots: [dutySlot, simpleSlot],
+    };
+
+    expect(
+      isCardConfiguredForSlot(dutySlot, {
+        id: 'd1',
+        symbols: [{ symbolId: 'sym-kitchen-duty', role: 'primary' }],
+        staffIds: [],
+        clientIds: [],
+      })
+    ).toBe(false);
+    expect(
+      isCardConfiguredForSlot(dutySlot, {
+        id: 'd1',
+        symbols: [{ symbolId: 'sym-kitchen-duty', role: 'primary' }],
+        staffIds: [],
+        clientIds: ['c1'],
+      })
+    ).toBe(true);
+
+    expect(
+      isCardConfiguredForSlot(simpleSlot, {
+        id: 'i1',
+        symbols: [],
+        staffIds: [],
+        clientIds: [],
+      })
+    ).toBe(false);
+    expect(
+      isCardConfiguredForSlot(simpleSlot, {
+        id: 'i1',
+        symbols: [],
+        staffIds: [],
+        clientIds: [],
+        label: 'Heute Besuch',
+      })
+    ).toBe(true);
+
+    const cleanedSlots = cleanSlotEntriesForPublish(
+      tpl,
+      {
+        'slot-duty': [
+          {
+            id: 'd1',
+            symbols: [],
+            staffIds: ['s1'],
+            clientIds: ['c1', 'c-absent'],
+          },
+        ],
+        'slot-info': [
+          {
+            id: 'i1',
+            symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+            staffIds: ['s1'],
+            clientIds: ['c1'],
+          },
+        ],
+      },
+      ['s1'],
+      ['c1']
+    );
+    expect(cleanedSlots['slot-duty'][0].staffIds).toEqual([]);
+    expect(cleanedSlots['slot-duty'][0].clientIds).toEqual(['c1']);
+    expect(cleanedSlots['slot-info'][0].staffIds).toEqual([]);
+    expect(cleanedSlots['slot-info'][0].clientIds).toEqual([]);
+
+    const cleanedAppts = cleanSpecialAppointmentsForPublish(
+      [
+        {
+          id: 'a2',
+          symbols: [{ symbolId: 'sym-physio', role: 'primary' }],
+          staffIds: ['s1'],
+          clientIds: ['c1', 'c-absent'],
+          startTime: '15:00',
+        },
+        {
+          id: 'a-invalid-no-client',
+          symbols: [{ symbolId: 'sym-physio', role: 'primary' }],
+          staffIds: [],
+          clientIds: ['c-absent'],
+          startTime: '12:00',
+        },
+        {
+          id: 'a1',
+          symbols: [{ symbolId: 'sym-brush-teeth', role: 'primary' }],
+          staffIds: [],
+          clientIds: ['c1'],
+          startTime: '09:30',
+        },
+      ],
+      ['c1']
+    );
+    expect(cleanedAppts.map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(cleanedAppts[1].staffIds).toEqual([]);
+    expect(cleanedAppts[1].clientIds).toEqual(['c1']);
   });
 });

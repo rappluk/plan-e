@@ -47,6 +47,39 @@ export function slotPrefillsStaffGroups(slotType: SlotType): boolean {
 }
 
 /**
+ * Sets or clears a symbol on a card for `'primary'` or `'alternative'` without
+ * overwriting symbols assigned to other roles.
+ */
+export function setCardSymbolByRole(
+  card: AssociationCard,
+  role: 'primary' | 'alternative',
+  symbolId: string | null
+): AssociationCard {
+  const remaining = card.symbols.filter((s) => s.role !== role);
+  if (!symbolId) {
+    return { ...card, symbols: remaining };
+  }
+
+  const nextRef = { symbolId, role } as const;
+  if (role === 'primary') {
+    return { ...card, symbols: [nextRef, ...remaining] };
+  }
+
+  const primaryIdx = remaining.findIndex((s) => s.role === 'primary');
+  if (primaryIdx === -1) {
+    return { ...card, symbols: [nextRef, ...remaining] };
+  }
+  return {
+    ...card,
+    symbols: [
+      ...remaining.slice(0, primaryIdx + 1),
+      nextRef,
+      ...remaining.slice(primaryIdx + 1),
+    ],
+  };
+}
+
+/**
  * Returns true when a card contains symbols beyond the slot's default fixedSymbolId.
  */
 export function hasNonDefaultSymbols(slot: TemplateSlot, card: AssociationCard): boolean {
@@ -84,6 +117,12 @@ export function isCardConfiguredForSlot(
 ): boolean {
   if (slot.slotType === 'meal') {
     return card.symbols.some((s) => s.role === 'food') || Boolean(card.label?.trim());
+  }
+  if (slot.slotType === 'duty') {
+    return card.clientIds.length > 0;
+  }
+  if (slot.slotType === 'simple_symbol') {
+    return hasNonDefaultSymbols(slot, card) || Boolean(card.label?.trim());
   }
   if (slotPrefillsStaffGroups(slot.slotType)) {
     return (
@@ -383,11 +422,27 @@ export function cleanSlotEntriesForPublish(
   const cleaned: Record<string, AssociationCard[]> = {};
   for (const [slotId, cards] of Object.entries(slotEntries)) {
     const slot = slotsById.get(slotId);
-    const mapped = cards.map((card) => ({
-      ...card,
-      staffIds: card.staffIds.filter((id) => presentStaffSet.has(id)),
-      clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
-    }));
+    const mapped = cards.map((card) => {
+      if (slot?.slotType === 'duty') {
+        return {
+          ...card,
+          staffIds: [],
+          clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
+        };
+      }
+      if (slot?.slotType === 'simple_symbol' || slot?.slotType === 'meal') {
+        return {
+          ...card,
+          staffIds: [],
+          clientIds: [],
+        };
+      }
+      return {
+        ...card,
+        staffIds: card.staffIds.filter((id) => presentStaffSet.has(id)),
+        clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
+      };
+    });
 
     if (
       slot &&
@@ -400,6 +455,30 @@ export function cleanSlotEntriesForPublish(
     }
   }
   return cleaned;
+}
+
+/**
+ * Filters special appointments to present clients, removes incomplete items,
+ * and sorts chronologically by `startTime`.
+ */
+export function cleanSpecialAppointmentsForPublish(
+  appointments: AssociationCard[],
+  presentClientIds: string[]
+): AssociationCard[] {
+  const presentClientSet = new Set(presentClientIds);
+  return appointments
+    .map((appt) => ({
+      ...appt,
+      staffIds: [],
+      clientIds: appt.clientIds.filter((id) => presentClientSet.has(id)),
+    }))
+    .filter(
+      (appt) =>
+        Boolean(appt.startTime) &&
+        appt.clientIds.length > 0 &&
+        (appt.symbols.length > 0 || Boolean(appt.label?.trim()))
+    )
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
 }
 
 /**

@@ -145,6 +145,66 @@ export const LibraryZipManifestSchema = z.object({
 });
 export type LibraryZipManifest = z.infer<typeof LibraryZipManifestSchema>;
 
+export const DutySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  symbolId: z.string().nullable(),
+  assigneeCount: z.number().int().min(1),
+  excludedClientIds: z.array(z.string()),
+});
+export type Duty = z.infer<typeof DutySchema>;
+
+export const CreateDutyInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  symbolId: z.string().min(1).nullable().default(null),
+  assigneeCount: z.number().int().min(1).max(20).default(1),
+  excludedClientIds: z.array(z.string()).default([]),
+});
+export type CreateDutyInput = z.infer<typeof CreateDutyInputSchema>;
+
+export const UpdateDutyInputSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  symbolId: z.string().min(1).nullable().optional(),
+  assigneeCount: z.number().int().min(1).max(20).optional(),
+  excludedClientIds: z.array(z.string()).optional(),
+});
+export type UpdateDutyInput = z.infer<typeof UpdateDutyInputSchema>;
+
+export const DutyAssignmentRecordSchema = z.object({
+  id: z.string().min(1),
+  date: DateStringSchema,
+  dutyId: z.string().min(1),
+  clientId: z.string().min(1),
+});
+export type DutyAssignmentRecord = z.infer<typeof DutyAssignmentRecordSchema>;
+
+export const DutyAutoAssignModeSchema = z.enum(['longest_since', 'random']);
+export type DutyAutoAssignMode = z.infer<typeof DutyAutoAssignModeSchema>;
+
+export const DutyAutoAssignInputSchema = z.object({
+  date: DateStringSchema,
+  presentClientIds: z.array(z.string()),
+  mode: DutyAutoAssignModeSchema.default('longest_since'),
+});
+export type DutyAutoAssignInput = z.infer<typeof DutyAutoAssignInputSchema>;
+
+export const DutyAutoAssignResultSchema = z.object({
+  dutyId: z.string().min(1),
+  mode: DutyAutoAssignModeSchema,
+  assignedClientIds: z.array(z.string()),
+  lastAssignedByClientId: z.record(z.string(), DateStringSchema.nullable()),
+  excludedClientIds: z.array(z.string()),
+  shortfall: z.boolean(),
+});
+export type DutyAutoAssignResult = z.infer<typeof DutyAutoAssignResultSchema>;
+
+export const DutyHistoryResponseSchema = z.object({
+  dutyId: z.string().min(1),
+  lastAssignedByClientId: z.record(z.string(), DateStringSchema.nullable()),
+  recentAssignments: z.array(DutyAssignmentRecordSchema),
+});
+export type DutyHistoryResponse = z.infer<typeof DutyHistoryResponseSchema>;
+
 export const SymbolRefRoleSchema = z.enum(['primary', 'alternative', 'food']);
 export type SymbolRefRole = z.infer<typeof SymbolRefRoleSchema>;
 
@@ -302,6 +362,7 @@ export const ProjectedCardSchema = z.object({
   startTime: z.string().optional(),
   endTime: z.string().optional(),
   label: z.string().optional(),
+  isSpecialAppointment: z.boolean().optional(),
 });
 export type ProjectedCard = z.infer<typeof ProjectedCardSchema>;
 
@@ -376,6 +437,7 @@ export const BootstrapPayloadSchema = z.object({
   libraries: z.array(SymbolLibrarySchema),
   symbols: z.array(SymbolItemSchema),
   symbolUsage: z.array(SymbolUsageStatSchema).default([]),
+  duties: z.array(DutySchema).default([]),
   templates: z.array(TemplateSchema),
   views: z.array(TemplateViewSchema),
   displays: z.array(DisplaySchema),
