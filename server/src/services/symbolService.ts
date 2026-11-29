@@ -1,9 +1,11 @@
 import {
   LibraryZipManifestSchema,
   type AssociationCard,
+  type DailySubStepItem,
   type LibraryZipManifest,
   type SymbolItem,
   type SymbolReference,
+  type TemplateSlotSubStep,
 } from '@plan-e/shared';
 import { and, eq, gte } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -61,13 +63,12 @@ export function findSymbolReferences(
 ): SymbolReference[] {
   const refs: SymbolReference[] = [];
 
-  const slots = dbCtx.db
-    .select()
-    .from(templateSlotsTable)
-    .where(eq(templateSlotsTable.fixedSymbolId, symbolId))
-    .all();
-  for (const s of slots) {
-    refs.push({ kind: 'template_slot', label: s.title });
+  const allSlots = dbCtx.db.select().from(templateSlotsTable).all();
+  for (const s of allSlots) {
+    const subSteps = safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []);
+    if (s.fixedSymbolId === symbolId || subSteps.some((step) => step.symbolId === symbolId)) {
+      refs.push({ kind: 'template_slot', label: s.title });
+    }
   }
 
   const duties = dbCtx.db
@@ -94,8 +95,15 @@ export function findSymbolReferences(
       plan.specialAppointmentsJson,
       []
     );
+    const subStepOverrides = safeJsonParse<Record<string, DailySubStepItem[]>>(
+      plan.slotSubStepOverridesJson,
+      {}
+    );
     const cards = [...Object.values(slotEntries).flat(), ...specialAppts];
-    if (cards.some((c) => c.symbols.some((s) => s.symbolId === symbolId))) {
+    const usedInSubSteps = Object.values(subStepOverrides)
+      .flat()
+      .some((step) => step.symbolId === symbolId);
+    if (cards.some((c) => c.symbols.some((s) => s.symbolId === symbolId)) || usedInSubSteps) {
       refs.push({ kind: 'daily_plan', label: plan.date });
     }
   }

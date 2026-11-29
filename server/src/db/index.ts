@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS template_slots (
   fill_mode TEXT NOT NULL DEFAULT 'prompt_daily',
   fixed_symbol_id TEXT,
   duty_id TEXT,
-  target_client_ids_json TEXT NOT NULL DEFAULT '[]'
+  target_client_ids_json TEXT NOT NULL DEFAULT '[]',
+  sub_steps_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS template_views (
@@ -114,7 +115,9 @@ CREATE TABLE IF NOT EXISTS display_view_assignments (
   id TEXT PRIMARY KEY,
   display_id TEXT NOT NULL REFERENCES displays(id) ON DELETE CASCADE,
   template_id TEXT NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
-  view_id TEXT NOT NULL REFERENCES template_views(id) ON DELETE CASCADE
+  view_id TEXT NOT NULL REFERENCES template_views(id) ON DELETE CASCADE,
+  target_client_id TEXT,
+  show_sub_steps_override INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_display_template ON display_view_assignments(display_id, template_id);
 
@@ -126,6 +129,7 @@ CREATE TABLE IF NOT EXISTS daily_plans (
   present_staff_ids_json TEXT NOT NULL DEFAULT '[]',
   slot_entries_json TEXT NOT NULL DEFAULT '{}',
   special_appointments_json TEXT NOT NULL DEFAULT '[]',
+  slot_sub_step_overrides_json TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL
 );
 
@@ -186,6 +190,37 @@ export function createDatabase(dbPath: string): DatabaseContext {
   }
   if (!symbolCols.includes('valid_for_date')) {
     sqlite.exec('ALTER TABLE symbols ADD COLUMN valid_for_date TEXT;');
+  }
+
+  // Phase 3.5 idempotent column migrations for subSteps, parameterized display assignments, and daily subStep overrides
+  const templateSlotCols = (
+    sqlite.prepare('PRAGMA table_info(template_slots)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!templateSlotCols.includes('sub_steps_json')) {
+    sqlite.exec("ALTER TABLE template_slots ADD COLUMN sub_steps_json TEXT NOT NULL DEFAULT '[]';");
+  }
+
+  const assignmentCols = (
+    sqlite
+      .prepare('PRAGMA table_info(display_view_assignments)')
+      .all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!assignmentCols.includes('target_client_id')) {
+    sqlite.exec('ALTER TABLE display_view_assignments ADD COLUMN target_client_id TEXT;');
+  }
+  if (!assignmentCols.includes('show_sub_steps_override')) {
+    sqlite.exec(
+      'ALTER TABLE display_view_assignments ADD COLUMN show_sub_steps_override INTEGER;'
+    );
+  }
+
+  const dailyPlanCols = (
+    sqlite.prepare('PRAGMA table_info(daily_plans)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!dailyPlanCols.includes('slot_sub_step_overrides_json')) {
+    sqlite.exec(
+      "ALTER TABLE daily_plans ADD COLUMN slot_sub_step_overrides_json TEXT NOT NULL DEFAULT '{}';"
+    );
   }
 
   const db = drizzle(sqlite, { schema });

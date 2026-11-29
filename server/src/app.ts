@@ -10,6 +10,7 @@ import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from './db/index.js';
 import { dailyPlansTable, displayOverridesTable, dutyAssignmentsTable } from './db/schema.js';
+import { registerDisplayRoutes } from './routes/displays.js';
 import { registerDutyRoutes } from './routes/duties.js';
 import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
 import { registerPeopleRoutes } from './routes/people.js';
@@ -18,6 +19,7 @@ import { buildDisplayPayload } from './services/projectionService.js';
 import {
   getDailyPlan,
   getLocalTodayDate,
+  listDisplayAssignments,
   listDisplays,
   listEnabledSymbols,
   listLibraries,
@@ -89,6 +91,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       templates: listTemplates(dbCtx.db),
       views: listViews(dbCtx.db),
       displays: listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id)),
+      displayAssignments: listDisplayAssignments(dbCtx.db),
       todayDate,
       todayPlan: getDailyPlan(dbCtx.db, todayDate),
     };
@@ -97,6 +100,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
   registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
   registerDutyRoutes(app, dbCtx, hub);
+  registerDisplayRoutes(app, dbCtx, hub);
 
   // Daily Plan endpoints
   app.get<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {
@@ -148,6 +152,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
           presentStaffIdsJson: JSON.stringify(input.presentStaffIds),
           slotEntriesJson: JSON.stringify(input.slotEntries),
           specialAppointmentsJson: JSON.stringify(input.specialAppointments),
+          slotSubStepOverridesJson: JSON.stringify(input.slotSubStepOverrides ?? {}),
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -159,6 +164,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
             presentStaffIdsJson: JSON.stringify(input.presentStaffIds),
             slotEntriesJson: JSON.stringify(input.slotEntries),
             specialAppointmentsJson: JSON.stringify(input.specialAppointments),
+            slotSubStepOverridesJson: JSON.stringify(input.slotSubStepOverrides ?? {}),
             updatedAt,
           },
         })

@@ -8,9 +8,11 @@ import {
   type PersonRole,
   type ProjectedCard,
   type ProjectedSlot,
+  type ProjectedSubStep,
   type ProjectedSymbol,
   type ResolvedPerson,
   type SymbolItem,
+  type TemplateSlot,
 } from '@plan-e/shared';
 import { and, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
@@ -117,20 +119,19 @@ export function buildDisplayPayload(
     ? templateViews.find((v) => v.id === display.activeOverrideViewId)
     : undefined;
 
-  if (!selectedView) {
-    const assignment = db
-      .select()
-      .from(displayViewAssignmentsTable)
-      .where(
-        and(
-          eq(displayViewAssignmentsTable.displayId, display.id),
-          eq(displayViewAssignmentsTable.templateId, template.id)
-        )
+  const assignment = db
+    .select()
+    .from(displayViewAssignmentsTable)
+    .where(
+      and(
+        eq(displayViewAssignmentsTable.displayId, display.id),
+        eq(displayViewAssignmentsTable.templateId, template.id)
       )
-      .get();
-    if (assignment) {
-      selectedView = templateViews.find((v) => v.id === assignment.viewId);
-    }
+    )
+    .get();
+
+  if (!selectedView && assignment) {
+    selectedView = templateViews.find((v) => v.id === assignment.viewId);
   }
 
   if (!selectedView) {
@@ -145,6 +146,11 @@ export function buildDisplayPayload(
       serverTimeIso,
     };
   }
+
+  const effectiveTargetClientId =
+    assignment?.targetClientId ?? selectedView.targetClientId ?? null;
+  const effectiveShowSubSteps =
+    assignment?.showSubStepsOverride ?? selectedView.config.showSubSteps;
 
   // 4. Build lookup maps (including DSGVO Unknown Person, Duties, & conceptKey priority swap)
   const peopleById = new Map(listPeople(db).map((p) => [p.id, p]));
@@ -314,6 +320,286 @@ export function buildDisplayPayload(
     return extras;
   };
 
+  const resolveSlotSubSteps = (
+    slot: TemplateSlot,
+    targetClientId: string | null
+  ): ProjectedSubStep[] => {
+    if (!effectiveShowSubSteps) return [];
+    const overrides = plan.slotSubStepOverrides;
+    const hasOverride =
+      Boolean(overrides) && Object.prototype.hasOwnProperty.call(overrides, slot.id);
+    const rawSteps = hasOverride
+      ? (overrides![slot.id] ?? []).filter((s) => s.enabled !== false)
+      : (slot.subSteps ?? []);
+
+    const steps: ProjectedSubStep[] = [];
+    for (const step of rawSteps) {
+      const targets = step.targetClientIds ?? [];
+      if (targets.length > 0 && (!targetClientId || !targets.includes(targetClientId))) {
+        continue;
+      }
+      const sym = resolveSymbolById(step.symbolId);
+      if (!sym) continue;
+      steps.push({
+        id: step.id,
+        symbol: sym,
+        label: step.label?.trim() || sym.label,
+        ...(step.durationLabel?.trim() ? { durationLabel: step.durationLabel.trim() } : {}),
+        ...(step.attachDailyFood ? { attachDailyFood: true } : {}),
+      });
+    }
+    return steps;
+  };
+
+  if (selectedView.viewType === 'single_client') {
+    const targetPerson = effectiveTargetClientId
+      ? peopleById.get(effectiveTargetClientId)
+      : undefined;
+    const presentClients = plan.presentClientIds.map((id) => resolvePerson(id, 'client'));
+    const presentStaff = plan.presentStaffIds.map((id) => resolvePerson(id, 'staff'));
+
+    if (!effectiveTargetClientId || !targetPerson || targetPerson.role !== 'client') {
+      return {
+        mode: 'structured',
+        display,
+        view: selectedView,
+        date,
+        templateName: template.name,
+        presentClients,
+        presentStaff,
+        slots: [],
+        specialAppointments: [],
+        targetClient: null,
+        targetClientMissing: true,
+        targetClientAbsent: false,
+        effectiveShowSubSteps,
+        updatedAt: plan.updatedAt,
+        serverTimeIso,
+      };
+    }
+
+    if (!plan.presentClientIds.includes(effectiveTargetClientId)) {
+      return {
+        mode: 'structured',
+        display,
+        view: selectedView,
+        date,
+        templateName: template.name,
+        presentClients,
+        presentStaff,
+        slots: [],
+        specialAppointments: [],
+        targetClient: targetPerson,
+        targetClientMissing: false,
+        targetClientAbsent: true,
+        effectiveShowSubSteps,
+        updatedAt: plan.updatedAt,
+        serverTimeIso,
+      };
+    }
+
+    const clientAppointments = sortedSpecialAppointments.filter((a) =>
+      a.clientIds.includes(effectiveTargetClientId)
+    );
+
+    const projectCardWithoutTargetClient = (
+      card: AssociationCard,
+      isSpecial = false
+    ): ProjectedCard => ({
+      id: card.id,
+      symbols: resolveSymbols(card.symbols),
+      staff: isSpecial ? [] : card.staffIds.map((id) => resolvePerson(id, 'staff')),
+      clients: card.clientIds
+        .filter((cid) => cid !== effectiveTargetClientId)
+        .map((cid) => ({
+          person: resolvePerson(cid, 'client'),
+          embeddedAppointments: [],
+        })),
+      startTime: card.startTime,
+      endTime: card.endTime,
+      label: card.label,
+      endsDay: card.endsDay,
+      ...(isSpecial ? { isSpecialAppointment: true } : {}),
+    });
+
+    const singleClientSlots: ProjectedSlot[] = [];
+
+    for (const slot of template.slots) {
+      if (!selectedView.config.includedSections.includes(slot.section)) continue;
+      if (
+        slot.targetClientIds.length > 0 &&
+        !slot.targetClientIds.includes(effectiveTargetClientId)
+      ) {
+        continue;
+      }
+
+      const isTimedChronology = slot.section !== 'plan_info' && Boolean(slot.startTime);
+      if (
+        isTimedChronology &&
+        hasClientEndedDayBeforeSlot(slot, effectiveTargetClientId, clientAppointments)
+      ) {
+        continue;
+      }
+
+      const rawCards = plan.slotEntries[slot.id] ?? [];
+      const subSteps = resolveSlotSubSteps(slot, effectiveTargetClientId);
+
+      const fullApptCards: ProjectedCard[] = isTimedChronology
+        ? clientAppointments
+            .filter(
+              (appt) =>
+                classifyAppointmentOverlap(
+                  slot.startTime,
+                  slot.endTime,
+                  appt.startTime,
+                  appt.endTime
+                ) === 'full'
+            )
+            .map((appt) => ({
+              ...projectCardWithoutTargetClient(appt, true),
+              id: `appt-full:${slot.id}:${appt.id}`,
+            }))
+        : [];
+
+      if (slot.slotType === 'duty') {
+        const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+        const effectiveSlot = duty ? { ...slot, title: duty.name } : slot;
+        const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
+
+        const matchingCards = rawCards.filter((c) =>
+          c.clientIds.includes(effectiveTargetClientId)
+        );
+        if (matchingCards.length === 0) {
+          continue;
+        }
+
+        const dutyCards: ProjectedCard[] = matchingCards.map((c) => {
+          const symId =
+            duty?.symbolId ??
+            c.symbols.find((s) => s.role === 'primary')?.symbolId ??
+            fallbackSymbolId;
+          const resolvedSym = symId ? resolveSymbolById(symId) : undefined;
+          return {
+            id: c.id,
+            symbols: resolvedSym ? [{ role: 'primary', symbol: resolvedSym }] : [],
+            staff: [],
+            clients: c.clientIds
+              .filter((cid) => cid !== effectiveTargetClientId)
+              .map((cid) => ({
+                person: resolvePerson(cid, 'client'),
+                embeddedAppointments: [],
+              })),
+            label: c.label,
+          };
+        });
+
+        singleClientSlots.push({
+          slot: effectiveSlot,
+          cards: dutyCards,
+          subSteps,
+        });
+        continue;
+      }
+
+      if (slot.slotType === 'meal') {
+        const anchorId =
+          slot.fixedSymbolId ??
+          rawCards[0]?.symbols.find((s) => s.role === 'primary')?.symbolId ??
+          null;
+        const anchorSym = anchorId ? resolveSymbolById(anchorId) : undefined;
+        const foodRefs = rawCards.flatMap((c) => c.symbols.filter((s) => s.role === 'food'));
+        const mealSymbols: ProjectedSymbol[] = [
+          ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
+          ...resolveSymbols(foodRefs),
+        ];
+        const mealCard: ProjectedCard = {
+          id: rawCards[0]?.id ?? `meal:${slot.id}`,
+          symbols: mealSymbols,
+          staff: [],
+          clients: [],
+          label: rawCards[0]?.label,
+        };
+        singleClientSlots.push({
+          slot,
+          cards: [mealCard, ...fullApptCards],
+          subSteps,
+        });
+        continue;
+      }
+
+      if (slot.slotType === 'simple_symbol') {
+        let effectiveCards = rawCards;
+        if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+          effectiveCards = [
+            {
+              id: `fixed:${slot.id}`,
+              symbols: [{ symbolId: slot.fixedSymbolId, role: 'primary' }],
+              staffIds: [],
+              clientIds: [],
+            },
+          ];
+        }
+        const simpleCards = effectiveCards.map((c) => ({
+          id: c.id,
+          symbols: resolveSymbols(c.symbols),
+          staff: [],
+          clients: [],
+          label: c.label,
+        }));
+        singleClientSlots.push({
+          slot,
+          cards: [...simpleCards, ...fullApptCards],
+          subSteps,
+        });
+        continue;
+      }
+
+      let effectiveCards = rawCards;
+      if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+        effectiveCards = [
+          {
+            id: `fixed:${slot.id}`,
+            symbols: [{ symbolId: slot.fixedSymbolId, role: 'primary' }],
+            staffIds: [],
+            clientIds: [],
+          },
+        ];
+      }
+
+      const clientGroupCards = effectiveCards
+        .filter((c) => c.clientIds.includes(effectiveTargetClientId))
+        .map((c) => projectCardWithoutTargetClient(c, false));
+
+      const combinedCards = [...clientGroupCards, ...fullApptCards];
+      singleClientSlots.push({
+        slot,
+        cards: combinedCards,
+        subSteps,
+        ...(combinedCards.length === 0 ? { isFreeTime: true } : {}),
+      });
+    }
+
+    return {
+      mode: 'structured',
+      display,
+      view: selectedView,
+      date,
+      templateName: template.name,
+      presentClients,
+      presentStaff,
+      slots: singleClientSlots,
+      specialAppointments: clientAppointments.map((a) =>
+        projectCardWithoutTargetClient(a, true)
+      ),
+      targetClient: targetPerson,
+      targetClientMissing: false,
+      targetClientAbsent: false,
+      effectiveShowSubSteps,
+      updatedAt: plan.updatedAt,
+      serverTimeIso,
+    };
+  }
+
   const projectedSlots: ProjectedSlot[] = template.slots
     .filter((slot) => selectedView.config.includedSections.includes(slot.section))
     .map((slot) => {
@@ -321,6 +607,7 @@ export function buildDisplayPayload(
       const embeddedPairs = new Set<string>();
       const allowOverlappingAppointments =
         slot.section !== 'plan_info' && Boolean(slot.startTime);
+      const subSteps = resolveSlotSubSteps(slot, null);
 
       if (slot.slotType === 'meal') {
         const anchorId =
@@ -353,6 +640,7 @@ export function buildDisplayPayload(
         return {
           slot,
           cards: [mealCard, ...apptExtras],
+          subSteps,
         };
       }
 
@@ -382,6 +670,7 @@ export function buildDisplayPayload(
         return {
           slot: effectiveSlot,
           cards: dutyCards,
+          subSteps,
         };
       }
 
@@ -417,6 +706,7 @@ export function buildDisplayPayload(
         return {
           slot,
           cards: [...simpleCards, ...apptExtras],
+          subSteps,
         };
       }
 
@@ -458,6 +748,7 @@ export function buildDisplayPayload(
       return {
         slot,
         cards: [...projectedRegular, ...apptExtras],
+        subSteps,
       };
     });
 
@@ -471,6 +762,7 @@ export function buildDisplayPayload(
     presentStaff: plan.presentStaffIds.map((id) => resolvePerson(id, 'staff')),
     slots: projectedSlots,
     specialAppointments: sortedSpecialAppointments.map((a) => projectCard(a)),
+    effectiveShowSubSteps,
     updatedAt: plan.updatedAt,
     serverTimeIso,
   };

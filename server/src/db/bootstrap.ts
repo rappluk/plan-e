@@ -1,3 +1,4 @@
+import type { TemplateSlotSubStep } from '@plan-e/shared';
 import { eq } from 'drizzle-orm';
 import { BUILTIN_LIBRARY_ID, BUILTIN_SYMBOLS } from '../assets/builtinSymbols.js';
 import type { AppDb } from './index.js';
@@ -13,9 +14,58 @@ import {
 } from './schema.js';
 
 export const DEFAULT_DISPLAY_ID = 'disp-1';
+export const DEFAULT_CLIENT_DISPLAY_ID = 'disp-2';
 export const DEFAULT_TEMPLATE_ID = 'tpl-basic';
 export const DEFAULT_VIEW_ID = 'view-basic-group';
+export const DEFAULT_CLIENT_VIEW_ID = 'view-basic-client';
 export const DEFAULT_DUTY_ID = 'duty-kitchen';
+
+export const DEFAULT_LUNCH_SUB_STEPS: TemplateSlotSubStep[] = [
+  {
+    id: 'sub-lunch-wash',
+    symbolId: 'sym-wash-hands',
+    label: 'Hände waschen',
+    targetClientIds: [],
+  },
+  {
+    id: 'sub-lunch-table',
+    symbolId: 'sym-set-table',
+    label: 'Tisch decken',
+    targetClientIds: [],
+  },
+  {
+    id: 'sub-lunch-pray',
+    symbolId: 'sym-pray',
+    label: 'Beten',
+    targetClientIds: [],
+  },
+  {
+    id: 'sub-lunch-eat',
+    symbolId: 'sym-eat-meal',
+    label: 'Essen',
+    durationLabel: '10 Min.',
+    attachDailyFood: true,
+    targetClientIds: [],
+  },
+];
+
+const DEFAULT_GROUP_VIEW_CONFIG = {
+  includedSections: ['chronology', 'plan_info'],
+  showNowIndicator: true,
+  colorMode: 'weekday',
+  chronologyWindowMode: 'current_and_next',
+  showSubSteps: false,
+  layoutMode: 'tv_landscape',
+};
+
+const DEFAULT_CLIENT_VIEW_CONFIG = {
+  includedSections: ['chronology', 'plan_info'],
+  showNowIndicator: true,
+  colorMode: 'weekday',
+  chronologyWindowMode: 'full',
+  showSubSteps: true,
+  layoutMode: 'tablet_portrait',
+};
 
 export function ensureBootstrapData(db: AppDb): void {
   // 1. Ensure built-in TEACCH starter symbol library
@@ -78,13 +128,37 @@ export function ensureBootstrapData(db: AppDb): void {
     }
   }
 
-  // 2. Ensure at least one default Display endpoint (/display/disp-1)
-  const anyDisplay = db.select().from(displaysTable).limit(1).get();
-  if (!anyDisplay) {
+  // 2. Ensure default displays exist (/display/disp-1 Lunch Room TV & /display/disp-2 Client Room Tablet)
+  const existingGroupDisp = db
+    .select()
+    .from(displaysTable)
+    .where(eq(displaysTable.id, DEFAULT_DISPLAY_ID))
+    .get();
+  if (!existingGroupDisp) {
     db.insert(displaysTable)
       .values({
         id: DEFAULT_DISPLAY_ID,
-        name: 'Gruppen-Display (Wohnbereich)',
+        name: 'Speisesaal TV',
+        activeOverrideViewId: null,
+      })
+      .run();
+  } else if (existingGroupDisp.name === 'Gruppen-Display (Wohnbereich)') {
+    db.update(displaysTable)
+      .set({ name: 'Speisesaal TV' })
+      .where(eq(displaysTable.id, DEFAULT_DISPLAY_ID))
+      .run();
+  }
+
+  const existingClientDisp = db
+    .select()
+    .from(displaysTable)
+    .where(eq(displaysTable.id, DEFAULT_CLIENT_DISPLAY_ID))
+    .get();
+  if (!existingClientDisp) {
+    db.insert(displaysTable)
+      .values({
+        id: DEFAULT_CLIENT_DISPLAY_ID,
+        name: 'Klienten-Tablet',
         activeOverrideViewId: null,
       })
       .run();
@@ -132,10 +206,11 @@ export function ensureBootstrapData(db: AppDb): void {
         timeLabel: 'Morgen',
         title: 'Frühstück',
         slotType: 'meal',
-        fillMode: 'prompt_daily',
+        fillMode: 'fixed',
         fixedSymbolId: 'sym-breakfast',
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
       {
         id: 'slot-forenoon',
@@ -151,6 +226,7 @@ export function ensureBootstrapData(db: AppDb): void {
         fixedSymbolId: null,
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
       {
         id: 'slot-lunch',
@@ -166,6 +242,7 @@ export function ensureBootstrapData(db: AppDb): void {
         fixedSymbolId: 'sym-lunch',
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: JSON.stringify(DEFAULT_LUNCH_SUB_STEPS),
       },
       {
         id: 'slot-afternoon',
@@ -181,6 +258,7 @@ export function ensureBootstrapData(db: AppDb): void {
         fixedSymbolId: null,
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
       {
         id: 'slot-teatime',
@@ -192,10 +270,11 @@ export function ensureBootstrapData(db: AppDb): void {
         timeLabel: 'Nachmittag',
         title: 'Tee-Zeit',
         slotType: 'meal',
-        fillMode: 'prompt_daily',
+        fillMode: 'fixed',
         fixedSymbolId: 'sym-coffee-break',
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
       {
         id: 'slot-duty-kitchen',
@@ -211,6 +290,7 @@ export function ensureBootstrapData(db: AppDb): void {
         fixedSymbolId: 'sym-kitchen-duty',
         dutyId: DEFAULT_DUTY_ID,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
       {
         id: 'slot-day-info',
@@ -226,6 +306,7 @@ export function ensureBootstrapData(db: AppDb): void {
         fixedSymbolId: null,
         dutyId: null,
         targetClientIdsJson: '[]',
+        subStepsJson: '[]',
       },
     ];
 
@@ -234,28 +315,47 @@ export function ensureBootstrapData(db: AppDb): void {
     }
 
     db.insert(templateViewsTable)
-      .values({
-        id: DEFAULT_VIEW_ID,
-        templateId: DEFAULT_TEMPLATE_ID,
-        name: 'Gesamt-Gruppenansicht',
-        viewType: 'group_overview',
-        targetClientId: null,
-        isDefault: true,
-        configJson: JSON.stringify({
-          includedSections: ['chronology', 'plan_info'],
-          showNowIndicator: true,
-          colorMode: 'weekday',
-        }),
-      })
+      .values([
+        {
+          id: DEFAULT_VIEW_ID,
+          templateId: DEFAULT_TEMPLATE_ID,
+          name: 'Speisesaal (Gruppenansicht)',
+          viewType: 'group_overview',
+          targetClientId: null,
+          isDefault: true,
+          configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
+        },
+        {
+          id: DEFAULT_CLIENT_VIEW_ID,
+          templateId: DEFAULT_TEMPLATE_ID,
+          name: 'Klienten-Zimmer (Einzelansicht)',
+          viewType: 'single_client',
+          targetClientId: null,
+          isDefault: false,
+          configJson: JSON.stringify(DEFAULT_CLIENT_VIEW_CONFIG),
+        },
+      ])
       .run();
 
     db.insert(displayViewAssignmentsTable)
-      .values({
-        id: 'assign-default-1',
-        displayId: DEFAULT_DISPLAY_ID,
-        templateId: DEFAULT_TEMPLATE_ID,
-        viewId: DEFAULT_VIEW_ID,
-      })
+      .values([
+        {
+          id: 'assign-default-1',
+          displayId: DEFAULT_DISPLAY_ID,
+          templateId: DEFAULT_TEMPLATE_ID,
+          viewId: DEFAULT_VIEW_ID,
+          targetClientId: null,
+          showSubStepsOverride: null,
+        },
+        {
+          id: 'assign-default-2',
+          displayId: DEFAULT_CLIENT_DISPLAY_ID,
+          templateId: DEFAULT_TEMPLATE_ID,
+          viewId: DEFAULT_CLIENT_VIEW_ID,
+          targetClientId: null,
+          showSubStepsOverride: null,
+        },
+      ])
       .run();
   } else {
     // Idempotent upgrade for existing tpl-basic databases
@@ -275,6 +375,7 @@ export function ensureBootstrapData(db: AppDb): void {
         .set({
           slotType: 'meal',
           title: 'Frühstück',
+          fillMode: 'fixed',
           fixedSymbolId: 'sym-breakfast',
         })
         .where(eq(templateSlotsTable.id, 'slot-morning'))
@@ -287,11 +388,20 @@ export function ensureBootstrapData(db: AppDb): void {
         .where(eq(templateSlotsTable.id, 'slot-forenoon'))
         .run();
 
+      const existingLunchSlot = db
+        .select()
+        .from(templateSlotsTable)
+        .where(eq(templateSlotsTable.id, 'slot-lunch'))
+        .get();
       db.update(templateSlotsTable)
         .set({
           slotType: 'meal',
           title: 'Mittagessen',
           fixedSymbolId: 'sym-lunch',
+          ...(existingLunchSlot &&
+          (!existingLunchSlot.subStepsJson || existingLunchSlot.subStepsJson === '[]')
+            ? { subStepsJson: JSON.stringify(DEFAULT_LUNCH_SUB_STEPS) }
+            : {}),
         })
         .where(eq(templateSlotsTable.id, 'slot-lunch'))
         .run();
@@ -323,11 +433,17 @@ export function ensureBootstrapData(db: AppDb): void {
             timeLabel: 'Nachmittag',
             title: 'Tee-Zeit',
             slotType: 'meal',
-            fillMode: 'prompt_daily',
+            fillMode: 'fixed',
             fixedSymbolId: 'sym-coffee-break',
             dutyId: null,
             targetClientIdsJson: '[]',
+            subStepsJson: '[]',
           })
+          .run();
+      } else {
+        db.update(templateSlotsTable)
+          .set({ fillMode: 'fixed' })
+          .where(eq(templateSlotsTable.id, 'slot-teatime'))
           .run();
       }
 
@@ -353,6 +469,7 @@ export function ensureBootstrapData(db: AppDb): void {
             fixedSymbolId: 'sym-kitchen-duty',
             dutyId: DEFAULT_DUTY_ID,
             targetClientIdsJson: '[]',
+            subStepsJson: '[]',
           })
           .run();
       }
@@ -379,6 +496,102 @@ export function ensureBootstrapData(db: AppDb): void {
             fixedSymbolId: null,
             dutyId: null,
             targetClientIdsJson: '[]',
+            subStepsJson: '[]',
+          })
+          .run();
+      }
+
+      const existingGroupView = db
+        .select()
+        .from(templateViewsTable)
+        .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
+        .get();
+      if (!existingGroupView) {
+        db.insert(templateViewsTable)
+          .values({
+            id: DEFAULT_VIEW_ID,
+            templateId: DEFAULT_TEMPLATE_ID,
+            name: 'Speisesaal (Gruppenansicht)',
+            viewType: 'group_overview',
+            targetClientId: null,
+            isDefault: true,
+            configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
+          })
+          .run();
+      } else {
+        try {
+          const parsed = JSON.parse(existingGroupView.configJson) as Record<string, unknown>;
+          if (!('chronologyWindowMode' in parsed)) {
+            db.update(templateViewsTable)
+              .set({
+                name:
+                  existingGroupView.name === 'Gesamt-Gruppenansicht'
+                    ? 'Speisesaal (Gruppenansicht)'
+                    : existingGroupView.name,
+                configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
+              })
+              .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
+              .run();
+          }
+        } catch {
+          db.update(templateViewsTable)
+            .set({ configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG) })
+            .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
+            .run();
+        }
+      }
+
+      const existingClientView = db
+        .select()
+        .from(templateViewsTable)
+        .where(eq(templateViewsTable.id, DEFAULT_CLIENT_VIEW_ID))
+        .get();
+      if (!existingClientView) {
+        db.insert(templateViewsTable)
+          .values({
+            id: DEFAULT_CLIENT_VIEW_ID,
+            templateId: DEFAULT_TEMPLATE_ID,
+            name: 'Klienten-Zimmer (Einzelansicht)',
+            viewType: 'single_client',
+            targetClientId: null,
+            isDefault: false,
+            configJson: JSON.stringify(DEFAULT_CLIENT_VIEW_CONFIG),
+          })
+          .run();
+      }
+
+      const assign1 = db
+        .select()
+        .from(displayViewAssignmentsTable)
+        .where(eq(displayViewAssignmentsTable.displayId, DEFAULT_DISPLAY_ID))
+        .get();
+      if (!assign1) {
+        db.insert(displayViewAssignmentsTable)
+          .values({
+            id: 'assign-default-1',
+            displayId: DEFAULT_DISPLAY_ID,
+            templateId: DEFAULT_TEMPLATE_ID,
+            viewId: DEFAULT_VIEW_ID,
+            targetClientId: null,
+            showSubStepsOverride: null,
+          })
+          .run();
+      }
+
+      const assign2 = db
+        .select()
+        .from(displayViewAssignmentsTable)
+        .where(eq(displayViewAssignmentsTable.displayId, DEFAULT_CLIENT_DISPLAY_ID))
+        .get();
+      if (!assign2) {
+        db.insert(displayViewAssignmentsTable)
+          .values({
+            id: 'assign-default-2',
+            displayId: DEFAULT_CLIENT_DISPLAY_ID,
+            templateId: DEFAULT_TEMPLATE_ID,
+            viewId: DEFAULT_CLIENT_VIEW_ID,
+            targetClientId: null,
+            showSubStepsOverride: null,
           })
           .run();
       }

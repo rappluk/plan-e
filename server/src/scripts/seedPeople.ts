@@ -1,12 +1,21 @@
 import { ROLE_COLORS, type DutyAssignmentRecord, type Person } from '@plan-e/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ensureBootstrapData } from '../db/bootstrap.js';
+import {
+  DEFAULT_CLIENT_DISPLAY_ID,
+  DEFAULT_TEMPLATE_ID,
+  ensureBootstrapData,
+} from '../db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
-import { dutiesTable, dutyAssignmentsTable, peopleTable } from '../db/schema.js';
+import {
+  displayViewAssignmentsTable,
+  dutiesTable,
+  dutyAssignmentsTable,
+  peopleTable,
+} from '../db/schema.js';
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
 import { listDuties } from '../services/dutyService.js';
 import { getLocalTodayDate } from '../services/repository.js';
@@ -318,8 +327,9 @@ export async function seedRandomPeople(
       }
       dbCtx.db.delete(dutyAssignmentsTable).run();
       dbCtx.db.delete(peopleTable).run();
-      // Clear stale client exclusions referencing deleted clients
+      // Clear stale client exclusions and display target-client bindings referencing deleted clients
       dbCtx.db.update(dutiesTable).set({ excludedClientIdsJson: '[]' }).run();
+      dbCtx.db.update(displayViewAssignmentsTable).set({ targetClientId: null }).run();
     }
 
     for (const { person } of planned) {
@@ -328,6 +338,26 @@ export async function seedRandomPeople(
         createdStaff.push(person);
       } else {
         createdClients.push(person);
+      }
+    }
+
+    if (createdClients.length > 0) {
+      const clientDispAssign = dbCtx.db
+        .select()
+        .from(displayViewAssignmentsTable)
+        .where(
+          and(
+            eq(displayViewAssignmentsTable.displayId, DEFAULT_CLIENT_DISPLAY_ID),
+            eq(displayViewAssignmentsTable.templateId, DEFAULT_TEMPLATE_ID)
+          )
+        )
+        .get();
+      if (clientDispAssign && !clientDispAssign.targetClientId) {
+        dbCtx.db
+          .update(displayViewAssignmentsTable)
+          .set({ targetClientId: createdClients[0].id })
+          .where(eq(displayViewAssignmentsTable.id, clientDispAssign.id))
+          .run();
       }
     }
 

@@ -9,7 +9,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseContext } from '../db/index.js';
-import { dutyAssignmentsTable, peopleTable } from '../db/schema.js';
+import {
+  displayViewAssignmentsTable,
+  dutyAssignmentsTable,
+  peopleTable,
+} from '../db/schema.js';
 import {
   parseMultipartRequest,
   unlinkUploadIfOwned,
@@ -145,9 +149,14 @@ export function registerPeopleRoutes(
       return reply.code(404).send({ error: 'Person not found' });
     }
 
-    // DSGVO: remove local photo file + duty history + duty exclusions + person row immediately
+    // DSGVO: remove local photo file + duty history + duty exclusions + display client assignment + person row immediately
     unlinkUploadIfOwned(uploadsDir, existing.photoUrl);
     removeClientFromDutyExclusions(dbCtx.db, req.params.id);
+    dbCtx.db
+      .update(displayViewAssignmentsTable)
+      .set({ targetClientId: null })
+      .where(eq(displayViewAssignmentsTable.targetClientId, req.params.id))
+      .run();
     dbCtx.db
       .delete(dutyAssignmentsTable)
       .where(eq(dutyAssignmentsTable.clientId, req.params.id))

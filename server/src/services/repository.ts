@@ -1,13 +1,16 @@
 import type {
   AssociationCard,
   DailyPlan,
+  DailySubStepItem,
   Display,
+  DisplayViewAssignment,
   Person,
   SymbolItem,
   SymbolLibrary,
   SymbolUsageStat,
   Template,
   TemplateSlot,
+  TemplateSlotSubStep,
   TemplateView,
 } from '@plan-e/shared';
 import { asc, desc, eq } from 'drizzle-orm';
@@ -15,6 +18,7 @@ import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
   displaysTable,
+  displayViewAssignmentsTable,
   peopleTable,
   symbolLibrariesTable,
   symbolsTable,
@@ -184,6 +188,7 @@ export function mapSlotRow(s: typeof templateSlotsTable.$inferSelect): TemplateS
     fixedSymbolId: s.fixedSymbolId,
     dutyId: s.dutyId,
     targetClientIds: safeJsonParse<string[]>(s.targetClientIdsJson, []),
+    subSteps: safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []),
   };
 }
 
@@ -208,6 +213,9 @@ export function mapViewRow(v: typeof templateViewsTable.$inferSelect): TemplateV
       includedSections: parsedCfg.includedSections ?? ['chronology', 'plan_info'],
       showNowIndicator: parsedCfg.showNowIndicator ?? true,
       colorMode: parsedCfg.colorMode ?? 'weekday',
+      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? 'full',
+      showSubSteps: parsedCfg.showSubSteps ?? false,
+      layoutMode: parsedCfg.layoutMode ?? 'standard',
     },
   };
 }
@@ -222,6 +230,21 @@ export function listDisplays(db: AppDb, getOnlineCount?: (id: string) => number)
       name: d.name,
       activeOverrideViewId: d.activeOverrideViewId,
       onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
+    }));
+}
+
+export function listDisplayAssignments(db: AppDb): DisplayViewAssignment[] {
+  return db
+    .select()
+    .from(displayViewAssignmentsTable)
+    .all()
+    .map((a) => ({
+      id: a.id,
+      displayId: a.displayId,
+      templateId: a.templateId,
+      viewId: a.viewId,
+      targetClientId: a.targetClientId ?? null,
+      showSubStepsOverride: a.showSubStepsOverride ?? null,
     }));
 }
 
@@ -241,6 +264,10 @@ export function getDailyPlan(db: AppDb, date: string): DailyPlan | null {
     presentStaffIds: safeJsonParse<string[]>(row.presentStaffIdsJson, []),
     slotEntries: safeJsonParse<Record<string, AssociationCard[]>>(row.slotEntriesJson, {}),
     specialAppointments: safeJsonParse<AssociationCard[]>(row.specialAppointmentsJson, []),
+    slotSubStepOverrides: safeJsonParse<Record<string, DailySubStepItem[]>>(
+      row.slotSubStepOverridesJson,
+      {}
+    ),
     updatedAt: row.updatedAt,
   };
 }

@@ -102,6 +102,7 @@ export const templateSlotsTable = sqliteTable('template_slots', {
   fixedSymbolId: text('fixed_symbol_id'),
   dutyId: text('duty_id'),
   targetClientIdsJson: text('target_client_ids_json').notNull().default('[]'),
+  subStepsJson: text('sub_steps_json').notNull().default('[]'),
 });
 
 export const templateViewsTable = sqliteTable('template_views', {
@@ -135,6 +136,8 @@ export const displayViewAssignmentsTable = sqliteTable(
     viewId: text('view_id')
       .notNull()
       .references(() => templateViewsTable.id, { onDelete: 'cascade' }),
+    targetClientId: text('target_client_id'),
+    showSubStepsOverride: integer('show_sub_steps_override', { mode: 'boolean' }),
   },
   (table) => [uniqueIndex('idx_display_template').on(table.displayId, table.templateId)]
 );
@@ -147,6 +150,7 @@ export const dailyPlansTable = sqliteTable('daily_plans', {
   presentStaffIdsJson: text('present_staff_ids_json').notNull().default('[]'),
   slotEntriesJson: text('slot_entries_json').notNull().default('{}'),
   specialAppointmentsJson: text('special_appointments_json').notNull().default('[]'),
+  slotSubStepOverridesJson: text('slot_sub_step_overrides_json').notNull().default('{}'),
   updatedAt: text('updated_at').notNull(),
 });
 
