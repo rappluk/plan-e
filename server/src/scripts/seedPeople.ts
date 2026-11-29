@@ -1,12 +1,15 @@
-import { ROLE_COLORS, type Person } from '@plan-e/shared';
+import { ROLE_COLORS, type DutyAssignmentRecord, type Person } from '@plan-e/shared';
+import { eq } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ensureBootstrapData } from '../db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
-import { dutyAssignmentsTable, peopleTable } from '../db/schema.js';
+import { dutiesTable, dutyAssignmentsTable, peopleTable } from '../db/schema.js';
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
+import { listDuties } from '../services/dutyService.js';
+import { getLocalTodayDate } from '../services/repository.js';
 
 type Gender = 'female' | 'male';
 
@@ -99,15 +102,39 @@ export interface SeedRandomPeopleOptions {
   reset?: boolean;
   uploadsDir?: string;
   fetchPortrait?: PortraitFetcher;
+  seedDutyHistory?: boolean;
+  referenceDate?: string;
 }
 
 export interface SeedRandomPeopleResult {
   createdStaff: Person[];
   createdClients: Person[];
+  createdDutyAssignments: DutyAssignmentRecord[];
 }
 
 function pickRandom<T>(items: readonly T[]): T {
   return items[crypto.randomInt(items.length)];
+}
+
+function shuffleArray<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function subtractDaysFromIsoDate(isoDate: string, days: number): string {
+  const [yearStr, monthStr, dayStr] = isoDate.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const utc = new Date(Date.UTC(year, month - 1, day - days));
+  const y = utc.getUTCFullYear();
+  const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(utc.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function generateUniqueName(usedNames: Set<string>): { name: string; gender: Gender } {
@@ -174,7 +201,7 @@ async function defaultFetchPortrait(gender: Gender, index: number): Promise<Buff
 
 /**
  * Inserts random staff and client records (plus gender-matched portrait photos when `uploadsDir`
- * is provided) into SQLite inside a single transaction.
+ * is provided) and plausible past duty assignment dates into SQLite inside a single transaction.
  * Optionally clears existing people (and owned uploaded photos) when `reset` is true.
  */
 export async function seedRandomPeople(
@@ -184,6 +211,7 @@ export async function seedRandomPeople(
   const staffCount = options.staffCount ?? 4;
   const clientCount = options.clientCount ?? 10;
   const reset = options.reset ?? false;
+  const seedDutyHistory = options.seedDutyHistory ?? true;
   const fetchPortrait = options.fetchPortrait ?? defaultFetchPortrait;
 
   const usedNames = reset
@@ -277,6 +305,8 @@ export async function seedRandomPeople(
 
   const createdStaff: Person[] = [];
   const createdClients: Person[] = [];
+  const createdDutyAssignments: DutyAssignmentRecord[] = [];
+  const referenceDate = options.referenceDate ?? getLocalTodayDate();
 
   const runSeedTx = dbCtx.sqlite.transaction(() => {
     if (reset) {
@@ -288,6 +318,8 @@ export async function seedRandomPeople(
       }
       dbCtx.db.delete(dutyAssignmentsTable).run();
       dbCtx.db.delete(peopleTable).run();
+      // Clear stale client exclusions referencing deleted clients
+      dbCtx.db.update(dutiesTable).set({ excludedClientIdsJson: '[]' }).run();
     }
 
     for (const { person } of planned) {
@@ -296,6 +328,58 @@ export async function seedRandomPeople(
         createdStaff.push(person);
       } else {
         createdClients.push(person);
+      }
+    }
+
+    if (seedDutyHistory && createdClients.length > 0) {
+      const duties = listDuties(dbCtx.db);
+      for (const duty of duties) {
+        const excludedSet = new Set(duty.excludedClientIds);
+        const eligibleClients = createdClients.filter((c) => !excludedSet.has(c.id));
+        if (eligibleClients.length === 0) continue;
+
+        const existingRows = dbCtx.db
+          .select({ date: dutyAssignmentsTable.date })
+          .from(dutyAssignmentsTable)
+          .where(eq(dutyAssignmentsTable.dutyId, duty.id))
+          .all();
+
+        const countByDate = new Map<string, number>();
+        for (const row of existingRows) {
+          countByDate.set(row.date, (countByDate.get(row.date) ?? 0) + 1);
+        }
+
+        const shuffled = shuffleArray(eligibleClients);
+        const batchSize = Math.max(1, duty.assigneeCount);
+        let dayOffset = 1;
+
+        for (let idx = 0; idx < shuffled.length; idx += batchSize) {
+          const chunk = shuffled.slice(idx, idx + batchSize);
+          let candidateDate = subtractDaysFromIsoDate(referenceDate, dayOffset);
+          while ((countByDate.get(candidateDate) ?? 0) >= batchSize) {
+            dayOffset += 1;
+            candidateDate = subtractDaysFromIsoDate(referenceDate, dayOffset);
+          }
+
+          for (const client of chunk) {
+            const record: DutyAssignmentRecord = {
+              id: `da-${crypto.randomUUID().slice(0, 10)}`,
+              date: candidateDate,
+              dutyId: duty.id,
+              clientId: client.id,
+            };
+            dbCtx.db
+              .insert(dutyAssignmentsTable)
+              .values(record)
+              .onConflictDoNothing()
+              .run();
+            countByDate.set(candidateDate, (countByDate.get(candidateDate) ?? 0) + 1);
+            createdDutyAssignments.push(record);
+          }
+
+          // Occasionally skip a day (25% chance) to mirror weekends/outings
+          dayOffset += crypto.randomInt(4) === 0 ? 2 : 1;
+        }
       }
     }
   });
@@ -311,14 +395,16 @@ export async function seedRandomPeople(
     throw err;
   }
 
-  return { createdStaff, createdClients };
+  return { createdStaff, createdClients, createdDutyAssignments };
 }
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   if (args.has('--help') || args.has('-h')) {
     console.log('Usage: npm run seed [-- --reset]');
-    console.log('Seeds 4 random employees (staff) and 10 random clients with portrait photos.');
+    console.log(
+      'Seeds 4 random employees (staff) and 10 random clients with portrait photos, plus plausible past duty assignment dates for existing duties.'
+    );
     console.log('Options:');
     console.log('  --reset, -r   Delete existing people (and their photos) before seeding');
     return;
@@ -332,12 +418,15 @@ async function main(): Promise<void> {
   const dbCtx = createDatabase(dbPath);
   try {
     ensureBootstrapData(dbCtx.db);
-    const { createdStaff, createdClients } = await seedRandomPeople(dbCtx, {
-      staffCount: 4,
-      clientCount: 10,
-      reset,
-      uploadsDir,
-    });
+    const { createdStaff, createdClients, createdDutyAssignments } = await seedRandomPeople(
+      dbCtx,
+      {
+        staffCount: 4,
+        clientCount: 10,
+        reset,
+        uploadsDir,
+      }
+    );
 
     const total = createdStaff.length + createdClients.length;
     const withPhotos = [...createdStaff, ...createdClients].filter((p) => p.photoUrl !== null).length;
@@ -351,6 +440,24 @@ async function main(): Promise<void> {
     console.log(
       `  Clients (${createdClients.length}): ${createdClients.map((p) => p.name).join(', ')}`
     );
+
+    if (createdDutyAssignments.length > 0) {
+      const dutyNames = new Map(listDuties(dbCtx.db).map((d) => [d.id, d.name]));
+      const byDuty = new Map<string, string[]>();
+      for (const rec of createdDutyAssignments) {
+        const list = byDuty.get(rec.dutyId) ?? [];
+        list.push(rec.date);
+        byDuty.set(rec.dutyId, list);
+      }
+      const dutySummaries = Array.from(byDuty.entries()).map(([dutyId, dates]) => {
+        dates.sort();
+        const name = dutyNames.get(dutyId) ?? dutyId;
+        return `${name}: ${dates.length} (${dates[0]} .. ${dates[dates.length - 1]})`;
+      });
+      console.log(
+        `  Duty history (${createdDutyAssignments.length} past assignments): ${dutySummaries.join('; ')}`
+      );
+    }
   } finally {
     dbCtx.sqlite.close();
   }

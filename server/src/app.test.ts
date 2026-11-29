@@ -1,10 +1,12 @@
+import { eq } from 'drizzle-orm';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ROLE_COLORS } from '@plan-e/shared';
 import { buildApp } from './app.js';
-import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
+import { DEFAULT_DISPLAY_ID, DEFAULT_DUTY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
+import { dutiesTable, dutyAssignmentsTable } from './db/schema.js';
 import { seedRandomPeople, type PortraitFetcher } from './scripts/seedPeople.js';
 import { classifyAppointmentOverlap } from './services/projectionService.js';
 
@@ -383,5 +385,156 @@ describe('Phase 1 Backend Slice', () => {
     for (const p of allFallback) {
       expect(p.photoUrl).toBeNull();
     }
+  });
+
+  it('seedRandomPeople seeds plausible past duty assignment dates for default and custom duties', async () => {
+    const { app, dbCtx } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}-duty-seed`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    // Create a second duty with assigneeCount = 2
+    const createDutyRes = await app.inject({
+      method: 'POST',
+      url: '/api/duties',
+      payload: {
+        name: 'Blumendienst',
+        symbolId: null,
+        assigneeCount: 2,
+        excludedClientIds: [],
+      },
+    });
+    expect(createDutyRes.statusCode).toBe(201);
+    const customDuty = createDutyRes.json() as { id: string };
+
+    const seeded = await seedRandomPeople(dbCtx, { referenceDate: '2026-11-29' });
+    const clientIds = new Set(seeded.createdClients.map((c) => c.id));
+    expect(seeded.createdDutyAssignments).toHaveLength(20);
+
+    const kitchenAssignments = seeded.createdDutyAssignments.filter(
+      (a) => a.dutyId === DEFAULT_DUTY_ID
+    );
+    const customAssignments = seeded.createdDutyAssignments.filter(
+      (a) => a.dutyId === customDuty.id
+    );
+    expect(kitchenAssignments).toHaveLength(10);
+    expect(customAssignments).toHaveLength(10);
+
+    for (const rec of seeded.createdDutyAssignments) {
+      expect(rec.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(rec.date < '2026-11-29').toBe(true);
+      expect(rec.date >= '2026-11-01').toBe(true);
+      expect(clientIds.has(rec.clientId)).toBe(true);
+    }
+
+    // assigneeCount = 1 => 10 distinct dates for 10 clients
+    expect(new Set(kitchenAssignments.map((a) => a.date)).size).toBe(10);
+
+    // assigneeCount = 2 => 5 distinct dates, each with 2 clients
+    const customCountsByDate = new Map<string, number>();
+    for (const rec of customAssignments) {
+      customCountsByDate.set(rec.date, (customCountsByDate.get(rec.date) ?? 0) + 1);
+    }
+    expect(customCountsByDate.size).toBe(5);
+    for (const count of customCountsByDate.values()) {
+      expect(count).toBe(2);
+    }
+
+    // History and longest_since auto-assign endpoints reflect the seeded dates
+    const historyRes = await app.inject({
+      method: 'GET',
+      url: `/api/duties/${DEFAULT_DUTY_ID}/history?beforeDate=2026-11-29`,
+    });
+    expect(historyRes.statusCode).toBe(200);
+    const historyBody = historyRes.json() as {
+      lastAssignedByClientId: Record<string, string | null>;
+    };
+    let oldestClientId = '';
+    let oldestDate = '9999-12-31';
+    for (const client of seeded.createdClients) {
+      const lastDate = historyBody.lastAssignedByClientId[client.id];
+      expect(lastDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      if (lastDate && lastDate < oldestDate) {
+        oldestDate = lastDate;
+        oldestClientId = client.id;
+      }
+    }
+
+    const autoRes = await app.inject({
+      method: 'POST',
+      url: `/api/duties/${DEFAULT_DUTY_ID}/auto-assign`,
+      payload: {
+        date: '2026-11-29',
+        presentClientIds: seeded.createdClients.map((c) => c.id),
+        mode: 'longest_since',
+      },
+    });
+    expect(autoRes.statusCode).toBe(200);
+    const autoBody = autoRes.json() as { assignedClientIds: string[] };
+    expect(autoBody.assignedClientIds).toEqual([oldestClientId]);
+  });
+
+  it('seedRandomPeople clears exclusions on reset, avoids double-booking when additive, and supports seedDutyHistory: false', async () => {
+    const { app, dbCtx } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}-duty-reset`),
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const first = await seedRandomPeople(dbCtx, { referenceDate: '2026-11-29' });
+    const oldExcludedId = first.createdClients[0].id;
+    dbCtx.db
+      .update(dutiesTable)
+      .set({ excludedClientIdsJson: JSON.stringify([oldExcludedId]) })
+      .where(eq(dutiesTable.id, DEFAULT_DUTY_ID))
+      .run();
+
+    const resetRes = await seedRandomPeople(dbCtx, {
+      reset: true,
+      referenceDate: '2026-11-29',
+    });
+    expect(resetRes.createdDutyAssignments).toHaveLength(10);
+    const dutyRow = dbCtx.db
+      .select()
+      .from(dutiesTable)
+      .where(eq(dutiesTable.id, DEFAULT_DUTY_ID))
+      .get();
+    expect(JSON.parse(dutyRow!.excludedClientIdsJson)).toEqual([]);
+
+    const allAfterReset = dbCtx.db
+      .select()
+      .from(dutyAssignmentsTable)
+      .where(eq(dutyAssignmentsTable.dutyId, DEFAULT_DUTY_ID))
+      .all();
+    expect(allAfterReset).toHaveLength(10);
+    expect(allAfterReset.some((r) => r.clientId === oldExcludedId)).toBe(false);
+
+    // Additive seed skips already-occupied dates for assigneeCount = 1
+    const additive = await seedRandomPeople(dbCtx, {
+      reset: false,
+      staffCount: 1,
+      clientCount: 3,
+      referenceDate: '2026-11-29',
+    });
+    expect(additive.createdDutyAssignments).toHaveLength(3);
+
+    const allAfterAdditive = dbCtx.db
+      .select()
+      .from(dutyAssignmentsTable)
+      .where(eq(dutyAssignmentsTable.dutyId, DEFAULT_DUTY_ID))
+      .all();
+    expect(allAfterAdditive).toHaveLength(13);
+    expect(new Set(allAfterAdditive.map((r) => r.date)).size).toBe(13);
+
+    // Opt-out via seedDutyHistory: false
+    const optOut = await seedRandomPeople(dbCtx, {
+      reset: true,
+      seedDutyHistory: false,
+    });
+    expect(optOut.createdDutyAssignments).toHaveLength(0);
+    expect(dbCtx.db.select().from(dutyAssignmentsTable).all()).toHaveLength(0);
   });
 });
