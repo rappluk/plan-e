@@ -794,14 +794,10 @@ export function PlanDisplayPage() {
     >
       <header
         className={`${weekdayTheme.bannerBg} shrink-0 text-white shadow-md ${
-          isLunchRoomTvView ? 'px-6 py-3.5' : 'px-6 py-5 sm:px-8'
+          isLunchRoomTvView ? 'px-4 py-3' : 'px-4 py-4 sm:px-5'
         }`}
       >
-        <div
-          className={`mx-auto flex items-center justify-between gap-4 ${
-            isSingleClientView ? 'max-w-3xl' : 'max-w-7xl'
-          }`}
-        >
+        <div className="flex w-full items-center justify-between gap-4">
           {targetClientHeaderPerson ? (
             <div className="flex min-w-0 items-center gap-4">
               <div className="rounded-2xl bg-white/95 p-1.5 shadow-sm">
@@ -860,10 +856,8 @@ export function PlanDisplayPage() {
       <main
         className={
           isLunchRoomTvView
-            ? 'mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-6 py-4 lg:min-h-0 lg:overflow-hidden'
-            : isSingleClientView
-              ? 'mx-auto w-full max-w-3xl px-5 py-6'
-              : 'mx-auto max-w-7xl px-8 py-8'
+            ? 'flex w-full flex-1 flex-col p-3 sm:p-4 lg:min-h-0 lg:overflow-hidden'
+            : 'w-full p-3 sm:p-4'
         }
       >
         {(!payload || payload.mode === 'unplanned') && (
