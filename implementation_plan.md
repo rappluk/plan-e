@@ -9,7 +9,7 @@ Build the **Plan E** prototype (`1 Server → 1 Wohngruppe → 1 Admin → X Dis
 - **Backend:** Node.js + TypeScript + Fastify (`@fastify/websocket`, `@fastify/multipart`, `@fastify/static`) + `fflate` (fast zero-native-dep `.zip` pack/unpack for symbol libraries).
 - **Database:** SQLite (`better-sqlite3` + Drizzle ORM + SQL migrations in `data/plan_e.db`) + local disk media (`data/uploads/`, `data/libraries/`).
 - **Frontend:** React 19 + TypeScript + Vite + Tailwind CSS v4 + `@dnd-kit/core` (using `<DragOverlay dropAnimation={null}>` for zero-lag cursor tracking) + `lucide-react`.
-- **Localization:** Bundled `i18next` + `react-i18next` (`de` primary, `en` secondary; zero external fetches), plus per-display language selection in Phase 4.
+- **Localization:** Bundled `i18next` + `react-i18next` (`de` primary, `en` secondary; zero external fetches), shared UTC-safe localized date formatters in `shared/src/dateFormat.ts` (`resolveDateLocale`, `formatLocalizedDate` → e.g. `29.11.2026` for `de`, `formatLocalizedShortDate` → e.g. `29.11.` for `de`; keeping ISO `YYYY-MM-DD` strictly for routes/APIs), plus per-display language selection in Phase 4.
 
 ---
 
