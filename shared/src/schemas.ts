@@ -252,6 +252,21 @@ export type SlotType = z.infer<typeof SlotTypeSchema>;
 export const SlotFillModeSchema = z.enum(['fixed', 'prompt_daily']);
 export type SlotFillMode = z.infer<typeof SlotFillModeSchema>;
 
+export const TemplateSlotSubStepSchema = z.object({
+  id: z.string().min(1),
+  symbolId: z.string().min(1),
+  label: z.string().max(80).optional(),
+  durationLabel: z.string().max(40).optional(),
+  attachDailyFood: z.boolean().optional(),
+  targetClientIds: z.array(z.string()).default([]),
+});
+export type TemplateSlotSubStep = z.infer<typeof TemplateSlotSubStepSchema>;
+
+export const DailySubStepItemSchema = TemplateSlotSubStepSchema.extend({
+  enabled: z.boolean().default(true),
+});
+export type DailySubStepItem = z.infer<typeof DailySubStepItemSchema>;
+
 export const TemplateSlotSchema = z.object({
   id: z.string().min(1),
   templateId: z.string().min(1),
@@ -266,6 +281,7 @@ export const TemplateSlotSchema = z.object({
   fixedSymbolId: z.string().nullable(),
   dutyId: z.string().nullable(),
   targetClientIds: z.array(z.string()),
+  subSteps: z.array(TemplateSlotSubStepSchema).optional(),
 });
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
 
@@ -281,10 +297,19 @@ export type Template = z.infer<typeof TemplateSchema>;
 export const ViewTypeSchema = z.enum(['group_overview', 'single_client', 'custom_sections']);
 export type ViewType = z.infer<typeof ViewTypeSchema>;
 
+export const ChronologyWindowModeSchema = z.enum(['full', 'current_and_next']);
+export type ChronologyWindowMode = z.infer<typeof ChronologyWindowModeSchema>;
+
+export const ViewLayoutModeSchema = z.enum(['standard', 'tv_landscape', 'tablet_portrait']);
+export type ViewLayoutMode = z.infer<typeof ViewLayoutModeSchema>;
+
 export const TemplateViewConfigSchema = z.object({
   includedSections: z.array(SlotSectionSchema).default(['chronology', 'plan_info']),
   showNowIndicator: z.boolean().default(true),
   colorMode: z.enum(['weekday', 'client', 'none']).default('weekday'),
+  chronologyWindowMode: ChronologyWindowModeSchema.default('full'),
+  showSubSteps: z.boolean().default(false),
+  layoutMode: ViewLayoutModeSchema.default('standard'),
 });
 export type TemplateViewConfig = z.infer<typeof TemplateViewConfigSchema>;
 
@@ -307,6 +332,24 @@ export const DisplaySchema = z.object({
 });
 export type Display = z.infer<typeof DisplaySchema>;
 
+export const DisplayViewAssignmentSchema = z.object({
+  id: z.string().min(1),
+  displayId: z.string().min(1),
+  templateId: z.string().min(1),
+  viewId: z.string().min(1),
+  targetClientId: z.string().nullable().default(null),
+  showSubStepsOverride: z.boolean().nullable().default(null),
+});
+export type DisplayViewAssignment = z.infer<typeof DisplayViewAssignmentSchema>;
+
+export const UpdateDisplayAssignmentInputSchema = z.object({
+  templateId: z.string().min(1).optional(),
+  viewId: z.string().min(1).optional(),
+  targetClientId: z.string().min(1).nullable().optional(),
+  showSubStepsOverride: z.boolean().nullable().optional(),
+});
+export type UpdateDisplayAssignmentInput = z.infer<typeof UpdateDisplayAssignmentInputSchema>;
+
 export const DailyPlanStatusSchema = z.enum(['preplanned', 'published']);
 export type DailyPlanStatus = z.infer<typeof DailyPlanStatusSchema>;
 
@@ -318,6 +361,7 @@ export const DailyPlanSchema = z.object({
   presentStaffIds: z.array(z.string()),
   slotEntries: z.record(z.string(), z.array(AssociationCardSchema)),
   specialAppointments: z.array(AssociationCardSchema),
+  slotSubStepOverrides: z.record(z.string(), z.array(DailySubStepItemSchema)).optional(),
   updatedAt: z.string(),
 });
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;
@@ -329,6 +373,7 @@ export const SaveDailyPlanInputSchema = z.object({
   presentStaffIds: z.array(z.string()),
   slotEntries: z.record(z.string(), z.array(AssociationCardSchema)),
   specialAppointments: z.array(AssociationCardSchema).default([]),
+  slotSubStepOverrides: z.record(z.string(), z.array(DailySubStepItemSchema)).optional(),
   confirmResetOverrides: z.boolean().optional(),
 });
 export type SaveDailyPlanInput = z.infer<typeof SaveDailyPlanInputSchema>;
@@ -339,6 +384,15 @@ export const ProjectedSymbolSchema = z.object({
   customLabel: z.string().optional(),
 });
 export type ProjectedSymbol = z.infer<typeof ProjectedSymbolSchema>;
+
+export const ProjectedSubStepSchema = z.object({
+  id: z.string().min(1),
+  symbol: SymbolItemSchema,
+  label: z.string().min(1),
+  durationLabel: z.string().optional(),
+  attachDailyFood: z.boolean().optional(),
+});
+export type ProjectedSubStep = z.infer<typeof ProjectedSubStepSchema>;
 
 export const EmbeddedAppointmentSchema = z.object({
   id: z.string(),
@@ -372,6 +426,8 @@ export type ProjectedCard = z.infer<typeof ProjectedCardSchema>;
 export const ProjectedSlotSchema = z.object({
   slot: TemplateSlotSchema,
   cards: z.array(ProjectedCardSchema),
+  subSteps: z.array(ProjectedSubStepSchema).optional(),
+  isFreeTime: z.boolean().optional(),
 });
 export type ProjectedSlot = z.infer<typeof ProjectedSlotSchema>;
 
@@ -407,6 +463,10 @@ export const DisplayRenderPayloadSchema = z.discriminatedUnion('mode', [
     presentStaff: z.array(ResolvedPersonSchema),
     slots: z.array(ProjectedSlotSchema),
     specialAppointments: z.array(ProjectedCardSchema),
+    targetClient: ResolvedPersonSchema.nullable().optional(),
+    targetClientMissing: z.boolean().optional(),
+    targetClientAbsent: z.boolean().optional(),
+    effectiveShowSubSteps: z.boolean().optional(),
     updatedAt: z.string(),
     serverTimeIso: z.string(),
   }),
@@ -444,6 +504,7 @@ export const BootstrapPayloadSchema = z.object({
   templates: z.array(TemplateSchema),
   views: z.array(TemplateViewSchema),
   displays: z.array(DisplaySchema),
+  displayAssignments: z.array(DisplayViewAssignmentSchema).default([]),
   todayDate: DateStringSchema,
   todayPlan: DailyPlanSchema.nullable(),
 });

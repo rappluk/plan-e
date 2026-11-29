@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildSingleClientTimeline,
+  classifySingleClientPartialOverlap,
+  minutesToTime,
+  selectLunchRoomWindow,
+} from './displayTimeline.js';
+import type { ProjectedCard, ProjectedSlot, SymbolItem } from './schemas.js';
+
+function makeSymbol(id: string, label: string): SymbolItem {
+  return {
+    id,
+    libraryId: 'lib-builtin',
+    label,
+    imageUrl: `/media/builtin/${id}.svg`,
+    category: 'activities',
+    conceptKey: null,
+    validForDate: null,
+    tags: [],
+    synonyms: [],
+    translations: {},
+    customProps: {},
+  };
+}
+
+function makeSlot(
+  id: string,
+  title: string,
+  startTime: string | null,
+  endTime: string | null,
+  sortOrder = 1
+): ProjectedSlot {
+  return {
+    slot: {
+      id,
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder,
+      startTime,
+      endTime,
+      timeLabel: null,
+      title,
+      slotType: 'activity_group',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+      targetClientIds: [],
+      subSteps: [],
+    },
+    cards: [],
+    subSteps: [],
+  };
+}
+
+function makeAppointment(
+  id: string,
+  label: string,
+  startTime: string,
+  endTime?: string,
+  endsDay?: boolean
+): ProjectedCard {
+  return {
+    id,
+    symbols: [{ role: 'primary', symbol: makeSymbol(`sym-${id}`, label) }],
+    staff: [],
+    clients: [],
+    startTime,
+    endTime,
+    label,
+    endsDay,
+    isSpecialAppointment: true,
+  };
+}
+
+describe('displayTimeline helpers', () => {
+  it('formats minutes cleanly to HH:MM', () => {
+    expect(minutesToTime(0)).toBe('00:00');
+    expect(minutesToTime(14 * 60 + 15)).toBe('14:15');
+  });
+
+  describe('selectLunchRoomWindow', () => {
+    const slots = [
+      makeSlot('s1', 'Frühstück', '08:30', '09:30', 1),
+      makeSlot('s2', 'Vormittag', '10:00', '12:00', 2),
+      makeSlot('s3', 'Mittagessen', '12:30', '13:30', 3),
+      makeSlot('s4', 'Nachmittag', '14:00', '16:00', 4),
+    ];
+
+    it('returns upcoming_pair before the first slot and during gaps', () => {
+      const before = selectLunchRoomWindow(slots, [], 7 * 60 + 45);
+      expect(before.state).toBe('upcoming_pair');
+      expect(before.primaryKind).toBe('next');
+      expect(before.primarySlot?.slot.id).toBe('s1');
+      expect(before.secondaryKind).toBe('following');
+      expect(before.secondarySlot?.slot.id).toBe('s2');
+
+      const gap = selectLunchRoomWindow(slots, [], 9 * 60 + 45);
+      expect(gap.state).toBe('upcoming_pair');
+      expect(gap.primarySlot?.slot.id).toBe('s2');
+      expect(gap.secondarySlot?.slot.id).toBe('s3');
+    });
+
+    it('returns active_with_next while a non-final slot is active', () => {
+      const win = selectLunchRoomWindow(slots, [], 12 * 60 + 45);
+      expect(win.state).toBe('active_with_next');
+      expect(win.primaryKind).toBe('now');
+      expect(win.primarySlot?.slot.id).toBe('s3');
+      expect(win.secondaryKind).toBe('next');
+      expect(win.secondarySlot?.slot.id).toBe('s4');
+    });
+
+    it('returns active_last during the final slot and day_complete afterwards', () => {
+      const last = selectLunchRoomWindow(slots, [], 15 * 60 + 0);
+      expect(last.state).toBe('active_last');
+      expect(last.primaryKind).toBe('now');
+      expect(last.primarySlot?.slot.id).toBe('s4');
+      expect(last.secondarySlot).toBeNull();
+
+      const done = selectLunchRoomWindow(slots, [], 16 * 60 + 30);
+      expect(done.state).toBe('day_complete');
+      expect(done.primarySlot).toBeNull();
+      expect(done.secondarySlot).toBeNull();
+    });
+
+    it('includes relevant between-slot appointments as callouts without displacing main slots', () => {
+      const betweenAppt = makeAppointment('a1', 'Arzt', '12:05', '12:25');
+      const lateAppt = makeAppointment('a2', 'Abholung', '16:15', '16:30');
+      const win = selectLunchRoomWindow(slots, [betweenAppt, lateAppt], 11 * 60 + 30);
+
+      expect(win.state).toBe('active_with_next');
+      expect(win.primarySlot?.slot.id).toBe('s2');
+      expect(win.secondarySlot?.slot.id).toBe('s3');
+      expect(win.calloutAppointments.map((a) => a.id)).toEqual(['a1']);
+    });
+  });
+
+  describe('buildSingleClientTimeline', () => {
+    it('classifies leading, trailing, interior, full, and none overlaps accurately', () => {
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '13:30', '14:15')).toBe('leading');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '15:30', '16:15')).toBe('trailing');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '14:45', '14:55')).toBe('interior');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '14:00', '16:00')).toBe('full');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '13:30', '13:50')).toBe('none');
+      expect(classifySingleClientPartialOverlap('14:00', '16:00', '15:00', undefined, true)).toBe(
+        'trailing'
+      );
+    });
+
+    it('trims slot boundaries for leading/trailing overlaps and keeps interior overlaps inside the slot', () => {
+      const slots = [
+        makeSlot('s-lunch', 'Mittagessen', '12:30', '13:30', 1),
+        makeSlot('s-after', 'Nachmittags-Angebot', '14:00', '16:00', 2),
+      ];
+      const appts = [
+        makeAppointment('a-lead', 'Therapie', '13:30', '14:15'),
+        makeAppointment('a-inner', 'Zähneputzen', '14:45', '14:55'),
+        makeAppointment('a-trail', 'Abholen', '15:40', '16:10'),
+      ];
+
+      const timeline = buildSingleClientTimeline(slots, appts);
+      expect(timeline.map((item) => item.kind)).toEqual([
+        'slot',
+        'appointment',
+        'slot',
+        'appointment',
+      ]);
+
+      const firstSlot = timeline[0];
+      expect(firstSlot.kind === 'slot' && firstSlot.displayStartTime).toBe('12:30');
+      expect(firstSlot.kind === 'slot' && firstSlot.displayEndTime).toBe('13:30');
+
+      const leadAppt = timeline[1];
+      expect(leadAppt.kind === 'appointment' && leadAppt.placement).toBe('leading');
+
+      const secondSlot = timeline[2];
+      expect(secondSlot.kind === 'slot' && secondSlot.displayStartTime).toBe('14:15');
+      expect(secondSlot.kind === 'slot' && secondSlot.displayEndTime).toBe('15:40');
+      expect(
+        secondSlot.kind === 'slot' && secondSlot.interiorAppointments.map((a) => a.id)
+      ).toEqual(['a-inner']);
+
+      const trailAppt = timeline[3];
+      expect(trailAppt.kind === 'appointment' && trailAppt.placement).toBe('trailing');
+    });
+
+    it('handles endsDay overlapping a slot by trimming end time and placing appointment after', () => {
+      const slots = [makeSlot('s-after', 'Nachmittags-Angebot', '14:00', '16:00', 1)];
+      const endsDayAppt = makeAppointment('a-home', 'Heimfahrt', '15:00', undefined, true);
+
+      const timeline = buildSingleClientTimeline(slots, [endsDayAppt]);
+      expect(timeline).toHaveLength(2);
+      expect(timeline[0].kind === 'slot' && timeline[0].displayStartTime).toBe('14:00');
+      expect(timeline[0].kind === 'slot' && timeline[0].displayEndTime).toBe('15:00');
+      expect(timeline[1].kind === 'appointment' && timeline[1].placement).toBe('trailing');
+    });
+
+    it('deduplicates an appointment that touches the trailing edge of one slot and leading edge of the next', () => {
+      const slots = [
+        makeSlot('s1', 'Vormittag', '10:00', '12:00', 1),
+        makeSlot('s2', 'Mittagessen', '12:30', '13:30', 2),
+      ];
+      const bridging = makeAppointment('a-bridge', 'Arzt', '11:45', '12:45');
+
+      const timeline = buildSingleClientTimeline(slots, [bridging]);
+      const apptItems = timeline.filter((item) => item.kind === 'appointment');
+      expect(apptItems).toHaveLength(1);
+      expect(apptItems[0].kind === 'appointment' && apptItems[0].appointment.id).toBe('a-bridge');
+    });
+  });
+});
