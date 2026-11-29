@@ -26,6 +26,7 @@ import {
   buildWizardSteps,
   cleanSlotEntriesForPublish,
   ensureSlotEntriesForTemplate,
+  getInitialWizardStepIndex,
   isCardConfiguredForSlot,
   isSlotConfigured,
   slotAcceptsPeople,
@@ -777,15 +778,21 @@ export function PlanningWizardPage() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       const data = await fetchBootstrap(routeDate);
+      if (cancelled) return;
       setBoot(data);
       const tplId = data.todayPlan?.templateId ?? data.templates[0]?.id ?? '';
       const activeTpl =
         data.templates.find((tpl) => tpl.id === tplId) ?? data.templates[0];
       setTemplateId(activeTpl?.id ?? tplId);
 
-      if (data.todayPlan && (!routeDate || routeDate === data.todayDate)) {
+      const hasExistingTodayPlan = Boolean(
+        data.todayPlan && (!routeDate || routeDate === data.todayDate)
+      );
+
+      if (hasExistingTodayPlan && data.todayPlan) {
         setPresentClientIds(data.todayPlan.presentClientIds);
         setPresentStaffIds(data.todayPlan.presentStaffIds);
         setSlotEntries(
@@ -812,7 +819,15 @@ export function PlanningWizardPage() {
             : {}
         );
       }
+
+      const initialSteps = activeTpl
+        ? buildWizardSteps(data.templates, activeTpl)
+        : [];
+      setStepIndex(getInitialWizardStepIndex(initialSteps, hasExistingTodayPlan));
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [routeDate]);
 
   const targetDate = routeDate ?? boot?.todayDate ?? '';
