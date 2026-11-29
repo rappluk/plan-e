@@ -235,34 +235,76 @@ export function PlanDisplayPage() {
     (payload.view.config.layoutMode === 'tv_landscape' ||
       payload.view.config.chronologyWindowMode === 'current_and_next');
 
+  const hasPlanInfoContent = (s: ProjectedSlot) =>
+    s.cards.some(
+      (c) => c.symbols.length > 0 || Boolean(c.label?.trim()) || c.clients.length > 0
+    );
+
+  const isCompactTvSlot = (projSlot: ProjectedSlot) =>
+    (projSlot.slot.slotType === 'meal' || projSlot.slot.slotType === 'simple_symbol') &&
+    !projSlot.cards.some((c) => c.isSpecialAppointment);
+
   const renderActivityOrAppointmentCard = (
     card: ProjectedCard,
-    options: { compact?: boolean; clientBandLabel?: string } = {}
+    options: {
+      compact?: boolean;
+      tvLayout?: boolean;
+      singleCard?: boolean;
+      clientBandLabel?: string;
+    } = {}
   ) => {
     const compact = Boolean(options.compact);
+    const tvLayout = Boolean(options.tvLayout);
+    const singleCard = Boolean(options.singleCard);
     const isSpecial = Boolean(card.isSpecialAppointment);
     const primaryRef = card.symbols.find((s) => s.role === 'primary');
     const altRef = card.symbols.find((s) => s.role === 'alternative');
     const hasAltPair = Boolean(primaryRef && altRef && !isSpecial);
 
-    const iconSize = compact ? 'h-20 w-20' : 'h-32 w-32';
-    const cardWidth = compact ? 'w-28 p-2.5' : 'w-44 p-3.5';
-    const singleIconSize = compact ? 'h-24 w-24' : 'h-36 w-36';
-    const singleCardWidth = compact ? 'w-32 p-3' : 'w-48 p-4';
+    const stackVertically = tvLayout || compact || hasAltPair;
+    const avatarSize: 'sm' | 'md' | 'lg' = tvLayout
+      ? singleCard
+        ? 'md'
+        : 'sm'
+      : compact
+        ? 'md'
+        : 'lg';
+
+    const iconSize = tvLayout
+      ? hasAltPair
+        ? 'h-16 w-16'
+        : 'h-20 w-20'
+      : compact
+        ? 'h-20 w-20'
+        : 'h-32 w-32';
+    const singleIconSize = tvLayout
+      ? 'h-20 w-20'
+      : compact
+        ? 'h-24 w-24'
+        : 'h-36 w-36';
+    const cardPadding = tvLayout ? 'p-3.5' : compact ? 'p-4' : 'p-5 sm:p-6';
 
     return (
       <div
         key={card.id}
-        className={`flex flex-col gap-4 rounded-3xl border-2 ${
-          compact ? 'p-4' : 'p-5 sm:p-6'
-        } sm:flex-row sm:items-start ${
+        className={`flex flex-col gap-3 rounded-3xl border-2 ${cardPadding} ${
+          stackVertically ? '' : 'sm:flex-row sm:items-start sm:gap-5'
+        } ${
           isSpecial ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-slate-50'
         }`}
       >
         {hasAltPair && primaryRef && altRef ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <div
+            className={
+              tvLayout
+                ? 'grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2'
+                : 'flex shrink-0 flex-wrap items-center gap-2.5'
+            }
+          >
             <div
-              className={`flex flex-col items-center rounded-3xl border-2 border-slate-300 bg-white text-center shadow-xs ${cardWidth}`}
+              className={`flex min-w-0 flex-col items-center rounded-2xl border-2 border-slate-300 bg-white text-center shadow-xs ${
+                tvLayout ? 'p-2.5' : compact ? 'w-28 p-2.5' : 'w-44 p-3.5'
+              }`}
             >
               <img
                 src={primaryRef.symbol.imageUrl}
@@ -270,8 +312,8 @@ export function PlanDisplayPage() {
                 className={`${iconSize} object-contain`}
               />
               <span
-                className={`mt-1.5 font-black text-slate-900 ${
-                  compact ? 'text-sm' : 'text-lg'
+                className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
+                  tvLayout || compact ? 'text-xs sm:text-sm' : 'text-lg'
                 }`}
               >
                 {primaryRef.symbol.label}
@@ -279,14 +321,16 @@ export function PlanDisplayPage() {
             </div>
 
             <div className="flex flex-col items-center gap-1 text-amber-700">
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-[11px] font-black uppercase">
-                <CloudRain className="h-3.5 w-3.5" />
-                <span>{t('display.alternativeBadge')}</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-1 text-[10px] font-black uppercase">
+                <CloudRain className="h-3 w-3 shrink-0" />
+                <span className="whitespace-nowrap">{t('display.alternativeBadge')}</span>
               </span>
             </div>
 
             <div
-              className={`flex flex-col items-center rounded-3xl border-2 border-amber-300 bg-amber-50 text-center shadow-xs ${cardWidth}`}
+              className={`flex min-w-0 flex-col items-center rounded-2xl border-2 border-amber-300 bg-amber-50 text-center shadow-xs ${
+                tvLayout ? 'p-2.5' : compact ? 'w-28 p-2.5' : 'w-44 p-3.5'
+              }`}
             >
               <img
                 src={altRef.symbol.imageUrl}
@@ -294,8 +338,8 @@ export function PlanDisplayPage() {
                 className={`${iconSize} object-contain`}
               />
               <span
-                className={`mt-1.5 font-black text-amber-950 ${
-                  compact ? 'text-sm' : 'text-lg'
+                className={`mt-1.5 w-full break-words leading-tight font-black text-amber-950 ${
+                  tvLayout || compact ? 'text-xs sm:text-sm' : 'text-lg'
                 }`}
               >
                 {altRef.symbol.label}
@@ -307,9 +351,13 @@ export function PlanDisplayPage() {
             {card.symbols.map((symRef, idx) => (
               <div
                 key={`${symRef.symbol.id}-${idx}`}
-                className={`flex flex-col items-center rounded-3xl border-2 bg-white text-center shadow-xs ${singleCardWidth} ${
-                  isSpecial ? 'border-amber-400' : 'border-slate-300'
-                }`}
+                className={`flex flex-col items-center rounded-2xl border-2 bg-white text-center shadow-xs ${
+                  tvLayout
+                    ? 'w-28 p-2.5'
+                    : compact
+                      ? 'w-32 p-3'
+                      : 'w-48 p-4'
+                } ${isSpecial ? 'border-amber-400' : 'border-slate-300'}`}
               >
                 <img
                   src={symRef.symbol.imageUrl}
@@ -317,8 +365,8 @@ export function PlanDisplayPage() {
                   className={`${singleIconSize} object-contain`}
                 />
                 <span
-                  className={`mt-1.5 font-black text-slate-900 ${
-                    compact ? 'text-sm' : 'text-lg'
+                  className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
+                    tvLayout || compact ? 'text-sm' : 'text-lg'
                   }`}
                 >
                   {symRef.symbol.label}
@@ -328,7 +376,7 @@ export function PlanDisplayPage() {
           </div>
         )}
 
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 flex-1 space-y-2.5">
           {isSpecial && (
             <div className="flex flex-wrap items-center gap-2">
               {card.startTime && (
@@ -345,67 +393,75 @@ export function PlanDisplayPage() {
           )}
 
           {card.label && (
-            <div className="text-xl font-extrabold text-slate-900">{card.label}</div>
+            <div className="text-lg font-extrabold text-slate-900">{card.label}</div>
           )}
 
-          {!isSpecial && card.staff.length > 0 && (
-            <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-2">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-emerald-800 uppercase">
-                <UserCheck className="h-4 w-4" />
-                <span>{t('display.staffLabel')}</span>
+          <div
+            className={
+              tvLayout && !isSpecial && card.staff.length > 0 && card.clients.length > 0
+                ? 'grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start'
+                : 'space-y-2.5'
+            }
+          >
+            {!isSpecial && card.staff.length > 0 && (
+              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-2">
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-emerald-800 uppercase whitespace-nowrap">
+                  <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('display.staffLabel')}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {card.staff.map((s) => (
+                    <PersonAvatar key={s.id} person={s} size={avatarSize} />
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {card.staff.map((s) => (
-                  <PersonAvatar key={s.id} person={s} size={compact ? 'md' : 'lg'} />
-                ))}
-              </div>
-            </div>
-          )}
+            )}
 
-          {card.clients.length > 0 && (
-            <div className="rounded-2xl border-2 border-blue-200 bg-sky-50/60 p-2">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-blue-800 uppercase">
-                <Users className="h-4 w-4" />
-                <span>{options.clientBandLabel ?? t('display.clientsLabel')}</span>
-              </div>
-              <div className="flex flex-wrap items-start gap-2.5">
-                {card.clients.map(({ person, embeddedAppointments }) => (
-                  <div key={person.id} className="flex flex-col items-center gap-2">
-                    <PersonAvatar person={person} size={compact ? 'md' : 'lg'} />
-                    {embeddedAppointments.map((appt) => (
-                      <div
-                        key={appt.id}
-                        className="flex w-36 flex-col items-center rounded-2xl border-2 border-amber-400 bg-amber-50 p-2 text-center shadow-2xs"
-                      >
-                        {appt.symbols[0] && (
-                          <img
-                            src={appt.symbols[0].symbol.imageUrl}
-                            alt={appt.symbols[0].symbol.label}
-                            className="h-14 w-14 object-contain"
-                          />
-                        )}
-                        <span className="mt-1 text-sm font-black text-amber-950 tabular-nums">
-                          {appt.startTime}
-                          {appt.endTime ? `–${appt.endTime}` : ''}
-                        </span>
-                        {(appt.label || appt.symbols[0]?.symbol.label) && (
-                          <span className="mt-0.5 w-full truncate text-xs font-extrabold text-amber-900">
-                            {appt.label ?? appt.symbols[0]?.symbol.label}
+            {card.clients.length > 0 && (
+              <div className="rounded-2xl border-2 border-blue-200 bg-sky-50/60 p-2">
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-blue-800 uppercase whitespace-nowrap">
+                  <Users className="h-3.5 w-3.5 shrink-0" />
+                  <span>{options.clientBandLabel ?? t('display.clientsLabel')}</span>
+                </div>
+                <div className="flex flex-wrap items-start gap-2">
+                  {card.clients.map(({ person, embeddedAppointments }) => (
+                    <div key={person.id} className="flex flex-col items-center gap-1.5">
+                      <PersonAvatar person={person} size={avatarSize} />
+                      {embeddedAppointments.map((appt) => (
+                        <div
+                          key={appt.id}
+                          className="flex w-32 flex-col items-center rounded-2xl border-2 border-amber-400 bg-amber-50 p-1.5 text-center shadow-2xs"
+                        >
+                          {appt.symbols[0] && (
+                            <img
+                              src={appt.symbols[0].symbol.imageUrl}
+                              alt={appt.symbols[0].symbol.label}
+                              className="h-12 w-12 object-contain"
+                            />
+                          )}
+                          <span className="mt-1 text-xs font-black text-amber-950 tabular-nums">
+                            {appt.startTime}
+                            {appt.endTime ? `–${appt.endTime}` : ''}
                           </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ))}
+                          {(appt.label || appt.symbols[0]?.symbol.label) && (
+                            <span className="mt-0.5 w-full break-words leading-tight text-[11px] font-extrabold text-amber-900">
+                              {appt.label ?? appt.symbols[0]?.symbol.label}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     );
   };
 
-  const renderMealCard = (cards: ProjectedCard[], compact = false) => {
+  const renderMealCard = (cards: ProjectedCard[], compact = false, tvLayout = false) => {
     const mealCard = cards[0];
     if (!mealCard) return null;
     const extraApptCards = cards.slice(1);
@@ -413,27 +469,29 @@ export function PlanDisplayPage() {
       mealCard.symbols.find((s) => s.role === 'primary') ?? mealCard.symbols[0];
     const foodRefs = mealCard.symbols.filter((s) => s.role === 'food');
 
+    const isSlim = compact || tvLayout;
+
     return (
       <div className="space-y-4">
         <div
           className={`flex flex-wrap items-center gap-4 rounded-3xl border-2 border-amber-200 bg-amber-50/45 ${
-            compact ? 'p-4' : 'p-5 sm:p-6'
+            isSlim ? 'p-3.5' : 'p-5 sm:p-6'
           }`}
         >
           {anchorRef && (
             <div
               className={`flex flex-col items-center rounded-3xl border-2 border-amber-400 bg-white text-center shadow-xs ${
-                compact ? 'w-32 p-3' : 'w-48 p-4'
+                isSlim ? 'w-36 p-3' : 'w-48 p-4'
               }`}
             >
               <img
                 src={anchorRef.symbol.imageUrl}
                 alt={anchorRef.symbol.label}
-                className={compact ? 'h-24 w-24 object-contain' : 'h-36 w-36 object-contain'}
+                className={isSlim ? 'h-24 w-24 object-contain' : 'h-36 w-36 object-contain'}
               />
               <span
-                className={`mt-2 font-black text-slate-900 ${
-                  compact ? 'text-base' : 'text-xl'
+                className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
+                  isSlim ? 'text-base' : 'text-xl'
                 }`}
               >
                 {anchorRef.symbol.label}
@@ -451,19 +509,19 @@ export function PlanDisplayPage() {
                     <div
                       key={`${symRef.symbol.id}-${idx}`}
                       className={`flex flex-col items-center rounded-3xl border-2 border-slate-300 bg-white text-center shadow-xs ${
-                        compact ? 'w-28 p-2.5' : 'w-44 p-4'
+                        isSlim ? 'w-32 p-2.5' : 'w-44 p-4'
                       }`}
                     >
                       <img
                         src={symRef.symbol.imageUrl}
                         alt={displayTitle}
                         className={
-                          compact ? 'h-20 w-20 object-contain' : 'h-32 w-32 object-contain'
+                          isSlim ? 'h-20 w-20 object-contain' : 'h-32 w-32 object-contain'
                         }
                       />
                       <span
-                        className={`mt-1.5 font-extrabold text-slate-900 ${
-                          compact ? 'text-sm' : 'text-lg'
+                        className={`mt-1.5 w-full break-words leading-tight font-extrabold text-slate-900 ${
+                          isSlim ? 'text-sm' : 'text-lg'
                         }`}
                       >
                         {displayTitle}
@@ -478,7 +536,7 @@ export function PlanDisplayPage() {
 
         {extraApptCards.length > 0 && (
           <div className="grid gap-4 xl:grid-cols-2">
-            {extraApptCards.map((c) => renderActivityOrAppointmentCard(c, { compact }))}
+            {extraApptCards.map((c) => renderActivityOrAppointmentCard(c, { compact, tvLayout }))}
           </div>
         )}
       </div>
@@ -550,7 +608,7 @@ export function PlanDisplayPage() {
                     )}
                   </div>
 
-                  <span className="mt-2 text-base font-black text-slate-900">
+                  <span className="mt-2 w-full break-words leading-tight text-base font-black text-slate-900">
                     {step.label}
                   </span>
                 </div>
@@ -576,7 +634,7 @@ export function PlanDisplayPage() {
                       alt={foodLabel}
                       className="h-18 w-18 object-contain"
                     />
-                    <span className="mt-1 text-xs font-extrabold text-slate-900">
+                    <span className="mt-1 w-full break-words leading-tight text-xs font-extrabold text-slate-900">
                       {foodLabel}
                     </span>
                   </div>
@@ -636,7 +694,7 @@ export function PlanDisplayPage() {
                     className={compact ? 'h-20 w-20 object-contain' : 'h-28 w-28 object-contain'}
                   />
                   <span
-                    className={`mt-1.5 font-black text-slate-900 ${
+                    className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
                       compact ? 'text-base' : 'text-lg'
                     }`}
                   >
@@ -667,7 +725,7 @@ export function PlanDisplayPage() {
 
   const renderSlotContent = (
     projSlot: ProjectedSlot,
-    options: { compact?: boolean; clientBandLabel?: string } = {}
+    options: { compact?: boolean; tvLayout?: boolean; clientBandLabel?: string } = {}
   ) => {
     const { slot, cards, subSteps, isFreeTime } = projSlot;
 
@@ -702,12 +760,25 @@ export function PlanDisplayPage() {
     }
 
     if (slot.slotType === 'meal') {
-      return renderMealCard(cards, Boolean(options.compact));
+      return renderMealCard(cards, Boolean(options.compact), Boolean(options.tvLayout));
     }
 
     return (
-      <div className="grid gap-4 xl:grid-cols-2">
-        {cards.map((card) => renderActivityOrAppointmentCard(card, options))}
+      <div
+        className={`grid gap-4 ${
+          options.tvLayout
+            ? cards.length > 1
+              ? 'md:grid-cols-2'
+              : 'grid-cols-1'
+            : 'xl:grid-cols-2'
+        }`}
+      >
+        {cards.map((card) =>
+          renderActivityOrAppointmentCard(card, {
+            ...options,
+            singleCard: cards.length === 1,
+          })
+        )}
       </div>
     );
   };
@@ -813,13 +884,40 @@ export function PlanDisplayPage() {
             (s) => s.slot.section !== 'plan_info'
           );
           const planInfoSlots = payload.slots.filter(
-            (s) => s.slot.section === 'plan_info'
+            (s) => s.slot.section === 'plan_info' && hasPlanInfoContent(s)
           );
           const tvWindow = selectLunchRoomWindow(
             chronologySlots,
             payload.specialAppointments,
             nowMins
           );
+
+          const primaryCompact = tvWindow.primarySlot
+            ? isCompactTvSlot(tvWindow.primarySlot)
+            : false;
+          const secondaryCompact = tvWindow.secondarySlot
+            ? isCompactTvSlot(tvWindow.secondarySlot)
+            : false;
+
+          let primarySizeClass = 'flex-1 min-h-0';
+          let secondarySizeClass = 'flex-[2] min-h-0';
+          if (tvWindow.primarySlot && tvWindow.secondarySlot) {
+            if (primaryCompact && !secondaryCompact) {
+              primarySizeClass = 'shrink-0';
+              secondarySizeClass = 'flex-1 min-h-0';
+            } else if (!primaryCompact && secondaryCompact) {
+              primarySizeClass = 'flex-1 min-h-0';
+              secondarySizeClass = 'shrink-0';
+            } else if (primaryCompact && secondaryCompact) {
+              primarySizeClass = 'shrink-0';
+              secondarySizeClass = 'shrink-0';
+            } else {
+              primarySizeClass = 'flex-[3] min-h-0';
+              secondarySizeClass = 'flex-[2] min-h-0';
+            }
+          } else if (tvWindow.primarySlot && primaryCompact) {
+            primarySizeClass = 'shrink-0';
+          }
 
           const renderTvChronologyPanel = (
             projSlot: ProjectedSlot,
@@ -837,18 +935,18 @@ export function PlanDisplayPage() {
             return (
               <section
                 key={`${kind}-${projSlot.slot.id}`}
-                className={`flex min-h-0 flex-col rounded-3xl border-4 bg-white p-5 ${sizeClass} ${
+                className={`flex min-h-0 flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
                   isNow
                     ? `${weekdayTheme.border} ring-4 ring-amber-300 shadow-lg`
                     : 'border-slate-300 shadow-xs'
                 }`}
               >
-                <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3">
+                <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-2.5">
                   <div className="flex items-center gap-3">
                     {projSlot.slot.startTime && (
                       <span
                         className={`rounded-2xl bg-slate-900 px-3.5 py-1.5 font-black text-white tabular-nums ${
-                          isNow ? 'text-2xl' : 'text-xl'
+                          isNow ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
                         }`}
                       >
                         {projSlot.slot.startTime}
@@ -875,8 +973,17 @@ export function PlanDisplayPage() {
                   </span>
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-                  {renderSlotContent(projSlot, { compact: !isNow })}
+                <div
+                  className={
+                    sizeClass === 'shrink-0'
+                      ? ''
+                      : 'min-h-0 flex-1 overflow-y-auto pr-1'
+                  }
+                >
+                  {renderSlotContent(projSlot, {
+                    compact: !isNow,
+                    tvLayout: true,
+                  })}
                 </div>
               </section>
             );
@@ -886,7 +993,7 @@ export function PlanDisplayPage() {
             <div
               className={
                 planInfoSlots.length > 0
-                  ? 'grid h-full min-h-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]'
+                  ? 'grid h-full min-h-0 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]'
                   : 'flex h-full min-h-0 flex-col'
               }
             >
@@ -950,14 +1057,14 @@ export function PlanDisplayPage() {
                       renderTvChronologyPanel(
                         tvWindow.primarySlot,
                         tvWindow.primaryKind,
-                        tvWindow.secondarySlot ? 'flex-[3]' : 'flex-1'
+                        primarySizeClass
                       )}
                     {tvWindow.secondarySlot &&
                       tvWindow.secondaryKind &&
                       renderTvChronologyPanel(
                         tvWindow.secondarySlot,
                         tvWindow.secondaryKind,
-                        'flex-[2]'
+                        secondarySizeClass
                       )}
                   </div>
                 )}
@@ -1008,7 +1115,7 @@ export function PlanDisplayPage() {
             (s) => s.slot.section !== 'plan_info'
           );
           const planInfoSlots = payload.slots.filter(
-            (s) => s.slot.section === 'plan_info'
+            (s) => s.slot.section === 'plan_info' && hasPlanInfoContent(s)
           );
           const clientTimeline = buildSingleClientTimeline(
             chronologySlots,
@@ -1236,7 +1343,7 @@ export function PlanDisplayPage() {
             (s) => s.slot.section !== 'plan_info'
           );
           const planInfoSlots = payload.slots.filter(
-            (s) => s.slot.section === 'plan_info'
+            (s) => s.slot.section === 'plan_info' && hasPlanInfoContent(s)
           );
           const timelineItems = buildChronologyTimeline(
             chronologySlots,
