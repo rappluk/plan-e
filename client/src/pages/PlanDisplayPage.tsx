@@ -356,7 +356,7 @@ export function PlanDisplayPage() {
                     ? 'w-28 p-2.5'
                     : compact
                       ? 'w-32 p-3'
-                      : 'w-48 p-4'
+                      : 'min-w-48 max-w-60 p-4'
                 } ${isSpecial ? 'border-amber-400' : 'border-slate-300'}`}
               >
                 <img
