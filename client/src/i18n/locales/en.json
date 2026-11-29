@@ -133,6 +133,8 @@
     "mealItemsLabel": "Food & drinks today (optional)",
     "addFoodItem": "+ Food / Drink",
     "foodCustomLabelPlaceholder": "Custom label...",
+    "trashDropIdle": "Drag here to remove",
+    "trashDropActive": "Release to remove",
     "publishPlan": "Save & Publish to Displays",
     "saving": "Publishing..."
   },

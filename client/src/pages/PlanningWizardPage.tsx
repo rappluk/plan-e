@@ -1,6 +1,7 @@
 import {
   DndContext,
   DragOverlay,
+  MeasuringStrategy,
   PointerSensor,
   TouchSensor,
   pointerWithin,
@@ -8,7 +9,9 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import type {
@@ -22,6 +25,7 @@ import type {
   TemplateSlot,
 } from '@plan-e/shared';
 import {
+  assignClientToCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
   cleanSlotEntriesForPublish,
@@ -29,6 +33,7 @@ import {
   getInitialWizardStepIndex,
   isCardConfiguredForSlot,
   isSlotConfigured,
+  removePersonFromCardInSlot,
   slotAcceptsPeople,
   syncSlotEntriesForStaffToggle,
 } from '@plan-e/shared';
@@ -54,6 +59,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import { fetchBootstrap, saveDailyPlan } from '../lib/api';
+
+const TRASH_DROPPABLE_ID = 'wizard-trash-dropzone';
+
+const trashAwareCollisionDetection: CollisionDetection = (args) => {
+  const collisions = pointerWithin(args);
+  const trashCollision = collisions.find((c) => c.id === TRASH_DROPPABLE_ID);
+  return trashCollision ? [trashCollision] : collisions;
+};
 
 function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
@@ -96,7 +109,7 @@ function DraggablePersonChip({
   );
 }
 
-function DraggableAssignedStaff({
+function DraggableAssignedPerson({
   slotId,
   cardId,
   person,
@@ -108,8 +121,8 @@ function DraggableAssignedStaff({
   onRemove: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `card-staff:${slotId}:${cardId}:${person.id}`,
-    data: { person, sourceCardId: cardId },
+    id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
+    data: { person, sourceSlotId: slotId, sourceCardId: cardId },
   });
 
   return (
@@ -122,6 +135,43 @@ function DraggableAssignedStaff({
       }`}
     >
       <PersonAvatar person={person} size="sm" onRemove={onRemove} />
+    </div>
+  );
+}
+
+function TrashDropZone({ visible }: { visible: boolean }) {
+  const { t } = useTranslation();
+  const { isOver, setNodeRef } = useDroppable({
+    id: TRASH_DROPPABLE_ID,
+    disabled: !visible,
+    data: { isTrash: true },
+  });
+
+  return (
+    <div
+      aria-hidden={!visible}
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pt-3 pb-4"
+    >
+      <div ref={setNodeRef} className="w-full max-w-xl">
+        <div
+          className={`flex h-20 items-center justify-center gap-3 rounded-2xl border-2 px-6 transition-all duration-200 ease-out ${
+            visible ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0'
+          } ${
+            isOver
+              ? 'scale-[1.03] border-rose-600 bg-rose-600 text-white shadow-2xl ring-4 ring-rose-300/80'
+              : 'border-dashed border-rose-400 bg-rose-50/95 text-rose-700 shadow-xl backdrop-blur-xs'
+          }`}
+        >
+          <Trash2
+            className={`shrink-0 transition-transform ${
+              isOver ? 'h-7 w-7 scale-110' : 'h-6 w-6'
+            }`}
+          />
+          <span className={`text-base ${isOver ? 'font-black' : 'font-extrabold'}`}>
+            {isOver ? t('wizard.trashDropActive') : t('wizard.trashDropIdle')}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -256,24 +306,15 @@ function RoleDropZone({
             : ''
         }`}
       >
-        {assignedPeople.map((person) =>
-          isStaffZone ? (
-            <DraggableAssignedStaff
-              key={person.id}
-              slotId={slotId}
-              cardId={cardId}
-              person={person}
-              onRemove={() => onRemovePerson(person.id)}
-            />
-          ) : (
-            <PersonAvatar
-              key={person.id}
-              person={person}
-              size="sm"
-              onRemove={() => onRemovePerson(person.id)}
-            />
-          )
-        )}
+        {assignedPeople.map((person) => (
+          <DraggableAssignedPerson
+            key={person.id}
+            slotId={slotId}
+            cardId={cardId}
+            person={person}
+            onRemove={() => onRemovePerson(person.id)}
+          />
+        ))}
 
         {availablePeople.length > 0 && (
           <button
@@ -752,6 +793,12 @@ type PickerTarget =
   | { mode: 'meal_add_food'; slotId: string; cardId: string }
   | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number };
 
+interface ActiveDragItem {
+  person: Person;
+  sourceSlotId?: string;
+  sourceCardId?: string;
+}
+
 export function PlanningWizardPage() {
   const { t } = useTranslation();
   const { date: routeDate } = useParams<{ date: string }>();
@@ -764,7 +811,8 @@ export function PlanningWizardPage() {
   const [presentStaffIds, setPresentStaffIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<string>('');
   const [slotEntries, setSlotEntries] = useState<Record<string, AssociationCard[]>>({});
-  const [activeDragPerson, setActiveDragPerson] = useState<Person | null>(null);
+  const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
+  const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
@@ -996,35 +1044,73 @@ export function PlanningWizardPage() {
   };
 
   const handleDragStart = (event: DragStartEvent) => {
-    const person = event.active.data.current?.person as Person | undefined;
-    setActiveDragPerson(person ?? null);
+    const activeData = event.active.data.current as
+      | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
+      | undefined;
+    if (activeData?.person) {
+      setActiveDrag({
+        person: activeData.person,
+        sourceSlotId: activeData.sourceSlotId,
+        sourceCardId: activeData.sourceCardId,
+      });
+    } else {
+      setActiveDrag(null);
+    }
+    setIsOverTrash(false);
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    setIsOverTrash(event.over?.id === TRASH_DROPPABLE_ID);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    setActiveDragPerson(null);
+    setActiveDrag(null);
+    setIsOverTrash(false);
     const activeData = event.active.data.current as
-      | { person?: Person; sourceCardId?: string }
+      | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
       | undefined;
     const person = activeData?.person;
+    if (!person) return;
+
+    if (event.over?.id === TRASH_DROPPABLE_ID) {
+      if (!activeData.sourceSlotId || !activeData.sourceCardId) return;
+      const targetSlot = activeTemplate.slots.find(
+        (s) => s.id === activeData.sourceSlotId
+      );
+      if (!targetSlot) return;
+      setSlotEntries((prev) => ({
+        ...prev,
+        [targetSlot.id]: removePersonFromCardInSlot(
+          targetSlot,
+          prev[targetSlot.id] ?? [],
+          activeData.sourceCardId!,
+          person.id,
+          person.role
+        ),
+      }));
+      return;
+    }
+
     const dropData = event.over?.data.current as
-      | { slotId: string; cardId: string; acceptRole: PersonRole }
+      | { slotId?: string; cardId?: string; acceptRole?: PersonRole }
       | undefined;
-    if (!person || !dropData) return;
+    if (!dropData?.slotId || !dropData.cardId || !dropData.acceptRole) return;
 
     // Enforce strict separation: staff drops only into staff zones, clients only into client zones
     if (person.role !== dropData.acceptRole) return;
 
+    const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
+    if (!targetSlot) return;
+
     setSlotEntries((prev) => {
-      const slotCards = prev[dropData.slotId] ?? [];
+      const slotCards = prev[targetSlot.id] ?? [];
       if (person.role === 'staff') {
-        const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
-        if (!targetSlot) return prev;
         return {
           ...prev,
-          [dropData.slotId]: assignStaffToCardInSlot(
+          [targetSlot.id]: assignStaffToCardInSlot(
             targetSlot,
             slotCards,
-            dropData.cardId,
+            dropData.cardId!,
             person.id,
             activeData?.sourceCardId
           ),
@@ -1032,11 +1118,13 @@ export function PlanningWizardPage() {
       }
       return {
         ...prev,
-        [dropData.slotId]: slotCards.map((c) => {
-          if (c.id !== dropData.cardId) return c;
-          if (c.clientIds.includes(person.id)) return c;
-          return { ...c, clientIds: [...c.clientIds, person.id] };
-        }),
+        [targetSlot.id]: assignClientToCardInSlot(
+          targetSlot,
+          slotCards,
+          dropData.cardId!,
+          person.id,
+          activeData?.sourceCardId
+        ),
       };
     });
   };
@@ -1541,7 +1629,7 @@ export function PlanningWizardPage() {
                         symbolsById={symbolsById}
                         presentStaff={presentStaff}
                         presentClients={presentClients}
-                        activeDragRole={activeDragPerson?.role ?? null}
+                        activeDragRole={activeDrag?.person.role ?? null}
                         canRemove={cards.length > 1}
                         onPickSymbol={() =>
                           setPickerTarget({
@@ -1587,10 +1675,15 @@ export function PlanningWizardPage() {
           return (
             <DndContext
               sensors={sensors}
-              collisionDetection={pointerWithin}
+              collisionDetection={trashAwareCollisionDetection}
+              measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
               onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
-              onDragCancel={() => setActiveDragPerson(null)}
+              onDragCancel={() => {
+                setActiveDrag(null);
+                setIsOverTrash(false);
+              }}
             >
               <div className="flex flex-col">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
@@ -1619,10 +1712,18 @@ export function PlanningWizardPage() {
                 {slotBody}
               </div>
 
+              <TrashDropZone visible={Boolean(activeDrag?.sourceCardId)} />
+
               <DragOverlay dropAnimation={null}>
-                {activeDragPerson ? (
-                  <div className="pointer-events-none rotate-1 rounded-2xl shadow-2xl">
-                    <PersonAvatar person={activeDragPerson} size="sm" />
+                {activeDrag ? (
+                  <div
+                    className={`pointer-events-none rounded-2xl shadow-2xl transition-transform ${
+                      isOverTrash
+                        ? 'scale-90 opacity-85 ring-4 ring-rose-500/80'
+                        : 'rotate-1'
+                    }`}
+                  >
+                    <PersonAvatar person={activeDrag.person} size="sm" />
                   </div>
                 ) : null}
               </DragOverlay>

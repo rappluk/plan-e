@@ -133,6 +133,8 @@
     "mealItemsLabel": "Speisen & Getränke heute (optional)",
     "addFoodItem": "+ Speise / Getränk",
     "foodCustomLabelPlaceholder": "Bezeichnung anpassen...",
+    "trashDropIdle": "Hierher ziehen zum Entfernen",
+    "trashDropActive": "Loslassen zum Entfernen",
     "publishPlan": "Plan speichern & ausspielen",
     "saving": "Wird ausgespielt..."
   },
