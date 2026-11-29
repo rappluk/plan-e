@@ -60,6 +60,8 @@ export function PersonAvatar({ person, size = 'md', onRemove }: PersonAvatarProp
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
@@ -77,7 +79,7 @@ export function PersonAvatar({ person, size = 'md', onRemove }: PersonAvatarProp
             src={person.photoUrl}
             alt={displayName}
             draggable={false}
-            className={`${sizeConfig.portrait} object-cover`}
+            className={`${sizeConfig.portrait} pointer-events-none select-none object-cover`}
           />
         ) : (
           <div

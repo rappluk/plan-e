@@ -2,7 +2,7 @@ import {
   DndContext,
   DragOverlay,
   MeasuringStrategy,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   pointerWithin,
   useDraggable,
@@ -92,7 +92,9 @@ function DraggablePersonChip({
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={`relative inline-flex touch-none cursor-grab select-none active:cursor-grabbing ${
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className={`touch-drag-item relative inline-flex cursor-grab active:cursor-grabbing ${
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
@@ -130,7 +132,9 @@ function DraggableAssignedPerson({
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={`inline-flex touch-none cursor-grab select-none active:cursor-grabbing ${
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className={`touch-drag-item inline-flex cursor-grab active:cursor-grabbing ${
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
@@ -215,7 +219,7 @@ function RoleDropZone({
 
   useEffect(() => {
     if (!pickerOpen) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (
         triggerRef.current?.contains(target) ||
@@ -232,11 +236,11 @@ function RoleDropZone({
     };
     const handleResize = () => setPickerOpen(false);
 
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', handleResize);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', handleResize);
     };
@@ -437,7 +441,8 @@ function AssociationCardEditor({
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-14 w-14 object-contain"
+                draggable={false}
+                className="pointer-events-none h-14 w-14 select-none object-contain"
               />
               <span className="line-clamp-1 text-xs font-black text-slate-900">
                 {primarySymbol.label}
@@ -575,7 +580,7 @@ function HorizontalGroupsTrack({
       <div
         ref={trackRef}
         onScroll={updateScrollState}
-        className={`groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto scroll-smooth ${
+        className={`groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto ${
           hasOverflow ? 'pb-2.5' : 'pb-0.5'
         }`}
       >
@@ -682,7 +687,8 @@ function MealSlotEditor({
                     <img
                       src={sym.imageUrl}
                       alt={sym.label}
-                      className="h-16 w-16 object-contain"
+                      draggable={false}
+                      className="pointer-events-none h-16 w-16 select-none object-contain"
                     />
                   </button>
 
@@ -742,7 +748,8 @@ function SimpleSymbolSlotEditor({
               <img
                 src={primarySymbol.imageUrl}
                 alt={primarySymbol.label}
-                className="h-20 w-20 object-contain"
+                draggable={false}
+                className="pointer-events-none h-20 w-20 select-none object-contain"
               />
               <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
@@ -822,9 +829,16 @@ export function PlanningWizardPage() {
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { distance: 5 } })
   );
+
+  useEffect(() => {
+    document.body.classList.toggle('is-dragging', activeDrag !== null);
+    return () => {
+      document.body.classList.remove('is-dragging');
+    };
+  }, [activeDrag]);
 
   useEffect(() => {
     let cancelled = false;
@@ -907,7 +921,7 @@ export function PlanningWizardPage() {
 
   useEffect(() => {
     if (!stepMenuOpen) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (stepMenuRef.current && !stepMenuRef.current.contains(event.target as Node)) {
         setStepMenuOpen(false);
       }
@@ -917,10 +931,10 @@ export function PlanningWizardPage() {
         setStepMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [stepMenuOpen]);
@@ -1717,7 +1731,7 @@ export function PlanningWizardPage() {
               <DragOverlay dropAnimation={null}>
                 {activeDrag ? (
                   <div
-                    className={`pointer-events-none rounded-2xl shadow-2xl transition-transform ${
+                    className={`pointer-events-none select-none rounded-2xl shadow-2xl transition-transform ${
                       isOverTrash
                         ? 'scale-90 opacity-85 ring-4 ring-rose-500/80'
                         : 'rotate-1'
