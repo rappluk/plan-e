@@ -10,12 +10,14 @@ import {
 } from './schemas.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
+  assignClientToCardInSlot,
   assignStaffToCardInSlot,
   buildWizardSteps,
   cleanSlotEntriesForPublish,
   ensureSlotEntriesForTemplate,
   getInitialWizardStepIndex,
   isSlotConfigured,
+  removePersonFromCardInSlot,
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
   syncSlotEntriesForStaffToggle,
@@ -724,5 +726,124 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(steps[getInitialWizardStepIndex(steps, true)].kind).toBe('review');
     expect(getInitialWizardStepIndex([], false)).toBe(0);
     expect(getInitialWizardStepIndex([], true)).toBe(0);
+  });
+
+  it('assigns and moves clients between cards while cleaning empty source cards', () => {
+    const slot = {
+      ...baseSlot,
+      id: 'slot-assoc',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      title: 'Angebot',
+      slotType: 'symbol_person_assoc' as const,
+      fillMode: 'prompt_daily' as const,
+    };
+
+    const initialCards = [
+      { id: 'c1', symbols: [], staffIds: ['s1'], clientIds: ['cl1'] },
+      { id: 'c2', symbols: [], staffIds: [], clientIds: ['cl2'] },
+    ];
+
+    // 1. Additive assignment without sourceCardId (from top pool or + quick-assign)
+    let cards = assignClientToCardInSlot(slot, initialCards, 'c1', 'cl2');
+    expect(cards[0].clientIds).toEqual(['cl1', 'cl2']);
+    expect(cards[1].clientIds).toEqual(['cl2']);
+
+    // No duplicate when already assigned
+    cards = assignClientToCardInSlot(slot, cards, 'c1', 'cl2');
+    expect(cards[0].clientIds).toEqual(['cl1', 'cl2']);
+
+    // 2. Self-drag no-op
+    const selfDrag = assignClientToCardInSlot(slot, initialCards, 'c2', 'cl2', 'c2');
+    expect(selfDrag).toEqual(initialCards);
+
+    // 3. Moving cl2 from empty client-only source card c2 destroys c2
+    const afterEmptyMove = assignClientToCardInSlot(
+      slot,
+      initialCards,
+      'c1',
+      'cl2',
+      'c2'
+    );
+    expect(afterEmptyMove).toHaveLength(1);
+    expect(afterEmptyMove[0].id).toBe('c1');
+    expect(afterEmptyMove[0].clientIds).toEqual(['cl1', 'cl2']);
+
+    // 4. Preserves source card if it still has a symbol, staff, label, or another client
+    const richSourceCards = [
+      { id: 'c1', symbols: [], staffIds: ['s1'], clientIds: [] },
+      {
+        id: 'c2',
+        symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
+        staffIds: [],
+        clientIds: ['cl2'],
+      },
+      { id: 'c3', symbols: [], staffIds: ['s2'], clientIds: ['cl3'] },
+      { id: 'c4', symbols: [], staffIds: [], clientIds: ['cl4'], label: 'Notiz' },
+      { id: 'c5', symbols: [], staffIds: [], clientIds: ['cl5', 'cl6'] },
+    ];
+    let afterRichMove = assignClientToCardInSlot(
+      slot,
+      richSourceCards,
+      'c1',
+      'cl2',
+      'c2'
+    );
+    expect(afterRichMove.find((c) => c.id === 'c2')?.clientIds).toEqual([]);
+    afterRichMove = assignClientToCardInSlot(slot, afterRichMove, 'c1', 'cl3', 'c3');
+    expect(afterRichMove.find((c) => c.id === 'c3')?.clientIds).toEqual([]);
+    afterRichMove = assignClientToCardInSlot(slot, afterRichMove, 'c1', 'cl4', 'c4');
+    expect(afterRichMove.find((c) => c.id === 'c4')?.clientIds).toEqual([]);
+    afterRichMove = assignClientToCardInSlot(slot, afterRichMove, 'c1', 'cl5', 'c5');
+    expect(afterRichMove.find((c) => c.id === 'c5')?.clientIds).toEqual(['cl6']);
+  });
+
+  it('removes assigned people from cards and auto-removes completely empty cards while keeping at least one', () => {
+    const slot = {
+      ...baseSlot,
+      id: 'slot-assoc',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      title: 'Angebot',
+      slotType: 'symbol_person_assoc' as const,
+      fillMode: 'prompt_daily' as const,
+    };
+
+    const cards = [
+      { id: 'c1', symbols: [], staffIds: ['s1'], clientIds: [] },
+      {
+        id: 'c2',
+        symbols: [{ symbolId: 'sym-walk', role: 'primary' as const }],
+        staffIds: ['s2'],
+        clientIds: ['cl1', 'cl2'],
+      },
+      { id: 'c3', symbols: [], staffIds: [], clientIds: ['cl3'], label: 'Garten' },
+    ];
+
+    // Removing s1 from c1 makes c1 completely empty -> c1 is auto-removed
+    let next = removePersonFromCardInSlot(slot, cards, 'c1', 's1', 'staff');
+    expect(next.map((c) => c.id)).toEqual(['c2', 'c3']);
+
+    // Removing s2 and cl1 from c2 keeps c2 because it still has symbol + cl2
+    next = removePersonFromCardInSlot(slot, next, 'c2', 's2', 'staff');
+    next = removePersonFromCardInSlot(slot, next, 'c2', 'cl1', 'client');
+    expect(next.find((c) => c.id === 'c2')?.clientIds).toEqual(['cl2']);
+
+    // Removing cl3 from c3 keeps c3 because it has a label
+    next = removePersonFromCardInSlot(slot, next, 'c3', 'cl3', 'client');
+    expect(next.find((c) => c.id === 'c3')?.clientIds).toEqual([]);
+
+    // Removing the last person from the only remaining card keeps 1 empty card
+    const singleCard = [{ id: 'only', symbols: [], staffIds: ['s1'], clientIds: [] }];
+    const afterLastRemove = removePersonFromCardInSlot(
+      slot,
+      singleCard,
+      'only',
+      's1',
+      'staff'
+    );
+    expect(afterLastRemove).toHaveLength(1);
+    expect(afterLastRemove[0].id).toBe('only');
+    expect(afterLastRemove[0].staffIds).toEqual([]);
   });
 });

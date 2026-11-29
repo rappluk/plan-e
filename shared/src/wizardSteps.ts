@@ -1,5 +1,6 @@
 import type {
   AssociationCard,
+  PersonRole,
   SlotSection,
   SlotType,
   Template,
@@ -222,6 +223,45 @@ export function syncSlotEntriesForStaffToggle(
   return next;
 }
 
+function assignPersonToCardInSlot(
+  slot: TemplateSlot,
+  cards: AssociationCard[],
+  targetCardId: string,
+  personId: string,
+  role: PersonRole,
+  sourceCardId?: string
+): AssociationCard[] {
+  if (sourceCardId && sourceCardId === targetCardId) {
+    return cards;
+  }
+  if (!cards.some((card) => card.id === targetCardId)) {
+    return cards;
+  }
+
+  const key = role === 'staff' ? 'staffIds' : 'clientIds';
+  const updated = cards.map((card) => {
+    if (card.id === targetCardId) {
+      if (card[key].includes(personId)) return card;
+      return { ...card, [key]: [...card[key], personId] };
+    }
+    if (sourceCardId && card.id === sourceCardId) {
+      return {
+        ...card,
+        [key]: card[key].filter((id) => id !== personId),
+      };
+    }
+    return card;
+  });
+
+  if (!sourceCardId || updated.length <= 1) {
+    return updated;
+  }
+
+  return updated.filter(
+    (card) => !(card.id === sourceCardId && isCardPristineEmpty(slot, card))
+  );
+}
+
 /**
  * Assigns an employee to a target card inside a slot.
  * When `sourceCardId` is provided (drag & drop from an existing card), the employee is moved
@@ -236,33 +276,55 @@ export function assignStaffToCardInSlot(
   staffId: string,
   sourceCardId?: string
 ): AssociationCard[] {
-  if (sourceCardId && sourceCardId === targetCardId) {
-    return cards;
-  }
-  if (!cards.some((card) => card.id === targetCardId)) {
+  return assignPersonToCardInSlot(slot, cards, targetCardId, staffId, 'staff', sourceCardId);
+}
+
+/**
+ * Assigns a client to a target card inside a slot.
+ * When `sourceCardId` is provided (drag & drop from an existing card), the client is moved
+ * out of the source card and the source card is destroyed if it becomes completely empty
+ * (unless it is the only card left). Without `sourceCardId` (drag from top pool or `+`
+ * quick-assign), the assignment is additive.
+ */
+export function assignClientToCardInSlot(
+  slot: TemplateSlot,
+  cards: AssociationCard[],
+  targetCardId: string,
+  clientId: string,
+  sourceCardId?: string
+): AssociationCard[] {
+  return assignPersonToCardInSlot(slot, cards, targetCardId, clientId, 'client', sourceCardId);
+}
+
+/**
+ * Removes an assigned person (staff or client) from a card inside a slot.
+ * Auto-removes the card if it becomes completely empty and more than one card exists;
+ * always keeps at least one card in the slot.
+ */
+export function removePersonFromCardInSlot(
+  slot: TemplateSlot,
+  cards: AssociationCard[],
+  cardId: string,
+  personId: string,
+  role: PersonRole
+): AssociationCard[] {
+  if (!cards.some((card) => card.id === cardId)) {
     return cards;
   }
 
   const updated = cards.map((card) => {
-    if (card.id === targetCardId) {
-      if (card.staffIds.includes(staffId)) return card;
-      return { ...card, staffIds: [...card.staffIds, staffId] };
-    }
-    if (sourceCardId && card.id === sourceCardId) {
-      return {
-        ...card,
-        staffIds: card.staffIds.filter((id) => id !== staffId),
-      };
-    }
-    return card;
+    if (card.id !== cardId) return card;
+    return role === 'staff'
+      ? { ...card, staffIds: card.staffIds.filter((id) => id !== personId) }
+      : { ...card, clientIds: card.clientIds.filter((id) => id !== personId) };
   });
 
-  if (!sourceCardId || updated.length <= 1) {
+  if (updated.length <= 1) {
     return updated;
   }
 
   return updated.filter(
-    (card) => !(card.id === sourceCardId && isCardPristineEmpty(slot, card))
+    (card) => !(card.id === cardId && isCardPristineEmpty(slot, card))
   );
 }
 
