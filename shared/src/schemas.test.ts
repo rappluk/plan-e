@@ -14,6 +14,7 @@ import {
   buildWizardSteps,
   cleanSlotEntriesForPublish,
   ensureSlotEntriesForTemplate,
+  getInitialWizardStepIndex,
   isSlotConfigured,
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
@@ -591,5 +592,32 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     expect(published['slot-assoc'][0].clientIds).toEqual(['c1']);
     expect(published['slot-assoc'][1].staffIds).toEqual(['s2', 's1']);
     expect(published['slot-assoc'][1].clientIds).toEqual(['c1']);
+  });
+
+  it('starts on the review summary step when today already has a plan', () => {
+    const template = {
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: false,
+      slots: [
+        {
+          ...baseSlot,
+          id: 'slot-1',
+          section: 'chronology' as const,
+          sortOrder: 1,
+          title: 'Angebot',
+          slotType: 'symbol_person_assoc' as const,
+          fillMode: 'prompt_daily' as const,
+        },
+      ],
+    };
+
+    const steps = buildWizardSteps([template], template);
+    expect(getInitialWizardStepIndex(steps, false)).toBe(0);
+    expect(getInitialWizardStepIndex(steps, true)).toBe(steps.length - 1);
+    expect(steps[getInitialWizardStepIndex(steps, true)].kind).toBe('review');
+    expect(getInitialWizardStepIndex([], false)).toBe(0);
+    expect(getInitialWizardStepIndex([], true)).toBe(0);
   });
 });

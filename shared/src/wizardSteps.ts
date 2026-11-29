@@ -317,3 +317,19 @@ export function buildWizardSteps(
   steps.push({ id: 'review', kind: 'review' });
   return steps;
 }
+
+/**
+ * Returns the starting step index when opening the planning wizard:
+ * - If a plan already exists for the target date, jump straight to the final 'review' summary step.
+ * - Otherwise start at step 0 (attendance).
+ */
+export function getInitialWizardStepIndex(
+  steps: WizardStep[],
+  hasExistingPlan: boolean
+): number {
+  if (!hasExistingPlan || steps.length === 0) {
+    return 0;
+  }
+  const reviewIdx = steps.findIndex((step) => step.kind === 'review');
+  return reviewIdx >= 0 ? reviewIdx : steps.length - 1;
+}
