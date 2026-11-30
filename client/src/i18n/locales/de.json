@@ -55,7 +55,12 @@
     "countTemplates": "{{count}} Tagesabläufe",
     "openDisplay": "Display öffnen",
     "copyUrl": "URL kopieren",
-    "copied": "Kopiert!"
+    "copied": "Kopiert!",
+    "devBadge": "DEV",
+    "devRandomPlanBtn": "Zufallsplan erstellen",
+    "devRandomPlanDesc": "Erstellt sofort einen zufälligen Tagesplan mit sinnvollen Standardwerten.",
+    "devRandomPlanCreating": "Erstelle Zufallsplan...",
+    "devRandomPlanCreated": "Zufallsplan ausgespielt!"
   },
   "duties": {
     "pageTitle": "Dienste verwalten",

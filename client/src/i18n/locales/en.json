@@ -55,7 +55,12 @@
     "countTemplates": "{{count}} templates",
     "openDisplay": "Open Display",
     "copyUrl": "Copy URL",
-    "copied": "Copied!"
+    "copied": "Copied!",
+    "devBadge": "DEV",
+    "devRandomPlanBtn": "Create random plan",
+    "devRandomPlanDesc": "Immediately publishes a randomized daily plan with sensible defaults.",
+    "devRandomPlanCreating": "Creating random plan...",
+    "devRandomPlanCreated": "Random plan published!"
   },
   "duties": {
     "pageTitle": "Manage Duties",
