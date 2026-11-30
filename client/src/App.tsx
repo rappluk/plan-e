@@ -7,6 +7,7 @@ import { LibrariesSetupPage } from './pages/LibrariesSetupPage';
 import { PlanDisplayPage } from './pages/PlanDisplayPage';
 import { PlanningWizardPage } from './pages/PlanningWizardPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
+import { TemplatesSetupPage } from './pages/TemplatesSetupPage';
 
 export function App() {
   return (
@@ -18,6 +19,7 @@ export function App() {
         <Route path="/admin/clients" element={<ClientsManagementPage />} />
         <Route path="/admin/duties" element={<DutiesSetupPage />} />
         <Route path="/admin/libraries" element={<LibrariesSetupPage />} />
+        <Route path="/admin/templates" element={<TemplatesSetupPage />} />
         <Route path="/admin/displays" element={<DisplaysOverviewPage />} />
         <Route path="/admin/plan" element={<PlanningWizardPage />} />
         <Route path="/admin/plan/:date" element={<PlanningWizardPage />} />

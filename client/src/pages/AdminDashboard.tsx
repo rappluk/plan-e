@@ -259,10 +259,32 @@ export function AdminDashboard() {
             <ChevronRight className="h-7 w-7 shrink-0 text-teal-700 transition group-hover:translate-x-1" />
           </Link>
 
+          {/* Templates (Tagesabläufe) Tile - Violet */}
+          <Link
+            to="/admin/templates"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-violet-400 bg-violet-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-violet-50 hover:shadow-md"
+          >
+            <div className="flex items-center gap-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-sm">
+                <ListTodo className="h-11 w-11" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-violet-200/80 px-3 py-0.5 text-xs font-extrabold text-violet-950">
+                  {t('dashboard.countTemplates', { count: data.templates.length })}
+                </span>
+                <h3 className="text-2xl font-black text-slate-900">
+                  {t('dashboard.templatesTile')}
+                </h3>
+                <p className="text-sm text-slate-600">{t('dashboard.templatesTileDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="h-7 w-7 shrink-0 text-violet-700 transition group-hover:translate-x-1" />
+          </Link>
+
           {/* Plan-Displays Tile */}
           <Link
             to="/admin/displays"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-slate-300 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md"
+            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-slate-300 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md md:col-span-2"
           >
             <div className="flex items-center gap-5">
               <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
@@ -296,11 +318,6 @@ export function AdminDashboard() {
                 icon: CalendarClock,
                 title: t('dashboard.planAhead'),
                 desc: t('dashboard.planAheadDesc'),
-              },
-              {
-                icon: ListTodo,
-                title: t('dashboard.templatesTile'),
-                desc: t('dashboard.templatesTileDesc'),
               },
             ].map((item) => {
               const Icon = item.icon;

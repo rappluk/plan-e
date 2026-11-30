@@ -1,26 +1,35 @@
 import type {
   BootstrapPayload,
+  CreateDisplayInput,
   CreateDutyInput,
   CreateLibraryInput,
   CreatePersonInput,
+  CreateTemplateInput,
   DailyPlan,
+  Display,
   DisplayRenderPayload,
   DisplayViewAssignment,
+  DuplicateTemplateInput,
   Duty,
   DutyAutoAssignInput,
   DutyAutoAssignResult,
   DutyHistoryResponse,
   Person,
+  PreviewDisplayPlanInput,
   RecordSymbolUsageInput,
   SaveDailyPlanInput,
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
+  Template,
+  TemplateView,
   UpdateDisplayAssignmentInput,
+  UpdateDisplayInput,
   UpdateDutyInput,
   UpdateLibraryInput,
   UpdatePersonInput,
   UpdateSymbolInput,
+  UpdateTemplateInput,
 } from '@plan-e/shared';
 
 export class ConflictError extends Error {
@@ -32,15 +41,29 @@ export class ConflictError extends Error {
   }
 }
 
+export class TemplateInUseError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly affectedDates: string[]
+  ) {
+    super(code);
+  }
+}
+
 async function checkJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
-    let parsed: { code?: string; references?: SymbolReference[]; error?: string } | null =
-      null;
+    let parsed: {
+      code?: string;
+      references?: SymbolReference[];
+      affectedDates?: string[];
+      error?: string;
+    } | null = null;
     try {
       parsed = JSON.parse(text) as {
         code?: string;
         references?: SymbolReference[];
+        affectedDates?: string[];
         error?: string;
       };
     } catch {
@@ -48,6 +71,9 @@ async function checkJson<T>(res: Response): Promise<T> {
     }
     if (res.status === 409 && parsed?.code && Array.isArray(parsed.references)) {
       throw new ConflictError(parsed.code, parsed.references);
+    }
+    if (res.status === 409 && parsed?.code && Array.isArray(parsed.affectedDates)) {
+      throw new TemplateInUseError(parsed.code, parsed.affectedDates);
     }
     throw new Error(parsed?.error || text || `HTTP ${res.status}`);
   }
@@ -288,6 +314,36 @@ export async function fetchDisplayRender(
   return checkJson<DisplayRenderPayload>(res);
 }
 
+export async function createDisplay(input: CreateDisplayInput): Promise<Display> {
+  const res = await fetch('/api/displays', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<Display>(res);
+}
+
+export async function updateDisplay(
+  displayId: string,
+  input: UpdateDisplayInput
+): Promise<Display> {
+  const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<Display>(res);
+}
+
+export async function deleteDisplay(displayId: string): Promise<void> {
+  const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
 export async function updateDisplayAssignment(
   displayId: string,
   input: UpdateDisplayAssignmentInput
@@ -298,6 +354,82 @@ export async function updateDisplayAssignment(
     body: JSON.stringify(input),
   });
   return checkJson<DisplayViewAssignment>(res);
+}
+
+export async function deleteDisplayAssignment(
+  displayId: string,
+  templateId: string
+): Promise<void> {
+  const res = await fetch(
+    `/api/displays/${encodeURIComponent(displayId)}/assignment/${encodeURIComponent(templateId)}`,
+    { method: 'DELETE' }
+  );
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
+export async function previewDisplayPlan(
+  displayId: string,
+  input: PreviewDisplayPlanInput
+): Promise<DisplayRenderPayload> {
+  const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<DisplayRenderPayload>(res);
+}
+
+// Templates
+export interface TemplateSaveResponse {
+  template: Template;
+  views: TemplateView[];
+}
+
+export async function createTemplate(
+  input: CreateTemplateInput
+): Promise<TemplateSaveResponse> {
+  const res = await fetch('/api/templates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<TemplateSaveResponse>(res);
+}
+
+export async function updateTemplate(
+  id: string,
+  input: UpdateTemplateInput
+): Promise<TemplateSaveResponse> {
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<TemplateSaveResponse>(res);
+}
+
+export async function duplicateTemplate(
+  id: string,
+  input: DuplicateTemplateInput = {}
+): Promise<TemplateSaveResponse> {
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}/duplicate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<TemplateSaveResponse>(res);
+}
+
+export async function deleteTemplate(id: string, force = false): Promise<void> {
+  const qs = force ? '?force=true' : '';
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}${qs}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
 }
 
 // Duties

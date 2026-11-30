@@ -62,6 +62,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Eye,
   History,
   ImagePlus,
   LogOut,
@@ -79,6 +80,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import {
@@ -2061,6 +2063,7 @@ export function PlanningWizardPage() {
   const [headerHeight, setHeaderHeight] = useState<number>(64);
   const stepMenuRef = useRef<HTMLDivElement>(null);
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -3436,9 +3439,21 @@ export function PlanningWizardPage() {
 
         {currentStep.kind === 'review' && (
           <div className="space-y-6">
-            <p className="text-sm font-medium text-slate-600">
-              {t('wizard.reviewSubtitle')}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-medium text-slate-600">
+                {t('wizard.reviewSubtitle')}
+              </p>
+              {boot.displays.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-2xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-extrabold text-slate-800 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50"
+                >
+                  <Eye className="h-4 w-4" />
+                  <span>{t('wizard.displayPreviewBtn')}</span>
+                </button>
+              )}
+            </div>
 
             {/* Attendance Summary */}
             <section
@@ -3962,6 +3977,36 @@ export function PlanningWizardPage() {
           onClose={() => setPickerTarget(null)}
         />
       )}
+
+      {previewOpen && (() => {
+        const cleanedAppointments = cleanSpecialAppointmentsForPublish(
+          specialAppointments,
+          presentClientIds
+        );
+        const cleanedEntries = cleanSlotEntriesForPublish(
+          activeTemplate,
+          slotEntries,
+          presentStaffIds,
+          presentClientIds,
+          cleanedAppointments
+        );
+        return (
+          <DisplayPreviewModal
+            date={targetDate}
+            displays={boot.displays}
+            draftPlan={{
+              status: 'published',
+              templateId: activeTemplate.id,
+              presentClientIds,
+              presentStaffIds,
+              slotEntries: cleanedEntries,
+              specialAppointments: cleanedAppointments,
+              slotSubStepOverrides,
+            }}
+            onClose={() => setPreviewOpen(false)}
+          />
+        );
+      })()}
     </div>
   );
 }
