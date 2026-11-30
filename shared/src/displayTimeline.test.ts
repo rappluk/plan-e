@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  resolveDisplayIntlLocale,
+  resolveLocalizedSymbolLabel,
+  resolveLocalizedText,
+} from './displayLanguages.js';
+import {
   buildSingleClientTimeline,
   classifySingleClientPartialOverlap,
+  mergeSingleClientSubChronology,
   minutesToTime,
+  selectFocusSlot,
   selectLunchRoomWindow,
 } from './displayTimeline.js';
 import type { ProjectedCard, ProjectedSlot, SymbolItem } from './schemas.js';
@@ -226,6 +233,86 @@ describe('displayTimeline helpers', () => {
       const apptItems = timeline.filter((item) => item.kind === 'appointment');
       expect(apptItems).toHaveLength(1);
       expect(apptItems[0].kind === 'appointment' && apptItems[0].appointment.id).toBe('a-bridge');
+    });
+  });
+
+  describe('selectFocusSlot', () => {
+    const slots = [
+      makeSlot('s1', 'Frühstück', '08:30', '09:30', 1),
+      makeSlot('s2', 'Vormittag', '10:00', '12:00', 2),
+      makeSlot('s3', 'Mittagessen', '12:30', '13:30', 3),
+    ];
+
+    it('returns active slot when inside window, upcoming with countdown in gaps, and day_complete afterwards', () => {
+      const active = selectFocusSlot(slots, [], 10 * 60 + 45);
+      expect(active.state).toBe('active');
+      expect(active.slot?.slot.id).toBe('s2');
+      expect(active.timeState).toBe('now');
+      expect(active.nextSlot?.slot.id).toBe('s3');
+
+      const upcoming = selectFocusSlot(slots, [], 9 * 60 + 40);
+      expect(upcoming.state).toBe('upcoming');
+      expect(upcoming.slot?.slot.id).toBe('s2');
+      expect(upcoming.timeState).toBe('upcoming');
+      expect(upcoming.minutesUntilStart).toBe(20);
+
+      const done = selectFocusSlot(slots, [], 15 * 60);
+      expect(done.state).toBe('day_complete');
+      expect(done.slot).toBeNull();
+    });
+
+    it('supports pinned focusSlotId and includes relevant between-slot callouts', () => {
+      const callout = makeAppointment('a1', 'Arzt', '09:45', '09:55');
+      const pinned = selectFocusSlot(slots, [callout], 9 * 60 + 35, 's3');
+      expect(pinned.state).toBe('pinned');
+      expect(pinned.slot?.slot.id).toBe('s3');
+      expect(pinned.timeState).toBe('upcoming');
+      expect(pinned.minutesUntilStart).toBe(175);
+      expect(pinned.calloutAppointments.map((a) => a.id)).toEqual(['a1']);
+    });
+  });
+
+  describe('mergeSingleClientSubChronology', () => {
+    it('displaces overlapping generic chronology slots and sorts chronologically while keeping plan_info after', () => {
+      const generic1 = makeSlot('s-morning', 'Frühstück', '08:30', '09:30', 1);
+      const generic2 = makeSlot('s-forenoon', 'Vormittag', '10:00', '12:00', 2);
+      const subSlot: ProjectedSlot = {
+        ...makeSlot('sub-1', 'Sonder-Werkstatt', '10:30', '11:30', 1),
+        slot: {
+          ...makeSlot('sub-1', 'Sonder-Werkstatt', '10:30', '11:30', 1).slot,
+          section: 'sub_chronology',
+        },
+      };
+      const planInfo: ProjectedSlot = {
+        ...makeSlot('info-1', 'Tagesinfo', null, null, 1),
+        slot: {
+          ...makeSlot('info-1', 'Tagesinfo', null, null, 1).slot,
+          section: 'plan_info',
+        },
+      };
+
+      const merged = mergeSingleClientSubChronology([generic1, generic2, subSlot, planInfo]);
+      expect(merged.map((s) => s.slot.id)).toEqual(['s-morning', 'sub-1', 'info-1']);
+    });
+  });
+
+  describe('displayLanguages helpers', () => {
+    it('resolves bundled locales, regional subtags, custom labels, and German fallbacks', () => {
+      expect(resolveDisplayIntlLocale('tr')).toBe('tr-TR');
+      expect(resolveDisplayIntlLocale('en-US')).toBe('en-GB');
+      expect(resolveDisplayIntlLocale('xx')).toBe('de-DE');
+
+      expect(
+        resolveLocalizedText('Mittagessen', { en: 'Lunch', tr: 'Öğle yemeği' }, 'TR')
+      ).toBe('Öğle yemeği');
+      expect(resolveLocalizedText('Mittagessen', { en: 'Lunch' }, 'en-US')).toBe('Lunch');
+      expect(resolveLocalizedText('Mittagessen', { en: 'Lunch' }, 'fr')).toBe('Mittagessen');
+
+      const sym = { label: 'Nudeln', translations: { en: 'Pasta' } };
+      expect(resolveLocalizedSymbolLabel(sym, 'en')).toBe('Pasta');
+      expect(resolveLocalizedSymbolLabel(sym, 'en', 'Spaghetti Bolognese')).toBe(
+        'Spaghetti Bolognese'
+      );
     });
   });
 });

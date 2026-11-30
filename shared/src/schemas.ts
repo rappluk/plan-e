@@ -148,6 +148,7 @@ export type LibraryZipManifest = z.infer<typeof LibraryZipManifestSchema>;
 export const DutySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
+  nameTranslations: z.record(z.string(), z.string()).default({}),
   symbolId: z.string().nullable(),
   assigneeCount: z.number().int().min(1),
   excludedClientIds: z.array(z.string()),
@@ -156,14 +157,16 @@ export type Duty = z.infer<typeof DutySchema>;
 
 export const CreateDutyInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
+  nameTranslations: z.record(z.string(), z.string()).default({}),
   symbolId: z.string().min(1).nullable().default(null),
   assigneeCount: z.number().int().min(1).max(20).default(1),
   excludedClientIds: z.array(z.string()).default([]),
 });
-export type CreateDutyInput = z.infer<typeof CreateDutyInputSchema>;
+export type CreateDutyInput = z.input<typeof CreateDutyInputSchema>;
 
 export const UpdateDutyInputSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
+  nameTranslations: z.record(z.string(), z.string()).optional(),
   symbolId: z.string().min(1).nullable().optional(),
   assigneeCount: z.number().int().min(1).max(20).optional(),
   excludedClientIds: z.array(z.string()).optional(),
@@ -256,6 +259,7 @@ export const TemplateSlotSubStepSchema = z.object({
   id: z.string().min(1),
   symbolId: z.string().min(1),
   label: z.string().max(80).optional(),
+  labelTranslations: z.record(z.string(), z.string()).optional(),
   durationLabel: z.string().max(40).optional(),
   attachDailyFood: z.boolean().optional(),
   targetClientIds: z.array(z.string()).default([]),
@@ -276,6 +280,7 @@ export const TemplateSlotSchema = z.object({
   endTime: TimeStringSchema.nullable(),
   timeLabel: z.string().nullable(),
   title: z.string().min(1),
+  titleTranslations: z.record(z.string(), z.string()).optional(),
   slotType: SlotTypeSchema,
   fillMode: SlotFillModeSchema,
   fixedSymbolId: z.string().nullable(),
@@ -294,7 +299,12 @@ export const TemplateSchema = z.object({
 });
 export type Template = z.infer<typeof TemplateSchema>;
 
-export const ViewTypeSchema = z.enum(['group_overview', 'single_client', 'custom_sections']);
+export const ViewTypeSchema = z.enum([
+  'group_overview',
+  'single_client',
+  'current_item_focus',
+  'custom_sections',
+]);
 export type ViewType = z.infer<typeof ViewTypeSchema>;
 
 export const ChronologyWindowModeSchema = z.enum(['full', 'current_and_next']);
@@ -305,6 +315,8 @@ export type ViewLayoutMode = z.infer<typeof ViewLayoutModeSchema>;
 
 export const TemplateViewConfigSchema = z.object({
   includedSections: z.array(SlotSectionSchema).default(['chronology', 'plan_info']),
+  includedSlotIds: z.array(z.string()).default([]),
+  focusSlotId: z.string().nullable().default(null),
   showNowIndicator: z.boolean().default(true),
   colorMode: z.enum(['weekday', 'client', 'none']).default('weekday'),
   chronologyWindowMode: ChronologyWindowModeSchema.default('full'),
@@ -312,6 +324,58 @@ export const TemplateViewConfigSchema = z.object({
   layoutMode: ViewLayoutModeSchema.default('standard'),
 });
 export type TemplateViewConfig = z.infer<typeof TemplateViewConfigSchema>;
+
+export const DEFAULT_VIEW_CONFIG_BY_TYPE: Record<ViewType, TemplateViewConfig> = {
+  group_overview: {
+    includedSections: ['chronology', 'plan_info'],
+    includedSlotIds: [],
+    focusSlotId: null,
+    showNowIndicator: true,
+    colorMode: 'weekday',
+    chronologyWindowMode: 'current_and_next',
+    showSubSteps: false,
+    layoutMode: 'tv_landscape',
+  },
+  single_client: {
+    includedSections: ['chronology', 'sub_chronology', 'plan_info'],
+    includedSlotIds: [],
+    focusSlotId: null,
+    showNowIndicator: true,
+    colorMode: 'weekday',
+    chronologyWindowMode: 'full',
+    showSubSteps: true,
+    layoutMode: 'tablet_portrait',
+  },
+  current_item_focus: {
+    includedSections: ['chronology', 'sub_chronology'],
+    includedSlotIds: [],
+    focusSlotId: null,
+    showNowIndicator: true,
+    colorMode: 'weekday',
+    chronologyWindowMode: 'current_and_next',
+    showSubSteps: true,
+    layoutMode: 'standard',
+  },
+  custom_sections: {
+    includedSections: ['chronology', 'plan_info'],
+    includedSlotIds: [],
+    focusSlotId: null,
+    showNowIndicator: true,
+    colorMode: 'weekday',
+    chronologyWindowMode: 'full',
+    showSubSteps: false,
+    layoutMode: 'standard',
+  },
+};
+
+export function getDefaultViewConfig(viewType: ViewType): TemplateViewConfig {
+  const base = DEFAULT_VIEW_CONFIG_BY_TYPE[viewType];
+  return {
+    ...base,
+    includedSections: [...base.includedSections],
+    includedSlotIds: [...base.includedSlotIds],
+  };
+}
 
 export const TemplateViewSchema = z.object({
   id: z.string().min(1),
@@ -327,10 +391,86 @@ export type TemplateView = z.infer<typeof TemplateViewSchema>;
 export const DisplaySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
+  language: z.string().trim().min(2).max(16).default('de'),
+  viewType: ViewTypeSchema.default('group_overview'),
+  viewConfig: TemplateViewConfigSchema.default(DEFAULT_VIEW_CONFIG_BY_TYPE.group_overview),
+  targetClientId: z.string().nullable().default(null),
+  showSubStepsOverride: z.boolean().nullable().default(null),
   activeOverrideViewId: z.string().nullable(),
   onlineCount: z.number().int().nonnegative().optional(),
 });
 export type Display = z.infer<typeof DisplaySchema>;
+
+export const CreateDisplayInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  language: z.string().trim().min(2).max(16).default('de'),
+  viewType: ViewTypeSchema.default('group_overview'),
+  viewConfig: TemplateViewConfigSchema.partial().optional(),
+  targetClientId: z.string().min(1).nullable().default(null),
+  showSubStepsOverride: z.boolean().nullable().default(null),
+});
+export type CreateDisplayInput = z.input<typeof CreateDisplayInputSchema>;
+
+export const UpdateDisplayInputSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  language: z.string().trim().min(2).max(16).optional(),
+  viewType: ViewTypeSchema.optional(),
+  viewConfig: TemplateViewConfigSchema.partial().optional(),
+  targetClientId: z.string().min(1).nullable().optional(),
+  showSubStepsOverride: z.boolean().nullable().optional(),
+});
+export type UpdateDisplayInput = z.infer<typeof UpdateDisplayInputSchema>;
+
+export const TemplateSlotInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  section: SlotSectionSchema,
+  sortOrder: z.number().int(),
+  startTime: TimeStringSchema.nullable().default(null),
+  endTime: TimeStringSchema.nullable().default(null),
+  timeLabel: z.string().max(40).nullable().default(null),
+  title: z.string().trim().min(1).max(80),
+  titleTranslations: z.record(z.string(), z.string()).default({}),
+  slotType: SlotTypeSchema,
+  fillMode: SlotFillModeSchema.default('prompt_daily'),
+  fixedSymbolId: z.string().min(1).nullable().default(null),
+  dutyId: z.string().min(1).nullable().default(null),
+  targetClientIds: z.array(z.string()).default([]),
+  subSteps: z.array(TemplateSlotSubStepSchema).default([]),
+});
+export type TemplateSlotInput = z.input<typeof TemplateSlotInputSchema>;
+
+export const TemplateViewInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(80),
+  viewType: ViewTypeSchema,
+  targetClientId: z.string().min(1).nullable().default(null),
+  isDefault: z.boolean().default(false),
+  config: TemplateViewConfigSchema,
+});
+export type TemplateViewInput = z.input<typeof TemplateViewInputSchema>;
+
+export const CreateTemplateInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+  enableSpecialAppointments: z.boolean().default(true),
+  slots: z.array(TemplateSlotInputSchema).default([]),
+  views: z.array(TemplateViewInputSchema).default([]),
+});
+export type CreateTemplateInput = z.input<typeof CreateTemplateInputSchema>;
+
+export const UpdateTemplateInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+  enableSpecialAppointments: z.boolean(),
+  slots: z.array(TemplateSlotInputSchema),
+  views: z.array(TemplateViewInputSchema).optional(),
+});
+export type UpdateTemplateInput = z.input<typeof UpdateTemplateInputSchema>;
+
+export const DuplicateTemplateInputSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+});
+export type DuplicateTemplateInput = z.input<typeof DuplicateTemplateInputSchema>;
 
 export const DisplayViewAssignmentSchema = z.object({
   id: z.string().min(1),
@@ -377,6 +517,12 @@ export const SaveDailyPlanInputSchema = z.object({
   confirmResetOverrides: z.boolean().optional(),
 });
 export type SaveDailyPlanInput = z.infer<typeof SaveDailyPlanInputSchema>;
+
+export const PreviewDisplayPlanInputSchema = z.object({
+  date: DateStringSchema,
+  plan: SaveDailyPlanInputSchema,
+});
+export type PreviewDisplayPlanInput = z.infer<typeof PreviewDisplayPlanInputSchema>;
 
 export const ProjectedSymbolSchema = z.object({
   role: SymbolRefRoleSchema,

@@ -32,6 +32,17 @@ export type SingleClientTimelineItem =
       placement: 'between' | 'leading' | 'trailing';
     };
 
+export type FocusSlotState = 'pinned' | 'active' | 'upcoming' | 'day_complete';
+
+export interface FocusSlotResult {
+  state: FocusSlotState;
+  slot: ProjectedSlot | null;
+  timeState: 'past' | 'now' | 'upcoming' | null;
+  minutesUntilStart: number | null;
+  nextSlot: ProjectedSlot | null;
+  calloutAppointments: ProjectedCard[];
+}
+
 export function minutesToTime(mins: number): string {
   const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(mins)));
   const h = String(Math.floor(clamped / 60)).padStart(2, '0');
@@ -322,4 +333,165 @@ export function buildSingleClientTimeline(
   }
 
   return timeline;
+}
+
+/**
+ * Selects the focal slot for `current_item_focus` views:
+ * - Pinned mode: returns the requested `focusSlotId` if present in `chronologySlots`
+ * - Dynamic mode: active slot ('now'), else next upcoming slot ('upcoming' + `minutesUntilStart`),
+ *   else 'day_complete'
+ * Also returns relevant between-slot appointments occurring before the focused slot finishes.
+ */
+export function selectFocusSlot(
+  chronologySlots: ProjectedSlot[],
+  specialAppointments: ProjectedCard[],
+  nowMins: number,
+  focusSlotId?: string | null
+): FocusSlotResult {
+  const timedSlots = chronologySlots
+    .filter((s) => Boolean(s.slot.startTime))
+    .slice()
+    .sort((a, b) => timeToMinutes(a.slot.startTime!) - timeToMinutes(b.slot.startTime!));
+
+  const betweenAppointments = specialAppointments
+    .filter((appt) => {
+      if (!appt.startTime) return false;
+      return timedSlots.every(
+        (s) =>
+          classifyAppointmentOverlap(
+            s.slot.startTime,
+            s.slot.endTime,
+            appt.startTime,
+            appt.endTime
+          ) === 'none'
+      );
+    })
+    .slice()
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+
+  const computeCallouts = (targetSlot: ProjectedSlot | null): ProjectedCard[] => {
+    if (!targetSlot) return [];
+    const win = getSlotWindowMinutes(targetSlot);
+    const windowEndMins = win?.endMins ?? null;
+    return betweenAppointments.filter((appt) => {
+      const aStart = timeToMinutes(appt.startTime!);
+      const aEnd = appt.endTime ? timeToMinutes(appt.endTime) : aStart + 15;
+      if (aEnd <= nowMins) return false;
+      if (windowEndMins === null) return true;
+      return aStart < windowEndMins;
+    });
+  };
+
+  if (focusSlotId) {
+    const pinned = chronologySlots.find((s) => s.slot.id === focusSlotId);
+    if (pinned) {
+      const win = getSlotWindowMinutes(pinned);
+      let timeState: 'past' | 'now' | 'upcoming' = 'upcoming';
+      let minutesUntilStart: number | null = null;
+      if (win) {
+        if (nowMins >= win.startMins && nowMins < win.endMins) {
+          timeState = 'now';
+        } else if (nowMins >= win.endMins) {
+          timeState = 'past';
+        } else {
+          timeState = 'upcoming';
+          minutesUntilStart = win.startMins - nowMins;
+        }
+      }
+      const timedIdx = timedSlots.findIndex((s) => s.slot.id === pinned.slot.id);
+      const nextSlot =
+        timedIdx >= 0 && timedIdx + 1 < timedSlots.length ? timedSlots[timedIdx + 1] : null;
+      return {
+        state: 'pinned',
+        slot: pinned,
+        timeState,
+        minutesUntilStart,
+        nextSlot,
+        calloutAppointments: computeCallouts(pinned),
+      };
+    }
+  }
+
+  const activeIdx = timedSlots.findIndex((s) => {
+    const win = getSlotWindowMinutes(s);
+    return win !== null && nowMins >= win.startMins && nowMins < win.endMins;
+  });
+
+  if (activeIdx >= 0) {
+    const activeSlot = timedSlots[activeIdx];
+    return {
+      state: 'active',
+      slot: activeSlot,
+      timeState: 'now',
+      minutesUntilStart: null,
+      nextSlot: timedSlots[activeIdx + 1] ?? null,
+      calloutAppointments: computeCallouts(activeSlot),
+    };
+  }
+
+  const nextIdx = timedSlots.findIndex((s) => {
+    const win = getSlotWindowMinutes(s);
+    return win !== null && nowMins < win.startMins;
+  });
+
+  if (nextIdx >= 0) {
+    const nextUpcoming = timedSlots[nextIdx];
+    const win = getSlotWindowMinutes(nextUpcoming)!;
+    return {
+      state: 'upcoming',
+      slot: nextUpcoming,
+      timeState: 'upcoming',
+      minutesUntilStart: win.startMins - nowMins,
+      nextSlot: timedSlots[nextIdx + 1] ?? null,
+      calloutAppointments: computeCallouts(nextUpcoming),
+    };
+  }
+
+  return {
+    state: 'day_complete',
+    slot: null,
+    timeState: null,
+    minutesUntilStart: null,
+    nextSlot: null,
+    calloutAppointments: [],
+  };
+}
+
+/**
+ * Merges `sub_chronology` slots chronologically into `chronology` for single-client views.
+ * Any timed `sub_chronology` slot displaces generic `chronology` slots whose time window overlaps it.
+ */
+export function mergeSingleClientSubChronology(slots: ProjectedSlot[]): ProjectedSlot[] {
+  const planInfoSlots = slots.filter((s) => s.slot.section === 'plan_info');
+  const chronologySlots = slots.filter((s) => s.slot.section === 'chronology');
+  const subChronologySlots = slots.filter((s) => s.slot.section === 'sub_chronology');
+
+  const timedSubWindows = subChronologySlots
+    .map((s) => getSlotWindowMinutes(s))
+    .filter((w): w is { startMins: number; endMins: number } => w !== null);
+
+  const nonOverlappingChronology = chronologySlots.filter((s) => {
+    const win = getSlotWindowMinutes(s);
+    if (!win) return true;
+    return !timedSubWindows.some(
+      (sub) => win.startMins < sub.endMins && sub.startMins < win.endMins
+    );
+  });
+
+  const mergedChronology = [...nonOverlappingChronology, ...subChronologySlots].sort((a, b) => {
+    const aHasTime = Boolean(a.slot.startTime);
+    const bHasTime = Boolean(b.slot.startTime);
+    if (aHasTime && bHasTime) {
+      const diff = timeToMinutes(a.slot.startTime!) - timeToMinutes(b.slot.startTime!);
+      if (diff !== 0) return diff;
+    } else if (aHasTime !== bHasTime) {
+      return aHasTime ? -1 : 1;
+    }
+    if (a.slot.section !== b.slot.section) {
+      return a.slot.section === 'sub_chronology' ? -1 : 1;
+    }
+    return a.slot.sortOrder - b.slot.sortOrder;
+  });
+
+  return [...mergedChronology, ...planInfoSlots];
 }
