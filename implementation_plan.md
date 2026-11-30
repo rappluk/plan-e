@@ -100,6 +100,7 @@ How every concept maps onto `AssociationCard`:
   - Auto-rollover timer at `00:00` midnight requests the new day's projection.
   - Calm TEACCH waiting screen (weekday color header, current date & clock, *"Tagesplan wird vorbereitet"*) when today has no published plan yet.
   - `localStorage` caching of the last received `DisplayRenderPayload` so brief Wi-Fi/LAN restarts never flash an error page at residents.
+  - **Strict Zero-Scrollbar & Zero-Overflow Guarantee:** Read-only display routes (`/display/:displayId` via `PlanDisplayPage`) lock `html`/`body` overflow to `hidden` while mounted, render inside a `fixed inset-0 h-dvh w-screen overflow-hidden` shell in `DisplayViewRenderer` (without any internal `overflow-*-auto` scroll areas), and wrap `<main>` content in `AutoFitContainer` (`ResizeObserver` + binary-search uniform `scale()` fitting in `DisplayViewRenderer` and `DisplayPreviewModal`) so TV and wall-tablet displays never show scrollbars or clip content.
 
 ---
 
@@ -214,10 +215,10 @@ flowchart LR
   - `server/src/services/projectionService.ts`, `routes/people.ts`, `scripts/seedPeople.ts`: Extracted `buildDisplayPayloadForPlan`, implemented Model A resolution + optional per-template special-view overrides, 7-language slot/duty/sub-step/symbol/placeholder projection, `current_item_focus` & `custom_sections` filtering, `sub_chronology` merging, and DSGVO cleanup across `displays.targetClientId` & template targeting.
 - `@plan-e/client`:
   - `client/src/i18n/displayLocales.ts`: Isolated 7-language display dictionary (`createDisplayTranslator`) so foreign-language displays never affect the German Admin UI.
-  - `client/src/components/DisplayViewRenderer.tsx` & `pages/PlanDisplayPage.tsx`: Reusable display renderer with giant `current_item_focus` view, responsive `custom_sections` layout, and full 7-language symbol/UI localization.
+  - `client/src/components/AutoFitContainer.tsx`, `DisplayViewRenderer.tsx`, `DisplayPreviewModal.tsx`, & `pages/PlanDisplayPage.tsx`: Reusable viewport-locked, zero-scrollbar display renderer using `AutoFitContainer` automatic scale-to-fit across all view types (`group_overview`, `single_client`, `current_item_focus`, `custom_sections`), giant `current_item_focus` view, responsive `custom_sections` layout, full 7-language symbol/UI localization, and live preview modal with display tabs and simulated clock.
   - `client/src/pages/TemplatesSetupPage.tsx` & `AdminDashboard.tsx`: Activated **Tagesabläufe** big tile (`/admin/templates`) with template list, duplicate, guarded delete, atomic draft save bar, section tabs (*Chronologie*, *Plan-Infos*, *Sub-Chronologie*, *Spezial-Ansichten*), slot/sub-step authoring, and optional translations, plus a dev-only (`import.meta.env.DEV`) **Zufallsplan erstellen** button next to the *Heute planen* hero tile on `AdminDashboard.tsx`.
   - `client/src/pages/DisplaysOverviewPage.tsx`: Display creation/rename/delete, Model A view/language/client/sub-step/layout/section controls, and collapsible per-template special-view overrides.
-  - `client/src/components/DisplayPreviewModal.tsx` & `pages/PlanningWizardPage.tsx`: Added hidden-by-default **Display-Vorschau** button on *Prüfen & Ausspielen* opening a scaled live preview modal with display tabs and simulated clock.
+  - `client/src/components/DisplayPreviewModal.tsx` & `pages/PlanningWizardPage.tsx`: Added hidden-by-default **Display-Vorschau** button on *Prüfen & Ausspielen* opening a scaled live preview modal (with explicit `aspect-[9/16]` / `aspect-video` stages) with display tabs and simulated clock.
 - `server/src/phase4.test.ts` & `shared/src/displayTimeline.test.ts`: Automated `vitest` suite covering focus selection, sub-chronology merging, localization helpers, template CRUD/duplicate/live rollout/guards, display CRUD & Model A routing, 7-language projection, and wizard preview endpoint.
 
 ---
