@@ -88,9 +88,10 @@ How every concept maps onto `AssociationCard`:
        3. *Interior overlap* (`slot.startTime < appt.startTime` and `appt.endTime < slot.endTime`): render the appointment **next to** the slot/symbol area it falls into temporally.
      - Unassigned activity slots on the **Single-Client View** render a neutral **"Freie Zeit"** placeholder rather than disappearing.
 
-### 5. Distinct Per-Display URLs, Parameterized Views & Admin-Controlled Assignment
+### 5. Distinct Per-Display URLs, Model A Display-Centric Routing & Multi-Language Displays
 - Each registered `Display` receives an opaque, permanent URL: `/display/:displayId` (e.g., `/display/disp-1`).
-- Opening `/display/:displayId` never decides *what* view is shown—the **Admin UI** assigns which reusable `TemplateView` blueprint each `Display` uses (`display_view_assignments` per `(displayId, templateId)`) along with runtime parameters (`targetClientId` for `single_client` views, `showSubStepsOverride: boolean | null`), plus instant live view switching and per-display UI/symbol language configuration.
+- **Model A (Display-Centric Base View + Optional Per-Template Special Views):** Each `Display` owns its `language`, `viewType` (`group_overview`, `single_client`, `current_item_focus`, `custom_sections`), `viewConfig` (layout, window, sections, `showSubSteps`), and `targetClientId`, so it automatically adapts to whichever *Tagesablauf* is chosen during daily planning. Optional template-specific `template_views` + `display_view_assignments` can still override a display for a specific template (e.g., pinned `focusSlotId` or hand-picked `includedSlotIds`).
+- **Per-Display Localization:** Displays support 7 bundled LTR languages (`de`, `en`, `tr`, `uk`, `ru`, `pl`, `fr`) plus custom language codes for imported symbol libraries via an isolated display dictionary (`displayLocales.ts`) and `resolveLocalizedSymbolLabel` / slot & duty translations—never mutating the German Admin UI's `i18next` state.
 - **Nested Sub-Step (`TemplateSlot.subSteps`) Precedence:**
   1. View default (`TemplateViewConfig.showSubSteps`, e.g. `false` on Lunch Room, `true` on Client Room)
   2. Per-Display override (`display_view_assignments.showSubStepsOverride`, if non-null)
@@ -197,25 +198,26 @@ flowchart LR
 
 ---
 
-## Phase 4: Tagesablauf Template Builder, Focus Detail Views, Per-Display Language & Routing
+## Phase 4: Tagesablauf Template Builder, Focus Detail Views, Per-Display Language & Model A Routing (Completed)
 
-**Goal:** Unlock full Setup for **Tagesabläufe** (sections, slots, sub-chronologies, nested sub-step authoring, live edit rollout), add **Current/Next Item Focus Detail Views** (*"Jetzt & Als Nächstes"*), add **Per-Display Language Selection** (for foreign clients), and let Admin create/manage Displays and route any View (incl. `targetClientId` & `showSubStepsOverride`) to any `/display/:displayId` URL in real time. *(Also includes an optional future wizard refinement: a button-invoked **Display-Vorschau** on „Prüfen & Ausspielen“, hidden by default.)*
+**Goal:** Unlock full Setup for **Tagesabläufe** (`/admin/templates` with Chronology, Plan-Info, Sub-Chronology, nested `subSteps`, duplicate, atomic draft save & live rollout), add **Current/Next Item Focus Detail Views** (`current_item_focus`) & **Custom Section/Slot Views** (`custom_sections`), add **7-Language Per-Display Localization**, enable full **Display CRUD & Model A Routing** on `/admin/displays`, and add a button-invoked **Display-Vorschau** modal on the wizard's review step.
 
-### Proposed Changes (Phase 4)
-- #### [NEW] `server/src/routes/templates.ts` & [MODIFY] `server/src/routes/displays.ts`
-  - Full CRUD for `templates`, `template_slots`, and `template_views`.
-  - Expand `ViewTypeSchema` to `'group_overview' | 'single_client' | 'current_item_focus' | 'custom_sections'`:
-    - **`current_item_focus`:** Renders only the active (or next upcoming) chronology item (e.g., *Nachmittags-Angebot*) in extra-large TEACCH detail view—ideal for a room tablet right next to an activity space! Can also optionally filter to a specific slot or client.
-  - Add **`language: z.string().default('de')`** onto `Display` (`displays.language` column + `ALTER TABLE` migration) so foreign clients' personal displays render UI strings and symbol `translations[display.language]` in their preferred language independently of the German Admin UI.
-  - Live template edit rollout + guarded template delete (`?force=true`).
-  - Full Display CRUD and live View/Language/Sub-step routing via `PUT /api/displays/:displayId/assignment` with WebSocket push.
-- #### [NEW] `client/src/pages/setup/TemplatesSetupPage.tsx`, `DisplaysSetupPage.tsx`
-  - Visual *Tagesablauf* & View builder (wired to Homepage big tiles) and per-display View + Language assignment in `DisplaysOverviewPage` / `DisplaysSetupPage`.
-- #### [MODIFY] `client/src/pages/PlanDisplayPage.tsx`
-  - Render `single_client` unified timeline, `current_item_focus` giant single-slot detail view, and dynamically switch `i18next` / symbol label translation to `payload.display.language` on that kiosk display.
-
-### Phase 4 Verification
-- Automated `vitest` tests for live template edit rollout, `current_item_focus` slot selection (active slot vs. next upcoming slot), and per-display language resolution.
+### Implemented Scope (Phase 4)
+- `@plan-e/shared`:
+  - `shared/src/displayLanguages.ts`: Added `BUNDLED_DISPLAY_LANGUAGES` (`de`, `en`, `tr`, `uk`, `ru`, `pl`, `fr`), `normalizeLanguageCode`, `resolveDisplayIntlLocale`, `resolveLocalizedText`, and `resolveLocalizedSymbolLabel`.
+  - `shared/src/schemas.ts`: Expanded `ViewTypeSchema` (`current_item_focus`), added `includedSlotIds` & `focusSlotId` on `TemplateViewConfigSchema`, `DEFAULT_VIEW_CONFIG_BY_TYPE` / `getDefaultViewConfig`, optional `titleTranslations`/`labelTranslations`/`nameTranslations` maps, Model A fields (`language`, `viewType`, `viewConfig`, `targetClientId`, `showSubStepsOverride`) on `DisplaySchema`, and Template/Display CRUD + `PreviewDisplayPlanInputSchema` schemas.
+  - `shared/src/displayTimeline.ts`: Added `selectFocusSlot` (active, upcoming + countdown, pinned `focusSlotId`, `day_complete`, between-slot callouts) and `mergeSingleClientSubChronology` (sub-chronology slots displacing overlapping generic chronology slots).
+- `@plan-e/server`:
+  - `server/src/db/schema.ts`, `index.ts`, `assets/builtinSymbols.ts`, `db/bootstrap.ts`: Added `app_meta` table, idempotent migrations + pre-Phase-4 display backfill, 6-language translations on all 26 built-in TEACCH symbols, seeded `disp-3` (*Aktivitätsraum-Tablet*, `current_item_focus`), and seeded second starter template `tpl-weekend` (*Wochenende*).
+  - `server/src/routes/templates.ts` & `routes/displays.ts`: Full Template CRUD (`GET/POST/PUT/DELETE` + `/duplicate` with slot-ID remapping in cloned views, atomic `PUT` live rollout, `400 LAST_TEMPLATE` & `409 TEMPLATE_IN_USE` → `?force=true`), full Display CRUD (`GET/POST/PUT/DELETE`), `DELETE /api/displays/:displayId/assignment/:templateId`, and non-mutating `POST /api/displays/:displayId/preview`.
+  - `server/src/services/projectionService.ts`, `routes/people.ts`, `scripts/seedPeople.ts`: Extracted `buildDisplayPayloadForPlan`, implemented Model A resolution + optional per-template special-view overrides, 7-language slot/duty/sub-step/symbol/placeholder projection, `current_item_focus` & `custom_sections` filtering, `sub_chronology` merging, and DSGVO cleanup across `displays.targetClientId` & template targeting.
+- `@plan-e/client`:
+  - `client/src/i18n/displayLocales.ts`: Isolated 7-language display dictionary (`createDisplayTranslator`) so foreign-language displays never affect the German Admin UI.
+  - `client/src/components/DisplayViewRenderer.tsx` & `pages/PlanDisplayPage.tsx`: Reusable display renderer with giant `current_item_focus` view, responsive `custom_sections` layout, and full 7-language symbol/UI localization.
+  - `client/src/pages/TemplatesSetupPage.tsx` & `AdminDashboard.tsx`: Activated **Tagesabläufe** big tile (`/admin/templates`) with template list, duplicate, guarded delete, atomic draft save bar, section tabs (*Chronologie*, *Plan-Infos*, *Sub-Chronologie*, *Spezial-Ansichten*), slot/sub-step authoring, and optional translations.
+  - `client/src/pages/DisplaysOverviewPage.tsx`: Display creation/rename/delete, Model A view/language/client/sub-step/layout/section controls, and collapsible per-template special-view overrides.
+  - `client/src/components/DisplayPreviewModal.tsx` & `pages/PlanningWizardPage.tsx`: Added hidden-by-default **Display-Vorschau** button on *Prüfen & Ausspielen* opening a scaled live preview modal with display tabs and simulated clock.
+- `server/src/phase4.test.ts` & `shared/src/displayTimeline.test.ts`: Automated `vitest` suite covering focus selection, sub-chronology merging, localization helpers, template CRUD/duplicate/live rollout/guards, display CRUD & Model A routing, 7-language projection, and wizard preview endpoint.
 
 ---
 
