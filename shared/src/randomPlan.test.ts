@@ -1,0 +1,387 @@
+import { describe, expect, it } from 'vitest';
+import {
+  getClientSlotAppointmentState,
+  hasClientEndedDayBeforeSlot,
+} from './appointmentOverlap.js';
+import { buildRandomizedDailyPlan } from './randomPlan.js';
+import {
+  SaveDailyPlanInputSchema,
+  type Duty,
+  type Person,
+  type SymbolItem,
+  type Template,
+} from './schemas.js';
+
+function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function makePerson(id: string, name: string, role: 'staff' | 'client'): Person {
+  return {
+    id,
+    name,
+    role,
+    photoUrl: null,
+    colorHex: role === 'staff' ? '#059669' : '#2563eb',
+    createdAt: '2026-11-01T00:00:00.000Z',
+  };
+}
+
+function makeSymbol(
+  id: string,
+  label: string,
+  category: string,
+  conceptKey: string | null = null
+): SymbolItem {
+  return {
+    id,
+    libraryId: 'lib-builtin',
+    label,
+    imageUrl: `/media/builtin/${id}.svg`,
+    category,
+    conceptKey,
+    validForDate: null,
+    tags: [],
+    synonyms: [],
+    translations: {},
+    customProps: {},
+  };
+}
+
+const SAMPLE_SYMBOLS: SymbolItem[] = [
+  makeSymbol('sym-breakfast', 'Frühstück', 'meals', 'meal:breakfast'),
+  makeSymbol('sym-lunch', 'Mittagessen', 'meals', 'meal:lunch'),
+  makeSymbol('sym-coffee-break', 'Tee-Zeit', 'meals', 'meal:teatime'),
+  makeSymbol('sym-walk', 'Spaziergang', 'activities', 'activity:walk'),
+  makeSymbol('sym-games', 'Gesellschaftsspiele', 'activities', 'activity:games'),
+  makeSymbol('sym-music', 'Musik & Singen', 'activities', 'activity:music'),
+  makeSymbol('sym-crafts', 'Basteln & Malen', 'activities', 'activity:crafts'),
+  makeSymbol('sym-food-pasta', 'Nudeln', 'food', 'food:pasta'),
+  makeSymbol('sym-food-soup', 'Suppe', 'food', 'food:soup'),
+  makeSymbol('sym-food-salad', 'Salat', 'food', 'food:salad'),
+  makeSymbol('sym-kitchen-duty', 'Küchendienst', 'duties', 'duty:kitchen'),
+  makeSymbol('sym-physio', 'Physiotherapie', 'therapy', 'therapy:physio'),
+  makeSymbol('sym-brush-teeth', 'Zähneputzen', 'hygiene', 'hygiene:brush-teeth'),
+];
+
+const SAMPLE_STAFF: Person[] = [
+  makePerson('staff-1', 'Anna', 'staff'),
+  makePerson('staff-2', 'Ben', 'staff'),
+  makePerson('staff-3', 'Clara', 'staff'),
+  makePerson('staff-4', 'David', 'staff'),
+];
+
+const SAMPLE_CLIENTS: Person[] = [
+  makePerson('client-1', 'Eva', 'client'),
+  makePerson('client-2', 'Felix', 'client'),
+  makePerson('client-3', 'Greta', 'client'),
+  makePerson('client-4', 'Hannes', 'client'),
+  makePerson('client-5', 'Ida', 'client'),
+  makePerson('client-6', 'Jonas', 'client'),
+];
+
+const SAMPLE_DUTIES: Duty[] = [
+  {
+    id: 'duty-kitchen',
+    name: 'Küchendienst',
+    nameTranslations: {},
+    symbolId: 'sym-kitchen-duty',
+    assigneeCount: 2,
+    excludedClientIds: ['client-2', 'client-3'],
+  },
+];
+
+const BASIC_TEMPLATE: Template = {
+  id: 'tpl-basic',
+  name: 'Basis-Tagesplan',
+  description: 'Standard',
+  enableSpecialAppointments: true,
+  slots: [
+    {
+      id: 'slot-morning',
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder: 1,
+      startTime: '08:30',
+      endTime: '09:30',
+      timeLabel: 'Morgen',
+      title: 'Frühstück',
+      slotType: 'meal',
+      fillMode: 'fixed',
+      fixedSymbolId: 'sym-breakfast',
+      dutyId: null,
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-forenoon',
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder: 2,
+      startTime: '10:00',
+      endTime: '12:00',
+      timeLabel: 'Vormittag',
+      title: 'Vormittags-Angebot',
+      slotType: 'activity_group',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-lunch',
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder: 3,
+      startTime: '12:30',
+      endTime: '13:30',
+      timeLabel: 'Mittag',
+      title: 'Mittagessen',
+      slotType: 'meal',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: 'sym-lunch',
+      dutyId: null,
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-afternoon',
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder: 4,
+      startTime: '14:00',
+      endTime: '16:00',
+      timeLabel: 'Nachmittag',
+      title: 'Nachmittags-Angebot',
+      slotType: 'activity_group_alt',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-teatime',
+      templateId: 'tpl-basic',
+      section: 'chronology',
+      sortOrder: 5,
+      startTime: '16:00',
+      endTime: '16:30',
+      timeLabel: 'Nachmittag',
+      title: 'Tee-Zeit',
+      slotType: 'meal',
+      fillMode: 'fixed',
+      fixedSymbolId: 'sym-coffee-break',
+      dutyId: null,
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-duty-kitchen',
+      templateId: 'tpl-basic',
+      section: 'plan_info',
+      sortOrder: 1,
+      startTime: null,
+      endTime: null,
+      timeLabel: null,
+      title: 'Küchendienst',
+      slotType: 'duty',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: 'sym-kitchen-duty',
+      dutyId: 'duty-kitchen',
+      targetClientIds: [],
+    },
+    {
+      id: 'slot-day-info',
+      templateId: 'tpl-basic',
+      section: 'plan_info',
+      sortOrder: 2,
+      startTime: null,
+      endTime: null,
+      timeLabel: null,
+      title: 'Tagesinfo',
+      slotType: 'simple_symbol',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+      targetClientIds: [],
+    },
+  ],
+};
+
+describe('buildRandomizedDailyPlan', () => {
+  it('produces a valid SaveDailyPlanInput with sensible defaults across all slot types', () => {
+    const plan = buildRandomizedDailyPlan({
+      templates: [BASIC_TEMPLATE],
+      people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+      symbols: SAMPLE_SYMBOLS,
+      duties: SAMPLE_DUTIES,
+      todayDate: '2026-11-30',
+      rng: createSeededRng(42),
+    });
+
+    const parsed = SaveDailyPlanInputSchema.parse(plan);
+    expect(parsed.status).toBe('published');
+    expect(parsed.templateId).toBe('tpl-basic');
+    expect(parsed.confirmResetOverrides).toBe(true);
+    expect(parsed.presentStaffIds.length).toBeGreaterThanOrEqual(2);
+    expect(parsed.presentClientIds.length).toBeGreaterThanOrEqual(4);
+
+    // Fixed meal slot preserves locked primary symbol and has no people
+    const breakfastCards = parsed.slotEntries['slot-morning'];
+    expect(breakfastCards).toHaveLength(1);
+    expect(breakfastCards[0].symbols).toEqual([{ symbolId: 'sym-breakfast', role: 'primary' }]);
+    expect(breakfastCards[0].staffIds).toEqual([]);
+    expect(breakfastCards[0].clientIds).toEqual([]);
+
+    // Prompt-daily meal slot has locked primary + 1..2 food symbols and no people
+    const lunchCards = parsed.slotEntries['slot-lunch'];
+    expect(lunchCards).toHaveLength(1);
+    expect(lunchCards[0].symbols[0]).toEqual({ symbolId: 'sym-lunch', role: 'primary' });
+    const foodRefs = lunchCards[0].symbols.filter((s) => s.role === 'food');
+    expect(foodRefs.length).toBeGreaterThanOrEqual(1);
+    expect(foodRefs.length).toBeLessThanOrEqual(2);
+    expect(lunchCards[0].staffIds).toEqual([]);
+    expect(lunchCards[0].clientIds).toEqual([]);
+
+    // activity_group_alt cards have both primary and distinct alternative symbols
+    const afternoonCards = parsed.slotEntries['slot-afternoon'];
+    expect(afternoonCards.length).toBeGreaterThanOrEqual(1);
+    for (const card of afternoonCards) {
+      const primary = card.symbols.find((s) => s.role === 'primary');
+      const alt = card.symbols.find((s) => s.role === 'alternative');
+      expect(primary).toBeDefined();
+      expect(alt).toBeDefined();
+      expect(alt?.symbolId).not.toBe(primary?.symbolId);
+    }
+
+    // simple_symbol slot has 1 primary symbol and no people
+    const dayInfoCards = parsed.slotEntries['slot-day-info'];
+    expect(dayInfoCards).toHaveLength(1);
+    expect(dayInfoCards[0].symbols).toHaveLength(1);
+    expect(dayInfoCards[0].staffIds).toEqual([]);
+    expect(dayInfoCards[0].clientIds).toEqual([]);
+  });
+
+  it('keeps the first client present when >= 4 clients exist and maintains sensible attendance counts', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const plan = buildRandomizedDailyPlan({
+        templates: [BASIC_TEMPLATE],
+        people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+        symbols: SAMPLE_SYMBOLS,
+        duties: SAMPLE_DUTIES,
+        rng: createSeededRng(seed),
+      });
+      expect(plan.presentClientIds).toContain('client-1');
+      expect(plan.presentStaffIds.length).toBeGreaterThanOrEqual(3);
+      expect(plan.presentClientIds.length).toBeGreaterThanOrEqual(
+        SAMPLE_CLIENTS.length - 1
+      );
+    }
+  });
+
+  it('respects duty excludedClientIds and assigneeCount', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const plan = buildRandomizedDailyPlan({
+        templates: [BASIC_TEMPLATE],
+        people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+        symbols: SAMPLE_SYMBOLS,
+        duties: SAMPLE_DUTIES,
+        rng: createSeededRng(seed),
+      });
+      const dutyCards = plan.slotEntries['slot-duty-kitchen'];
+      expect(dutyCards).toHaveLength(1);
+      expect(dutyCards[0].staffIds).toEqual([]);
+      expect(dutyCards[0].clientIds).toHaveLength(2);
+      expect(dutyCards[0].clientIds).not.toContain('client-2');
+      expect(dutyCards[0].clientIds).not.toContain('client-3');
+      expect(new Set(dutyCards[0].clientIds).size).toBe(2);
+    }
+  });
+
+  it('never assigns clients with endsDay or full-slot overlap to affected activity slots', () => {
+    const activitySlots = BASIC_TEMPLATE.slots.filter(
+      (s) => s.slotType === 'activity_group' || s.slotType === 'activity_group_alt'
+    );
+
+    for (let seed = 1; seed <= 40; seed++) {
+      const plan = buildRandomizedDailyPlan({
+        templates: [BASIC_TEMPLATE],
+        people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+        symbols: SAMPLE_SYMBOLS,
+        duties: SAMPLE_DUTIES,
+        rng: createSeededRng(seed),
+      });
+
+      for (const slot of activitySlots) {
+        const cards = plan.slotEntries[slot.id] ?? [];
+        for (const card of cards) {
+          for (const cid of card.clientIds) {
+            expect(
+              hasClientEndedDayBeforeSlot(slot, cid, plan.specialAppointments)
+            ).toBe(false);
+            expect(
+              getClientSlotAppointmentState(slot, cid, plan.specialAppointments)
+                .isFullOverlap
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('handles edge cases: 0 people, 1 staff / 1 client, custom templateId, and empty templates', () => {
+    // 0 people (unseeded DB)
+    const emptyPeoplePlan = buildRandomizedDailyPlan({
+      templates: [BASIC_TEMPLATE],
+      people: [],
+      symbols: SAMPLE_SYMBOLS,
+      duties: SAMPLE_DUTIES,
+      rng: createSeededRng(7),
+    });
+    expect(SaveDailyPlanInputSchema.parse(emptyPeoplePlan)).toBeDefined();
+    expect(emptyPeoplePlan.presentStaffIds).toEqual([]);
+    expect(emptyPeoplePlan.presentClientIds).toEqual([]);
+    expect(emptyPeoplePlan.specialAppointments).toEqual([]);
+
+    // 1 staff / 1 client
+    const tinyPlan = buildRandomizedDailyPlan({
+      templates: [BASIC_TEMPLATE],
+      people: [SAMPLE_STAFF[0], SAMPLE_CLIENTS[0]],
+      symbols: SAMPLE_SYMBOLS,
+      duties: SAMPLE_DUTIES,
+      rng: createSeededRng(9),
+    });
+    expect(SaveDailyPlanInputSchema.parse(tinyPlan)).toBeDefined();
+    expect(tinyPlan.presentStaffIds).toEqual(['staff-1']);
+    expect(tinyPlan.presentClientIds).toEqual(['client-1']);
+
+    // Custom templateId selection
+    const weekendTemplate: Template = {
+      ...BASIC_TEMPLATE,
+      id: 'tpl-weekend',
+      name: 'Wochenende',
+      enableSpecialAppointments: false,
+    };
+    const customTplPlan = buildRandomizedDailyPlan({
+      templates: [BASIC_TEMPLATE, weekendTemplate],
+      people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+      symbols: SAMPLE_SYMBOLS,
+      duties: SAMPLE_DUTIES,
+      templateId: 'tpl-weekend',
+      rng: createSeededRng(11),
+    });
+    expect(customTplPlan.templateId).toBe('tpl-weekend');
+    expect(customTplPlan.specialAppointments).toEqual([]);
+
+    // Empty templates throws
+    expect(() =>
+      buildRandomizedDailyPlan({
+        templates: [],
+        people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+        symbols: SAMPLE_SYMBOLS,
+        duties: SAMPLE_DUTIES,
+      })
+    ).toThrow('No templates available to generate a plan');
+  });
+});
