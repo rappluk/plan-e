@@ -1,17 +1,19 @@
-import type {
-  AssociationCard,
-  DailyPlan,
-  DailySubStepItem,
-  Display,
-  DisplayViewAssignment,
-  Person,
-  SymbolItem,
-  SymbolLibrary,
-  SymbolUsageStat,
-  Template,
-  TemplateSlot,
-  TemplateSlotSubStep,
-  TemplateView,
+import {
+  getDefaultViewConfig,
+  type AssociationCard,
+  type DailyPlan,
+  type DailySubStepItem,
+  type Display,
+  type DisplayViewAssignment,
+  type Person,
+  type SymbolItem,
+  type SymbolLibrary,
+  type SymbolUsageStat,
+  type Template,
+  type TemplateSlot,
+  type TemplateSlotSubStep,
+  type TemplateView,
+  type ViewType,
 } from '@plan-e/shared';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
@@ -174,6 +176,11 @@ export function listTemplates(db: AppDb): Template[] {
 }
 
 export function mapSlotRow(s: typeof templateSlotsTable.$inferSelect): TemplateSlot {
+  const subSteps = safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []).map((step) => ({
+    ...step,
+    labelTranslations: step.labelTranslations ?? {},
+    targetClientIds: step.targetClientIds ?? [],
+  }));
   return {
     id: s.id,
     templateId: s.templateId,
@@ -183,12 +190,13 @@ export function mapSlotRow(s: typeof templateSlotsTable.$inferSelect): TemplateS
     endTime: s.endTime,
     timeLabel: s.timeLabel,
     title: s.title,
+    titleTranslations: safeJsonParse<Record<string, string>>(s.titleTranslationsJson, {}),
     slotType: s.slotType as TemplateSlot['slotType'],
     fillMode: s.fillMode as TemplateSlot['fillMode'],
     fixedSymbolId: s.fixedSymbolId,
     dutyId: s.dutyId,
     targetClientIds: safeJsonParse<string[]>(s.targetClientIdsJson, []),
-    subSteps: safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []),
+    subSteps,
   };
 }
 
@@ -201,22 +209,55 @@ export function listViews(db: AppDb): TemplateView[] {
 }
 
 export function mapViewRow(v: typeof templateViewsTable.$inferSelect): TemplateView {
+  const viewType = v.viewType as ViewType;
+  const defaults = getDefaultViewConfig(viewType);
   const parsedCfg = safeJsonParse<Partial<TemplateView['config']>>(v.configJson, {});
   return {
     id: v.id,
     templateId: v.templateId,
     name: v.name,
-    viewType: v.viewType as TemplateView['viewType'],
+    viewType,
     targetClientId: v.targetClientId,
     isDefault: v.isDefault,
     config: {
-      includedSections: parsedCfg.includedSections ?? ['chronology', 'plan_info'],
-      showNowIndicator: parsedCfg.showNowIndicator ?? true,
-      colorMode: parsedCfg.colorMode ?? 'weekday',
-      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? 'full',
-      showSubSteps: parsedCfg.showSubSteps ?? false,
-      layoutMode: parsedCfg.layoutMode ?? 'standard',
+      includedSections: parsedCfg.includedSections ?? defaults.includedSections,
+      includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
+      focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
+      showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
+      colorMode: parsedCfg.colorMode ?? defaults.colorMode,
+      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
+      showSubSteps: parsedCfg.showSubSteps ?? defaults.showSubSteps,
+      layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
     },
+  };
+}
+
+export function mapDisplayRow(
+  d: typeof displaysTable.$inferSelect,
+  getOnlineCount?: (id: string) => number
+): Display {
+  const viewType = (d.viewType || 'group_overview') as ViewType;
+  const defaults = getDefaultViewConfig(viewType);
+  const parsedCfg = safeJsonParse<Partial<Display['viewConfig']>>(d.viewConfigJson, {});
+  return {
+    id: d.id,
+    name: d.name,
+    language: d.language || 'de',
+    viewType,
+    viewConfig: {
+      includedSections: parsedCfg.includedSections ?? defaults.includedSections,
+      includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
+      focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
+      showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
+      colorMode: parsedCfg.colorMode ?? defaults.colorMode,
+      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
+      showSubSteps: parsedCfg.showSubSteps ?? defaults.showSubSteps,
+      layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
+    },
+    targetClientId: d.targetClientId ?? null,
+    showSubStepsOverride: d.showSubStepsOverride ?? null,
+    activeOverrideViewId: d.activeOverrideViewId,
+    onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
   };
 }
 
@@ -225,12 +266,7 @@ export function listDisplays(db: AppDb, getOnlineCount?: (id: string) => number)
     .select()
     .from(displaysTable)
     .all()
-    .map((d) => ({
-      id: d.id,
-      name: d.name,
-      activeOverrideViewId: d.activeOverrideViewId,
-      onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
-    }));
+    .map((d) => mapDisplayRow(d, getOnlineCount));
 }
 
 export function listDisplayAssignments(db: AppDb): DisplayViewAssignment[] {

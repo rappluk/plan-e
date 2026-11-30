@@ -11,6 +11,7 @@ import {
 } from '../db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
 import {
+  displaysTable,
   displayViewAssignmentsTable,
   dutiesTable,
   dutyAssignmentsTable,
@@ -329,6 +330,7 @@ export async function seedRandomPeople(
       dbCtx.db.delete(peopleTable).run();
       // Clear stale client exclusions and display target-client bindings referencing deleted clients
       dbCtx.db.update(dutiesTable).set({ excludedClientIdsJson: '[]' }).run();
+      dbCtx.db.update(displaysTable).set({ targetClientId: null }).run();
       dbCtx.db.update(displayViewAssignmentsTable).set({ targetClientId: null }).run();
     }
 
@@ -342,6 +344,19 @@ export async function seedRandomPeople(
     }
 
     if (createdClients.length > 0) {
+      const clientDisp = dbCtx.db
+        .select()
+        .from(displaysTable)
+        .where(eq(displaysTable.id, DEFAULT_CLIENT_DISPLAY_ID))
+        .get();
+      if (clientDisp && !clientDisp.targetClientId) {
+        dbCtx.db
+          .update(displaysTable)
+          .set({ targetClientId: createdClients[0].id })
+          .where(eq(displaysTable.id, DEFAULT_CLIENT_DISPLAY_ID))
+          .run();
+      }
+
       const clientDispAssign = dbCtx.db
         .select()
         .from(displayViewAssignmentsTable)

@@ -1,3 +1,4 @@
+import { getDefaultViewConfig, type ViewType } from '@plan-e/shared';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import fs from 'node:fs';
@@ -55,9 +56,15 @@ CREATE TABLE IF NOT EXISTS symbol_usage_stats (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_symbol_usage_ctx ON symbol_usage_stats(symbol_id, context_key);
 
+CREATE TABLE IF NOT EXISTS app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS duties (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  name_translations_json TEXT NOT NULL DEFAULT '{}',
   symbol_id TEXT,
   assignee_count INTEGER NOT NULL DEFAULT 1,
   excluded_client_ids_json TEXT NOT NULL DEFAULT '[]'
@@ -87,6 +94,7 @@ CREATE TABLE IF NOT EXISTS template_slots (
   end_time TEXT,
   time_label TEXT,
   title TEXT NOT NULL,
+  title_translations_json TEXT NOT NULL DEFAULT '{}',
   slot_type TEXT NOT NULL,
   fill_mode TEXT NOT NULL DEFAULT 'prompt_daily',
   fixed_symbol_id TEXT,
@@ -108,6 +116,11 @@ CREATE TABLE IF NOT EXISTS template_views (
 CREATE TABLE IF NOT EXISTS displays (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'de',
+  view_type TEXT NOT NULL DEFAULT 'group_overview',
+  view_config_json TEXT NOT NULL DEFAULT '{}',
+  target_client_id TEXT,
+  show_sub_steps_override INTEGER,
   active_override_view_id TEXT
 );
 
@@ -221,6 +234,97 @@ export function createDatabase(dbPath: string): DatabaseContext {
     sqlite.exec(
       "ALTER TABLE daily_plans ADD COLUMN slot_sub_step_overrides_json TEXT NOT NULL DEFAULT '{}';"
     );
+  }
+
+  // Phase 4 idempotent column migrations for translations and Model A display configuration
+  const dutyCols = (
+    sqlite.prepare('PRAGMA table_info(duties)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!dutyCols.includes('name_translations_json')) {
+    sqlite.exec("ALTER TABLE duties ADD COLUMN name_translations_json TEXT NOT NULL DEFAULT '{}';");
+  }
+  if (!templateSlotCols.includes('title_translations_json')) {
+    sqlite.exec(
+      "ALTER TABLE template_slots ADD COLUMN title_translations_json TEXT NOT NULL DEFAULT '{}';"
+    );
+  }
+
+  const displayCols = (
+    sqlite.prepare('PRAGMA table_info(displays)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!displayCols.includes('language')) {
+    sqlite.exec("ALTER TABLE displays ADD COLUMN language TEXT NOT NULL DEFAULT 'de';");
+  }
+  if (!displayCols.includes('view_type')) {
+    sqlite.exec(
+      "ALTER TABLE displays ADD COLUMN view_type TEXT NOT NULL DEFAULT 'group_overview';"
+    );
+  }
+  if (!displayCols.includes('view_config_json')) {
+    sqlite.exec("ALTER TABLE displays ADD COLUMN view_config_json TEXT NOT NULL DEFAULT '{}';");
+  }
+  if (!displayCols.includes('target_client_id')) {
+    sqlite.exec('ALTER TABLE displays ADD COLUMN target_client_id TEXT;');
+  }
+  if (!displayCols.includes('show_sub_steps_override')) {
+    sqlite.exec('ALTER TABLE displays ADD COLUMN show_sub_steps_override INTEGER;');
+  }
+
+  // One-time backfill for displays created before Phase 4 (view_config_json = '{}')
+  const unconfiguredDisplays = sqlite
+    .prepare("SELECT id FROM displays WHERE view_config_json = '{}' OR view_config_json = ''")
+    .all() as Array<{ id: string }>;
+  for (const d of unconfiguredDisplays) {
+    const assignRow = sqlite
+      .prepare(
+        `SELECT dva.target_client_id, dva.show_sub_steps_override, tv.view_type, tv.config_json
+         FROM display_view_assignments dva
+         JOIN template_views tv ON tv.id = dva.view_id
+         WHERE dva.display_id = ?
+         LIMIT 1`
+      )
+      .get(d.id) as
+      | {
+          target_client_id: string | null;
+          show_sub_steps_override: number | null;
+          view_type: string;
+          config_json: string;
+        }
+      | undefined;
+
+    if (assignRow) {
+      const vt = (
+        ['group_overview', 'single_client', 'current_item_focus', 'custom_sections'].includes(
+          assignRow.view_type
+        )
+          ? assignRow.view_type
+          : 'group_overview'
+      ) as ViewType;
+      let parsedCfg: Record<string, unknown> = {};
+      try {
+        parsedCfg = JSON.parse(assignRow.config_json) as Record<string, unknown>;
+      } catch {
+        parsedCfg = {};
+      }
+      const mergedCfg = { ...getDefaultViewConfig(vt), ...parsedCfg };
+      sqlite
+        .prepare(
+          `UPDATE displays
+           SET view_type = ?, view_config_json = ?, target_client_id = ?, show_sub_steps_override = ?
+           WHERE id = ?`
+        )
+        .run(
+          vt,
+          JSON.stringify(mergedCfg),
+          assignRow.target_client_id ?? null,
+          assignRow.show_sub_steps_override ?? null,
+          d.id
+        );
+    } else {
+      sqlite
+        .prepare('UPDATE displays SET view_config_json = ? WHERE id = ?')
+        .run(JSON.stringify(getDefaultViewConfig('group_overview')), d.id);
+    }
   }
 
   const db = drizzle(sqlite, { schema });

@@ -1,8 +1,15 @@
 import {
   classifyAppointmentOverlap,
   hasClientEndedDayBeforeSlot,
+  mergeSingleClientSubChronology,
+  normalizeLanguageCode,
+  resolveLocalizedSymbolLabel,
+  resolveLocalizedText,
   type AssociationCard,
+  type DailyPlan,
+  type Display,
   type DisplayRenderPayload,
+  type Duty,
   type EmbeddedAppointment,
   type OverrideCanvasItem,
   type PersonRole,
@@ -13,6 +20,7 @@ import {
   type ResolvedPerson,
   type SymbolItem,
   type TemplateSlot,
+  type TemplateView,
 } from '@plan-e/shared';
 import { and, eq } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
@@ -30,6 +38,7 @@ import {
   listLibraries,
   listPeople,
   listTemplates,
+  mapDisplayRow,
   mapSymbolRow,
   mapViewRow,
   safeJsonParse,
@@ -37,7 +46,20 @@ import {
 
 export { classifyAppointmentOverlap };
 
-const UNKNOWN_PERSON_LABEL = 'Unbekannte Person';
+const UNKNOWN_PERSON_BY_LANG: Record<string, string> = {
+  de: 'Unbekannte Person',
+  en: 'Unknown person',
+  tr: 'Bilinmeyen kişi',
+  uk: 'Невідома особа',
+  ru: 'Неизвестный человек',
+  pl: 'Nieznana osoba',
+  fr: 'Personne inconnue',
+};
+
+function resolveUnknownPersonLabel(lang: string): string {
+  const norm = normalizeLanguageCode(lang);
+  return UNKNOWN_PERSON_BY_LANG[norm] ?? UNKNOWN_PERSON_BY_LANG[norm.split('-')[0]] ?? UNKNOWN_PERSON_BY_LANG.de;
+}
 
 export function buildDisplayPayload(
   db: AppDb,
@@ -53,11 +75,7 @@ export function buildDisplayPayload(
 
   if (!displayRow) return null;
 
-  const display = {
-    id: displayRow.id,
-    name: displayRow.name,
-    activeOverrideViewId: displayRow.activeOverrideViewId,
-  };
+  const display = mapDisplayRow(displayRow);
   const serverTimeIso = now.toISOString();
 
   // 1. Check active 2D Override for (date, displayId)
@@ -96,6 +114,20 @@ export function buildDisplayPayload(
     };
   }
 
+  return buildDisplayPayloadForPlan(db, display, plan, date, now);
+}
+
+export function buildDisplayPayloadForPlan(
+  db: AppDb,
+  display: Display,
+  plan: DailyPlan,
+  date = plan.date,
+  now = new Date()
+): DisplayRenderPayload {
+  const serverTimeIso = now.toISOString();
+  const lang = normalizeLanguageCode(display.language);
+  const unknownPersonLabel = resolveUnknownPersonLabel(lang);
+
   const templates = listTemplates(db);
   const template = templates.find((t) => t.id === plan.templateId);
   if (!template) {
@@ -107,7 +139,7 @@ export function buildDisplayPayload(
     };
   }
 
-  // 3. Resolve assigned TemplateView for this display
+  // 3. Resolve assigned TemplateView (optional per-template special view) or Model A Display base view
   const templateViews = db
     .select()
     .from(templateViewsTable)
@@ -115,7 +147,7 @@ export function buildDisplayPayload(
     .all()
     .map(mapViewRow);
 
-  let selectedView = display.activeOverrideViewId
+  let selectedView: TemplateView | undefined = display.activeOverrideViewId
     ? templateViews.find((v) => v.id === display.activeOverrideViewId)
     : undefined;
 
@@ -134,25 +166,28 @@ export function buildDisplayPayload(
     selectedView = templateViews.find((v) => v.id === assignment.viewId);
   }
 
+  const usingTemplateAssignmentView = Boolean(selectedView);
   if (!selectedView) {
-    selectedView = templateViews.find((v) => v.isDefault) ?? templateViews[0];
-  }
-
-  if (!selectedView) {
-    return {
-      mode: 'unplanned',
-      display,
-      date,
-      serverTimeIso,
+    selectedView = {
+      id: `display-base:${display.id}`,
+      templateId: template.id,
+      name: display.name,
+      viewType: display.viewType,
+      targetClientId: display.targetClientId,
+      isDefault: false,
+      config: display.viewConfig,
     };
   }
 
-  const effectiveTargetClientId =
-    assignment?.targetClientId ?? selectedView.targetClientId ?? null;
-  const effectiveShowSubSteps =
-    assignment?.showSubStepsOverride ?? selectedView.config.showSubSteps;
+  const effectiveTargetClientId = usingTemplateAssignmentView
+    ? (assignment?.targetClientId ?? display.targetClientId ?? selectedView.targetClientId ?? null)
+    : (display.targetClientId ?? null);
 
-  // 4. Build lookup maps (including DSGVO Unknown Person, Duties, & conceptKey priority swap)
+  const effectiveShowSubSteps = usingTemplateAssignmentView
+    ? (assignment?.showSubStepsOverride ?? display.showSubStepsOverride ?? selectedView.config.showSubSteps)
+    : (display.showSubStepsOverride ?? selectedView.config.showSubSteps);
+
+  // 4. Build lookup maps (DSGVO Unknown Person, Duties, & conceptKey priority swap)
   const peopleById = new Map(listPeople(db).map((p) => [p.id, p]));
   const dutiesById = new Map(listDuties(db).map((d) => [d.id, d]));
   const allSymbolRows = db.select().from(symbolsTable).all().map(mapSymbolRow);
@@ -199,7 +234,7 @@ export function buildDisplayPayload(
     if (found) return found;
     return {
       id: `deleted:${id}`,
-      name: UNKNOWN_PERSON_LABEL,
+      name: unknownPersonLabel,
       role: fallbackRole,
       photoUrl: null,
       colorHex: '#94a3b8',
@@ -218,6 +253,13 @@ export function buildDisplayPayload(
           : { role: ref.role, symbol: sym };
       })
       .filter((x): x is ProjectedSymbol => x !== null);
+
+  const localizeSlot = (slot: TemplateSlot, duty?: Duty): TemplateSlot => ({
+    ...slot,
+    title: duty
+      ? resolveLocalizedText(duty.name, duty.nameTranslations, lang)
+      : resolveLocalizedText(slot.title, slot.titleTranslations, lang),
+  });
 
   const sortedSpecialAppointments = plan.specialAppointments
     .slice()
@@ -338,12 +380,28 @@ export function buildDisplayPayload(
       if (targets.length > 0 && (!targetClientId || !targets.includes(targetClientId))) {
         continue;
       }
+      const rawSym = symbolsById.get(step.symbolId);
       const sym = resolveSymbolById(step.symbolId);
       if (!sym) continue;
+
+      const trimmedLabel = step.label?.trim();
+      const explicitTranslation =
+        lang !== 'de' && step.labelTranslations
+          ? resolveLocalizedText('', step.labelTranslations, lang)
+          : '';
+      let resolvedLabel: string;
+      if (explicitTranslation) {
+        resolvedLabel = explicitTranslation;
+      } else if (!trimmedLabel || (rawSym && trimmedLabel === rawSym.label)) {
+        resolvedLabel = resolveLocalizedSymbolLabel(sym, lang);
+      } else {
+        resolvedLabel = trimmedLabel;
+      }
+
       steps.push({
         id: step.id,
         symbol: sym,
-        label: step.label?.trim() || sym.label,
+        label: resolvedLabel,
         ...(step.durationLabel?.trim() ? { durationLabel: step.durationLabel.trim() } : {}),
         ...(step.attachDailyFood ? { attachDailyFood: true } : {}),
       });
@@ -351,7 +409,24 @@ export function buildDisplayPayload(
     return steps;
   };
 
-  if (selectedView.viewType === 'single_client') {
+  const includedSlotIds = selectedView.config.includedSlotIds ?? [];
+  const focusSlotId = selectedView.config.focusSlotId ?? null;
+
+  const isSlotIncludedByView = (slot: TemplateSlot): boolean => {
+    if (selectedView!.viewType === 'current_item_focus' && focusSlotId) {
+      return slot.id === focusSlotId || selectedView!.config.includedSections.includes(slot.section);
+    }
+    if (includedSlotIds.length > 0) {
+      return includedSlotIds.includes(slot.id);
+    }
+    return selectedView!.config.includedSections.includes(slot.section);
+  };
+
+  const shouldUseClientFilter =
+    selectedView.viewType === 'single_client' ||
+    (selectedView.viewType === 'current_item_focus' && effectiveTargetClientId !== null);
+
+  if (shouldUseClientFilter) {
     const targetPerson = effectiveTargetClientId
       ? peopleById.get(effectiveTargetClientId)
       : undefined;
@@ -425,7 +500,7 @@ export function buildDisplayPayload(
     const singleClientSlots: ProjectedSlot[] = [];
 
     for (const slot of template.slots) {
-      if (!selectedView.config.includedSections.includes(slot.section)) continue;
+      if (!isSlotIncludedByView(slot)) continue;
       if (
         slot.targetClientIds.length > 0 &&
         !slot.targetClientIds.includes(effectiveTargetClientId)
@@ -463,7 +538,7 @@ export function buildDisplayPayload(
 
       if (slot.slotType === 'duty') {
         const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-        const effectiveSlot = duty ? { ...slot, title: duty.name } : slot;
+        const effectiveSlot = localizeSlot(slot, duty);
         const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
 
         const matchingCards = rawCards.filter((c) =>
@@ -501,6 +576,8 @@ export function buildDisplayPayload(
         continue;
       }
 
+      const localizedSlot = localizeSlot(slot);
+
       if (slot.slotType === 'meal') {
         const anchorId =
           slot.fixedSymbolId ??
@@ -520,7 +597,7 @@ export function buildDisplayPayload(
           label: rawCards[0]?.label,
         };
         singleClientSlots.push({
-          slot,
+          slot: localizedSlot,
           cards: [mealCard, ...fullApptCards],
           subSteps,
         });
@@ -549,7 +626,7 @@ export function buildDisplayPayload(
           }))
           .filter((c) => c.symbols.length > 0 || Boolean(c.label?.trim()));
         singleClientSlots.push({
-          slot,
+          slot: localizedSlot,
           cards: [...simpleCards, ...fullApptCards],
           subSteps,
         });
@@ -574,12 +651,14 @@ export function buildDisplayPayload(
 
       const combinedCards = [...clientGroupCards, ...fullApptCards];
       singleClientSlots.push({
-        slot,
+        slot: localizedSlot,
         cards: combinedCards,
         subSteps,
         ...(combinedCards.length === 0 ? { isFreeTime: true } : {}),
       });
     }
+
+    const mergedClientSlots = mergeSingleClientSubChronology(singleClientSlots);
 
     return {
       mode: 'structured',
@@ -589,7 +668,7 @@ export function buildDisplayPayload(
       templateName: template.name,
       presentClients,
       presentStaff,
-      slots: singleClientSlots,
+      slots: mergedClientSlots,
       specialAppointments: clientAppointments.map((a) =>
         projectCardWithoutTargetClient(a, true)
       ),
@@ -602,8 +681,8 @@ export function buildDisplayPayload(
     };
   }
 
-  const projectedSlots: ProjectedSlot[] = template.slots
-    .filter((slot) => selectedView.config.includedSections.includes(slot.section))
+  const rawProjectedSlots: ProjectedSlot[] = template.slots
+    .filter((slot) => isSlotIncludedByView(slot))
     .map((slot) => {
       const rawCards = plan.slotEntries[slot.id] ?? [];
       const embeddedPairs = new Set<string>();
@@ -640,7 +719,7 @@ export function buildDisplayPayload(
             )
           : [];
         return {
-          slot,
+          slot: localizeSlot(slot),
           cards: [mealCard, ...apptExtras],
           subSteps,
         };
@@ -648,7 +727,7 @@ export function buildDisplayPayload(
 
       if (slot.slotType === 'duty') {
         const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-        const effectiveSlot = duty ? { ...slot, title: duty.name } : slot;
+        const effectiveSlot = localizeSlot(slot, duty);
         const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
 
         const dutyCards: ProjectedCard[] = rawCards.map((c) => {
@@ -708,7 +787,7 @@ export function buildDisplayPayload(
           : [];
 
         return {
-          slot,
+          slot: localizeSlot(slot),
           cards: [...simpleCards, ...apptExtras],
           subSteps,
         };
@@ -750,11 +829,26 @@ export function buildDisplayPayload(
         : [];
 
       return {
-        slot,
+        slot: localizeSlot(slot),
         cards: [...projectedRegular, ...apptExtras],
         subSteps,
       };
     });
+
+  // Sort chronology & sub_chronology together chronologically when sub_chronology is included
+  const chronoGroup = rawProjectedSlots
+    .filter((s) => s.slot.section !== 'plan_info')
+    .sort((a, b) => {
+      if (a.slot.startTime && b.slot.startTime) {
+        const diff = a.slot.startTime.localeCompare(b.slot.startTime);
+        if (diff !== 0) return diff;
+      } else if (Boolean(a.slot.startTime) !== Boolean(b.slot.startTime)) {
+        return a.slot.startTime ? -1 : 1;
+      }
+      return a.slot.sortOrder - b.slot.sortOrder;
+    });
+  const planInfoGroup = rawProjectedSlots.filter((s) => s.slot.section === 'plan_info');
+  const projectedSlots = [...chronoGroup, ...planInfoGroup];
 
   return {
     mode: 'structured',

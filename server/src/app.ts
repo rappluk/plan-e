@@ -14,6 +14,7 @@ import { registerDisplayRoutes } from './routes/displays.js';
 import { registerDutyRoutes } from './routes/duties.js';
 import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
 import { registerPeopleRoutes } from './routes/people.js';
+import { registerTemplateRoutes } from './routes/templates.js';
 import { listDuties, syncDutyAssignmentsForPlan } from './services/dutyService.js';
 import { buildDisplayPayload } from './services/projectionService.js';
 import {
@@ -101,6 +102,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
   registerDutyRoutes(app, dbCtx, hub);
   registerDisplayRoutes(app, dbCtx, hub);
+  registerTemplateRoutes(app, dbCtx, hub);
 
   // Daily Plan endpoints
   app.get<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {

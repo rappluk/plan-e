@@ -52,9 +52,15 @@ export const symbolUsageStatsTable = sqliteTable(
   ]
 );
 
+export const appMetaTable = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 export const dutiesTable = sqliteTable('duties', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  nameTranslationsJson: text('name_translations_json').notNull().default('{}'),
   symbolId: text('symbol_id'),
   assigneeCount: integer('assignee_count').notNull().default(1),
   excludedClientIdsJson: text('excluded_client_ids_json').notNull().default('[]'),
@@ -97,6 +103,7 @@ export const templateSlotsTable = sqliteTable('template_slots', {
   endTime: text('end_time'),
   timeLabel: text('time_label'),
   title: text('title').notNull(),
+  titleTranslationsJson: text('title_translations_json').notNull().default('{}'),
   slotType: text('slot_type').notNull(),
   fillMode: text('fill_mode').notNull().default('prompt_daily'),
   fixedSymbolId: text('fixed_symbol_id'),
@@ -111,7 +118,7 @@ export const templateViewsTable = sqliteTable('template_views', {
     .notNull()
     .references(() => templatesTable.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  viewType: text('view_type').notNull(), // 'group_overview' | 'single_client' | 'custom_sections'
+  viewType: text('view_type').notNull(), // 'group_overview' | 'single_client' | 'current_item_focus' | 'custom_sections'
   targetClientId: text('target_client_id'),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
   configJson: text('config_json').notNull().default('{}'),
@@ -120,6 +127,11 @@ export const templateViewsTable = sqliteTable('template_views', {
 export const displaysTable = sqliteTable('displays', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  language: text('language').notNull().default('de'),
+  viewType: text('view_type').notNull().default('group_overview'),
+  viewConfigJson: text('view_config_json').notNull().default('{}'),
+  targetClientId: text('target_client_id'),
+  showSubStepsOverride: integer('show_sub_steps_override', { mode: 'boolean' }),
   activeOverrideViewId: text('active_override_view_id'),
 });
 

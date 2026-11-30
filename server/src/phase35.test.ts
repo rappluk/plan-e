@@ -8,6 +8,7 @@ import {
   DEFAULT_CLIENT_DISPLAY_ID,
   DEFAULT_CLIENT_VIEW_ID,
   DEFAULT_DISPLAY_ID,
+  DEFAULT_FOCUS_DISPLAY_ID,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VIEW_ID,
 } from './db/bootstrap.js';
@@ -35,13 +36,14 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     return res;
   }
 
-  it('bootstraps 2 displays, 2 views, fixed breakfast/teatime, lunch sub-steps, and new SVG icons', async () => {
+  it('bootstraps 3 displays, 2 views, fixed breakfast/teatime, lunch sub-steps, and new SVG icons', async () => {
     const { app } = await createTestApp();
 
     const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
     expect(boot.displays.map((d) => d.id)).toEqual([
       DEFAULT_DISPLAY_ID,
       DEFAULT_CLIENT_DISPLAY_ID,
+      DEFAULT_FOCUS_DISPLAY_ID,
     ]);
     expect(boot.views.map((v) => v.id)).toEqual([
       DEFAULT_VIEW_ID,

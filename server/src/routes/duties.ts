@@ -37,6 +37,7 @@ export function registerDutyRoutes(
       .values({
         id,
         name: parsed.data.name,
+        nameTranslationsJson: JSON.stringify(parsed.data.nameTranslations ?? {}),
         symbolId: parsed.data.symbolId,
         assigneeCount: parsed.data.assigneeCount,
         excludedClientIdsJson: JSON.stringify(parsed.data.excludedClientIds),
@@ -59,6 +60,9 @@ export function registerDutyRoutes(
 
     const updates: Partial<typeof dutiesTable.$inferInsert> = {};
     if (parsed.data.name !== undefined) updates.name = parsed.data.name;
+    if (parsed.data.nameTranslations !== undefined) {
+      updates.nameTranslationsJson = JSON.stringify(parsed.data.nameTranslations);
+    }
     if (parsed.data.symbolId !== undefined) updates.symbolId = parsed.data.symbolId;
     if (parsed.data.assigneeCount !== undefined) {
       updates.assigneeCount = parsed.data.assigneeCount;
