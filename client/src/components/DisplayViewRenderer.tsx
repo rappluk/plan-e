@@ -24,8 +24,9 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { createDisplayTranslator } from '../i18n/displayLocales';
+import { AutoFitContainer } from './AutoFitContainer';
 import { PersonAvatar } from './PersonAvatar';
 
 const WEEKDAY_COLORS: Record<number, { bannerBg: string; border: string }> = {
@@ -758,18 +759,30 @@ export function DisplayViewRenderer({
 
   const isViewportFit = isLunchRoomTvView || isFocusView;
 
+  const fitCounterRef = useRef(0);
+  const fitKey = useMemo(() => {
+    fitCounterRef.current += 1;
+    const mode = payload?.mode ?? 'none';
+    const displayId = payload?.display.id ?? fallbackDisplayId;
+    const viewType = payload?.mode === 'structured' ? payload.view.viewType : 'unplanned';
+    const layoutMode =
+      payload?.mode === 'structured' ? payload.view.config.layoutMode : 'default';
+    const slotCount = payload?.mode === 'structured' ? payload.slots.length : 0;
+    const apptCount =
+      payload?.mode === 'structured' ? payload.specialAppointments.length : 0;
+    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${nowMins}`;
+  }, [payload, fallbackDisplayId, displayLang, nowMins]);
+
   return (
     <div
-      className={`select-none bg-slate-100 text-slate-900 ${
+      className={`flex flex-col overflow-hidden select-none bg-slate-100 text-slate-900 ${
         isPreview
-          ? 'flex h-full min-h-0 flex-col overflow-y-auto'
-          : isViewportFit
-            ? 'flex min-h-screen flex-col lg:h-dvh lg:overflow-hidden'
-            : 'min-h-screen'
+          ? 'h-full w-full min-h-0'
+          : 'fixed inset-0 h-dvh w-screen'
       }`}
     >
       <header
-        className={`${weekdayTheme.bannerBg} shrink-0 text-white shadow-md ${
+        className={`${weekdayTheme.bannerBg} shrink-0 overflow-hidden text-white shadow-md ${
           isViewportFit ? 'px-4 py-3' : 'px-4 py-4 sm:px-5'
         }`}
       >
@@ -829,50 +842,45 @@ export function DisplayViewRenderer({
         </div>
       </header>
 
-      <main
-        className={
-          isViewportFit
-            ? 'flex w-full flex-1 flex-col p-3 sm:p-4 lg:min-h-0 lg:overflow-hidden'
-            : 'w-full flex-1 p-3 sm:p-4'
-        }
-      >
-        {(!payload || payload.mode === 'unplanned') && (
-          <div className="mt-16 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-16 text-center shadow-sm">
-            <Clock className="mb-4 h-16 w-16 text-slate-400" />
-            <h2 className="text-3xl font-extrabold text-slate-800">{dt('waitingTitle')}</h2>
-            <p className="mt-2 max-w-lg text-lg text-slate-500">{dt('waitingSubtitle')}</p>
-          </div>
-        )}
+      <main className="relative min-h-0 w-full flex-1 overflow-hidden">
+        <AutoFitContainer className="p-3 sm:p-4" fitKey={fitKey}>
+          {(!payload || payload.mode === 'unplanned') && (
+            <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-16 text-center shadow-sm">
+              <Clock className="mb-4 h-16 w-16 text-slate-400" />
+              <h2 className="text-3xl font-extrabold text-slate-800">{dt('waitingTitle')}</h2>
+              <p className="mt-2 max-w-lg text-lg text-slate-500">{dt('waitingSubtitle')}</p>
+            </div>
+          )}
 
-        {/* 0. CURRENT / NEXT ITEM FOCUS DETAIL VIEW */}
-        {payload?.mode === 'structured' && isFocusView && (() => {
-          if (payload.targetClientMissing) {
-            return (
-              <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
-                <Users className="mb-4 h-16 w-16 text-blue-500" />
-                <h2 className="text-3xl font-black text-slate-900">
-                  {dt('clientMissingTitle')}
-                </h2>
-                <p className="mt-2 max-w-md text-lg text-slate-500">
-                  {dt('clientMissingSubtitle')}
-                </p>
-              </div>
-            );
-          }
+          {/* 0. CURRENT / NEXT ITEM FOCUS DETAIL VIEW */}
+          {payload?.mode === 'structured' && isFocusView && (() => {
+            if (payload.targetClientMissing) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
+                  <Users className="mb-4 h-16 w-16 text-blue-500" />
+                  <h2 className="text-3xl font-black text-slate-900">
+                    {dt('clientMissingTitle')}
+                  </h2>
+                  <p className="mt-2 max-w-md text-lg text-slate-500">
+                    {dt('clientMissingSubtitle')}
+                  </p>
+                </div>
+              );
+            }
 
-          if (payload.targetClientAbsent) {
-            return (
-              <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
-                <Coffee className="mb-4 h-16 w-16 text-slate-400" />
-                <h2 className="text-3xl font-black text-slate-900">
-                  {dt('clientAbsentTitle')}
-                </h2>
-                <p className="mt-2 max-w-md text-lg text-slate-500">
-                  {dt('clientAbsentSubtitle', { name: payload.targetClient?.name ?? '' })}
-                </p>
-              </div>
-            );
-          }
+            if (payload.targetClientAbsent) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
+                  <Coffee className="mb-4 h-16 w-16 text-slate-400" />
+                  <h2 className="text-3xl font-black text-slate-900">
+                    {dt('clientAbsentTitle')}
+                  </h2>
+                  <p className="mt-2 max-w-md text-lg text-slate-500">
+                    {dt('clientAbsentSubtitle', { name: payload.targetClient?.name ?? '' })}
+                  </p>
+                </div>
+              );
+            }
 
           const chronologySlots = payload.slots.filter(
             (s) => s.slot.section !== 'plan_info'
@@ -989,7 +997,7 @@ export function DisplayViewRenderer({
                   </div>
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                <div className="flex-1">
                   {renderSlotContent(focalSlot, {
                     focusLayout: true,
                     clientBandLabel: payload.targetClient
@@ -1041,21 +1049,21 @@ export function DisplayViewRenderer({
             ? isCompactTvSlot(tvWindow.secondarySlot)
             : false;
 
-          let primarySizeClass = 'flex-1 min-h-0';
-          let secondarySizeClass = 'flex-[2] min-h-0';
+          let primarySizeClass = 'flex-1';
+          let secondarySizeClass = 'flex-[2]';
           if (tvWindow.primarySlot && tvWindow.secondarySlot) {
             if (primaryCompact && !secondaryCompact) {
               primarySizeClass = 'shrink-0';
-              secondarySizeClass = 'flex-1 min-h-0';
+              secondarySizeClass = 'flex-1';
             } else if (!primaryCompact && secondaryCompact) {
-              primarySizeClass = 'flex-1 min-h-0';
+              primarySizeClass = 'flex-1';
               secondarySizeClass = 'shrink-0';
             } else if (primaryCompact && secondaryCompact) {
               primarySizeClass = 'shrink-0';
               secondarySizeClass = 'shrink-0';
             } else {
-              primarySizeClass = 'flex-[3] min-h-0';
-              secondarySizeClass = 'flex-[2] min-h-0';
+              primarySizeClass = 'flex-[3]';
+              secondarySizeClass = 'flex-[2]';
             }
           } else if (tvWindow.primarySlot && primaryCompact) {
             primarySizeClass = 'shrink-0';
@@ -1077,7 +1085,7 @@ export function DisplayViewRenderer({
             return (
               <section
                 key={`${kind}-${projSlot.slot.id}`}
-                className={`flex min-h-0 flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
+                className={`flex flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
                   isNow
                     ? `${weekdayTheme.border} ring-4 ring-amber-300 shadow-lg`
                     : 'border-slate-300 shadow-xs'
@@ -1113,11 +1121,7 @@ export function DisplayViewRenderer({
                   </span>
                 </div>
 
-                <div
-                  className={
-                    sizeClass === 'shrink-0' ? '' : 'min-h-0 flex-1 overflow-y-auto pr-1'
-                  }
-                >
+                <div className={sizeClass === 'shrink-0' ? '' : 'flex-1'}>
                   {renderSlotContent(projSlot, {
                     compact: !isNow,
                     tvLayout: true,
@@ -1131,8 +1135,8 @@ export function DisplayViewRenderer({
             <div
               className={
                 planInfoSlots.length > 0
-                  ? 'grid h-full min-h-0 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]'
-                  : 'flex h-full min-h-0 flex-col'
+                  ? 'grid h-full gap-5 md:grid-cols-[minmax(0,1fr)_260px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]'
+                  : 'flex h-full flex-col'
               }
             >
               <div className="flex h-full min-h-0 flex-col gap-4">
@@ -1212,7 +1216,7 @@ export function DisplayViewRenderer({
               </div>
 
               {planInfoSlots.length > 0 && (
-                <aside className="flex h-full min-h-0 flex-col gap-4 lg:overflow-y-auto">
+                <aside className="flex flex-col gap-4">
                   {planInfoSlots.map((slot) => renderPlanInfoSlot(slot, true))}
                 </aside>
               )}
@@ -1224,7 +1228,7 @@ export function DisplayViewRenderer({
         {payload?.mode === 'structured' && isSingleClientView && (() => {
           if (payload.targetClientMissing) {
             return (
-              <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
+              <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
                 <Users className="mb-4 h-16 w-16 text-blue-500" />
                 <h2 className="text-3xl font-black text-slate-900">
                   {dt('clientMissingTitle')}
@@ -1238,7 +1242,7 @@ export function DisplayViewRenderer({
 
           if (payload.targetClientAbsent) {
             return (
-              <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
+              <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
                 <Coffee className="mb-4 h-16 w-16 text-slate-400" />
                 <h2 className="text-3xl font-black text-slate-900">
                   {dt('clientAbsentTitle')}
@@ -1499,7 +1503,7 @@ export function DisplayViewRenderer({
 
             if (timelineItems.length === 0 && planInfoSlots.length === 0) {
               return (
-                <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
+                <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-12 text-center shadow-sm">
                   <Clock className="mb-4 h-14 w-14 text-slate-400" />
                   <h2 className="text-2xl font-black text-slate-800">
                     {dt('customSectionsEmpty')}
@@ -1614,6 +1618,7 @@ export function DisplayViewRenderer({
               </div>
             );
           })()}
+        </AutoFitContainer>
       </main>
     </div>
   );

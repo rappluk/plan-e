@@ -196,7 +196,7 @@ export function DisplayPreviewModal({
           ) : (
             <div
               className={`mx-auto overflow-hidden rounded-3xl border-4 border-slate-800 bg-slate-100 shadow-xl ${
-                isPortrait ? 'h-[70vh] max-w-[460px]' : 'aspect-video w-full'
+                isPortrait ? 'h-[70vh] aspect-[9/16] max-w-[460px]' : 'aspect-video w-full'
               }`}
             >
               <DisplayViewRenderer
