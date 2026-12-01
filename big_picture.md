@@ -26,7 +26,7 @@ Auf den Plan-Displays wie auch in der Verwaltungsoberfläche stehen **Bilder, Pi
 
 Mitarbeiter und Klienten werden in der gesamten Oberfläche konsequent getrennt dargestellt und verwaltet:
 - **Getrennte Erstellungsmasken:** Mitarbeiter und Klienten werden über eigene Masken angelegt und gepflegt.
-- **Visuelle Unterscheidbarkeit:** Rahmenfarbe und -form sind fest für den Personentyp reserviert (Mitarbeiter in grünem, abgerundetem Quadrat-Rahmen; Klienten in blauem, rundem Rahmen) – niemals zufällig pro Person vergeben. Personen-Kacheln zeigen ausschließlich das Porträt/Initialen und den Namen, ohne zusätzliche Rollen-, Funktions- oder Zimmer-Untertitel oder Badges.
+- **Visuelle Unterscheidbarkeit:** Rahmenfarbe und -form sind fest für den Personentyp reserviert (Mitarbeiter in grünem, abgerundetem Quadrat-Rahmen; Klienten in blauem, rundem Rahmen) – niemals zufällig pro Person vergeben. Personen-Kacheln zeigen ausschließlich das Porträt/Initialen und den Namen, ohne zusätzliche Rollen-, Funktions- oder Zimmer-Untertitel oder Badges. Auf den schreibgeschützten Plan-Displays werden Aktivitätsgruppen eines Slots **nebeneinander in einer horizontalen Reihe** dargestellt; jede Gruppenkarte folgt einem klaren, zentrierten **3-Zeilen-Aufbau** ohne überflüssige Text-Überschriften (wie *„Begleitung“* oder *„Teilnehmer“*) und ohne innere Farbcontainer: **1. Zeile oben: Mitarbeiter**, **2. Zeile Mitte: kompakte Aktivitätssymbol-Kachel(n)**, **3. Zeile unten: Klienten** (samt etwaiger überlappender Einzeltermine direkt unter dem jeweiligen Klienten).
 - **Getrennte Pools & Ablagefelder:** Bei der Anwesenheitsabfrage erscheinen Mitarbeiter und Klienten stets in eigenen Pools; beim Plan-Stecken gibt es oben einen eigenen Klienten-Pool zum Ziehen, während anwesende Mitarbeiter direkt in die `n` vorbefüllten nebeneinanderstehenden Gruppen gesteckt werden (und per Drag & Drop oder über eine visuelle Plus-Karte zusätzlich mehreren Gruppen zugeordnet werden können). Auf jeder Personen-Zuordnungskarte gibt es oben ein eigenes Feld für Mitarbeiter (Begleitung) und darunter ein eigenes Feld für Klienten (Teilnehmer), jeweils mit einer direkten Plus-Karte zum Hinzufügen weiterer Personen. Beim Ziehen per Drag & Drop kann eine Person überall auf der gesamten Gruppenkarte abgelegt werden (sie landet automatisch im passenden grünen bzw. blauen Bereich) oder auf die rechte `+`-Fläche gezogen werden, um automatisch eine neue Gruppe mit dieser Person zu erstellen.
 - **Geplante Medienerweiterung (Foto-Upload):** Für Personenfotos (z. B. direkt mit dem Tablet aufgenommen) ist als zukünftige Erweiterung ein interaktiver quadratischer Gesichtszuschnitt (Pan/Zoom) inkl. automatischer Verkleinerung auf `512×512` vorgesehen.
 
@@ -66,7 +66,7 @@ Diese können sehr verschieden sein:
 
 - **Aktivitäten-Zuordnung mit Alternative**
 
-    äquivalent zu oben, mit einer zusätzlichen Alternative bei Regen, etc. Primäraktivität und Alternative werden auf dem Display **nebeneinander** dargestellt, sodass kein manuelles Umschalten im Tagesverlauf nötig ist.
+    äquivalent zu oben, mit einer zusätzlichen Alternative bei Regen, etc. Primäraktivität und Alternative werden auf dem Display als zwei kompakte Symbolkacheln mit einem kleinen Regenwolken-Icon dazwischen **nebeneinander** in der mittleren Aktivitätszeile dargestellt, sodass kein manuelles Umschalten im Tagesverlauf nötig ist.
 
 - **Dienst-Zuweisung** (z.B. Küchendienst)
 
