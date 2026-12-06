@@ -311,7 +311,8 @@ export function LibrariesSetupPage() {
   return (
     <div className="min-h-screen bg-indigo-50/30">
       <AdminHeader
-        backTo="/admin"
+        backTo="/admin/system"
+        backLabel={t('dashboard.backToAdminArea')}
         title={t('libraries.pageTitle')}
         subtitle={t('libraries.pageSubtitle')}
       />

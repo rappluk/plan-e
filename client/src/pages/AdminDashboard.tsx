@@ -8,13 +8,9 @@ import {
   CalendarClock,
   Check,
   ChevronRight,
-  ClipboardCheck,
   Dices,
-  Images,
-  ListTodo,
-  Monitor,
   RotateCcw,
-  UserCheck,
+  SlidersHorizontal,
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -112,7 +108,6 @@ export function AdminDashboard() {
   const formattedTodayDate = formatLocalizedDate(data.todayDate, i18n.language);
   const staffCount = data.people.filter((p) => p.role === 'staff').length;
   const clientCount = data.people.filter((p) => p.role === 'client').length;
-  const onlineDisplays = data.displays.filter((d) => (d.onlineCount ?? 0) > 0).length;
   const enabledLibrariesCount = data.libraries.filter((l) => l.enabled).length;
 
   return (
@@ -268,142 +263,68 @@ export function AdminDashboard() {
             )}
           </div>
 
-          {/* Staff (Mitarbeiter) Tile - Emerald */}
+          {/* Sub-menu 1: Personen und Dienste verwalten */}
           <Link
-            to="/admin/staff"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-emerald-500 bg-emerald-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-emerald-50 hover:shadow-md"
+            to="/admin/people-duties"
+            className="group flex items-start justify-between gap-5 rounded-3xl border-2 border-slate-200 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-50/30 hover:shadow-md"
           >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm">
-                <UserCheck className="h-11 w-11" />
+            <div className="flex items-start gap-5">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-600/10 text-emerald-700 transition group-hover:bg-emerald-600 group-hover:text-white">
+                <Users className="h-9 w-9" />
               </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-emerald-200/80 px-3 py-0.5 text-xs font-extrabold text-emerald-950">
-                  {t('dashboard.countStaff', { count: staffCount })}
-                </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.staffTileTitle')}
-                </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.staffTileDesc')}</p>
-              </div>
-            </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-emerald-700 transition group-hover:translate-x-1" />
-          </Link>
-
-          {/* Clients (Klienten) Tile - Blue */}
-          <Link
-            to="/admin/clients"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-blue-500 bg-sky-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-sky-50 hover:shadow-md"
-          >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
-                <Users className="h-11 w-11" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-blue-200/80 px-3 py-0.5 text-xs font-extrabold text-blue-950">
-                  {t('dashboard.countClients', { count: clientCount })}
-                </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.clientsTileTitle')}
-                </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.clientsTileDesc')}</p>
-              </div>
-            </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-blue-700 transition group-hover:translate-x-1" />
-          </Link>
-
-          {/* Symbol Libraries Tile */}
-          <Link
-            to="/admin/libraries"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-indigo-400 bg-indigo-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-indigo-50 hover:shadow-md"
-          >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-sm">
-                <Images className="h-11 w-11" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-indigo-200/80 px-3 py-0.5 text-xs font-extrabold text-indigo-950">
-                  {t('dashboard.countLibraries', {
-                    enabled: enabledLibrariesCount,
-                    symbols: data.symbols.length,
+              <div className="space-y-1.5">
+                <span className="inline-block rounded-full bg-slate-100 px-3 py-0.5 text-xs font-extrabold text-slate-700">
+                  {t('dashboard.peopleDutiesSummary', {
+                    staff: staffCount,
+                    clients: clientCount,
+                    duties: data.duties.length,
                   })}
                 </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.librariesTile')}
+                <h3 className="text-xl font-black text-slate-900">
+                  {t('dashboard.peopleDutiesMenuTitle')}
                 </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.librariesTileDesc')}</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  {t('dashboard.peopleDutiesMenuSubtitleBefore')}
+                  <strong className="font-extrabold text-slate-900">
+                    {t('dashboard.peopleDutiesMenuSubtitleBold')}
+                  </strong>
+                  {t('dashboard.peopleDutiesMenuSubtitleAfter')}
+                </p>
               </div>
             </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-indigo-700 transition group-hover:translate-x-1" />
+            <ChevronRight className="mt-1 h-7 w-7 shrink-0 text-slate-400 transition group-hover:translate-x-1 group-hover:text-emerald-700" />
           </Link>
 
-          {/* Duties (Dienste) Tile - Teal */}
+          {/* Sub-menu 2: Administratorbereich */}
           <Link
-            to="/admin/duties"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-teal-500 bg-teal-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-teal-50 hover:shadow-md"
+            to="/admin/system"
+            className="group flex items-start justify-between gap-5 rounded-3xl border-2 border-slate-200 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-400 hover:bg-slate-50/70 hover:shadow-md"
           >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm">
-                <ClipboardCheck className="h-11 w-11" />
+            <div className="flex items-start gap-5">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-900/10 text-slate-700 transition group-hover:bg-slate-900 group-hover:text-white">
+                <SlidersHorizontal className="h-9 w-9" />
               </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-teal-200/80 px-3 py-0.5 text-xs font-extrabold text-teal-950">
-                  {t('dashboard.countDuties', { count: data.duties.length })}
-                </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.dutiesTileTitle')}
-                </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.dutiesTileDesc')}</p>
-              </div>
-            </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-teal-700 transition group-hover:translate-x-1" />
-          </Link>
-
-          {/* Templates (Tagesabläufe) Tile - Violet */}
-          <Link
-            to="/admin/templates"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-violet-400 bg-violet-50/70 p-7 shadow-xs transition hover:-translate-y-0.5 hover:bg-violet-50 hover:shadow-md"
-          >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-sm">
-                <ListTodo className="h-11 w-11" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-violet-200/80 px-3 py-0.5 text-xs font-extrabold text-violet-950">
-                  {t('dashboard.countTemplates', { count: data.templates.length })}
-                </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.templatesTile')}
-                </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.templatesTileDesc')}</p>
-              </div>
-            </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-violet-700 transition group-hover:translate-x-1" />
-          </Link>
-
-          {/* Plan-Displays Tile */}
-          <Link
-            to="/admin/displays"
-            className="group flex items-center justify-between gap-5 rounded-3xl border-4 border-slate-300 bg-white p-7 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md md:col-span-2"
-          >
-            <div className="flex items-center gap-5">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
-                <Monitor className="h-11 w-11" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block rounded-full bg-slate-200 px-3 py-0.5 text-xs font-extrabold text-slate-800">
-                  {t('dashboard.countDisplaysOnline', {
-                    online: onlineDisplays,
-                    total: data.displays.length,
+              <div className="space-y-1.5">
+                <span className="inline-block rounded-full bg-slate-100 px-3 py-0.5 text-xs font-extrabold text-slate-700">
+                  {t('dashboard.adminAreaSummary', {
+                    libraries: enabledLibrariesCount,
+                    templates: data.templates.length,
+                    displays: data.displays.length,
                   })}
                 </span>
-                <h3 className="text-2xl font-black text-slate-900">
-                  {t('dashboard.displaysTileTitle')}
+                <h3 className="text-xl font-black text-slate-900">
+                  {t('dashboard.adminAreaMenuTitle')}
                 </h3>
-                <p className="text-sm text-slate-600">{t('dashboard.displaysTileDesc')}</p>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  {t('dashboard.adminAreaMenuSubtitleBefore')}
+                  <strong className="font-extrabold text-slate-900">
+                    {t('dashboard.adminAreaMenuSubtitleBold')}
+                  </strong>
+                  {t('dashboard.adminAreaMenuSubtitleAfter')}
+                </p>
               </div>
             </div>
-            <ChevronRight className="h-7 w-7 shrink-0 text-slate-700 transition group-hover:translate-x-1" />
+            <ChevronRight className="mt-1 h-7 w-7 shrink-0 text-slate-400 transition group-hover:translate-x-1 group-hover:text-slate-800" />
           </Link>
         </section>
 

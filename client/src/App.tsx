@@ -1,9 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AdminAreaMenuPage } from './pages/AdminAreaMenuPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { ClientsManagementPage } from './pages/ClientsManagementPage';
 import { DisplaysOverviewPage } from './pages/DisplaysOverviewPage';
 import { DutiesSetupPage } from './pages/DutiesSetupPage';
 import { LibrariesSetupPage } from './pages/LibrariesSetupPage';
+import { PeopleDutiesMenuPage } from './pages/PeopleDutiesMenuPage';
 import { PlanDisplayPage } from './pages/PlanDisplayPage';
 import { PlanningWizardPage } from './pages/PlanningWizardPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
@@ -15,6 +17,8 @@ export function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/admin" replace />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/people-duties" element={<PeopleDutiesMenuPage />} />
+        <Route path="/admin/system" element={<AdminAreaMenuPage />} />
         <Route path="/admin/staff" element={<StaffManagementPage />} />
         <Route path="/admin/clients" element={<ClientsManagementPage />} />
         <Route path="/admin/duties" element={<DutiesSetupPage />} />

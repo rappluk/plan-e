@@ -63,7 +63,21 @@
     "devRandomPlanBtn": "Zufallsplan erstellen",
     "devRandomPlanDesc": "Erstellt sofort einen zufälligen Tagesplan mit sinnvollen Standardwerten.",
     "devRandomPlanCreating": "Erstelle Zufallsplan...",
-    "devRandomPlanCreated": "Zufallsplan ausgespielt!"
+    "devRandomPlanCreated": "Zufallsplan ausgespielt!",
+    "peopleDutiesMenuTitle": "Personen und Dienste verwalten",
+    "peopleDutiesMenuSubtitlePlain": "Neue Personen und Dienste anlegen, löschen und verändern. Wird im Alltag nicht benötigt!",
+    "peopleDutiesMenuSubtitleBefore": "Neue Personen und Dienste anlegen, löschen und verändern. Wird im Alltag ",
+    "peopleDutiesMenuSubtitleBold": "nicht",
+    "peopleDutiesMenuSubtitleAfter": " benötigt!",
+    "peopleDutiesSummary": "{{staff}} Mitarbeiter • {{clients}} Klienten • {{duties}} Dienste",
+    "backToPeopleDuties": "Personen & Dienste",
+    "adminAreaMenuTitle": "Administratorbereich",
+    "adminAreaMenuSubtitlePlain": "Hier kann die Struktur des Planes verändert und Symbole verwaltet werden. Dies ist kein täglicher Planungsschritt, und sollte von geschulten Personen durchgeführt werden.",
+    "adminAreaMenuSubtitleBefore": "Hier kann die Struktur des Planes verändert und Symbole verwaltet werden. Dies ist ",
+    "adminAreaMenuSubtitleBold": "kein",
+    "adminAreaMenuSubtitleAfter": " täglicher Planungsschritt, und sollte von geschulten Personen durchgeführt werden.",
+    "adminAreaSummary": "{{libraries}} Bibliotheken • {{templates}} Tagesabläufe • {{displays}} Displays",
+    "backToAdminArea": "Administratorbereich"
   },
   "duties": {
     "pageTitle": "Dienste verwalten",

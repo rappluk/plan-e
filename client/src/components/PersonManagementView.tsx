@@ -136,7 +136,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   return (
     <div className={`min-h-screen ${pageBg}`}>
       <AdminHeader
-        backTo="/admin"
+        backTo="/admin/people-duties"
+        backLabel={t('dashboard.backToPeopleDuties')}
         title={t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
         subtitle={t(isStaff ? 'people.staffPageSubtitle' : 'people.clientsPageSubtitle')}
       />

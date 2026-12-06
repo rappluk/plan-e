@@ -223,7 +223,8 @@ export function DisplaysOverviewPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <AdminHeader
-        backTo="/admin"
+        backTo="/admin/system"
+        backLabel={t('dashboard.backToAdminArea')}
         title={t('displaysPage.title')}
         subtitle={t('displaysPage.subtitle')}
       />

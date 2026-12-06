@@ -358,7 +358,8 @@ export function DutiesSetupPage() {
       <AdminHeader
         title={t('duties.pageTitle')}
         subtitle={t('duties.pageSubtitle')}
-        backTo="/admin"
+        backTo="/admin/people-duties"
+        backLabel={t('dashboard.backToPeopleDuties')}
       />
 
       <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">

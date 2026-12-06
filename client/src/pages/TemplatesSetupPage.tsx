@@ -1154,7 +1154,8 @@ export function TemplatesSetupPage() {
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <AdminHeader
-        backTo="/admin"
+        backTo="/admin/system"
+        backLabel={t('dashboard.backToAdminArea')}
         title={t('templates.pageTitle')}
         subtitle={t('templates.pageSubtitle')}
       />

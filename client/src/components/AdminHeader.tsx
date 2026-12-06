@@ -6,9 +6,10 @@ interface AdminHeaderProps {
   title?: string;
   subtitle?: string;
   backTo?: string;
+  backLabel?: string;
 }
 
-export function AdminHeader({ title, subtitle, backTo }: AdminHeaderProps) {
+export function AdminHeader({ title, subtitle, backTo, backLabel }: AdminHeaderProps) {
   const { t, i18n } = useTranslation();
 
   const toggleLanguage = () => {
@@ -27,7 +28,7 @@ export function AdminHeader({ title, subtitle, backTo }: AdminHeaderProps) {
               className="inline-flex items-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-100"
             >
               <ArrowLeft className="h-5 w-5" />
-              <span>{t('common.backToHome')}</span>
+              <span>{backLabel ?? t('common.backToHome')}</span>
             </Link>
           )}
           <div>

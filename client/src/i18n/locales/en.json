@@ -63,7 +63,21 @@
     "devRandomPlanBtn": "Create random plan",
     "devRandomPlanDesc": "Immediately publishes a randomized daily plan with sensible defaults.",
     "devRandomPlanCreating": "Creating random plan...",
-    "devRandomPlanCreated": "Random plan published!"
+    "devRandomPlanCreated": "Random plan published!",
+    "peopleDutiesMenuTitle": "Manage People & Duties",
+    "peopleDutiesMenuSubtitlePlain": "Add, delete, and edit people and duties. Not needed in daily use!",
+    "peopleDutiesMenuSubtitleBefore": "Add, delete, and edit people and duties. ",
+    "peopleDutiesMenuSubtitleBold": "Not",
+    "peopleDutiesMenuSubtitleAfter": " needed in daily use!",
+    "peopleDutiesSummary": "{{staff}} employees • {{clients}} clients • {{duties}} duties",
+    "backToPeopleDuties": "People & Duties",
+    "adminAreaMenuTitle": "Admin Area",
+    "adminAreaMenuSubtitlePlain": "Configure schedule structure, symbols, and displays. This is not a daily planning step and should be performed by trained staff.",
+    "adminAreaMenuSubtitleBefore": "Configure schedule structure, symbols, and displays. This is ",
+    "adminAreaMenuSubtitleBold": "not",
+    "adminAreaMenuSubtitleAfter": " a daily planning step and should be performed by trained staff.",
+    "adminAreaSummary": "{{libraries}} libraries • {{templates}} templates • {{displays}} displays",
+    "backToAdminArea": "Admin Area"
   },
   "duties": {
     "pageTitle": "Manage Duties",
