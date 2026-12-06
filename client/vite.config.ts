@@ -15,6 +15,12 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     allowedHosts: ['.ddev.site', 'localhost', '127.0.0.1', '.fritz.box'],
+    watch: {
+      awaitWriteFinish: {
+        stabilityThreshold: 100,
+        pollInterval: 25,
+      },
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3000',
