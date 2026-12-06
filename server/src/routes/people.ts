@@ -29,7 +29,7 @@ import type { DisplayHub } from '../ws/displayHub.js';
 
 function isValidPresenceModeForRole(role: PersonRole, mode: PersonPresenceMode): boolean {
   if (role === 'staff') {
-    return mode === 'regular' || mode === 'irregular';
+    return mode === 'regular' || mode === 'irregular' || mode === 'adjacent';
   }
   return mode === 'regular' || mode === 'adjacent';
 }

@@ -40,13 +40,14 @@ describe('Phase 3.6 People Redux', () => {
   it('validates and persists presenceMode, regularWeekdays, and plannedAbsences for staff and clients', async () => {
     const { app } = await createTestApp();
 
-    // Invalid cross-role presence modes fail cleanly
-    const badStaff = await app.inject({
+    // Adjacent staff is allowed; irregular client fails cleanly
+    const adjStaff = await app.inject({
       method: 'POST',
       url: '/api/people',
-      payload: { name: 'Bad', role: 'staff', presenceMode: 'adjacent' },
+      payload: { name: 'Externer Erik', role: 'staff', presenceMode: 'adjacent' },
     });
-    expect(badStaff.statusCode).toBe(400);
+    expect(adjStaff.statusCode).toBe(201);
+    expect((adjStaff.json() as Person).presenceMode).toBe('adjacent');
 
     const badClient = await app.inject({
       method: 'POST',
