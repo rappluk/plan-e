@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   createPerson,
@@ -47,6 +48,9 @@ import { SymbolPickerModal } from './SymbolPickerModal';
 interface PersonManagementViewProps {
   role: PersonRole;
 }
+
+type AffiliationChoice = 'core' | 'adjacent' | 'ephemeral';
+type AttendanceChoice = 'daily' | 'weekdays' | 'irregular';
 
 interface RecurringDraft {
   id?: string;
@@ -71,32 +75,435 @@ function emptyRecurringDraft(): RecurringDraft {
   };
 }
 
+function deriveChoicesFromPerson(person: Person): {
+  affiliation: AffiliationChoice;
+  attendance: AttendanceChoice;
+  weekdays: IsoWeekday[];
+} {
+  if (person.validForDate) {
+    return { affiliation: 'ephemeral', attendance: 'daily', weekdays: [1, 2, 3, 4, 5] };
+  }
+  if (person.presenceMode === 'adjacent') {
+    return { affiliation: 'adjacent', attendance: 'daily', weekdays: [1, 2, 3, 4, 5] };
+  }
+  if (person.presenceMode === 'irregular') {
+    return { affiliation: 'core', attendance: 'irregular', weekdays: [1, 2, 3, 4, 5] };
+  }
+  if (person.regularWeekdays && person.regularWeekdays.length > 0) {
+    return {
+      affiliation: 'core',
+      attendance: 'weekdays',
+      weekdays: person.regularWeekdays,
+    };
+  }
+  return { affiliation: 'core', attendance: 'daily', weekdays: [1, 2, 3, 4, 5] };
+}
+
+function resolvePayloadFromChoices(
+  affiliation: AffiliationChoice,
+  attendance: AttendanceChoice,
+  weekdays: IsoWeekday[],
+  ephemeralDate: string
+): {
+  presenceMode: PersonPresenceMode;
+  regularWeekdays: IsoWeekday[] | null;
+  validForDate: string | null;
+} {
+  if (affiliation === 'ephemeral') {
+    return {
+      presenceMode: 'regular',
+      regularWeekdays: null,
+      validForDate: ephemeralDate,
+    };
+  }
+  if (affiliation === 'adjacent') {
+    return {
+      presenceMode: 'adjacent',
+      regularWeekdays: null,
+      validForDate: null,
+    };
+  }
+  if (attendance === 'irregular') {
+    return {
+      presenceMode: 'irregular',
+      regularWeekdays: null,
+      validForDate: null,
+    };
+  }
+  if (attendance === 'weekdays') {
+    return {
+      presenceMode: 'regular',
+      regularWeekdays: weekdays.length > 0 ? weekdays : null,
+      validForDate: null,
+    };
+  }
+  return {
+    presenceMode: 'regular',
+    regularWeekdays: null,
+    validForDate: null,
+  };
+}
+
+function PersonScheduleBoxes({
+  isStaff,
+  allowEphemeral,
+  affiliation,
+  attendance,
+  weekdays,
+  ephemeralDate,
+  onChangeAffiliation,
+  onChangeAttendance,
+  onToggleWeekday,
+  onChangeEphemeralDate,
+}: {
+  isStaff: boolean;
+  allowEphemeral: boolean;
+  affiliation: AffiliationChoice;
+  attendance: AttendanceChoice;
+  weekdays: IsoWeekday[];
+  ephemeralDate: string;
+  onChangeAffiliation: (next: AffiliationChoice) => void;
+  onChangeAttendance: (next: AttendanceChoice) => void;
+  onToggleWeekday: (day: IsoWeekday) => void;
+  onChangeEphemeralDate: (date: string) => void;
+}) {
+  const { t } = useTranslation();
+  const activeBorder = isStaff
+    ? 'border-emerald-600 bg-emerald-50/70'
+    : 'border-blue-600 bg-blue-50/70';
+  const activeRadio = isStaff ? 'accent-emerald-600' : 'accent-blue-600';
+
+  return (
+    <div className="space-y-5">
+      {/* 1. Zugehörigkeit (Affiliation) */}
+      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        <div>
+          <div className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
+            {t('people.affiliationLabel')}
+          </div>
+          <p className="text-xs text-slate-500">{t('people.affiliationHint')}</p>
+        </div>
+
+        <div className="space-y-2">
+          {/* Core */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onChangeAffiliation('core')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onChangeAffiliation('core');
+              }
+            }}
+            className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+              affiliation === 'core'
+                ? activeBorder
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <input
+                type="radio"
+                checked={affiliation === 'core'}
+                onChange={() => onChangeAffiliation('core')}
+                className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
+              />
+              <div className="min-w-0">
+                <div className="text-sm font-black text-slate-900">
+                  {t(
+                    isStaff
+                      ? 'people.affiliationCoreStaffTitle'
+                      : 'people.affiliationCoreClientTitle'
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t(
+                    isStaff
+                      ? 'people.affiliationCoreStaffDesc'
+                      : 'people.affiliationCoreClientDesc'
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Adjacent */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onChangeAffiliation('adjacent')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onChangeAffiliation('adjacent');
+              }
+            }}
+            className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+              affiliation === 'adjacent'
+                ? 'border-indigo-600 bg-indigo-50/70'
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <input
+                type="radio"
+                checked={affiliation === 'adjacent'}
+                onChange={() => onChangeAffiliation('adjacent')}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+              />
+              <div className="min-w-0">
+                <div className="text-sm font-black text-slate-900">
+                  {t(
+                    isStaff
+                      ? 'people.affiliationAdjacentStaffTitle'
+                      : 'people.affiliationAdjacentClientTitle'
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t(
+                    isStaff
+                      ? 'people.affiliationAdjacentStaffDesc'
+                      : 'people.affiliationAdjacentClientDesc'
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Ephemeral (only in Add modal) */}
+          {allowEphemeral && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onChangeAffiliation('ephemeral')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onChangeAffiliation('ephemeral');
+                }
+              }}
+              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+                affiliation === 'ephemeral'
+                  ? 'border-amber-500 bg-amber-50/70'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  checked={affiliation === 'ephemeral'}
+                  onChange={() => onChangeAffiliation('ephemeral')}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div>
+                    <div className="text-sm font-black text-slate-900">
+                      {t('people.affiliationEphemeralTitle')}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {t('people.affiliationEphemeralDesc')}
+                    </p>
+                  </div>
+
+                  {affiliation === 'ephemeral' && (
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5"
+                    >
+                      <span className="text-xs font-bold text-slate-700">
+                        {t('people.affiliationEphemeralDateLabel')}
+                      </span>
+                      <input
+                        type="date"
+                        required
+                        value={ephemeralDate}
+                        onChange={(e) => onChangeEphemeralDate(e.target.value)}
+                        className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Anwesenheit (Attendance Schedule — only for Core affiliation) */}
+      {affiliation === 'core' && (
+        <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <div>
+            <div className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
+              {t('people.attendanceSectionLabel')}
+            </div>
+            <p className="text-xs text-slate-500">{t('people.attendanceSectionHint')}</p>
+          </div>
+
+          <div className="space-y-2">
+            {/* Daily */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onChangeAttendance('daily')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onChangeAttendance('daily');
+                }
+              }}
+              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+                attendance === 'daily'
+                  ? activeBorder
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  checked={attendance === 'daily'}
+                  onChange={() => onChangeAttendance('daily')}
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
+                />
+                <div className="min-w-0">
+                  <div className="text-sm font-black text-slate-900">
+                    {t('people.attendanceDailyTitle')}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {t('people.attendanceDailyDesc')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Specific Weekdays (inputs inside box) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onChangeAttendance('weekdays')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onChangeAttendance('weekdays');
+                }
+              }}
+              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+                attendance === 'weekdays'
+                  ? activeBorder
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  checked={attendance === 'weekdays'}
+                  onChange={() => onChangeAttendance('weekdays')}
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
+                />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div>
+                    <div className="text-sm font-black text-slate-900">
+                      {t('people.attendanceWeekdaysTitle')}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {t('people.attendanceWeekdaysDesc')}
+                    </p>
+                  </div>
+
+                  {attendance === 'weekdays' && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex flex-wrap gap-1.5 pt-0.5"
+                    >
+                      {ISO_WEEKDAYS.map((day) => {
+                        const active = weekdays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() => onToggleWeekday(day)}
+                            className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition ${
+                              active
+                                ? isStaff
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                                  : 'border-blue-600 bg-blue-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {t(`people.weekdaysShort.${day}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Springer (Staff only) */}
+            {isStaff && (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onChangeAttendance('irregular')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onChangeAttendance('irregular');
+                  }
+                }}
+                className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
+                  attendance === 'irregular'
+                    ? 'border-amber-500 bg-amber-50/70'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <input
+                    type="radio"
+                    checked={attendance === 'irregular'}
+                    onChange={() => onChangeAttendance('irregular')}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-slate-900">
+                      {t('people.attendanceIrregularTitle')}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {t('people.attendanceIrregularDesc')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PersonManagementView({ role }: PersonManagementViewProps) {
   const { t, i18n } = useTranslation();
   const isStaff = role === 'staff';
 
   const [people, setPeople] = useState<Person[]>([]);
+  const [ephemeralPeople, setEphemeralPeople] = useState<Person[]>([]);
   const [recurringAppointments, setRecurringAppointments] = useState<
     RecurringAppointment[]
   >([]);
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
   const [symbolUsage, setSymbolUsage] = useState<SymbolUsageStat[]>([]);
   const [todayDate, setTodayDate] = useState<string>('');
-
-  // Creation form
-  const [name, setName] = useState('');
-  const [createPresenceMode, setCreatePresenceMode] =
-    useState<PersonPresenceMode>('regular');
-  const [newPhotoFile, setNewPhotoFile] = useState<File | null>(null);
-  const [newPhotoPreview, setNewPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Detail modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const boot = await fetchBootstrap();
     setPeople(boot.people.filter((p) => p.role === role && !p.validForDate));
+    setEphemeralPeople(boot.people.filter((p) => p.role === role && Boolean(p.validForDate)));
     setRecurringAppointments(boot.recurringAppointments ?? []);
     setSymbols(boot.symbols);
     setSymbolUsage(boot.symbolUsage ?? []);
@@ -106,12 +513,6 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    return () => {
-      if (newPhotoPreview) URL.revokeObjectURL(newPhotoPreview);
-    };
-  }, [newPhotoPreview]);
 
   const symbolsById = useMemo(
     () => new Map(symbols.map((s) => [s.id, s])),
@@ -132,34 +533,6 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
     () => people.find((p) => p.id === editingPersonId) ?? null,
     [people, editingPersonId]
   );
-
-  const handleSelectCreatePhoto = (file: File | null) => {
-    if (newPhotoPreview) URL.revokeObjectURL(newPhotoPreview);
-    setNewPhotoFile(file);
-    setNewPhotoPreview(file ? URL.createObjectURL(file) : null);
-  };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || busy) return;
-    setBusy(true);
-    try {
-      const created = await createPerson({
-        name: name.trim(),
-        role,
-        presenceMode: createPresenceMode,
-      });
-      if (newPhotoFile) {
-        await uploadPersonPhoto(created.id, newPhotoFile);
-      }
-      setName('');
-      setCreatePresenceMode('regular');
-      handleSelectCreatePhoto(null);
-      await load();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleUploadExistingPhoto = async (personId: string, file: File | null) => {
     if (!file || busy) return;
@@ -198,15 +571,13 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   };
 
   const pageBg = isStaff ? 'bg-emerald-50/35' : 'bg-sky-50/35';
-  const cardBorder = isStaff ? 'border-emerald-500' : 'border-blue-500';
   const listBorder = isStaff ? 'border-emerald-200' : 'border-blue-200';
-  const iconBadge = isStaff
-    ? 'rounded-2xl bg-emerald-600 text-white'
-    : 'rounded-full bg-blue-600 text-white';
-  const btnPrimary = isStaff
-    ? 'bg-emerald-600 hover:bg-emerald-700'
-    : 'bg-blue-600 hover:bg-blue-700';
-  const inputFocus = isStaff ? 'focus:border-emerald-600' : 'focus:border-blue-600';
+  const addTileColors = isStaff
+    ? 'border-emerald-400 bg-gradient-to-br from-emerald-50 via-white to-teal-50 hover:border-emerald-500'
+    : 'border-blue-400 bg-gradient-to-br from-sky-50 via-white to-indigo-50 hover:border-blue-500';
+  const addIconColors = isStaff
+    ? 'bg-emerald-600 text-white'
+    : 'bg-blue-600 text-white';
 
   const formatWeekdaySummary = (days: IsoWeekday[] | null | undefined) => {
     if (!days || days.length === 0) return null;
@@ -222,96 +593,29 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         subtitle={t(isStaff ? 'people.staffPageSubtitle' : 'people.clientsPageSubtitle')}
       />
 
-      <main className="mx-auto max-w-5xl space-y-8 px-6 py-8">
-        {/* Creation Card */}
-        <section className={`rounded-3xl border-4 ${cardBorder} bg-white p-7 shadow-xs`}>
-          <div className="mb-5 flex items-center gap-3">
-            <div className={`flex h-12 w-12 items-center justify-center ${iconBadge}`}>
-              {isStaff ? <UserCheck className="h-6 w-6" /> : <Users className="h-6 w-6" />}
-            </div>
-            <h2 className="text-2xl font-black text-slate-900">
-              {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
-            </h2>
-          </div>
-
-          <form
-            onSubmit={(e) => void handleCreate(e)}
-            className="flex flex-wrap items-end gap-4"
+      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
+        {/* Big Popup Add Button (mirrors Special Appointments flow) */}
+        <button
+          type="button"
+          onClick={() => setAddModalOpen(true)}
+          className={`group flex min-h-[100px] w-full items-center justify-center gap-4 rounded-3xl border-3 border-dashed px-6 py-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${addTileColors}`}
+        >
+          <div
+            className={`flex h-14 w-14 shrink-0 items-center justify-center shadow-sm transition group-hover:scale-105 ${
+              isStaff ? 'rounded-2xl' : 'rounded-full'
+            } ${addIconColors}`}
           >
-            <label className="min-w-60 flex-1 space-y-1.5">
-              <span className="text-sm font-bold text-slate-700">
-                {t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
-              </span>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t(
-                  isStaff ? 'people.staffNamePlaceholder' : 'people.clientNamePlaceholder'
-                )}
-                className={`w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-base ${inputFocus} focus:outline-none`}
-              />
-            </label>
-
-            <label className="space-y-1.5">
-              <span className="text-sm font-bold text-slate-700">
-                {t('people.presenceModeLabel')}
-              </span>
-              <select
-                value={createPresenceMode}
-                onChange={(e) =>
-                  setCreatePresenceMode(e.target.value as PersonPresenceMode)
-                }
-                className={`rounded-xl border-2 border-slate-300 bg-white px-3.5 py-3 text-sm font-bold text-slate-800 ${inputFocus} focus:outline-none`}
-              >
-                {isStaff ? (
-                  <>
-                    <option value="regular">{t('people.staffModeRegularAll')}</option>
-                    <option value="irregular">{t('people.staffModeIrregular')}</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="regular">{t('people.clientModeRegular')}</option>
-                    <option value="adjacent">{t('people.clientModeAdjacent')}</option>
-                  </>
-                )}
-              </select>
-            </label>
-
-            <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 hover:border-slate-400 hover:bg-slate-100">
-              {newPhotoPreview ? (
-                <img
-                  src={newPhotoPreview}
-                  alt=""
-                  className={`h-8 w-8 object-cover ${
-                    isStaff ? 'rounded-lg' : 'rounded-full'
-                  }`}
-                />
-              ) : (
-                <Camera className="h-5 w-5 text-slate-500" />
-              )}
-              <span>{t('people.choosePhoto')}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleSelectCreatePhoto(e.target.files?.[0] ?? null)}
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={busy || !name.trim()}
-              className={`inline-flex items-center gap-2 rounded-2xl ${btnPrimary} px-6 py-3.5 text-base font-extrabold text-white shadow-sm disabled:opacity-50`}
-            >
-              <UserPlus className="h-5 w-5" />
-              <span>
-                {t(isStaff ? 'people.addStaffButton' : 'people.addClientButton')}
-              </span>
-            </button>
-          </form>
-        </section>
+            {isStaff ? <UserPlus className="h-7 w-7" /> : <Users className="h-7 w-7" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-lg font-black text-slate-900 sm:text-xl">
+              {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
+            </div>
+            <div className="text-sm font-medium text-slate-600">
+              {t(isStaff ? 'people.addStaffTileDesc' : 'people.addClientTileDesc')}
+            </div>
+          </div>
+        </button>
 
         {/* People Grid */}
         <section className={`rounded-3xl border-2 ${listBorder} bg-white p-5 shadow-xs`}>
@@ -427,8 +731,42 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
               })}
             </div>
           )}
+
+          {ephemeralPeople.length > 0 && (
+            <div className="mt-6 border-t border-slate-200 pt-4">
+              <div className="mb-2.5 text-xs font-extrabold tracking-wider text-amber-800 uppercase">
+                {t('people.ephemeralSectionTitle', { count: ephemeralPeople.length })}
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {ephemeralPeople.map((person) => (
+                  <div
+                    key={person.id}
+                    className="flex flex-col items-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/50 p-2"
+                  >
+                    <PersonAvatar
+                      person={person}
+                      size="sm"
+                      onRemove={() => void handleDelete(person.id)}
+                    />
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                      {t('people.ephemeralBadge')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </main>
+
+      {addModalOpen && (
+        <AddPersonModal
+          role={role}
+          todayDate={todayDate}
+          onClose={() => setAddModalOpen(false)}
+          onCreated={load}
+        />
+      )}
 
       {editingPerson && (
         <PersonDetailModal
@@ -443,6 +781,224 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         />
       )}
     </div>
+  );
+}
+
+function AddPersonModal({
+  role,
+  todayDate,
+  onClose,
+  onCreated,
+}: {
+  role: PersonRole;
+  todayDate: string;
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const isStaff = role === 'staff';
+
+  const [name, setName] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [affiliation, setAffiliation] = useState<AffiliationChoice>('core');
+  const [attendance, setAttendance] = useState<AttendanceChoice>('daily');
+  const [weekdays, setWeekdays] = useState<IsoWeekday[]>([1, 2, 3, 4, 5]);
+  const [ephemeralDate, setEphemeralDate] = useState(
+    todayDate || new Date().toISOString().slice(0, 10)
+  );
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [saving, onClose]);
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const toggleWeekday = (day: IsoWeekday) => {
+    setWeekdays((prev) =>
+      prev.includes(day)
+        ? prev.filter((d) => d !== day)
+        : [...prev, day].sort((a, b) => a - b)
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || saving) return;
+    if (affiliation === 'core' && attendance === 'weekdays' && weekdays.length === 0) {
+      setErrorMsg('Bitte mindestens einen Wochentag auswählen.');
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const resolved = resolvePayloadFromChoices(
+        affiliation,
+        attendance,
+        weekdays,
+        ephemeralDate
+      );
+      const created = await createPerson({
+        name: name.trim(),
+        role,
+        presenceMode: resolved.presenceMode,
+        regularWeekdays: resolved.regularWeekdays,
+        validForDate: resolved.validForDate,
+      });
+      if (photoFile) {
+        await uploadPersonPhoto(created.id, photoFile);
+      }
+      await onCreated();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+    >
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-10 w-10 items-center justify-center text-white ${
+                isStaff ? 'rounded-xl bg-emerald-600' : 'rounded-full bg-blue-600'
+              }`}
+            >
+              {isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />}
+            </div>
+            <h3 className="text-lg font-black text-slate-900">
+              {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+            aria-label={t('common.cancel')}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {errorMsg && (
+            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="min-w-52 flex-1 space-y-1.5">
+              <span className="text-xs font-extrabold tracking-wide text-slate-600 uppercase">
+                {t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
+              </span>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t(
+                  isStaff ? 'people.staffNamePlaceholder' : 'people.clientNamePlaceholder'
+                )}
+                className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+              {photoPreview ? (
+                <img
+                  src={photoPreview}
+                  alt=""
+                  className={`h-7 w-7 object-cover ${
+                    isStaff ? 'rounded-lg' : 'rounded-full'
+                  }`}
+                />
+              ) : (
+                <Camera className="h-4 w-4 text-slate-500" />
+              )}
+              <span>{t('people.choosePhoto')}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          </div>
+
+          <PersonScheduleBoxes
+            isStaff={isStaff}
+            allowEphemeral
+            affiliation={affiliation}
+            attendance={attendance}
+            weekdays={weekdays}
+            ephemeralDate={ephemeralDate}
+            onChangeAffiliation={setAffiliation}
+            onChangeAttendance={setAttendance}
+            onToggleWeekday={toggleWeekday}
+            onChangeEphemeralDate={setEphemeralDate}
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={!name.trim() || saving}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-extrabold text-white disabled:opacity-40 ${
+              isStaff
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>
+              {t(isStaff ? 'people.addStaffButton' : 'people.addClientButton')}
+            </span>
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body
   );
 }
 
@@ -467,17 +1023,16 @@ function PersonDetailModal({
 }) {
   const { t, i18n } = useTranslation();
   const isStaff = person.role === 'staff';
+  const initialChoices = deriveChoicesFromPerson(person);
 
   const [name, setName] = useState(person.name);
-  const [presenceMode, setPresenceMode] = useState<PersonPresenceMode>(
-    person.presenceMode ?? 'regular'
+  const [affiliation, setAffiliation] = useState<AffiliationChoice>(
+    initialChoices.affiliation
   );
-  const [useWeekdays, setUseWeekdays] = useState<boolean>(
-    Boolean(person.regularWeekdays && person.regularWeekdays.length > 0)
+  const [attendance, setAttendance] = useState<AttendanceChoice>(
+    initialChoices.attendance
   );
-  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(
-    person.regularWeekdays ?? [1, 2, 3, 4, 5]
-  );
+  const [weekdays, setWeekdays] = useState<IsoWeekday[]>(initialChoices.weekdays);
   const [plannedAbsences, setPlannedAbsences] = useState<PlannedAbsence[]>(
     person.plannedAbsences ?? []
   );
@@ -495,10 +1050,11 @@ function PersonDetailModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    const next = deriveChoicesFromPerson(person);
     setName(person.name);
-    setPresenceMode(person.presenceMode ?? 'regular');
-    setUseWeekdays(Boolean(person.regularWeekdays && person.regularWeekdays.length > 0));
-    setWeekdays(person.regularWeekdays ?? [1, 2, 3, 4, 5]);
+    setAffiliation(next.affiliation);
+    setAttendance(next.attendance);
+    setWeekdays(next.weekdays);
     setPlannedAbsences(person.plannedAbsences ?? []);
   }, [person]);
 
@@ -531,17 +1087,23 @@ function PersonDetailModal({
 
   const handleSavePerson = async () => {
     if (!name.trim() || saving) return;
+    if (affiliation === 'core' && attendance === 'weekdays' && weekdays.length === 0) {
+      setErrorMsg('Bitte mindestens einen Wochentag auswählen.');
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
-      const effectiveWeekdays =
-        presenceMode === 'regular' && useWeekdays && weekdays.length > 0
-          ? weekdays
-          : null;
+      const resolved = resolvePayloadFromChoices(
+        affiliation,
+        attendance,
+        weekdays,
+        todayDate
+      );
       await updatePerson(person.id, {
         name: name.trim(),
-        presenceMode,
-        regularWeekdays: effectiveWeekdays,
+        presenceMode: resolved.presenceMode,
+        regularWeekdays: resolved.regularWeekdays,
         plannedAbsences,
       });
       await onChanged();
@@ -610,7 +1172,9 @@ function PersonDetailModal({
 
   const selectedRecSymbol = recDraft?.symbolId ? symbolsById.get(recDraft.symbolId) : undefined;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
       onClick={onClose}
@@ -675,135 +1239,18 @@ function PersonDetailModal({
             </label>
           </div>
 
-          {/* Presence Mode */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-            <div className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-              {t('people.presenceModeLabel')}
-            </div>
-
-            {isStaff ? (
-              <div className="grid gap-2 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPresenceMode('regular');
-                    setUseWeekdays(false);
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition ${
-                    presenceMode === 'regular' && !useWeekdays
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {t('people.staffModeRegularAll')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPresenceMode('regular');
-                    setUseWeekdays(true);
-                    if (weekdays.length === 0) setWeekdays([1, 2, 3, 4, 5]);
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition ${
-                    presenceMode === 'regular' && useWeekdays
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {t('people.staffModeRegularWeekdays')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPresenceMode('irregular');
-                    setUseWeekdays(false);
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition ${
-                    presenceMode === 'irregular'
-                      ? 'border-amber-500 bg-amber-50 text-amber-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {t('people.staffModeIrregular')}
-                </button>
-              </div>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setPresenceMode('regular')}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition ${
-                    presenceMode === 'regular'
-                      ? 'border-blue-600 bg-blue-50 text-blue-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {t('people.clientModeRegular')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPresenceMode('adjacent');
-                    setUseWeekdays(false);
-                  }}
-                  className={`rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition ${
-                    presenceMode === 'adjacent'
-                      ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {t('people.clientModeAdjacent')}
-                </button>
-              </div>
-            )}
-
-            {presenceMode === 'regular' && (isStaff ? useWeekdays : true) && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-600">
-                    {t(isStaff ? 'people.weekdaysLabel' : 'people.clientWeekdaysLabel')}
-                  </span>
-                  {!isStaff && useWeekdays && (
-                    <button
-                      type="button"
-                      onClick={() => setUseWeekdays(false)}
-                      className="text-[11px] font-bold text-blue-700 hover:underline"
-                    >
-                      {t('people.everyDayChip')}
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {ISO_WEEKDAYS.map((day) => {
-                    const active = useWeekdays && weekdays.includes(day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => {
-                          if (!useWeekdays) {
-                            setUseWeekdays(true);
-                            setWeekdays([day]);
-                          } else {
-                            toggleWeekday(day);
-                          }
-                        }}
-                        className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition ${
-                          active
-                            ? isStaff
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-blue-600 bg-blue-600 text-white'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t(`people.weekdaysShort.${day}`)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          <PersonScheduleBoxes
+            isStaff={isStaff}
+            allowEphemeral={false}
+            affiliation={affiliation}
+            attendance={attendance}
+            weekdays={weekdays}
+            ephemeralDate={todayDate}
+            onChangeAffiliation={setAffiliation}
+            onChangeAttendance={setAttendance}
+            onToggleWeekday={toggleWeekday}
+            onChangeEphemeralDate={() => {}}
+          />
 
           {/* Planned Absences */}
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
@@ -1183,6 +1630,7 @@ function PersonDetailModal({
           onClose={() => setRecPickerOpen(false)}
         />
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

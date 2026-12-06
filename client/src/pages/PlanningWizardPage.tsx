@@ -2087,24 +2087,27 @@ function OneDayPersonModal({
   );
 }
 
-function AddClientsModal({
+function AddPeopleModal({
   open,
-  adjacentClients,
-  presentClientIds,
+  role,
+  adjacentPeople,
+  presentPersonIds,
   targetDate,
   onToggleAdjacent,
   onCreatedOneDay,
   onClose,
 }: {
   open: boolean;
-  adjacentClients: Person[];
-  presentClientIds: string[];
+  role: PersonRole;
+  adjacentPeople: Person[];
+  presentPersonIds: string[];
   targetDate: string;
   onToggleAdjacent: (person: Person) => void;
   onCreatedOneDay: (person: Person) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const isStaff = role === 'staff';
   const [guestName, setGuestName] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -2119,7 +2122,7 @@ function AddClientsModal({
       return null;
     });
     setBusy(false);
-  }, [open]);
+  }, [open, role]);
 
   useEffect(() => {
     return () => {
@@ -2129,7 +2132,7 @@ function AddClientsModal({
 
   if (!open || typeof document === 'undefined') return null;
 
-  const presentSet = new Set(presentClientIds);
+  const presentSet = new Set(presentPersonIds);
 
   const handleSelectPhoto = (file: File | null) => {
     if (photoPreview) URL.revokeObjectURL(photoPreview);
@@ -2144,7 +2147,7 @@ function AddClientsModal({
     try {
       let created = await createPerson({
         name: guestName.trim(),
-        role: 'client',
+        role,
         validForDate: targetDate,
       });
       if (photoFile) {
@@ -2156,6 +2159,18 @@ function AddClientsModal({
       setBusy(false);
     }
   };
+
+  const activeRing = isStaff
+    ? 'bg-emerald-100 ring-2 ring-emerald-600'
+    : 'bg-blue-100 ring-2 ring-blue-600';
+  const activePill = isStaff ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white';
+  const oneDayBox = isStaff
+    ? 'border-emerald-200 bg-emerald-50/50'
+    : 'border-blue-200 bg-sky-50/50';
+  const oneDayTitle = isStaff ? 'text-emerald-900' : 'text-blue-900';
+  const submitBtn = isStaff
+    ? 'bg-emerald-600 hover:bg-emerald-700'
+    : 'bg-blue-600 hover:bg-blue-700';
 
   return createPortal(
     <div
@@ -2169,7 +2184,7 @@ function AddClientsModal({
       <div className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <h3 className="text-lg font-black text-slate-900">
-            {t('wizard.addMoreClientsTitle')}
+            {t(isStaff ? 'wizard.addMoreStaffTitle' : 'wizard.addMoreClientsTitle')}
           </h3>
           <button
             type="button"
@@ -2184,33 +2199,29 @@ function AddClientsModal({
           {/* Section 1: Adjacent Group / Visitors */}
           <div className="space-y-2.5">
             <h4 className="text-xs font-extrabold tracking-wider text-indigo-800 uppercase">
-              {t('wizard.adjacentClientsSection')}
+              {t(isStaff ? 'wizard.adjacentStaffSection' : 'wizard.adjacentClientsSection')}
             </h4>
-            {adjacentClients.length === 0 ? (
+            {adjacentPeople.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-                {t('wizard.adjacentClientsEmpty')}
+                {t(isStaff ? 'wizard.adjacentStaffEmpty' : 'wizard.adjacentClientsEmpty')}
               </div>
             ) : (
               <div className="flex flex-wrap gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3">
-                {adjacentClients.map((client) => {
-                  const active = presentSet.has(client.id);
+                {adjacentPeople.map((person) => {
+                  const active = presentSet.has(person.id);
                   return (
                     <button
-                      key={client.id}
+                      key={person.id}
                       type="button"
-                      onClick={() => onToggleAdjacent(client)}
+                      onClick={() => onToggleAdjacent(person)}
                       className={`flex flex-col items-center gap-1 rounded-2xl p-1.5 transition ${
-                        active
-                          ? 'bg-blue-100 ring-2 ring-blue-600'
-                          : 'bg-white opacity-75 hover:opacity-100'
+                        active ? activeRing : 'bg-white opacity-75 hover:opacity-100'
                       }`}
                     >
-                      <PersonAvatar person={client} size="sm" />
+                      <PersonAvatar person={person} size="sm" />
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                          active
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-slate-200 text-slate-700'
+                          active ? activePill : 'bg-slate-200 text-slate-700'
                         }`}
                       >
                         {active ? t('wizard.present') : t('common.add')}
@@ -2222,17 +2233,17 @@ function AddClientsModal({
             )}
           </div>
 
-          {/* Section 2: One-day Guest Client */}
+          {/* Section 2: One-day Person */}
           <form
             onSubmit={(e) => void handleCreateGuest(e)}
-            className="space-y-3 rounded-2xl border border-blue-200 bg-sky-50/50 p-4"
+            className={`space-y-3 rounded-2xl border p-4 ${oneDayBox}`}
           >
             <div>
-              <h4 className="text-xs font-extrabold tracking-wider text-blue-900 uppercase">
-                {t('wizard.oneDayGuestSection')}
+              <h4 className={`text-xs font-extrabold tracking-wider uppercase ${oneDayTitle}`}>
+                {t(isStaff ? 'wizard.oneDayStaffSection' : 'wizard.oneDayGuestSection')}
               </h4>
               <p className="mt-0.5 text-xs text-slate-600">
-                {t('wizard.oneDayGuestHint')}
+                {t(isStaff ? 'wizard.addOneDayStaffHint' : 'wizard.oneDayGuestHint')}
               </p>
             </div>
 
@@ -2242,7 +2253,7 @@ function AddClientsModal({
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
                 placeholder={t('wizard.oneDayNamePlaceholder')}
-                className="min-w-48 flex-1 rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="min-w-48 flex-1 rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
               />
 
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
@@ -2250,7 +2261,9 @@ function AddClientsModal({
                   <img
                     src={photoPreview}
                     alt=""
-                    className="h-7 w-7 rounded-full object-cover"
+                    className={`h-7 w-7 object-cover ${
+                      isStaff ? 'rounded-lg' : 'rounded-full'
+                    }`}
                   />
                 ) : (
                   <Camera className="h-4 w-4 text-slate-500" />
@@ -2267,7 +2280,7 @@ function AddClientsModal({
               <button
                 type="submit"
                 disabled={!guestName.trim() || busy}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-extrabold text-white hover:bg-blue-700 disabled:opacity-45"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-extrabold text-white disabled:opacity-45 ${submitBtn}`}
               >
                 <UserPlus className="h-4 w-4" />
                 <span>{t('wizard.oneDayAddSubmit')}</span>
@@ -2883,7 +2896,7 @@ export function PlanningWizardPage() {
     slotId?: string;
     cardId?: string;
   } | null>(null);
-  const [addClientsModalOpen, setAddClientsModalOpen] = useState(false);
+  const [addPeopleModalRole, setAddPeopleModalRole] = useState<PersonRole | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
   const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
@@ -3978,6 +3991,9 @@ export function PlanningWizardPage() {
             return null;
           };
 
+          const visibleStaff = allStaff.filter(
+            (p) => p.presenceMode !== 'adjacent' || presentStaffIds.includes(p.id)
+          );
           const visibleClients = allClients.filter(
             (p) => p.presenceMode !== 'adjacent' || presentClientIds.includes(p.id)
           );
@@ -3998,11 +4014,11 @@ export function PlanningWizardPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setOneDayModalState({ role: 'staff' })}
+                      onClick={() => setAddPeopleModalRole('staff')}
                       className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
-                      <span>{t('wizard.addOneDayStaffBtn')}</span>
+                      <span>{t('wizard.addMoreStaffBtn')}</span>
                     </button>
                     <Link
                       to="/admin/staff"
@@ -4013,13 +4029,13 @@ export function PlanningWizardPage() {
                   </div>
                 </div>
 
-                {allStaff.length === 0 ? (
+                {visibleStaff.length === 0 ? (
                   <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
                     {t('people.noStaffYet')}
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    {allStaff.map((person) => {
+                    {visibleStaff.map((person) => {
                       const isPresent = presentStaffIds.includes(person.id);
                       const reasonPill = getReasonPill(person);
                       return (
@@ -4070,7 +4086,7 @@ export function PlanningWizardPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setAddClientsModalOpen(true)}
+                      onClick={() => setAddPeopleModalRole('client')}
                       className="inline-flex items-center gap-1.5 rounded-xl border-2 border-blue-500 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 transition hover:bg-sky-100"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
@@ -5418,20 +5434,31 @@ export function PlanningWizardPage() {
         />
       )}
 
-      <AddClientsModal
-        open={addClientsModalOpen}
-        adjacentClients={allClients.filter((p) => p.presenceMode === 'adjacent')}
-        presentClientIds={presentClientIds}
-        targetDate={targetDate}
-        onToggleAdjacent={(client) => toggleAttendance(client)}
-        onCreatedOneDay={(client) => {
-          setBoot((prev) =>
-            prev ? { ...prev, people: [...prev.people, client] } : prev
-          );
-          enableClientAndOptionallyAssign(client);
-        }}
-        onClose={() => setAddClientsModalOpen(false)}
-      />
+      {addPeopleModalRole && (
+        <AddPeopleModal
+          open={Boolean(addPeopleModalRole)}
+          role={addPeopleModalRole}
+          adjacentPeople={(addPeopleModalRole === 'staff' ? allStaff : allClients).filter(
+            (p) => p.presenceMode === 'adjacent'
+          )}
+          presentPersonIds={
+            addPeopleModalRole === 'staff' ? presentStaffIds : presentClientIds
+          }
+          targetDate={targetDate}
+          onToggleAdjacent={(person) => toggleAttendance(person)}
+          onCreatedOneDay={(person) => {
+            setBoot((prev) =>
+              prev ? { ...prev, people: [...prev.people, person] } : prev
+            );
+            if (person.role === 'staff') {
+              enableStaffAndOptionallyAssign(person);
+            } else {
+              enableClientAndOptionallyAssign(person);
+            }
+          }}
+          onClose={() => setAddPeopleModalRole(null)}
+        />
+      )}
 
       {leaveDialogOpen &&
         typeof document !== 'undefined' &&
