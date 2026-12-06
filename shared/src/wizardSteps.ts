@@ -615,3 +615,31 @@ export function sortClientsForDutyPool<T extends { id: string }>(
     return aDate.localeCompare(bDate);
   });
 }
+
+/**
+ * Splits a pre-sorted duty client pool into:
+ * - `longestSinceClients`: up to `assigneeCount` eligible (non-excluded) clients at the front
+ * - `remainingClients`: all other clients (including excluded ones), preserving order
+ * When duty history has not loaded yet, keeps everyone in `remainingClients`.
+ */
+export function splitDutyPoolClients<T extends { id: string }>(
+  sortedClients: T[],
+  excludedClientIds: Iterable<string>,
+  assigneeCount: number,
+  hasLoadedHistory: boolean
+): { longestSinceClients: T[]; remainingClients: T[] } {
+  if (!hasLoadedHistory) {
+    return { longestSinceClients: [], remainingClients: sortedClients };
+  }
+
+  const excludedSet = new Set(excludedClientIds);
+  const eligible = sortedClients.filter((c) => !excludedSet.has(c.id));
+  const limit = Math.max(0, assigneeCount);
+  const longestSinceClients = eligible.slice(0, limit);
+  const longestSinceIds = new Set(longestSinceClients.map((c) => c.id));
+
+  return {
+    longestSinceClients,
+    remainingClients: sortedClients.filter((c) => !longestSinceIds.has(c.id)),
+  };
+}

@@ -33,6 +33,7 @@ import {
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
   sortClientsForDutyPool,
+  splitDutyPoolClients,
   syncSlotEntriesForStaffToggle,
 } from './wizardSteps.js';
 
@@ -1419,5 +1420,47 @@ describe('sortClientsForDutyPool', () => {
     ]);
     // Must not mutate input array
     expect(clients.map((c) => c.id)).toEqual(originalOrder);
+  });
+});
+
+describe('splitDutyPoolClients', () => {
+  const sampleClients = [
+    { id: 'c-1', name: 'One' },
+    { id: 'c-2', name: 'Two' },
+    { id: 'c-3', name: 'Three' },
+    { id: 'c-4', name: 'Excluded' },
+  ];
+
+  it('keeps all clients in remainingClients until duty history has loaded', () => {
+    const result = splitDutyPoolClients(sampleClients, ['c-4'], 2, false);
+    expect(result.longestSinceClients).toEqual([]);
+    expect(result.remainingClients).toEqual(sampleClients);
+  });
+
+  it('extracts exactly assigneeCount top eligible clients into longestSinceClients', () => {
+    const single = splitDutyPoolClients(sampleClients, ['c-4'], 1, true);
+    expect(single.longestSinceClients.map((c) => c.id)).toEqual(['c-1']);
+    expect(single.remainingClients.map((c) => c.id)).toEqual(['c-2', 'c-3', 'c-4']);
+
+    const double = splitDutyPoolClients(sampleClients, ['c-4'], 2, true);
+    expect(double.longestSinceClients.map((c) => c.id)).toEqual(['c-1', 'c-2']);
+    expect(double.remainingClients.map((c) => c.id)).toEqual(['c-3', 'c-4']);
+  });
+
+  it('never puts excluded clients into longestSinceClients on shortfall', () => {
+    const result = splitDutyPoolClients(sampleClients, ['c-2', 'c-4'], 3, true);
+    expect(result.longestSinceClients.map((c) => c.id)).toEqual(['c-1', 'c-3']);
+    expect(result.remainingClients.map((c) => c.id)).toEqual(['c-2', 'c-4']);
+  });
+
+  it('returns empty longestSinceClients when all clients are excluded', () => {
+    const result = splitDutyPoolClients(
+      sampleClients,
+      ['c-1', 'c-2', 'c-3', 'c-4'],
+      2,
+      true
+    );
+    expect(result.longestSinceClients).toEqual([]);
+    expect(result.remainingClients).toEqual(sampleClients);
   });
 });
