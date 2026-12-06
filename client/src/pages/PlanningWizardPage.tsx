@@ -140,6 +140,7 @@ function DraggablePersonChip({
     title: string;
     time: string;
     activity: string;
+    tone?: 'amber' | 'red';
   };
 }) {
   const { t } = useTranslation();
@@ -205,26 +206,39 @@ function DraggablePersonChip({
         >
           <PersonAvatar person={person} size="sm" frameTone={frameTone} />
         </div>
-        {overlayBadge && (
-          <div
-            title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
-            className="pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl bg-amber-950/85 px-1 text-center text-white shadow-sm backdrop-blur-[1px]"
-          >
-            <span className="text-[9px] font-black tracking-wider text-amber-300 uppercase leading-none">
-              {overlayBadge.title}
-            </span>
-            {overlayBadge.time && (
-              <span className="mt-0.5 text-[9px] font-extrabold leading-none tabular-nums">
-                {overlayBadge.time}
+        {overlayBadge && (() => {
+          const isRed = overlayBadge.tone === 'red';
+          return (
+            <div
+              title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
+              className={`pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-white shadow-sm backdrop-blur-[1px] ${
+                isRed ? 'bg-red-950/85' : 'bg-amber-950/85'
+              }`}
+            >
+              <span
+                className={`text-[9px] font-black tracking-wider uppercase leading-none ${
+                  isRed ? 'text-red-200' : 'text-amber-300'
+                }`}
+              >
+                {overlayBadge.title}
               </span>
-            )}
-            {overlayBadge.activity && (
-              <span className="mt-0.5 w-full truncate text-[9px] font-bold text-amber-100 leading-none">
-                {overlayBadge.activity}
-              </span>
-            )}
-          </div>
-        )}
+              {overlayBadge.time && (
+                <span className="mt-0.5 text-[9px] font-extrabold leading-none tabular-nums">
+                  {overlayBadge.time}
+                </span>
+              )}
+              {overlayBadge.activity && (
+                <span
+                  className={`mt-0.5 w-full truncate text-[9px] font-bold leading-none ${
+                    isRed ? 'text-red-100' : 'text-amber-100'
+                  }`}
+                >
+                  {overlayBadge.activity}
+                </span>
+              )}
+            </div>
+          );
+        })()}
       </div>
       {unassignedWarning && (
         <span
@@ -3715,8 +3729,16 @@ export function PlanningWizardPage() {
                                   })
                                 }
                                 unassignedWarning={false}
-                                badgeTone="red"
-                                badgeText={endedPillText}
+                                overlayBadge={{
+                                  title: t('wizard.endedDayOverlayTitle'),
+                                  time: endedAppt.startTime
+                                    ? t('wizard.endedDayOverlayTime', {
+                                        time: endedAppt.startTime,
+                                      })
+                                    : '',
+                                  activity: endedActivityLabel,
+                                  tone: 'red',
+                                }}
                                 badgeTitle={`${endedPillText}${
                                   endedActivityLabel ? ` (${endedActivityLabel})` : ''
                                 } – ${t('wizard.endedDayClickHint')}`}

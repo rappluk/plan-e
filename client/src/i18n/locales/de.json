@@ -323,6 +323,8 @@
     "appointmentEndsDayHint": "Klient ist ab diesem Zeitpunkt weg und wird ab dann nicht mehr im Tagesverlauf eingeplant",
     "appointmentEndsDayBadge": "Beendet Tag ab {{time}}",
     "endedDayPill": "Ab {{time}} weg",
+    "endedDayOverlayTitle": "Weg",
+    "endedDayOverlayTime": "ab {{time}}",
     "endedDayClickHint": "Klicken, um den Termin anzuzeigen, zu ändern oder zu löschen",
     "blockingApptTitle": "{{name}} kann gerade nicht eingeplant werden",
     "blockingApptDescEndsDay": "Für {{name}} ist ab {{time}} der Termin „{{activity}}“ eingetragen, der den Tag beendet. Falls das nicht stimmt, kannst du den Termin hier ändern oder löschen.",
