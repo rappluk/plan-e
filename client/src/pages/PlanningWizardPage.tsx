@@ -186,7 +186,11 @@ function DraggablePersonChip({
       onDragStart={(e) => e.preventDefault()}
       className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 ${
         isClickableDisabled
-          ? 'cursor-pointer rounded-2xl select-none transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500'
+          ? `cursor-pointer rounded-2xl select-none transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 ${
+              overlayBadge?.tone === 'red'
+                ? 'focus-visible:ring-red-500'
+                : 'focus-visible:ring-amber-500'
+            }`
           : disabled
             ? 'cursor-not-allowed select-none'
             : 'cursor-grab active:cursor-grabbing'
@@ -3779,6 +3783,16 @@ export function PlanningWizardPage() {
                             <DraggablePersonChip
                               key={person.id}
                               person={person}
+                              disabled={apptState.isFullOverlap}
+                              onClick={
+                                apptState.isFullOverlap && fullAppt
+                                  ? () =>
+                                      setBlockingApptNotice({
+                                        client: person,
+                                        appointment: fullAppt,
+                                      })
+                                  : undefined
+                              }
                               unassignedWarning={
                                 !currentSlotAssignedClientSet.has(person.id) &&
                                 !apptState.isFullOverlap
@@ -3796,6 +3810,15 @@ export function PlanningWizardPage() {
                               }
                               badgeText={
                                 apptState.isFullOverlap ? undefined : partialLabel
+                              }
+                              badgeTitle={
+                                apptState.isFullOverlap && fullAppt
+                                  ? `${t('wizard.fullOverlapBadge', {
+                                      time: fullTimeLabel,
+                                    })}${
+                                      fullActivityLabel ? ` (${fullActivityLabel})` : ''
+                                    } – ${t('wizard.endedDayClickHint')}`
+                                  : undefined
                               }
                             />
                           );
