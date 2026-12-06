@@ -27,6 +27,10 @@ function makePerson(id: string, name: string, role: 'staff' | 'client'): Person 
     role,
     photoUrl: null,
     colorHex: role === 'staff' ? '#059669' : '#2563eb',
+    presenceMode: 'regular',
+    regularWeekdays: null,
+    plannedAbsences: [],
+    validForDate: null,
     createdAt: '2026-11-01T00:00:00.000Z',
   };
 }

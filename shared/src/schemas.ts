@@ -11,6 +11,25 @@ export const DateStringSchema = z
 export const PersonRoleSchema = z.enum(['client', 'staff']);
 export type PersonRole = z.infer<typeof PersonRoleSchema>;
 
+export const IsoWeekdaySchema = z.number().int().min(1).max(7); // 1 = Monday .. 7 = Sunday
+export type IsoWeekday = z.infer<typeof IsoWeekdaySchema>;
+
+export const PersonPresenceModeSchema = z.enum(['regular', 'irregular', 'adjacent']);
+export type PersonPresenceMode = z.infer<typeof PersonPresenceModeSchema>;
+
+export const PlannedAbsenceSchema = z
+  .object({
+    id: z.string().min(1),
+    startDate: DateStringSchema,
+    endDate: DateStringSchema,
+    reason: z.string().trim().max(80).optional(),
+  })
+  .refine((a) => a.endDate >= a.startDate, {
+    message: 'endDate must be on or after startDate',
+    path: ['endDate'],
+  });
+export type PlannedAbsence = z.infer<typeof PlannedAbsenceSchema>;
+
 /** Frame/theme colors strictly reserved for role differentiation (never randomized). */
 export const ROLE_COLORS = {
   staff: '#059669',
@@ -25,6 +44,10 @@ export const PersonSchema = z.object({
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   staffRoleTitle: z.string().nullable().optional(),
   clientRoom: z.string().nullable().optional(),
+  presenceMode: PersonPresenceModeSchema.default('regular'),
+  regularWeekdays: z.array(IsoWeekdaySchema).nullable().default(null),
+  plannedAbsences: z.array(PlannedAbsenceSchema).default([]),
+  validForDate: DateStringSchema.nullable().default(null),
   createdAt: z.string(),
 });
 export type Person = z.infer<typeof PersonSchema>;
@@ -38,13 +61,69 @@ export const CreatePersonInputSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
+  presenceMode: PersonPresenceModeSchema.optional(),
+  regularWeekdays: z.array(IsoWeekdaySchema).nullable().optional(),
+  plannedAbsences: z.array(PlannedAbsenceSchema).optional(),
+  validForDate: DateStringSchema.nullable().optional(),
 });
 export type CreatePersonInput = z.infer<typeof CreatePersonInputSchema>;
 
 export const UpdatePersonInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
+  presenceMode: PersonPresenceModeSchema.optional(),
+  regularWeekdays: z.array(IsoWeekdaySchema).nullable().optional(),
+  plannedAbsences: z.array(PlannedAbsenceSchema).optional(),
 });
 export type UpdatePersonInput = z.infer<typeof UpdatePersonInputSchema>;
+
+export const RecurrenceTypeSchema = z.enum(['daily', 'weekly']);
+export type RecurrenceType = z.infer<typeof RecurrenceTypeSchema>;
+
+export const RecurringAppointmentSchema = z.object({
+  id: z.string().min(1),
+  clientId: z.string().min(1),
+  symbolId: z.string().min(1),
+  label: z.string().max(120).optional(),
+  startTime: TimeStringSchema,
+  endTime: TimeStringSchema.optional(),
+  endsDay: z.boolean().default(false),
+  recurrenceType: RecurrenceTypeSchema,
+  weekdays: z.array(IsoWeekdaySchema).default([]),
+});
+export type RecurringAppointment = z.infer<typeof RecurringAppointmentSchema>;
+
+export const CreateRecurringAppointmentInputSchema = z
+  .object({
+    clientId: z.string().min(1),
+    symbolId: z.string().min(1),
+    label: z.string().trim().max(120).optional(),
+    startTime: TimeStringSchema,
+    endTime: TimeStringSchema.optional(),
+    endsDay: z.boolean().default(false),
+    recurrenceType: RecurrenceTypeSchema,
+    weekdays: z.array(IsoWeekdaySchema).default([]),
+  })
+  .refine(
+    (v) => v.recurrenceType !== 'weekly' || v.weekdays.length >= 1,
+    { message: 'Weekly recurring appointments require at least one weekday', path: ['weekdays'] }
+  );
+export type CreateRecurringAppointmentInput = z.input<typeof CreateRecurringAppointmentInputSchema>;
+
+export const UpdateRecurringAppointmentInputSchema = z
+  .object({
+    symbolId: z.string().min(1).optional(),
+    label: z.string().trim().max(120).nullable().optional(),
+    startTime: TimeStringSchema.optional(),
+    endTime: TimeStringSchema.nullable().optional(),
+    endsDay: z.boolean().optional(),
+    recurrenceType: RecurrenceTypeSchema.optional(),
+    weekdays: z.array(IsoWeekdaySchema).optional(),
+  })
+  .refine(
+    (v) => v.recurrenceType !== 'weekly' || !v.weekdays || v.weekdays.length >= 1,
+    { message: 'Weekly recurring appointments require at least one weekday', path: ['weekdays'] }
+  );
+export type UpdateRecurringAppointmentInput = z.infer<typeof UpdateRecurringAppointmentInputSchema>;
 
 export const ResolvedPersonSchema = PersonSchema.extend({
   isPlaceholder: z.boolean().optional(),
@@ -120,7 +199,13 @@ export const SymbolUsageStatSchema = z.object({
 export type SymbolUsageStat = z.infer<typeof SymbolUsageStatSchema>;
 
 export const SymbolReferenceSchema = z.object({
-  kind: z.enum(['template_slot', 'duty', 'daily_plan', 'display_override']),
+  kind: z.enum([
+    'template_slot',
+    'duty',
+    'daily_plan',
+    'display_override',
+    'recurring_appointment',
+  ]),
   label: z.string(),
 });
 export type SymbolReference = z.infer<typeof SymbolReferenceSchema>;
@@ -236,6 +321,7 @@ export const AssociationCardSchema = z.object({
   endTime: TimeStringSchema.optional(),
   label: z.string().max(120).optional(),
   endsDay: z.boolean().optional(),
+  recurringAppointmentId: z.string().min(1).optional(),
 });
 export type AssociationCard = z.infer<typeof AssociationCardSchema>;
 
@@ -643,6 +729,7 @@ export type WsDisplayMessage = z.infer<typeof WsDisplayMessageSchema>;
 
 export const BootstrapPayloadSchema = z.object({
   people: z.array(PersonSchema),
+  recurringAppointments: z.array(RecurringAppointmentSchema).default([]),
   libraries: z.array(SymbolLibrarySchema),
   symbols: z.array(SymbolItemSchema),
   symbolUsage: z.array(SymbolUsageStatSchema).default([]),
