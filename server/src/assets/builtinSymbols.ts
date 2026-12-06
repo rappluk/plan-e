@@ -4,7 +4,14 @@ export interface BuiltinSymbolSeed {
   label: string;
   translations: Record<'en' | 'tr' | 'uk' | 'ru' | 'pl' | 'fr', string>;
   conceptKey: string;
-  category: 'meals' | 'food' | 'activities' | 'duties' | 'therapy' | 'hygiene';
+  category:
+    | 'meals'
+    | 'food'
+    | 'activities'
+    | 'duties'
+    | 'therapy'
+    | 'hygiene'
+    | 'appointments';
   tags: string[];
   synonyms: string[];
   bgHex: string;
@@ -534,6 +541,126 @@ export const BUILTIN_SYMBOLS: BuiltinSymbolSeed[] = [
     bgHex: '#FEF3C7',
     fgHex: '#92400E',
     svgInner: `<circle cx="50" cy="54" r="20" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="50" cy="54" r="9" fill="currentColor" opacity="0.35"/><path d="M20 26v24M16 26v12a4 4 0 0 0 8 0V26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M80 26v48" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="80" cy="30" r="6" fill="currentColor"/>`,
+  },
+  {
+    id: 'sym-picked-up',
+    slug: 'picked-up',
+    label: 'Abgeholt',
+    translations: {
+      en: 'Picked up',
+      tr: 'Alınma / eve dönüş',
+      uk: 'Забирають додому',
+      ru: 'Забирают домой',
+      pl: 'Odbiór',
+      fr: 'Récupéré en voiture',
+    },
+    conceptKey: 'appointment:picked-up',
+    category: 'appointments',
+    tags: ['termin', 'auto', 'abholen', 'eltern', 'heimfahrt'],
+    synonyms: ['abholung', 'fahrzeug', 'pkw', 'fahrt', 'weg'],
+    bgHex: '#E0E7FF',
+    fgHex: '#3730A3',
+    svgInner: `<path d="M22 50l8-18a8 8 0 0 1 7-5h26a8 8 0 0 1 7 5l8 18" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><rect x="14" y="48" width="72" height="20" rx="8" fill="currentColor"/><rect x="30" y="34" width="40" height="14" rx="4" fill="#FFFFFF" opacity="0.85"/><circle cx="26" cy="58" r="4" fill="#FEF08A"/><circle cx="74" cy="58" r="4" fill="#FEF08A"/><circle cx="30" cy="72" r="8" fill="currentColor"/><circle cx="70" cy="72" r="8" fill="currentColor"/><circle cx="30" cy="72" r="3" fill="#FFFFFF"/><circle cx="70" cy="72" r="3" fill="#FFFFFF"/>`,
+  },
+  {
+    id: 'sym-afternoon-school',
+    slug: 'afternoon-school',
+    label: 'Nachmittagsschule',
+    translations: {
+      en: 'Afternoon school',
+      tr: 'Öğleden sonra okulu',
+      uk: 'Вечірня школа',
+      ru: 'Дневная школа',
+      pl: 'Szkoła popołudniowa',
+      fr: "École d'après-midi",
+    },
+    conceptKey: 'appointment:afternoon-school',
+    category: 'appointments',
+    tags: ['schule', 'unterricht', 'termin', 'bildung'],
+    synonyms: ['lernen', 'klassenzimmer', 'kurs', 'förderschule'],
+    bgHex: '#DBEAFE',
+    fgHex: '#1D4ED8',
+    svgInner: `<polygon points="50,18 16,44 84,44" fill="currentColor"/><rect x="22" y="44" width="56" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="6"/><rect x="42" y="56" width="16" height="24" rx="3" fill="currentColor"/><rect x="28" y="52" width="9" height="10" rx="2" fill="currentColor"/><rect x="63" y="52" width="9" height="10" rx="2" fill="currentColor"/><circle cx="50" cy="33" r="5" fill="#FFFFFF"/>`,
+  },
+  {
+    id: 'sym-doctor',
+    slug: 'doctor',
+    label: 'Arzttermin',
+    translations: {
+      en: 'Doctor appointment',
+      tr: 'Doktor randevusu',
+      uk: 'Прийом у лікаря',
+      ru: 'Приём у врача',
+      pl: 'Wizyta u lekarza',
+      fr: 'Rendez-vous médical',
+    },
+    conceptKey: 'appointment:doctor',
+    category: 'appointments',
+    tags: ['arzt', 'medizin', 'termin', 'gesundheit'],
+    synonyms: ['doktor', 'praxis', 'untersuchung', 'klinik'],
+    bgHex: '#FFE4E6',
+    fgHex: '#BE123C',
+    svgInner: `<path d="M38 30v-6a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v6" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><rect x="18" y="30" width="64" height="48" rx="10" fill="none" stroke="currentColor" stroke-width="6"/><rect x="45" y="40" width="10" height="28" rx="3" fill="currentColor"/><rect x="36" y="49" width="28" height="10" rx="3" fill="currentColor"/>`,
+  },
+  {
+    id: 'sym-visit',
+    slug: 'visit',
+    label: 'Besuch',
+    translations: {
+      en: 'Visit',
+      tr: 'Ziyaret',
+      uk: 'Візит / Гості',
+      ru: 'Визит / Гости',
+      pl: 'Odwiedziny',
+      fr: 'Visite',
+    },
+    conceptKey: 'appointment:visit',
+    category: 'appointments',
+    tags: ['besuch', 'familie', 'freunde', 'termin'],
+    synonyms: ['gäste', 'eltern', 'angehörige', 'treffen'],
+    bgHex: '#DCFCE7',
+    fgHex: '#15803D',
+    svgInner: `<circle cx="36" cy="36" r="10" fill="currentColor"/><path d="M20 74c0-11 7-18 16-18s16 7 16 18" fill="currentColor"/><circle cx="64" cy="38" r="9" fill="currentColor" opacity="0.8"/><path d="M50 74c0-10 6-16 14-16s14 6 14 16" fill="currentColor" opacity="0.8"/><path d="M50 24c2-4 7-4 9 0 2 3-1 7-9 12-8-5-11-9-9-12 2-4 7-4 9 0z" fill="#EF4444"/>`,
+  },
+  {
+    id: 'sym-speech-therapy',
+    slug: 'speech-therapy',
+    label: 'Logopädie',
+    translations: {
+      en: 'Speech therapy',
+      tr: 'Konuşma terapisi',
+      uk: 'Логопедія',
+      ru: 'Логопедия',
+      pl: 'Logopedia',
+      fr: 'Orthophonie',
+    },
+    conceptKey: 'appointment:speech-therapy',
+    category: 'appointments',
+    tags: ['therapie', 'sprache', 'termin', 'reden'],
+    synonyms: ['sprechen', 'kommunikation', 'sprachtherapie'],
+    bgHex: '#F3E8FF',
+    fgHex: '#7E22CE',
+    svgInner: `<path d="M20 30a12 12 0 0 1 12-12h36a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H44l-16 14v-14a12 12 0 0 1-8-12V30z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><circle cx="38" cy="42" r="4" fill="currentColor"/><circle cx="50" cy="42" r="4" fill="currentColor"/><circle cx="62" cy="42" r="4" fill="currentColor"/>`,
+  },
+  {
+    id: 'sym-hairdresser',
+    slug: 'hairdresser',
+    label: 'Friseur',
+    translations: {
+      en: 'Hairdresser',
+      tr: 'Kuaför',
+      uk: 'Перукар',
+      ru: 'Парикмахер',
+      pl: 'Fryzjer',
+      fr: 'Coiffeur',
+    },
+    conceptKey: 'appointment:hairdresser',
+    category: 'appointments',
+    tags: ['pflege', 'haare', 'termin'],
+    synonyms: ['haareschneiden', 'schere', 'salon'],
+    bgHex: '#CFFAFE',
+    fgHex: '#0E7490',
+    svgInner: `<circle cx="30" cy="68" r="10" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="70" cy="68" r="10" fill="none" stroke="currentColor" stroke-width="6"/><line x1="36" y1="60" x2="68" y2="22" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><line x1="64" y1="60" x2="32" y2="22" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>`,
   },
 ];
 
