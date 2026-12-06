@@ -144,6 +144,7 @@ function DraggablePersonChip({
   unassignedWarning,
   dimmed = false,
   disabled = false,
+  onClick,
   badgeText,
   badgeTitle,
   badgeIcon,
@@ -155,6 +156,7 @@ function DraggablePersonChip({
   unassignedWarning?: boolean;
   dimmed?: boolean;
   disabled?: boolean;
+  onClick?: () => void;
   badgeText?: string;
   badgeTitle?: string;
   badgeIcon?: ReactNode;
@@ -182,6 +184,8 @@ function DraggablePersonChip({
           ? 'rounded-md border-slate-200 bg-slate-100 text-slate-700'
           : 'rounded-md border-amber-300 bg-amber-50 text-amber-900';
 
+  const isClickableDisabled = disabled && Boolean(onClick);
+
   // Intentionally no CSS transform or transition on source chip:
   // <DragOverlay> renders the floating card at 1:1 cursor speed with zero lag.
   return (
@@ -189,12 +193,28 @@ function DraggablePersonChip({
       ref={setNodeRef}
       {...(disabled ? {} : listeners)}
       {...(disabled ? {} : attributes)}
+      role={isClickableDisabled ? 'button' : undefined}
+      tabIndex={isClickableDisabled ? 0 : undefined}
+      onClick={isClickableDisabled ? onClick : undefined}
+      onKeyDown={
+        isClickableDisabled
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
+      title={isClickableDisabled ? badgeTitle : undefined}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
       className={`touch-drag-item relative inline-flex w-22 flex-col items-center gap-0.5 ${
-        disabled
-          ? 'cursor-not-allowed select-none'
-          : 'cursor-grab active:cursor-grabbing'
+        isClickableDisabled
+          ? 'cursor-pointer rounded-2xl select-none transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500'
+          : disabled
+            ? 'cursor-not-allowed select-none'
+            : 'cursor-grab active:cursor-grabbing'
       } ${
         isDragging ? 'opacity-35 scale-95' : dimmed && !overlayBadge ? 'opacity-55' : ''
       }`}
@@ -1005,6 +1025,389 @@ function addMinutesToTime(hhmm: string, deltaMinutes: number): string {
   return `${h}:${m}`;
 }
 
+function SpecialAppointmentModal({
+  open,
+  editingAppointment,
+  draftSymbolId,
+  onOpenSymbolPicker,
+  isSymbolPickerOpen,
+  presentClients,
+  symbolsById,
+  onSave,
+  onDelete,
+  onClose,
+}: {
+  open: boolean;
+  editingAppointment: AssociationCard | null;
+  draftSymbolId: string | null;
+  onOpenSymbolPicker: () => void;
+  isSymbolPickerOpen: boolean;
+  presentClients: Person[];
+  symbolsById: Map<string, SymbolItem>;
+  onSave: (card: AssociationCard, isEdit: boolean) => void;
+  onDelete?: (appointmentId: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [startTime, setStartTime] = useState('14:00');
+  const [endTime, setEndTime] = useState('');
+  const [endsDay, setEndsDay] = useState(false);
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    if (editingAppointment) {
+      setStartTime(editingAppointment.startTime ?? '14:00');
+      setEndTime(editingAppointment.endTime ?? '');
+      setEndsDay(Boolean(editingAppointment.endsDay));
+      setSelectedClientIds(editingAppointment.clientIds);
+    } else {
+      setStartTime('14:00');
+      setEndTime('');
+      setEndsDay(false);
+      setSelectedClientIds([]);
+    }
+    setFormError(null);
+  }, [open, editingAppointment]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSymbolPickerOpen) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, isSymbolPickerOpen, onClose]);
+
+  if (!open || typeof document === 'undefined') {
+    return null;
+  }
+
+  const toggleClient = (cid: string) => {
+    setSelectedClientIds((prev) =>
+      prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]
+    );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (!startTime || selectedClientIds.length === 0 || !draftSymbolId) return;
+    if (!endsDay && endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+      setFormError(t('wizard.appointmentEndError'));
+      return;
+    }
+
+    const nextCard: AssociationCard = {
+      id:
+        editingAppointment?.id ?? `appt-${Math.random().toString(36).slice(2, 10)}`,
+      symbols: [{ symbolId: draftSymbolId, role: 'primary' }],
+      staffIds: [],
+      clientIds: selectedClientIds,
+      startTime,
+      endTime: endsDay ? undefined : endTime || undefined,
+      endsDay: endsDay || undefined,
+    };
+
+    onSave(nextCard, Boolean(editingAppointment));
+  };
+
+  const canSubmit =
+    Boolean(startTime) && selectedClientIds.length > 0 && Boolean(draftSymbolId);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="special-appointment-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
+    >
+      <form
+        noValidate
+        onSubmit={handleSubmit}
+        className="flex max-h-[90dvh] w-[90vw] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+          <h2
+            id="special-appointment-modal-title"
+            className="text-xl font-black text-slate-900"
+          >
+            {editingAppointment
+              ? t('wizard.appointmentEditTitle')
+              : t('wizard.appointmentAddTitle')}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.cancel')}
+            className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-5 overflow-y-auto px-6 py-5">
+          {/* Row 1: Symbol Button + Mode Selector */}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
+            <button
+              type="button"
+              onClick={onOpenSymbolPicker}
+              className="flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 sm:w-40"
+            >
+              {draftSym ? (
+                <>
+                  <img
+                    src={draftSym.imageUrl}
+                    alt={draftSym.label}
+                    className="h-20 w-20 object-contain"
+                  />
+                  <span className="line-clamp-1 text-xs font-black text-slate-900">
+                    {draftSym.label}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="h-9 w-9 text-amber-600" />
+                  <span className="text-xs font-bold text-amber-900">
+                    {t('wizard.pickSymbol')}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-center gap-2">
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
+                  !endsDay
+                    ? 'border-amber-500 bg-amber-50/70'
+                    : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="appointment-mode"
+                  checked={!endsDay}
+                  onChange={() => setEndsDay(false)}
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-amber-600"
+                />
+                <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                <div className="min-w-0">
+                  <div className="text-sm font-black text-slate-900">
+                    {t('wizard.appointmentModeTimeRangeTitle')}
+                  </div>
+                  <div className="text-xs font-medium text-slate-600">
+                    ({t('wizard.appointmentModeTimeRangeHint')})
+                  </div>
+                </div>
+              </label>
+
+              <div className="flex items-center gap-2 px-2">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+                  -- {t('wizard.appointmentModeOr')} --
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
+                  endsDay
+                    ? 'border-indigo-500 bg-indigo-50/70'
+                    : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="appointment-mode"
+                  checked={endsDay}
+                  onChange={() => {
+                    setEndsDay(true);
+                    setEndTime('');
+                  }}
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
+                />
+                <LogOut className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700" />
+                <div className="min-w-0">
+                  <div className="text-sm font-black text-slate-900">
+                    {t('wizard.appointmentEndsDayLabel')}
+                  </div>
+                  <div className="text-xs font-medium text-slate-600">
+                    ({t('wizard.appointmentEndsDayHint')})
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          {/* Row 2: Conditional Time Inputs (5-minute steps on mobile pickers) */}
+          {endsDay ? (
+            <div className="space-y-1">
+              <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                {t('wizard.appointmentPointInTimeLabel')}
+              </label>
+              <input
+                type="time"
+                step={300}
+                required
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-indigo-500 focus:outline-none sm:max-w-xs"
+              />
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                  {t('wizard.appointmentStartLabel')}
+                </label>
+                <input
+                  type="time"
+                  step={300}
+                  required
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                    {t('wizard.appointmentEndLabel')}
+                  </label>
+                  {endTime && (
+                    <button
+                      type="button"
+                      onClick={() => setEndTime('')}
+                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                    >
+                      {t('wizard.appointmentClearEnd')}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="time"
+                  step={300}
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[
+                    { label: '+15m', mins: 15 },
+                    { label: '+30m', mins: 30 },
+                    { label: '+1h', mins: 60 },
+                    { label: '+2h', mins: 120 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setEndTime(
+                          addMinutesToTime(startTime || '14:00', preset.mins)
+                        )
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+              {t('wizard.appointmentClientsLabel')}
+            </div>
+            {presentClients.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
+                {t('people.noClientsYet')}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
+                {presentClients.map((client) => {
+                  const selected = selectedClientIds.includes(client.id);
+                  return (
+                    <button
+                      key={client.id}
+                      type="button"
+                      onClick={() => toggleClient(client.id)}
+                      className={`rounded-2xl p-1 transition ${
+                        selected
+                          ? 'bg-blue-100 ring-2 ring-blue-600'
+                          : 'opacity-70 hover:bg-white hover:opacity-100'
+                      }`}
+                    >
+                      <PersonAvatar person={client} size="sm" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {formError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
+              {formError}
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`flex flex-wrap items-center gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 ${
+            editingAppointment && onDelete ? 'justify-between' : 'justify-end'
+          }`}
+        >
+          {editingAppointment && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(editingAppointment.id)}
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-extrabold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>{t('wizard.appointmentDeleteBtn')}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-45"
+            >
+              <Plus className="h-4 w-4" />
+              <span>
+                {editingAppointment
+                  ? t('wizard.appointmentSaveBtn')
+                  : t('wizard.appointmentAddBtn')}
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>,
+    document.body
+  );
+}
+
 function SpecialAppointmentsStep({
   appointments,
   draftSymbolId,
@@ -1030,18 +1433,14 @@ function SpecialAppointmentsStep({
 }) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [startTime, setStartTime] = useState('14:00');
-  const [endTime, setEndTime] = useState('');
-  const [endsDay, setEndsDay] = useState(false);
-  const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [editingAppointment, setEditingAppointment] = useState<AssociationCard | null>(
+    null
+  );
 
   const presentSet = useMemo(
     () => new Set(presentClients.map((c) => c.id)),
     [presentClients]
   );
-  const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
 
   const sortedAppointments = useMemo(
     () =>
@@ -1051,85 +1450,23 @@ function SpecialAppointmentsStep({
     [appointments]
   );
 
-  const resetForm = useCallback(() => {
-    setEditingId(null);
-    setStartTime('14:00');
-    setEndTime('');
-    setEndsDay(false);
-    setSelectedClientIds([]);
-    setFormError(null);
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    setEditingAppointment(null);
     onSetDraftSymbolId(null);
   }, [onSetDraftSymbolId]);
 
-  const closeModal = useCallback(() => {
-    setModalOpen(false);
-    resetForm();
-  }, [resetForm]);
-
-  useEffect(() => {
-    if (!modalOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSymbolPickerOpen) {
-        closeModal();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [modalOpen, isSymbolPickerOpen, closeModal]);
-
   const openNewModal = () => {
-    resetForm();
+    setEditingAppointment(null);
+    onSetDraftSymbolId(null);
     setModalOpen(true);
-  };
-
-  const toggleClient = (cid: string) => {
-    setSelectedClientIds((prev) =>
-      prev.includes(cid) ? prev.filter((id) => id !== cid) : [...prev, cid]
-    );
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-    if (!startTime || selectedClientIds.length === 0 || !draftSymbolId) return;
-    if (!endsDay && endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-      setFormError(t('wizard.appointmentEndError'));
-      return;
-    }
-
-    const nextCard: AssociationCard = {
-      id: editingId ?? `appt-${Math.random().toString(36).slice(2, 10)}`,
-      symbols: [{ symbolId: draftSymbolId, role: 'primary' }],
-      staffIds: [],
-      clientIds: selectedClientIds,
-      startTime,
-      endTime: endsDay ? undefined : endTime || undefined,
-      endsDay: endsDay || undefined,
-    };
-
-    if (editingId) {
-      onChangeAppointments(
-        appointments.map((a) => (a.id === editingId ? nextCard : a))
-      );
-    } else {
-      onChangeAppointments([...appointments, nextCard]);
-    }
-    closeModal();
   };
 
   const startEdit = (appt: AssociationCard) => {
-    setEditingId(appt.id);
-    setStartTime(appt.startTime ?? '14:00');
-    setEndTime(appt.endTime ?? '');
-    setEndsDay(Boolean(appt.endsDay));
-    setSelectedClientIds(appt.clientIds);
-    setFormError(null);
+    setEditingAppointment(appt);
     onSetDraftSymbolId(appt.symbols[0]?.symbolId ?? null);
     setModalOpen(true);
   };
-
-  const canSubmit =
-    Boolean(startTime) && selectedClientIds.length > 0 && Boolean(draftSymbolId);
 
   return (
     <div className="space-y-6">
@@ -1301,279 +1638,30 @@ function SpecialAppointmentsStep({
         </div>
       </button>
 
-      {/* Add / Edit Appointment Overlay Popup (z-40 so SymbolPickerModal z-50 sits above) */}
-      {modalOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="special-appointment-modal-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                closeModal();
-              }
-            }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
-          >
-            <form
-              noValidate
-              onSubmit={handleSubmit}
-              className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            >
-              <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-                <h2
-                  id="special-appointment-modal-title"
-                  className="text-xl font-black text-slate-900"
-                >
-                  {editingId
-                    ? t('wizard.appointmentEditTitle')
-                    : t('wizard.appointmentAddTitle')}
-                </h2>
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  aria-label={t('common.cancel')}
-                  className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="space-y-5 overflow-y-auto px-6 py-5">
-                {/* Row 1: Symbol Button + Mode Selector */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
-                  <button
-                    type="button"
-                    onClick={onOpenSymbolPicker}
-                    className="flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 sm:w-36"
-                  >
-                    {draftSym ? (
-                      <>
-                        <img
-                          src={draftSym.imageUrl}
-                          alt={draftSym.label}
-                          className="h-20 w-20 object-contain"
-                        />
-                        <span className="line-clamp-1 text-xs font-black text-slate-900">
-                          {draftSym.label}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus className="h-9 w-9 text-amber-600" />
-                        <span className="text-xs font-bold text-amber-900">
-                          {t('wizard.pickSymbol')}
-                        </span>
-                      </>
-                    )}
-                  </button>
-
-                  <div className="flex flex-1 flex-col justify-center gap-2">
-                    <label
-                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
-                        !endsDay
-                          ? 'border-amber-500 bg-amber-50/70'
-                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="appointment-mode"
-                        checked={!endsDay}
-                        onChange={() => setEndsDay(false)}
-                        className="mt-0.5 h-5 w-5 shrink-0 accent-amber-600"
-                      />
-                      <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-black text-slate-900">
-                          {t('wizard.appointmentModeTimeRangeTitle')}
-                        </div>
-                        <div className="text-xs font-medium text-slate-600">
-                          ({t('wizard.appointmentModeTimeRangeHint')})
-                        </div>
-                      </div>
-                    </label>
-
-                    <div className="flex items-center gap-2 px-2">
-                      <div className="h-px flex-1 bg-slate-200" />
-                      <span className="text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
-                        -- {t('wizard.appointmentModeOr')} --
-                      </span>
-                      <div className="h-px flex-1 bg-slate-200" />
-                    </div>
-
-                    <label
-                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
-                        endsDay
-                          ? 'border-indigo-500 bg-indigo-50/70'
-                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="appointment-mode"
-                        checked={endsDay}
-                        onChange={() => {
-                          setEndsDay(true);
-                          setEndTime('');
-                        }}
-                        className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
-                      />
-                      <LogOut className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-black text-slate-900">
-                          {t('wizard.appointmentEndsDayLabel')}
-                        </div>
-                        <div className="text-xs font-medium text-slate-600">
-                          ({t('wizard.appointmentEndsDayHint')})
-                        </div>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Row 2: Conditional Time Inputs (5-minute steps on mobile pickers) */}
-                {endsDay ? (
-                  <div className="space-y-1">
-                    <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                      {t('wizard.appointmentPointInTimeLabel')}
-                    </label>
-                    <input
-                      type="time"
-                      step={300}
-                      required
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-indigo-500 focus:outline-none sm:max-w-xs"
-                    />
-                  </div>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                        {t('wizard.appointmentStartLabel')}
-                      </label>
-                      <input
-                        type="time"
-                        step={300}
-                        required
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                          {t('wizard.appointmentEndLabel')}
-                        </label>
-                        {endTime && (
-                          <button
-                            type="button"
-                            onClick={() => setEndTime('')}
-                            className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                          >
-                            {t('wizard.appointmentClearEnd')}
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        type="time"
-                        step={300}
-                        value={endTime}
-                        onChange={(e) => setEndTime(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                      />
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {[
-                          { label: '+15m', mins: 15 },
-                          { label: '+30m', mins: 30 },
-                          { label: '+1h', mins: 60 },
-                          { label: '+2h', mins: 120 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() =>
-                              setEndTime(
-                                addMinutesToTime(startTime || '14:00', preset.mins)
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                    {t('wizard.appointmentClientsLabel')}
-                  </div>
-                  {presentClients.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
-                      {t('people.noClientsYet')}
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
-                      {presentClients.map((client) => {
-                        const selected = selectedClientIds.includes(client.id);
-                        return (
-                          <button
-                            key={client.id}
-                            type="button"
-                            onClick={() => toggleClient(client.id)}
-                            className={`rounded-2xl p-1 transition ${
-                              selected
-                                ? 'bg-blue-100 ring-2 ring-blue-600'
-                                : 'opacity-70 hover:bg-white hover:opacity-100'
-                            }`}
-                          >
-                            <PersonAvatar person={client} size="sm" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {formError && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
-                    {formError}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={!canSubmit}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-45"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>
-                    {editingId
-                      ? t('wizard.appointmentSaveBtn')
-                      : t('wizard.appointmentAddBtn')}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
+      <SpecialAppointmentModal
+        open={modalOpen}
+        editingAppointment={editingAppointment}
+        draftSymbolId={draftSymbolId}
+        onOpenSymbolPicker={onOpenSymbolPicker}
+        isSymbolPickerOpen={isSymbolPickerOpen}
+        presentClients={presentClients}
+        symbolsById={symbolsById}
+        onSave={(nextCard, isEdit) => {
+          if (isEdit) {
+            onChangeAppointments(
+              appointments.map((a) => (a.id === nextCard.id ? nextCard : a))
+            );
+          } else {
+            onChangeAppointments([...appointments, nextCard]);
+          }
+          closeModal();
+        }}
+        onDelete={(apptId) => {
+          onChangeAppointments(appointments.filter((a) => a.id !== apptId));
+          closeModal();
+        }}
+        onClose={closeModal}
+      />
     </div>
   );
 }
@@ -2154,6 +2242,9 @@ export function PlanningWizardPage() {
   >({});
   const [specialAppointments, setSpecialAppointments] = useState<AssociationCard[]>([]);
   const [appointmentDraftSymbolId, setAppointmentDraftSymbolId] = useState<string | null>(
+    null
+  );
+  const [editingBlockingAppt, setEditingBlockingAppt] = useState<AssociationCard | null>(
     null
   );
   const [dutyLastAssignedByDutyId, setDutyLastAssignedByDutyId] = useState<
@@ -3574,14 +3665,18 @@ export function PlanningWizardPage() {
                               key={person.id}
                               person={person}
                               disabled
+                              onClick={() => {
+                                setAppointmentDraftSymbolId(
+                                  endedAppt.symbols[0]?.symbolId ?? null
+                                );
+                                setEditingBlockingAppt(endedAppt);
+                              }}
                               unassignedWarning={false}
                               badgeTone="red"
                               badgeText={endedPillText}
-                              badgeTitle={
-                                endedActivityLabel
-                                  ? `${endedPillText} (${endedActivityLabel})`
-                                  : endedPillText
-                              }
+                              badgeTitle={`${endedPillText}${
+                                endedActivityLabel ? ` (${endedActivityLabel})` : ''
+                              } – ${t('wizard.endedDayClickHint')}`}
                             />
                           );
                         }
@@ -4243,6 +4338,36 @@ export function PlanningWizardPage() {
         );
       })()}
 
+      {editingBlockingAppt && (
+        <SpecialAppointmentModal
+          open={Boolean(editingBlockingAppt)}
+          editingAppointment={editingBlockingAppt}
+          draftSymbolId={appointmentDraftSymbolId}
+          onOpenSymbolPicker={() => setPickerTarget({ mode: 'appointment_draft' })}
+          isSymbolPickerOpen={pickerTarget?.mode === 'appointment_draft'}
+          presentClients={presentClients}
+          symbolsById={symbolsById}
+          onSave={(nextCard) => {
+            handleChangeSpecialAppointments(
+              specialAppointments.map((a) => (a.id === nextCard.id ? nextCard : a))
+            );
+            setEditingBlockingAppt(null);
+            setAppointmentDraftSymbolId(null);
+          }}
+          onDelete={(apptId) => {
+            handleChangeSpecialAppointments(
+              specialAppointments.filter((a) => a.id !== apptId)
+            );
+            setEditingBlockingAppt(null);
+            setAppointmentDraftSymbolId(null);
+          }}
+          onClose={() => {
+            setEditingBlockingAppt(null);
+            setAppointmentDraftSymbolId(null);
+          }}
+        />
+      )}
+
       {leaveDialogOpen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -4257,7 +4382,7 @@ export function PlanningWizardPage() {
             }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
           >
-            <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="max-h-[90dvh] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
               <div className="flex flex-col items-center text-center">
                 <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
                   <Home className="h-8 w-8" />

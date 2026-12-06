@@ -92,7 +92,7 @@ export function DisplayPreviewModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+        className="flex max-h-[90dvh] w-[90vw] max-w-7xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

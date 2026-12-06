@@ -658,7 +658,7 @@ export function LibrariesSetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <form
             onSubmit={(e) => void handleSaveSymbolEdit(e)}
-            className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+            className="max-h-[90dvh] w-[90vw] max-w-3xl space-y-4 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-xl font-black text-slate-900">
