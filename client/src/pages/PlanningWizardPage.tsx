@@ -48,6 +48,7 @@ import {
   setCardSymbolByRole,
   slotAcceptsPeople,
   sortClientsForDutyPool,
+  splitDutyPoolClients,
   syncSlotEntriesForStaffToggle,
   timeToMinutes,
 } from '@plan-e/shared';
@@ -110,36 +111,6 @@ function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function getLongestSinceClientIds(
-  presentClients: Person[],
-  excludedSet: Set<string>,
-  lastAssignedByClientId: Record<string, string | null>,
-  hasLoadedHistory: boolean
-): Set<string> {
-  if (!hasLoadedHistory) return new Set();
-  const eligible = presentClients.filter((c) => !excludedSet.has(c.id));
-  if (eligible.length === 0) return new Set();
-
-  const neverDone = eligible.filter((c) => (lastAssignedByClientId[c.id] ?? null) === null);
-  if (neverDone.length > 0) {
-    return new Set(neverDone.map((c) => c.id));
-  }
-
-  let earliestDate: string | null = null;
-  for (const c of eligible) {
-    const d = lastAssignedByClientId[c.id] ?? null;
-    if (d && (earliestDate === null || d < earliestDate)) {
-      earliestDate = d;
-    }
-  }
-  if (!earliestDate) return new Set();
-  return new Set(
-    eligible
-      .filter((c) => (lastAssignedByClientId[c.id] ?? null) === earliestDate)
-      .map((c) => c.id)
-  );
-}
-
 function DraggablePersonChip({
   person,
   unassignedWarning,
@@ -151,7 +122,6 @@ function DraggablePersonChip({
   badgeIcon,
   badgeTone = 'amber',
   cornerBubble,
-  highlightFrame = false,
   overlayBadge,
 }: {
   person: Person;
@@ -164,7 +134,6 @@ function DraggablePersonChip({
   badgeIcon?: ReactNode;
   badgeTone?: 'amber' | 'slate' | 'rose' | 'red';
   cornerBubble?: ReactNode;
-  highlightFrame?: boolean;
   overlayBadge?: {
     title: string;
     time: string;
@@ -232,7 +201,7 @@ function DraggablePersonChip({
                 : ''
           }
         >
-          <PersonAvatar person={person} size="sm" highlightFrame={highlightFrame} />
+          <PersonAvatar person={person} size="sm" />
         </div>
         {overlayBadge && (
           <div
@@ -286,7 +255,6 @@ function DraggableAssignedPerson({
   onRemove,
   extraBadges,
   cornerBubble,
-  highlightFrame = false,
 }: {
   slotId: string;
   cardId: string;
@@ -294,7 +262,6 @@ function DraggableAssignedPerson({
   onRemove: () => void;
   extraBadges?: ReactNode;
   cornerBubble?: ReactNode;
-  highlightFrame?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
@@ -316,7 +283,6 @@ function DraggableAssignedPerson({
         person={person}
         size="sm"
         onRemove={onRemove}
-        highlightFrame={highlightFrame}
       />
       {cornerBubble}
       {extraBadges}
@@ -374,7 +340,6 @@ function RoleDropZone({
   onQuickAssign,
   renderPersonBadges,
   renderPersonCornerBubble,
-  isPersonHighlighted,
 }: {
   slotId: string;
   cardId: string;
@@ -388,7 +353,6 @@ function RoleDropZone({
   onQuickAssign: (personId: string) => void;
   renderPersonBadges?: (person: Person) => ReactNode;
   renderPersonCornerBubble?: (person: Person) => ReactNode;
-  isPersonHighlighted?: (person: Person) => boolean;
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
@@ -502,7 +466,6 @@ function RoleDropZone({
             onRemove={() => onRemovePerson(person.id)}
             extraBadges={renderPersonBadges?.(person)}
             cornerBubble={renderPersonCornerBubble?.(person)}
-            highlightFrame={isPersonHighlighted?.(person)}
           />
         ))}
 
@@ -544,7 +507,6 @@ function RoleDropZone({
                   <PersonAvatar
                     person={person}
                     size="sm"
-                    highlightFrame={isPersonHighlighted?.(person)}
                   />
                   {renderPersonCornerBubble?.(person)}
                 </button>
@@ -1030,7 +992,6 @@ function DutySlotEditor({
             </span>
           ) : null
         }
-        isPersonHighlighted={(person) => longestSinceClientIds.has(person.id)}
       />
     </div>
   );
@@ -3383,17 +3344,24 @@ export function PlanningWizardPage() {
           const lastAssignedMap = slot.dutyId
             ? dutyLastAssignedByDutyId[slot.dutyId] ?? {}
             : {};
-          const longestSinceClientIds = isDutySlot
-            ? getLongestSinceClientIds(
-                presentClients,
-                excludedSet,
-                lastAssignedMap,
-                hasLoadedDutyHistory
-              )
-            : new Set<string>();
+          const dutyTargetCount = duty?.assigneeCount ?? 1;
           const dutySortedClients = isDutySlot
             ? sortClientsForDutyPool(presentClients, excludedSet, lastAssignedMap)
             : presentClients;
+          const {
+            longestSinceClients: dutyLongestSinceClients,
+            remainingClients: dutyRemainingClients,
+          } = isDutySlot
+            ? splitDutyPoolClients(
+                dutySortedClients,
+                excludedSet,
+                dutyTargetCount,
+                hasLoadedDutyHistory
+              )
+            : { longestSinceClients: [], remainingClients: presentClients };
+          const longestSinceClientIds = new Set(
+            dutyLongestSinceClients.map((c) => c.id)
+          );
 
           const slotPresentClients =
             !isDutySlot && slot.startTime && slot.section !== 'plan_info'
@@ -3627,166 +3595,176 @@ export function PlanningWizardPage() {
                   style={{ top: headerHeight }}
                   className="sticky z-20 -mx-4 bg-slate-50 px-4 py-2.5"
                 >
-                  <div
-                    className={`rounded-2xl border-2 border-blue-200 bg-sky-50 shadow-sm ${
-                      isDutySlot ? 'p-2' : 'p-1.5'
-                    }`}
-                  >
-                    <div
-                      className={`flex flex-wrap ${
-                        isDutySlot ? 'gap-2' : 'gap-1.5'
-                      }`}
-                    >
-                      {(isDutySlot ? dutySortedClients : presentClients).map((person) => {
-                        if (isDutySlot) {
-                          const isExcluded = excludedSet.has(person.id);
-                          const lastDate = lastAssignedMap[person.id] ?? null;
-                          const isLongestSince = longestSinceClientIds.has(person.id);
-                          const formattedShortDate = lastDate
-                            ? formatLocalizedShortDate(lastDate, i18n.language)
-                            : null;
-                          return (
-                            <DraggablePersonChip
-                              key={person.id}
-                              person={person}
-                              unassignedWarning={false}
-                              dimmed={isExcluded}
-                              badgeTone={isExcluded ? 'rose' : 'slate'}
-                              highlightFrame={isLongestSince}
-                              cornerBubble={
-                                isLongestSince ? (
-                                  <span
-                                    title={t('wizard.dutyLongestSinceBubble')}
-                                    className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-teal-600 text-white shadow-xs"
-                                  >
-                                    <History className="h-3.5 w-3.5" />
-                                  </span>
-                                ) : undefined
-                              }
-                              badgeIcon={
-                                !isExcluded && formattedShortDate ? (
-                                  <Clock
-                                    className="h-3 w-3 shrink-0 text-slate-500"
-                                    aria-hidden="true"
-                                  />
-                                ) : undefined
-                              }
-                              badgeText={
-                                isExcluded
-                                  ? t('duties.excludedBadge')
-                                  : formattedShortDate ?? t('wizard.dutyNeverDone')
-                              }
-                              badgeTitle={
-                                isExcluded
-                                  ? t('duties.excludedBadge')
-                                  : formattedShortDate
-                                    ? t('wizard.dutyLastDone', { date: formattedShortDate })
-                                    : t('wizard.dutyNeverDone')
-                              }
-                            />
-                          );
-                        }
+                  {isDutySlot ? (() => {
+                    const renderDutyChip = (person: Person) => {
+                      const isExcluded = excludedSet.has(person.id);
+                      const lastDate = lastAssignedMap[person.id] ?? null;
+                      const formattedShortDate = lastDate
+                        ? formatLocalizedShortDate(lastDate, i18n.language)
+                        : null;
+                      return (
+                        <DraggablePersonChip
+                          key={person.id}
+                          person={person}
+                          unassignedWarning={false}
+                          dimmed={isExcluded}
+                          badgeTone={isExcluded ? 'rose' : 'slate'}
+                          badgeIcon={
+                            !isExcluded && formattedShortDate ? (
+                              <Clock
+                                className="h-3 w-3 shrink-0 text-slate-500"
+                                aria-hidden="true"
+                              />
+                            ) : undefined
+                          }
+                          badgeText={
+                            isExcluded
+                              ? t('duties.excludedBadge')
+                              : formattedShortDate ?? t('wizard.dutyNeverDone')
+                          }
+                          badgeTitle={
+                            isExcluded
+                              ? t('duties.excludedBadge')
+                              : formattedShortDate
+                                ? t('wizard.dutyLastDone', { date: formattedShortDate })
+                                : t('wizard.dutyNeverDone')
+                          }
+                        />
+                      );
+                    };
 
-                        const endedAppt =
-                          slot.startTime && slot.section !== 'plan_info'
-                            ? getClientDayEndingAppointment(
-                                slot,
-                                person.id,
-                                specialAppointments
-                              )
-                            : null;
-                        if (endedAppt) {
-                          const endedActivityLabel =
-                            endedAppt.label ||
-                            (endedAppt.symbols[0]?.symbolId
-                              ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
-                              : '') ||
-                            '';
-                          const endedPillText = t('wizard.endedDayPill', {
-                            time: endedAppt.startTime ?? '',
-                          });
-                          return (
-                            <DraggablePersonChip
-                              key={person.id}
-                              person={person}
-                              disabled
-                              onClick={() =>
-                                setBlockingApptNotice({
-                                  client: person,
-                                  appointment: endedAppt,
-                                })
-                              }
-                              unassignedWarning={false}
-                              badgeTone="red"
-                              badgeText={endedPillText}
-                              badgeTitle={`${endedPillText}${
-                                endedActivityLabel ? ` (${endedActivityLabel})` : ''
-                              } – ${t('wizard.endedDayClickHint')}`}
-                            />
-                          );
-                        }
+                    return (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                        {dutyLongestSinceClients.length > 0 && (
+                          <div className="shrink-0 rounded-2xl border-2 border-teal-500 bg-teal-50/90 p-2 shadow-sm ring-1 ring-teal-500/20">
+                            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-black tracking-wide text-teal-800 uppercase">
+                              <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{t('wizard.dutyLongestSinceBubble')}</span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {dutyLongestSinceClients.map(renderDutyChip)}
+                            </div>
+                          </div>
+                        )}
+                        {(dutyRemainingClients.length > 0 || presentClients.length === 0) && (
+                          <div className="flex-1 rounded-2xl border-2 border-blue-200 bg-sky-50 p-2 shadow-sm">
+                            <div className="flex flex-wrap gap-2">
+                              {dutyRemainingClients.map(renderDutyChip)}
+                              {presentClients.length === 0 && (
+                                <span className="text-xs text-slate-500">
+                                  {t('people.noClientsYet')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })() : (
+                    <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
+                      <div className="flex flex-wrap gap-1.5">
+                        {presentClients.map((person) => {
+                          const endedAppt =
+                            slot.startTime && slot.section !== 'plan_info'
+                              ? getClientDayEndingAppointment(
+                                  slot,
+                                  person.id,
+                                  specialAppointments
+                                )
+                              : null;
+                          if (endedAppt) {
+                            const endedActivityLabel =
+                              endedAppt.label ||
+                              (endedAppt.symbols[0]?.symbolId
+                                ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
+                                : '') ||
+                              '';
+                            const endedPillText = t('wizard.endedDayPill', {
+                              time: endedAppt.startTime ?? '',
+                            });
+                            return (
+                              <DraggablePersonChip
+                                key={person.id}
+                                person={person}
+                                disabled
+                                onClick={() =>
+                                  setBlockingApptNotice({
+                                    client: person,
+                                    appointment: endedAppt,
+                                  })
+                                }
+                                unassignedWarning={false}
+                                badgeTone="red"
+                                badgeText={endedPillText}
+                                badgeTitle={`${endedPillText}${
+                                  endedActivityLabel ? ` (${endedActivityLabel})` : ''
+                                } – ${t('wizard.endedDayClickHint')}`}
+                              />
+                            );
+                          }
 
-                        const apptState = getClientSlotAppointmentState(
-                          slot,
-                          person.id,
-                          specialAppointments
-                        );
-                        const fullAppt = apptState.fullAppointments[0];
-                        const partialAppt = apptState.partialAppointments[0];
-                        const fullTimeLabel = fullAppt
-                          ? `${fullAppt.startTime ?? ''}${
-                              fullAppt.endTime ? `–${fullAppt.endTime}` : ''
-                            }`
-                          : '';
-                        const fullActivityLabel = fullAppt
-                          ? fullAppt.label ||
-                            (fullAppt.symbols[0]?.symbolId
-                              ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
-                              : '') ||
-                            ''
-                          : '';
-                        const partialLabel = partialAppt
-                          ? `${partialAppt.startTime ?? ''} ${
-                              partialAppt.label ||
-                              (partialAppt.symbols[0]?.symbolId
-                                ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
+                          const apptState = getClientSlotAppointmentState(
+                            slot,
+                            person.id,
+                            specialAppointments
+                          );
+                          const fullAppt = apptState.fullAppointments[0];
+                          const partialAppt = apptState.partialAppointments[0];
+                          const fullTimeLabel = fullAppt
+                            ? `${fullAppt.startTime ?? ''}${
+                                fullAppt.endTime ? `–${fullAppt.endTime}` : ''
+                              }`
+                            : '';
+                          const fullActivityLabel = fullAppt
+                            ? fullAppt.label ||
+                              (fullAppt.symbols[0]?.symbolId
+                                ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
                                 : '') ||
                               ''
-                            }`.trim()
-                          : undefined;
+                            : '';
+                          const partialLabel = partialAppt
+                            ? `${partialAppt.startTime ?? ''} ${
+                                partialAppt.label ||
+                                (partialAppt.symbols[0]?.symbolId
+                                  ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
+                                  : '') ||
+                                ''
+                              }`.trim()
+                            : undefined;
 
-                        return (
-                          <DraggablePersonChip
-                            key={person.id}
-                            person={person}
-                            unassignedWarning={
-                              !currentSlotAssignedClientSet.has(person.id) &&
-                              !apptState.isFullOverlap
-                            }
-                            dimmed={apptState.isFullOverlap}
-                            badgeTone="amber"
-                            overlayBadge={
-                              apptState.isFullOverlap
-                                ? {
-                                    title: t('wizard.fullOverlapTitle'),
-                                    time: fullTimeLabel,
-                                    activity: fullActivityLabel,
-                                  }
-                                : undefined
-                            }
-                            badgeText={
-                              apptState.isFullOverlap ? undefined : partialLabel
-                            }
-                          />
-                        );
-                      })}
-                      {presentClients.length === 0 && (
-                        <span className="text-xs text-slate-500">
-                          {t('people.noClientsYet')}
-                        </span>
-                      )}
+                          return (
+                            <DraggablePersonChip
+                              key={person.id}
+                              person={person}
+                              unassignedWarning={
+                                !currentSlotAssignedClientSet.has(person.id) &&
+                                !apptState.isFullOverlap
+                              }
+                              dimmed={apptState.isFullOverlap}
+                              badgeTone="amber"
+                              overlayBadge={
+                                apptState.isFullOverlap
+                                  ? {
+                                      title: t('wizard.fullOverlapTitle'),
+                                      time: fullTimeLabel,
+                                      activity: fullActivityLabel,
+                                    }
+                                  : undefined
+                              }
+                              badgeText={
+                                apptState.isFullOverlap ? undefined : partialLabel
+                              }
+                            />
+                          );
+                        })}
+                        {presentClients.length === 0 && (
+                          <span className="text-xs text-slate-500">
+                            {t('people.noClientsYet')}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {slotBody}

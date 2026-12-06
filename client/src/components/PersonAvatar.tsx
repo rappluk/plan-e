@@ -6,14 +6,12 @@ interface PersonAvatarProps {
   person: Person | ResolvedPerson;
   size?: 'sm' | 'md' | 'lg';
   onRemove?: () => void;
-  highlightFrame?: boolean;
 }
 
 export function PersonAvatar({
   person,
   size = 'md',
   onRemove,
-  highlightFrame = false,
 }: PersonAvatarProps) {
   const { t } = useTranslation();
   const isPlaceholder = 'isPlaceholder' in person && Boolean(person.isPlaceholder);
@@ -60,11 +58,7 @@ export function PersonAvatar({
 
   return (
     <div
-      className={`relative inline-flex flex-col items-center text-center shadow-xs ${sizeConfig.card} ${cardClasses} ${
-        highlightFrame
-          ? 'ring-[3px] ring-teal-500 ring-offset-2 ring-offset-white shadow-md shadow-teal-600/20'
-          : ''
-      }`}
+      className={`relative inline-flex flex-col items-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
     >
       {onRemove && (
         <button
