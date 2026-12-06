@@ -21,7 +21,23 @@ CREATE TABLE IF NOT EXISTS people (
   color_hex TEXT NOT NULL,
   staff_role_title TEXT,
   client_room TEXT,
+  presence_mode TEXT NOT NULL DEFAULT 'regular',
+  regular_weekdays_json TEXT,
+  planned_absences_json TEXT NOT NULL DEFAULT '[]',
+  valid_for_date TEXT,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recurring_appointments (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  symbol_id TEXT NOT NULL,
+  label TEXT,
+  start_time TEXT NOT NULL,
+  end_time TEXT,
+  ends_day INTEGER NOT NULL DEFAULT 0,
+  recurrence_type TEXT NOT NULL DEFAULT 'weekly',
+  weekdays_json TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS symbol_libraries (
@@ -177,6 +193,18 @@ export function createDatabase(dbPath: string): DatabaseContext {
   }
   if (!peopleCols.includes('client_room')) {
     sqlite.exec('ALTER TABLE people ADD COLUMN client_room TEXT;');
+  }
+  if (!peopleCols.includes('presence_mode')) {
+    sqlite.exec("ALTER TABLE people ADD COLUMN presence_mode TEXT NOT NULL DEFAULT 'regular';");
+  }
+  if (!peopleCols.includes('regular_weekdays_json')) {
+    sqlite.exec('ALTER TABLE people ADD COLUMN regular_weekdays_json TEXT;');
+  }
+  if (!peopleCols.includes('planned_absences_json')) {
+    sqlite.exec("ALTER TABLE people ADD COLUMN planned_absences_json TEXT NOT NULL DEFAULT '[]';");
+  }
+  if (!peopleCols.includes('valid_for_date')) {
+    sqlite.exec('ALTER TABLE people ADD COLUMN valid_for_date TEXT;');
   }
   // Enforce strictly reserved role colors across any pre-existing rows
   sqlite.exec(

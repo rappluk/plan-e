@@ -249,6 +249,10 @@ export async function seedRandomPeople(
         colorHex: ROLE_COLORS.staff,
         staffRoleTitle: STAFF_TITLES[i % STAFF_TITLES.length],
         clientRoom: null,
+        presenceMode: 'regular',
+        regularWeekdays: null,
+        plannedAbsences: [],
+        validForDate: null,
         createdAt: nowIso,
       },
     });
@@ -266,6 +270,10 @@ export async function seedRandomPeople(
         colorHex: ROLE_COLORS.client,
         staffRoleTitle: null,
         clientRoom: `Zimmer ${i + 1}`,
+        presenceMode: 'regular',
+        regularWeekdays: null,
+        plannedAbsences: [],
+        validForDate: null,
         createdAt: nowIso,
       },
     });

@@ -18,6 +18,7 @@ import {
   dailyPlansTable,
   displayOverridesTable,
   dutiesTable,
+  recurringAppointmentsTable,
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageStatsTable,
@@ -78,6 +79,15 @@ export function findSymbolReferences(
     .all();
   for (const d of duties) {
     refs.push({ kind: 'duty', label: d.name });
+  }
+
+  const recurring = dbCtx.db
+    .select()
+    .from(recurringAppointmentsTable)
+    .where(eq(recurringAppointmentsTable.symbolId, symbolId))
+    .all();
+  for (const r of recurring) {
+    refs.push({ kind: 'recurring_appointment', label: r.label || r.startTime });
   }
 
   const activePlans = dbCtx.db

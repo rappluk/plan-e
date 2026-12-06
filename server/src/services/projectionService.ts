@@ -188,7 +188,9 @@ export function buildDisplayPayloadForPlan(
     : (display.showSubStepsOverride ?? selectedView.config.showSubSteps);
 
   // 4. Build lookup maps (DSGVO Unknown Person, Duties, & conceptKey priority swap)
-  const peopleById = new Map(listPeople(db).map((p) => [p.id, p]));
+  const peopleById = new Map(
+    listPeople(db, { includeAllEphemeral: true }).map((p) => [p.id, p])
+  );
   const dutiesById = new Map(listDuties(db).map((d) => [d.id, d]));
   const allSymbolRows = db.select().from(symbolsTable).all().map(mapSymbolRow);
   const symbolsById = new Map<string, SymbolItem>(
@@ -238,6 +240,10 @@ export function buildDisplayPayloadForPlan(
       role: fallbackRole,
       photoUrl: null,
       colorHex: '#94a3b8',
+      presenceMode: 'regular',
+      regularWeekdays: null,
+      plannedAbsences: [],
+      validForDate: null,
       createdAt: '',
       isPlaceholder: true,
     };

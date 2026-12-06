@@ -8,7 +8,25 @@ export const peopleTable = sqliteTable('people', {
   colorHex: text('color_hex').notNull(),
   staffRoleTitle: text('staff_role_title'),
   clientRoom: text('client_room'),
+  presenceMode: text('presence_mode').notNull().default('regular'),
+  regularWeekdaysJson: text('regular_weekdays_json'),
+  plannedAbsencesJson: text('planned_absences_json').notNull().default('[]'),
+  validForDate: text('valid_for_date'),
   createdAt: text('created_at').notNull(),
+});
+
+export const recurringAppointmentsTable = sqliteTable('recurring_appointments', {
+  id: text('id').primaryKey(),
+  clientId: text('client_id')
+    .notNull()
+    .references(() => peopleTable.id, { onDelete: 'cascade' }),
+  symbolId: text('symbol_id').notNull(),
+  label: text('label'),
+  startTime: text('start_time').notNull(),
+  endTime: text('end_time'),
+  endsDay: integer('ends_day', { mode: 'boolean' }).notNull().default(false),
+  recurrenceType: text('recurrence_type').notNull().default('weekly'),
+  weekdaysJson: text('weekdays_json').notNull().default('[]'),
 });
 
 export const symbolLibrariesTable = sqliteTable('symbol_libraries', {

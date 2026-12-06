@@ -5,7 +5,11 @@ import {
   type DailySubStepItem,
   type Display,
   type DisplayViewAssignment,
+  type IsoWeekday,
   type Person,
+  type PersonPresenceMode,
+  type PlannedAbsence,
+  type RecurringAppointment,
   type SymbolItem,
   type SymbolLibrary,
   type SymbolUsageStat,
@@ -15,13 +19,14 @@ import {
   type TemplateView,
   type ViewType,
 } from '@plan-e/shared';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, isNotNull, lt, and } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
   displaysTable,
   displayViewAssignmentsTable,
   peopleTable,
+  recurringAppointmentsTable,
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageStatsTable,
@@ -29,6 +34,7 @@ import {
   templatesTable,
   templateViewsTable,
 } from '../db/schema.js';
+import { unlinkUploadIfOwned } from '../lib/multipart.js';
 
 export function getLocalTodayDate(now = new Date()): string {
   const year = now.getFullYear();
@@ -37,22 +43,98 @@ export function getLocalTodayDate(now = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function listPeople(db: AppDb): Person[] {
-  return db
+export function mapPersonRow(r: typeof peopleTable.$inferSelect): Person {
+  const parsedWeekdays = r.regularWeekdaysJson
+    ? safeJsonParse<IsoWeekday[]>(r.regularWeekdaysJson, [])
+    : null;
+  const presenceMode: PersonPresenceMode =
+    r.presenceMode === 'irregular' || r.presenceMode === 'adjacent'
+      ? r.presenceMode
+      : 'regular';
+  return {
+    id: r.id,
+    name: r.name,
+    role: r.role as 'client' | 'staff',
+    photoUrl: r.photoUrl,
+    colorHex: r.colorHex,
+    staffRoleTitle: r.staffRoleTitle ?? null,
+    clientRoom: r.clientRoom ?? null,
+    presenceMode,
+    regularWeekdays: parsedWeekdays && parsedWeekdays.length > 0 ? parsedWeekdays : null,
+    plannedAbsences: safeJsonParse<PlannedAbsence[]>(r.plannedAbsencesJson, []),
+    validForDate: r.validForDate ?? null,
+    createdAt: r.createdAt,
+  };
+}
+
+export function listPeople(
+  db: AppDb,
+  options?: { forDate?: string; includeAllEphemeral?: boolean }
+): Person[] {
+  const rows = db
     .select()
     .from(peopleTable)
     .orderBy(asc(peopleTable.name))
-    .all()
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      role: r.role as 'client' | 'staff',
-      photoUrl: r.photoUrl,
-      colorHex: r.colorHex,
-      staffRoleTitle: r.staffRoleTitle ?? null,
-      clientRoom: r.clientRoom ?? null,
-      createdAt: r.createdAt,
-    }));
+    .all();
+
+  return rows
+    .filter((r) => {
+      if (options?.includeAllEphemeral) return true;
+      if (options?.forDate) {
+        return !r.validForDate || r.validForDate === options.forDate;
+      }
+      return !r.validForDate;
+    })
+    .map(mapPersonRow);
+}
+
+export function listRecurringAppointments(
+  db: AppDb,
+  clientId?: string
+): RecurringAppointment[] {
+  const rows = clientId
+    ? db
+        .select()
+        .from(recurringAppointmentsTable)
+        .where(eq(recurringAppointmentsTable.clientId, clientId))
+        .orderBy(asc(recurringAppointmentsTable.startTime))
+        .all()
+    : db
+        .select()
+        .from(recurringAppointmentsTable)
+        .orderBy(asc(recurringAppointmentsTable.startTime))
+        .all();
+
+  return rows.map((r) => ({
+    id: r.id,
+    clientId: r.clientId,
+    symbolId: r.symbolId,
+    label: r.label ?? undefined,
+    startTime: r.startTime,
+    endTime: r.endTime ?? undefined,
+    endsDay: r.endsDay,
+    recurrenceType: r.recurrenceType === 'daily' ? 'daily' : 'weekly',
+    weekdays: safeJsonParse<IsoWeekday[]>(r.weekdaysJson, []),
+  }));
+}
+
+export function purgeExpiredOneDayPeople(
+  db: AppDb,
+  uploadsDir: string,
+  todayDate: string
+): number {
+  const expired = db
+    .select()
+    .from(peopleTable)
+    .where(and(isNotNull(peopleTable.validForDate), lt(peopleTable.validForDate, todayDate)))
+    .all();
+
+  for (const row of expired) {
+    unlinkUploadIfOwned(uploadsDir, row.photoUrl);
+    db.delete(peopleTable).where(eq(peopleTable.id, row.id)).run();
+  }
+
+  return expired.length;
 }
 
 export function listLibraries(db: AppDb): SymbolLibrary[] {

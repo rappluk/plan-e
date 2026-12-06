@@ -157,7 +157,9 @@ export function computeAutoAssignment(
   }
 
   const excludedSet = new Set(duty.excludedClientIds);
-  const eligible = presentClients.filter((c) => !excludedSet.has(c.id));
+  const eligible = presentClients.filter(
+    (c) => !excludedSet.has(c.id) && c.presenceMode === 'regular' && !c.validForDate
+  );
 
   let ordered = [...eligible];
   if (input.mode === 'longest_since') {

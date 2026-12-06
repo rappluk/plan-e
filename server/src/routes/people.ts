@@ -1,6 +1,7 @@
-import type { TemplateSlotSubStep } from '@plan-e/shared';
+import type { PersonPresenceMode, PersonRole, TemplateSlotSubStep } from '@plan-e/shared';
 import {
   CreatePersonInputSchema,
+  DateStringSchema,
   ROLE_COLORS,
   UpdatePersonInputSchema,
 } from '@plan-e/shared';
@@ -23,8 +24,21 @@ import {
   validateImageExtension,
 } from '../lib/multipart.js';
 import { removeClientFromDutyExclusions } from '../services/dutyService.js';
-import { listPeople, safeJsonParse } from '../services/repository.js';
+import { listPeople, mapPersonRow, safeJsonParse } from '../services/repository.js';
 import type { DisplayHub } from '../ws/displayHub.js';
+
+function isValidPresenceModeForRole(role: PersonRole, mode: PersonPresenceMode): boolean {
+  if (role === 'staff') {
+    return mode === 'regular' || mode === 'irregular';
+  }
+  return mode === 'regular' || mode === 'adjacent';
+}
+
+function normalizeWeekdaysJson(weekdays: number[] | null | undefined): string | null {
+  if (!weekdays || weekdays.length === 0) return null;
+  const uniqueSorted = Array.from(new Set(weekdays)).sort((a, b) => a - b);
+  return JSON.stringify(uniqueSorted);
+}
 
 export function registerPeopleRoutes(
   app: FastifyInstance,
@@ -32,7 +46,10 @@ export function registerPeopleRoutes(
   hub: DisplayHub,
   uploadsDir: string
 ): void {
-  app.get('/api/people', async () => listPeople(dbCtx.db));
+  app.get<{ Querystring: { date?: string } }>('/api/people', async (req) => {
+    const parsedDate = DateStringSchema.safeParse(req.query.date);
+    return listPeople(dbCtx.db, parsedDate.success ? { forDate: parsedDate.data } : undefined);
+  });
 
   app.post('/api/people', async (req, reply) => {
     const parsed = CreatePersonInputSchema.safeParse(req.body);
@@ -40,7 +57,18 @@ export function registerPeopleRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
     const role = parsed.data.role;
-    const person = {
+    const validForDate = parsed.data.validForDate ?? null;
+    const presenceMode: PersonPresenceMode = validForDate
+      ? 'regular'
+      : parsed.data.presenceMode ?? 'regular';
+
+    if (!isValidPresenceModeForRole(role, presenceMode)) {
+      return reply.code(400).send({
+        error: `Presence mode "${presenceMode}" is not valid for role "${role}"`,
+      });
+    }
+
+    const row = {
       id: `person-${crypto.randomUUID().slice(0, 8)}`,
       name: parsed.data.name,
       role,
@@ -48,10 +76,14 @@ export function registerPeopleRoutes(
       colorHex: ROLE_COLORS[role],
       staffRoleTitle: role === 'staff' ? parsed.data.staffRoleTitle || null : null,
       clientRoom: role === 'client' ? parsed.data.clientRoom || null : null,
+      presenceMode,
+      regularWeekdaysJson: normalizeWeekdaysJson(parsed.data.regularWeekdays),
+      plannedAbsencesJson: JSON.stringify(parsed.data.plannedAbsences ?? []),
+      validForDate,
       createdAt: new Date().toISOString(),
     };
-    dbCtx.db.insert(peopleTable).values(person).run();
-    return reply.code(201).send(person);
+    dbCtx.db.insert(peopleTable).values(row).run();
+    return reply.code(201).send(mapPersonRow(row));
   });
 
   app.put<{ Params: { id: string } }>('/api/people/:id', async (req, reply) => {
@@ -69,14 +101,42 @@ export function registerPeopleRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
+    const role = existing.role as PersonRole;
+    if (
+      parsed.data.presenceMode !== undefined &&
+      !isValidPresenceModeForRole(role, parsed.data.presenceMode)
+    ) {
+      return reply.code(400).send({
+        error: `Presence mode "${parsed.data.presenceMode}" is not valid for role "${role}"`,
+      });
+    }
+
+    const updates: Partial<typeof peopleTable.$inferInsert> = {
+      name: parsed.data.name,
+    };
+    if (parsed.data.presenceMode !== undefined) {
+      updates.presenceMode = parsed.data.presenceMode;
+    }
+    if (parsed.data.regularWeekdays !== undefined) {
+      updates.regularWeekdaysJson = normalizeWeekdaysJson(parsed.data.regularWeekdays);
+    }
+    if (parsed.data.plannedAbsences !== undefined) {
+      updates.plannedAbsencesJson = JSON.stringify(parsed.data.plannedAbsences);
+    }
+
     dbCtx.db
       .update(peopleTable)
-      .set({ name: parsed.data.name })
+      .set(updates)
       .where(eq(peopleTable.id, req.params.id))
       .run();
 
     hub.broadcastAllDisplays();
-    return listPeople(dbCtx.db).find((p) => p.id === req.params.id);
+    const updated = dbCtx.db
+      .select()
+      .from(peopleTable)
+      .where(eq(peopleTable.id, req.params.id))
+      .get();
+    return updated ? mapPersonRow(updated) : reply.code(404).send({ error: 'Person not found' });
   });
 
   app.post<{ Params: { id: string } }>('/api/people/:id/photo', async (req, reply) => {
@@ -114,7 +174,12 @@ export function registerPeopleRoutes(
       .run();
 
     hub.broadcastAllDisplays();
-    return listPeople(dbCtx.db).find((p) => p.id === existing.id);
+    const updated = dbCtx.db
+      .select()
+      .from(peopleTable)
+      .where(eq(peopleTable.id, existing.id))
+      .get();
+    return updated ? mapPersonRow(updated) : reply.code(404).send({ error: 'Person not found' });
   });
 
   app.delete<{ Params: { id: string } }>(
@@ -137,7 +202,12 @@ export function registerPeopleRoutes(
         .run();
 
       hub.broadcastAllDisplays();
-      return listPeople(dbCtx.db).find((p) => p.id === existing.id);
+      const updated = dbCtx.db
+        .select()
+        .from(peopleTable)
+        .where(eq(peopleTable.id, existing.id))
+        .get();
+      return updated ? mapPersonRow(updated) : reply.code(404).send({ error: 'Person not found' });
     }
   );
 

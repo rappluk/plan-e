@@ -14,6 +14,7 @@ import { registerDisplayRoutes } from './routes/displays.js';
 import { registerDutyRoutes } from './routes/duties.js';
 import { registerLibraryAndSymbolRoutes } from './routes/libraries.js';
 import { registerPeopleRoutes } from './routes/people.js';
+import { registerRecurringAppointmentRoutes } from './routes/recurringAppointments.js';
 import { registerTemplateRoutes } from './routes/templates.js';
 import { listDuties, syncDutyAssignmentsForPlan } from './services/dutyService.js';
 import { buildDisplayPayload } from './services/projectionService.js';
@@ -25,9 +26,11 @@ import {
   listEnabledSymbols,
   listLibraries,
   listPeople,
+  listRecurringAppointments,
   listSymbolUsageStats,
   listTemplates,
   listViews,
+  purgeExpiredOneDayPeople,
 } from './services/repository.js';
 import { DisplayHub } from './ws/displayHub.js';
 
@@ -50,6 +53,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
 
   const dbCtx = createDatabase(dbPath);
   ensureBootstrapData(dbCtx.db);
+  purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, getLocalTodayDate());
 
   const hub = new DisplayHub(dbCtx.db);
   const app = Fastify({ logger: options.logger ?? true });
@@ -81,10 +85,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   // Health & Bootstrap
   app.get<{ Querystring: { date?: string } }>('/api/bootstrap', async (req) => {
     const todayDate = getLocalTodayDate();
+    purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, todayDate);
     const symbolDateParsed = DateStringSchema.safeParse(req.query.date);
     const symbolDate = symbolDateParsed.success ? symbolDateParsed.data : todayDate;
     return {
-      people: listPeople(dbCtx.db),
+      people: listPeople(dbCtx.db, { forDate: symbolDate }),
+      recurringAppointments: listRecurringAppointments(dbCtx.db),
       libraries: listLibraries(dbCtx.db),
       symbols: listEnabledSymbols(dbCtx.db, symbolDate),
       symbolUsage: listSymbolUsageStats(dbCtx.db),
@@ -99,6 +105,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   });
 
   registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
+  registerRecurringAppointmentRoutes(app, dbCtx);
   registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
   registerDutyRoutes(app, dbCtx, hub);
   registerDisplayRoutes(app, dbCtx, hub);
