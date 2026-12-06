@@ -1,5 +1,6 @@
 import {
   formatLocalizedDate,
+  isClientEligibleForDuties,
   type BootstrapPayload,
   type Duty,
   type DutyHistoryResponse,
@@ -245,6 +246,10 @@ export function DutiesSetupPage() {
     () => (boot?.people ?? []).filter((p) => p.role === 'client'),
     [boot]
   );
+  const eligibleClients = useMemo(
+    () => clients.filter((c) => isClientEligibleForDuties(c)),
+    [clients]
+  );
   const clientsById = useMemo(
     () => new Map(clients.map((c) => [c.id, c])),
     [clients]
@@ -371,7 +376,7 @@ export function DutiesSetupPage() {
           <form onSubmit={(e) => void handleCreate(e)} className="space-y-5">
             <DutyFormFields
               value={createForm}
-              clients={clients}
+              clients={eligibleClients}
               symbolsById={symbolsById}
               onChange={setCreateForm}
               onOpenSymbolPicker={() => setPickerFor('create')}
@@ -415,7 +420,7 @@ export function DutiesSetupPage() {
                     >
                       <DutyFormFields
                         value={editForm}
-                        clients={clients}
+                        clients={eligibleClients}
                         symbolsById={symbolsById}
                         onChange={setEditForm}
                         onOpenSymbolPicker={() => setPickerFor('edit')}

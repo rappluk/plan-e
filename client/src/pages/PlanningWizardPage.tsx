@@ -19,14 +19,18 @@ import type {
   DailySubStepItem,
   Duty,
   DutyAutoAssignMode,
+  IsoWeekday,
   Person,
   PersonRole,
+  RecurrenceType,
+  RecurringAppointment,
   SlotSection,
   SymbolItem,
   Template,
   TemplateSlot,
 } from '@plan-e/shared';
 import {
+  ISO_WEEKDAYS,
   assignClientToCardInSlot,
   assignPersonToNewCardInSlot,
   assignStaffToCardInSlot,
@@ -34,14 +38,18 @@ import {
   classifyAppointmentOverlap,
   cleanSlotEntriesForPublish,
   cleanSpecialAppointmentsForPublish,
+  computeDefaultAttendanceForDate,
   ensureSlotEntriesForTemplate,
   formatLocalizedDate,
   formatLocalizedShortDate,
+  getActiveAbsenceForDate,
   getClientDayEndingAppointment,
   getClientSlotAppointmentState,
   getInitialWizardStepIndex,
+  getIsoWeekday,
   hasClientEndedDayBeforeSlot,
   isCardConfiguredForSlot,
+  isClientEligibleForDuties,
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
@@ -49,6 +57,7 @@ import {
   slotAcceptsPeople,
   sortClientsForDutyPool,
   splitDutyPoolClients,
+  syncRecurringAppointmentsForAttendance,
   syncSlotEntriesForStaffToggle,
   timeToMinutes,
 } from '@plan-e/shared';
@@ -57,6 +66,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarPlus,
+  Camera,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -70,6 +80,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  Repeat,
   RotateCcw,
   Save,
   Send,
@@ -77,6 +88,7 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -89,9 +101,12 @@ import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import {
   autoAssignDuty,
+  createPerson,
+  createRecurringAppointment,
   fetchBootstrap,
   fetchDutyHistory,
   saveDailyPlan,
+  uploadPersonPhoto,
 } from '../lib/api';
 
 const TRASH_DROPPABLE_ID = 'wizard-trash-dropzone';
@@ -358,9 +373,12 @@ function RoleDropZone({
   isCardOver,
   assignedPeople,
   availablePeople,
+  extraAvailablePeople = [],
   grow = false,
   onRemovePerson,
   onQuickAssign,
+  onQuickEnableAndAssign,
+  onOpenOneDayCreate,
   renderPersonBadges,
   renderPersonCornerBubble,
   getPersonFrameTone,
@@ -372,9 +390,12 @@ function RoleDropZone({
   isCardOver: boolean;
   assignedPeople: Person[];
   availablePeople: Person[];
+  extraAvailablePeople?: Person[];
   grow?: boolean;
   onRemovePerson: (personId: string) => void;
   onQuickAssign: (personId: string) => void;
+  onQuickEnableAndAssign?: (person: Person) => void;
+  onOpenOneDayCreate?: () => void;
   renderPersonBadges?: (person: Person) => ReactNode;
   renderPersonCornerBubble?: (person: Person) => ReactNode;
   getPersonFrameTone?: (person: Person) => 'default' | 'teal';
@@ -419,11 +440,16 @@ function RoleDropZone({
     };
   }, [pickerOpen]);
 
+  const hasAnyOptions =
+    availablePeople.length > 0 ||
+    extraAvailablePeople.length > 0 ||
+    Boolean(onOpenOneDayCreate);
+
   useEffect(() => {
-    if (availablePeople.length === 0) {
+    if (!hasAnyOptions) {
       setPickerOpen(false);
     }
-  }, [availablePeople.length]);
+  }, [hasAnyOptions]);
 
   const togglePicker = () => {
     if (pickerOpen) {
@@ -477,9 +503,7 @@ function RoleDropZone({
     >
       <div
         className={`flex flex-wrap gap-2 ${
-          assignedPeople.length === 0 && availablePeople.length === 0
-            ? 'min-h-[86px]'
-            : ''
+          assignedPeople.length === 0 && !hasAnyOptions ? 'min-h-[86px]' : ''
         }`}
       >
         {assignedPeople.map((person) => (
@@ -495,7 +519,7 @@ function RoleDropZone({
           />
         ))}
 
-        {availablePeople.length > 0 && (
+        {hasAnyOptions && (
           <button
             ref={triggerRef}
             type="button"
@@ -511,34 +535,95 @@ function RoleDropZone({
       </div>
 
       {pickerOpen &&
-        availablePeople.length > 0 &&
+        hasAnyOptions &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             ref={popoverRef}
             style={popoverStyle}
-            className="fixed z-50 max-h-72 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
+            className="fixed z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
           >
-            <div className="flex flex-wrap justify-center gap-2 p-0.5">
-              {availablePeople.map((person) => (
+            {availablePeople.length > 0 && (
+              <div className="flex flex-wrap justify-center gap-2 p-0.5">
+                {availablePeople.map((person) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => {
+                      onQuickAssign(person.id);
+                      setPickerOpen(false);
+                    }}
+                    className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <PersonAvatar
+                      person={person}
+                      size="sm"
+                      frameTone={getPersonFrameTone?.(person)}
+                    />
+                    {renderPersonCornerBubble?.(person)}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {extraAvailablePeople.length > 0 && onQuickEnableAndAssign && (
+              <div className={availablePeople.length > 0 ? 'mt-2.5 border-t border-slate-200 pt-2' : ''}>
+                <div className="mb-1.5 px-1 text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                  {t(
+                    isStaffZone
+                      ? 'wizard.quickAssignAbsentStaff'
+                      : 'wizard.quickAssignMoreClients'
+                  )}
+                </div>
+                <div className="flex flex-wrap justify-center gap-2 p-0.5">
+                  {extraAvailablePeople.map((person) => (
+                    <button
+                      key={person.id}
+                      type="button"
+                      onClick={() => {
+                        onQuickEnableAndAssign(person);
+                        setPickerOpen(false);
+                      }}
+                      className="relative rounded-2xl opacity-75 transition hover:scale-[1.03] hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      <PersonAvatar person={person} size="sm" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {onOpenOneDayCreate && (
+              <div
+                className={
+                  availablePeople.length > 0 || extraAvailablePeople.length > 0
+                    ? 'mt-2.5 border-t border-slate-200 pt-2'
+                    : ''
+                }
+              >
                 <button
-                  key={person.id}
                   type="button"
                   onClick={() => {
-                    onQuickAssign(person.id);
                     setPickerOpen(false);
+                    onOpenOneDayCreate();
                   }}
-                  className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-2 text-xs font-extrabold transition ${
+                    isStaffZone
+                      ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-blue-300 bg-sky-50/70 text-blue-800 hover:bg-sky-100'
+                  }`}
                 >
-                  <PersonAvatar
-                    person={person}
-                    size="sm"
-                    frameTone={getPersonFrameTone?.(person)}
-                  />
-                  {renderPersonCornerBubble?.(person)}
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>
+                    {t(
+                      isStaffZone
+                        ? 'wizard.quickAssignOneDayStaff'
+                        : 'wizard.quickAssignOneDayClient'
+                    )}
+                  </span>
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
           </div>,
           document.body
         )}
@@ -553,6 +638,8 @@ function AssociationCardEditor({
   symbolsById,
   presentStaff,
   presentClients,
+  extraStaff = [],
+  extraClients = [],
   partialAppointmentsByClientId,
   activeDragRole,
   activeDragSourceCardId,
@@ -561,6 +648,10 @@ function AssociationCardEditor({
   onPickAlternative,
   onClearAlternative,
   onAssignStaff,
+  onQuickEnableAndAssignStaff,
+  onQuickEnableAndAssignClient,
+  onOpenOneDayStaff,
+  onOpenOneDayClient,
   onUpdateCard,
   onRemoveCard,
 }: {
@@ -570,6 +661,8 @@ function AssociationCardEditor({
   symbolsById: Map<string, SymbolItem>;
   presentStaff: Person[];
   presentClients: Person[];
+  extraStaff?: Person[];
+  extraClients?: Person[];
   partialAppointmentsByClientId: Map<string, AssociationCard[]>;
   activeDragRole: PersonRole | null;
   activeDragSourceCardId: string | null;
@@ -578,6 +671,10 @@ function AssociationCardEditor({
   onPickAlternative: () => void;
   onClearAlternative: () => void;
   onAssignStaff: (staffId: string) => void;
+  onQuickEnableAndAssignStaff?: (staff: Person) => void;
+  onQuickEnableAndAssignClient?: (client: Person) => void;
+  onOpenOneDayStaff?: () => void;
+  onOpenOneDayClient?: () => void;
   onUpdateCard: (next: AssociationCard) => void;
   onRemoveCard: () => void;
 }) {
@@ -750,6 +847,7 @@ function AssociationCardEditor({
           isCardOver={isActiveDropTarget}
           assignedPeople={assignedStaff}
           availablePeople={availableStaff}
+          extraAvailablePeople={extraStaff}
           onRemovePerson={(pid) =>
             onUpdateCard({
               ...card,
@@ -761,6 +859,8 @@ function AssociationCardEditor({
               onAssignStaff(pid);
             }
           }}
+          onQuickEnableAndAssign={onQuickEnableAndAssignStaff}
+          onOpenOneDayCreate={onOpenOneDayStaff}
         />
 
         <RoleDropZone
@@ -771,6 +871,7 @@ function AssociationCardEditor({
           isCardOver={isActiveDropTarget}
           assignedPeople={assignedClients}
           availablePeople={availableClients}
+          extraAvailablePeople={extraClients}
           grow
           onRemovePerson={(pid) =>
             onUpdateCard({
@@ -783,6 +884,8 @@ function AssociationCardEditor({
               onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
             }
           }}
+          onQuickEnableAndAssign={onQuickEnableAndAssignClient}
+          onOpenOneDayCreate={onOpenOneDayClient}
           renderPersonBadges={(person) => {
             const partials = partialAppointmentsByClientId.get(person.id) ?? [];
             if (partials.length === 0) return null;
@@ -976,7 +1079,8 @@ function DutySlotEditor({
         }}
         renderPersonBadges={(person) => {
           const lastDate = lastAssignedByClientId[person.id] ?? null;
-          const isExcluded = excludedSet.has(person.id);
+          const isExcluded =
+            excludedSet.has(person.id) || !isClientEligibleForDuties(person);
           const formattedShortDate = lastDate
             ? formatLocalizedShortDate(lastDate, i18n.language)
             : null;
@@ -1042,6 +1146,8 @@ function SpecialAppointmentModal({
   isSymbolPickerOpen,
   presentClients,
   symbolsById,
+  targetDate,
+  onCreateRecurring,
   onSave,
   onDelete,
   onClose,
@@ -1053,6 +1159,16 @@ function SpecialAppointmentModal({
   isSymbolPickerOpen: boolean;
   presentClients: Person[];
   symbolsById: Map<string, SymbolItem>;
+  targetDate?: string;
+  onCreateRecurring?: (input: {
+    clientIds: string[];
+    symbolId: string;
+    startTime: string;
+    endTime?: string;
+    endsDay: boolean;
+    recurrenceType: RecurrenceType;
+    weekdays: IsoWeekday[];
+  }) => Promise<RecurringAppointment[]>;
   onSave: (card: AssociationCard, isEdit: boolean) => void;
   onDelete?: (appointmentId: string) => void;
   onClose: () => void;
@@ -1062,6 +1178,10 @@ function SpecialAppointmentModal({
   const [endTime, setEndTime] = useState('');
   const [endsDay, setEndsDay] = useState(false);
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
+  const [saveAsRecurring, setSaveAsRecurring] = useState(false);
+  const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>('weekly');
+  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<IsoWeekday[]>([1]);
+  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
@@ -1079,8 +1199,12 @@ function SpecialAppointmentModal({
       setEndsDay(false);
       setSelectedClientIds([]);
     }
+    setSaveAsRecurring(false);
+    setRecurrenceType('weekly');
+    setRecurrenceWeekdays([targetDate ? getIsoWeekday(targetDate) : 1]);
+    setSubmitting(false);
     setFormError(null);
-  }, [open, editingAppointment]);
+  }, [open, editingAppointment, targetDate]);
 
   useEffect(() => {
     if (!open) return;
@@ -1103,13 +1227,48 @@ function SpecialAppointmentModal({
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError(null);
     if (!startTime || selectedClientIds.length === 0 || !draftSymbolId) return;
     if (!endsDay && endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
       setFormError(t('wizard.appointmentEndError'));
       return;
+    }
+    if (
+      !editingAppointment &&
+      saveAsRecurring &&
+      recurrenceType === 'weekly' &&
+      recurrenceWeekdays.length === 0
+    ) {
+      setFormError('Bitte mindestens einen Wochentag auswählen.');
+      return;
+    }
+
+    let createdRuleId: string | undefined;
+    if (!editingAppointment && saveAsRecurring && onCreateRecurring) {
+      setSubmitting(true);
+      try {
+        const created = await onCreateRecurring({
+          clientIds: selectedClientIds,
+          symbolId: draftSymbolId,
+          startTime,
+          endTime: endsDay ? undefined : endTime || undefined,
+          endsDay,
+          recurrenceType,
+          weekdays: recurrenceType === 'daily' ? [] : recurrenceWeekdays,
+        });
+        if (created.length === 1) {
+          createdRuleId = created[0].id;
+        }
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : String(err));
+        setSubmitting(false);
+        return;
+      } finally {
+        setSubmitting(false);
+      }
     }
 
     const nextCard: AssociationCard = {
@@ -1121,13 +1280,18 @@ function SpecialAppointmentModal({
       startTime,
       endTime: endsDay ? undefined : endTime || undefined,
       endsDay: endsDay || undefined,
+      recurringAppointmentId:
+        editingAppointment?.recurringAppointmentId ?? createdRuleId,
     };
 
     onSave(nextCard, Boolean(editingAppointment));
   };
 
   const canSubmit =
-    Boolean(startTime) && selectedClientIds.length > 0 && Boolean(draftSymbolId);
+    !submitting &&
+    Boolean(startTime) &&
+    selectedClientIds.length > 0 &&
+    Boolean(draftSymbolId);
 
   return createPortal(
     <div
@@ -1367,6 +1531,83 @@ function SpecialAppointmentModal({
             )}
           </div>
 
+          {!editingAppointment && onCreateRecurring && (
+            <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={saveAsRecurring}
+                  onChange={(e) => setSaveAsRecurring(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-blue-600"
+                />
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm font-black text-slate-900">
+                    <Repeat className="h-4 w-4 text-blue-600" />
+                    <span>{t('wizard.saveAsRecurringToggle')}</span>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    {t('wizard.saveAsRecurringHint')}
+                  </p>
+                </div>
+              </label>
+
+              {saveAsRecurring && (
+                <div className="flex flex-wrap items-center gap-2 pl-6">
+                  <button
+                    type="button"
+                    onClick={() => setRecurrenceType('daily')}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
+                      recurrenceType === 'daily'
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-300 bg-white text-slate-700'
+                    }`}
+                  >
+                    {t('people.recurringDaily')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecurrenceType('weekly')}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
+                      recurrenceType === 'weekly'
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-300 bg-white text-slate-700'
+                    }`}
+                  >
+                    {t('people.recurringWeekly')}
+                  </button>
+
+                  {recurrenceType === 'weekly' && (
+                    <div className="flex flex-wrap gap-1">
+                      {ISO_WEEKDAYS.map((day) => {
+                        const active = recurrenceWeekdays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() =>
+                              setRecurrenceWeekdays((prev) =>
+                                active
+                                  ? prev.filter((d) => d !== day)
+                                  : [...prev, day].sort((a, b) => a - b)
+                              )
+                            }
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-extrabold ${
+                              active
+                                ? 'border-blue-600 bg-blue-100 text-blue-900'
+                                : 'border-slate-200 bg-white text-slate-600'
+                            }`}
+                          >
+                            {t(`people.weekdaysShort.${day}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {formError && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
               {formError}
@@ -1427,6 +1668,8 @@ function SpecialAppointmentsStep({
   allClientsById,
   chronologySlots,
   symbolsById,
+  targetDate,
+  onCreateRecurring,
   onChangeAppointments,
 }: {
   appointments: AssociationCard[];
@@ -1438,6 +1681,16 @@ function SpecialAppointmentsStep({
   allClientsById: Map<string, Person>;
   chronologySlots: TemplateSlot[];
   symbolsById: Map<string, SymbolItem>;
+  targetDate: string;
+  onCreateRecurring: (input: {
+    clientIds: string[];
+    symbolId: string;
+    startTime: string;
+    endTime?: string;
+    endsDay: boolean;
+    recurrenceType: RecurrenceType;
+    weekdays: IsoWeekday[];
+  }) => Promise<RecurringAppointment[]>;
   onChangeAppointments: (next: AssociationCard[]) => void;
 }) {
   const { t } = useTranslation();
@@ -1544,6 +1797,12 @@ function SpecialAppointmentsStep({
                           {sym?.label || t('display.specialAppointmentBadge')}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
+                          {appt.recurringAppointmentId && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-extrabold text-blue-900">
+                              <Repeat className="h-3 w-3" />
+                              {t('wizard.recurringBadge')}
+                            </span>
+                          )}
                           {appt.endsDay && appt.startTime && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
                               <LogOut className="h-3 w-3" />
@@ -1655,6 +1914,8 @@ function SpecialAppointmentsStep({
         isSymbolPickerOpen={isSymbolPickerOpen}
         presentClients={presentClients}
         symbolsById={symbolsById}
+        targetDate={targetDate}
+        onCreateRecurring={onCreateRecurring}
         onSave={(nextCard, isEdit) => {
           if (isEdit) {
             onChangeAppointments(
@@ -1672,6 +1933,351 @@ function SpecialAppointmentsStep({
         onClose={closeModal}
       />
     </div>
+  );
+}
+
+function OneDayPersonModal({
+  open,
+  role,
+  targetDate,
+  onCreated,
+  onClose,
+}: {
+  open: boolean;
+  role: PersonRole;
+  targetDate: string;
+  onCreated: (person: Person) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const isStaff = role === 'staff';
+  const [name, setName] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setPhotoFile(null);
+    setPhotoPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setBusy(false);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    try {
+      let created = await createPerson({
+        name: name.trim(),
+        role,
+        validForDate: targetDate,
+      });
+      if (photoFile) {
+        created = await uploadPersonPhoto(created.id, photoFile);
+      }
+      onCreated(created);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+    >
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="w-[90vw] max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-black text-slate-900">
+            {t(isStaff ? 'wizard.addOneDayStaffTitle' : 'wizard.oneDayGuestSection')}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <p className="text-xs font-medium text-slate-600">
+          {t(isStaff ? 'wizard.addOneDayStaffHint' : 'wizard.oneDayGuestHint')}
+        </p>
+
+        <input
+          type="text"
+          required
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t('wizard.oneDayNamePlaceholder')}
+          className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
+        />
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+          {photoPreview ? (
+            <img
+              src={photoPreview}
+              alt=""
+              className={`h-8 w-8 object-cover ${isStaff ? 'rounded-lg' : 'rounded-full'}`}
+            />
+          ) : (
+            <Camera className="h-4 w-4 text-slate-500" />
+          )}
+          <span>{t('people.choosePhoto')}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+          />
+        </label>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+          >
+            {t('common.cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={!name.trim() || busy}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-extrabold text-white disabled:opacity-45 ${
+              isStaff
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>{t('wizard.oneDayAddSubmit')}</span>
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body
+  );
+}
+
+function AddClientsModal({
+  open,
+  adjacentClients,
+  presentClientIds,
+  targetDate,
+  onToggleAdjacent,
+  onCreatedOneDay,
+  onClose,
+}: {
+  open: boolean;
+  adjacentClients: Person[];
+  presentClientIds: string[];
+  targetDate: string;
+  onToggleAdjacent: (person: Person) => void;
+  onCreatedOneDay: (person: Person) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [guestName, setGuestName] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setGuestName('');
+    setPhotoFile(null);
+    setPhotoPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setBusy(false);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  const presentSet = new Set(presentClientIds);
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleCreateGuest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestName.trim() || busy) return;
+    setBusy(true);
+    try {
+      let created = await createPerson({
+        name: guestName.trim(),
+        role: 'client',
+        validForDate: targetDate,
+      });
+      if (photoFile) {
+        created = await uploadPersonPhoto(created.id, photoFile);
+      }
+      onCreatedOneDay(created);
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+    >
+      <div className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <h3 className="text-lg font-black text-slate-900">
+            {t('wizard.addMoreClientsTitle')}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-6 overflow-y-auto px-6 py-5">
+          {/* Section 1: Adjacent Group / Visitors */}
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-extrabold tracking-wider text-indigo-800 uppercase">
+              {t('wizard.adjacentClientsSection')}
+            </h4>
+            {adjacentClients.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                {t('wizard.adjacentClientsEmpty')}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3">
+                {adjacentClients.map((client) => {
+                  const active = presentSet.has(client.id);
+                  return (
+                    <button
+                      key={client.id}
+                      type="button"
+                      onClick={() => onToggleAdjacent(client)}
+                      className={`flex flex-col items-center gap-1 rounded-2xl p-1.5 transition ${
+                        active
+                          ? 'bg-blue-100 ring-2 ring-blue-600'
+                          : 'bg-white opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <PersonAvatar person={client} size="sm" />
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {active ? t('wizard.present') : t('common.add')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: One-day Guest Client */}
+          <form
+            onSubmit={(e) => void handleCreateGuest(e)}
+            className="space-y-3 rounded-2xl border border-blue-200 bg-sky-50/50 p-4"
+          >
+            <div>
+              <h4 className="text-xs font-extrabold tracking-wider text-blue-900 uppercase">
+                {t('wizard.oneDayGuestSection')}
+              </h4>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {t('wizard.oneDayGuestHint')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="text"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder={t('wizard.oneDayNamePlaceholder')}
+                className="min-w-48 flex-1 rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
+
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                {photoPreview ? (
+                  <img
+                    src={photoPreview}
+                    alt=""
+                    className="h-7 w-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <Camera className="h-4 w-4 text-slate-500" />
+                )}
+                <span>{t('people.choosePhoto')}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={!guestName.trim() || busy}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-extrabold text-white hover:bg-blue-700 disabled:opacity-45"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>{t('wizard.oneDayAddSubmit')}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -2271,6 +2877,13 @@ export function PlanningWizardPage() {
   >({});
   const autoFilledDutySlotsRef = useRef<Set<string>>(new Set());
   const fetchedDutyHistoryRef = useRef<Set<string>>(new Set());
+  const dismissedRecurringRuleIdsRef = useRef<Set<string>>(new Set());
+  const [oneDayModalState, setOneDayModalState] = useState<{
+    role: PersonRole;
+    slotId?: string;
+    cardId?: string;
+  } | null>(null);
+  const [addClientsModalOpen, setAddClientsModalOpen] = useState(false);
   const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
   const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
@@ -2301,10 +2914,12 @@ export function PlanningWizardPage() {
     setReturnToReview(false);
     autoFilledDutySlotsRef.current.clear();
     fetchedDutyHistoryRef.current.clear();
+    dismissedRecurringRuleIdsRef.current.clear();
     void (async () => {
       const data = await fetchBootstrap(routeDate);
       if (cancelled) return;
       setBoot(data);
+      const effectiveDate = routeDate ?? data.todayDate;
       const tplId = data.todayPlan?.templateId ?? data.templates[0]?.id ?? '';
       const activeTpl =
         data.templates.find((tpl) => tpl.id === tplId) ?? data.templates[0];
@@ -2337,17 +2952,20 @@ export function PlanningWizardPage() {
             )
           : data.todayPlan.slotEntries;
       } else {
-        const initialStaffIds = data.people
-          .filter((p) => p.role === 'staff')
-          .map((p) => p.id);
-        initPresentClientIds = data.people
-          .filter((p) => p.role === 'client')
-          .map((p) => p.id);
-        initPresentStaffIds = initialStaffIds;
-        initSpecialAppointments = [];
+        const defaults = computeDefaultAttendanceForDate(data.people, effectiveDate);
+        initPresentStaffIds = defaults.presentStaffIds;
+        initPresentClientIds = defaults.presentClientIds;
+        initSpecialAppointments = syncRecurringAppointmentsForAttendance({
+          rules: data.recurringAppointments ?? [],
+          dateStr: effectiveDate,
+          presentClientIds: initPresentClientIds,
+          existingCards: [],
+          dismissedRuleIds: dismissedRecurringRuleIdsRef.current,
+          createCardId: makeCardId,
+        });
         initSlotSubStepOverrides = {};
         initSlotEntries = activeTpl
-          ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
+          ? ensureSlotEntriesForTemplate(activeTpl, {}, initPresentStaffIds, makeCardId)
           : {};
       }
 
@@ -2628,10 +3246,21 @@ export function PlanningWizardPage() {
 
   const toggleAttendance = (person: Person) => {
     if (person.role === 'client') {
-      setPresentClientIds((prev) =>
-        prev.includes(person.id)
-          ? prev.filter((id) => id !== person.id)
-          : [...prev, person.id]
+      const nextClientIds = presentClientIds.includes(person.id)
+        ? presentClientIds.filter((id) => id !== person.id)
+        : [...presentClientIds, person.id];
+      setPresentClientIds(nextClientIds);
+      const nextAppts = syncRecurringAppointmentsForAttendance({
+        rules: boot.recurringAppointments ?? [],
+        dateStr: targetDate,
+        presentClientIds: nextClientIds,
+        existingCards: specialAppointments,
+        dismissedRuleIds: dismissedRecurringRuleIdsRef.current,
+        createCardId: makeCardId,
+      });
+      setSpecialAppointments(nextAppts);
+      setSlotEntries((prev) =>
+        pruneEndedClientsFromSlotEntries(activeTemplate, prev, nextAppts)
       );
     } else {
       const isNowPresent = !presentStaffIds.includes(person.id);
@@ -2653,6 +3282,130 @@ export function PlanningWizardPage() {
         )
       );
     }
+  };
+
+  const enableStaffAndOptionallyAssign = (
+    staff: Person,
+    targetSlot?: TemplateSlot,
+    targetCardId?: string
+  ) => {
+    const nextPresentStaffIds = Array.from(new Set([...presentStaffIds, staff.id]));
+    setPresentStaffIds(nextPresentStaffIds);
+    setSlotEntries((prev) => {
+      const synced = syncSlotEntriesForStaffToggle(
+        activeTemplate,
+        prev,
+        staff.id,
+        true,
+        nextPresentStaffIds,
+        makeCardId
+      );
+      if (targetSlot && targetCardId) {
+        const cleanedTarget = (synced[targetSlot.id] ?? []).filter(
+          (c) =>
+            !(
+              c.id !== targetCardId &&
+              c.staffIds.length === 1 &&
+              c.staffIds[0] === staff.id &&
+              c.clientIds.length === 0 &&
+              c.symbols.length === 0
+            )
+        );
+        synced[targetSlot.id] = assignStaffToCardInSlot(
+          targetSlot,
+          cleanedTarget,
+          targetCardId,
+          staff.id
+        );
+      }
+      return synced;
+    });
+  };
+
+  const enableClientAndOptionallyAssign = (
+    client: Person,
+    targetSlot?: TemplateSlot,
+    targetCardId?: string
+  ) => {
+    const nextClientIds = Array.from(new Set([...presentClientIds, client.id]));
+    setPresentClientIds(nextClientIds);
+    const nextAppts = syncRecurringAppointmentsForAttendance({
+      rules: boot.recurringAppointments ?? [],
+      dateStr: targetDate,
+      presentClientIds: nextClientIds,
+      existingCards: specialAppointments,
+      dismissedRuleIds: dismissedRecurringRuleIdsRef.current,
+      createCardId: makeCardId,
+    });
+    setSpecialAppointments(nextAppts);
+    setSlotEntries((prev) => {
+      const pruned = pruneEndedClientsFromSlotEntries(activeTemplate, prev, nextAppts);
+      if (targetSlot && targetCardId) {
+        return {
+          ...pruned,
+          [targetSlot.id]: assignClientToCardInSlot(
+            targetSlot,
+            pruned[targetSlot.id] ?? [],
+            targetCardId,
+            client.id
+          ),
+        };
+      }
+      return pruned;
+    });
+  };
+
+  const handleOneDayPersonCreated = (person: Person) => {
+    setBoot((prev) =>
+      prev ? { ...prev, people: [...prev.people, person] } : prev
+    );
+    const targetSlot = oneDayModalState?.slotId
+      ? activeTemplate.slots.find((s) => s.id === oneDayModalState.slotId)
+      : undefined;
+    const targetCardId = oneDayModalState?.cardId;
+    setOneDayModalState(null);
+
+    if (person.role === 'staff') {
+      enableStaffAndOptionallyAssign(person, targetSlot, targetCardId);
+    } else {
+      enableClientAndOptionallyAssign(person, targetSlot, targetCardId);
+    }
+  };
+
+  const handleCreateRecurringFromModal = async (input: {
+    clientIds: string[];
+    symbolId: string;
+    startTime: string;
+    endTime?: string;
+    endsDay: boolean;
+    recurrenceType: RecurrenceType;
+    weekdays: IsoWeekday[];
+  }): Promise<RecurringAppointment[]> => {
+    const createdList: RecurringAppointment[] = [];
+    for (const clientId of input.clientIds) {
+      const created = await createRecurringAppointment({
+        clientId,
+        symbolId: input.symbolId,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        endsDay: input.endsDay,
+        recurrenceType: input.recurrenceType,
+        weekdays: input.weekdays,
+      });
+      createdList.push(created);
+    }
+    setBoot((prev) =>
+      prev
+        ? {
+            ...prev,
+            recurringAppointments: [
+              ...(prev.recurringAppointments ?? []),
+              ...createdList,
+            ],
+          }
+        : prev
+    );
+    return createdList;
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -2847,6 +3600,12 @@ export function PlanningWizardPage() {
   };
 
   const handleChangeSpecialAppointments = (nextAppointments: AssociationCard[]) => {
+    const nextIds = new Set(nextAppointments.map((a) => a.id));
+    for (const prevAppt of specialAppointments) {
+      if (prevAppt.recurringAppointmentId && !nextIds.has(prevAppt.id)) {
+        dismissedRecurringRuleIdsRef.current.add(prevAppt.recurringAppointmentId);
+      }
+    }
     setSpecialAppointments(nextAppointments);
     setSlotEntries((prev) =>
       pruneEndedClientsFromSlotEntries(activeTemplate, prev, nextAppointments)
@@ -3197,121 +3956,180 @@ export function PlanningWizardPage() {
           isPeopleSlotStep ? 'pt-0 pb-1' : 'py-4'
         }`}
       >
-        {currentStep.kind === 'attendance' && (
-          <div className="space-y-6">
-            {/* Separate Employee Attendance Pool */}
-            <section className="rounded-3xl border-4 border-emerald-500 bg-white p-4 shadow-xs">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                    <UserCheck className="h-5 w-5" />
-                  </div>
-                  <h2 className="text-xl font-black text-slate-900">
-                    {t('wizard.attendanceStaffTitle')}
-                  </h2>
-                </div>
-                <Link
-                  to="/admin/staff"
-                  className="text-sm font-bold text-emerald-700 hover:underline"
-                >
-                  {t('wizard.manageStaffLink')} →
-                </Link>
-              </div>
+        {currentStep.kind === 'attendance' && (() => {
+          const getReasonPill = (person: Person): string | null => {
+            if (person.validForDate) return t('wizard.reasonOneDay');
+            if (person.presenceMode === 'adjacent') return t('wizard.reasonAdjacent');
+            if (person.presenceMode === 'irregular') return t('wizard.reasonSpringer');
+            const abs = targetDate ? getActiveAbsenceForDate(person, targetDate) : null;
+            if (abs) {
+              return t('wizard.reasonAbsentUntil', {
+                date: formatLocalizedShortDate(abs.endDate, i18n.language),
+              });
+            }
+            if (
+              targetDate &&
+              person.regularWeekdays &&
+              person.regularWeekdays.length > 0 &&
+              !person.regularWeekdays.includes(getIsoWeekday(targetDate))
+            ) {
+              return t('wizard.reasonOffDay');
+            }
+            return null;
+          };
 
-              {allStaff.length === 0 ? (
-                <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
-                  {t('people.noStaffYet')}
+          const visibleClients = allClients.filter(
+            (p) => p.presenceMode !== 'adjacent' || presentClientIds.includes(p.id)
+          );
+
+          return (
+            <div className="space-y-6">
+              {/* Separate Employee Attendance Pool */}
+              <section className="rounded-3xl border-4 border-emerald-500 bg-white p-4 shadow-xs">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                      <UserCheck className="h-5 w-5" />
+                    </div>
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('wizard.attendanceStaffTitle')}
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOneDayModalState({ role: 'staff' })}
+                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>{t('wizard.addOneDayStaffBtn')}</span>
+                    </button>
+                    <Link
+                      to="/admin/staff"
+                      className="text-sm font-bold text-emerald-700 hover:underline"
+                    >
+                      {t('wizard.manageStaffLink')} →
+                    </Link>
+                  </div>
                 </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {allStaff.map((person) => {
-                    const isPresent = presentStaffIds.includes(person.id);
-                    return (
-                      <button
-                        key={person.id}
-                        type="button"
-                        onClick={() => toggleAttendance(person)}
-                        className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                          isPresent
-                            ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
-                            : 'opacity-45 grayscale hover:opacity-75'
-                        }`}
-                      >
-                        <PersonAvatar person={person} size="lg" />
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+
+                {allStaff.length === 0 ? (
+                  <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
+                    {t('people.noStaffYet')}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {allStaff.map((person) => {
+                      const isPresent = presentStaffIds.includes(person.id);
+                      const reasonPill = getReasonPill(person);
+                      return (
+                        <button
+                          key={person.id}
+                          type="button"
+                          onClick={() => toggleAttendance(person)}
+                          className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
                             isPresent
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-300 text-slate-700'
+                              ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
+                              : 'opacity-45 grayscale hover:opacity-75'
                           }`}
                         >
-                          {isPresent && <Check className="h-3.5 w-3.5" />}
-                          {isPresent ? t('wizard.present') : t('wizard.absent')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Separate Client Attendance Pool */}
-            <section className="rounded-3xl border-4 border-blue-500 bg-white p-4 shadow-xs">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white">
-                    <Users className="h-5 w-5" />
+                          <PersonAvatar person={person} size="lg" />
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                              isPresent
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {isPresent && <Check className="h-3.5 w-3.5" />}
+                            {isPresent ? t('wizard.present') : t('wizard.absent')}
+                          </span>
+                          {reasonPill && (
+                            <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                              {reasonPill}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <h2 className="text-xl font-black text-slate-900">
-                    {t('wizard.attendanceClientsTitle')}
-                  </h2>
-                </div>
-                <Link
-                  to="/admin/clients"
-                  className="text-sm font-bold text-blue-700 hover:underline"
-                >
-                  {t('wizard.manageClientsLink')} →
-                </Link>
-              </div>
+                )}
+              </section>
 
-              {allClients.length === 0 ? (
-                <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
-                  {t('people.noClientsYet')}
+              {/* Separate Client Attendance Pool */}
+              <section className="rounded-3xl border-4 border-blue-500 bg-white p-4 shadow-xs">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white">
+                      <Users className="h-5 w-5" />
+                    </div>
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('wizard.attendanceClientsTitle')}
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setAddClientsModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-blue-500 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 transition hover:bg-sky-100"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>{t('wizard.addMoreClientsBtn')}</span>
+                    </button>
+                    <Link
+                      to="/admin/clients"
+                      className="text-sm font-bold text-blue-700 hover:underline"
+                    >
+                      {t('wizard.manageClientsLink')} →
+                    </Link>
+                  </div>
                 </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {allClients.map((person) => {
-                    const isPresent = presentClientIds.includes(person.id);
-                    return (
-                      <button
-                        key={person.id}
-                        type="button"
-                        onClick={() => toggleAttendance(person)}
-                        className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                          isPresent
-                            ? 'bg-sky-100/70 ring-2 ring-blue-500'
-                            : 'opacity-45 grayscale hover:opacity-75'
-                        }`}
-                      >
-                        <PersonAvatar person={person} size="lg" />
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+
+                {visibleClients.length === 0 ? (
+                  <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
+                    {t('people.noClientsYet')}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {visibleClients.map((person) => {
+                      const isPresent = presentClientIds.includes(person.id);
+                      const reasonPill = getReasonPill(person);
+                      return (
+                        <button
+                          key={person.id}
+                          type="button"
+                          onClick={() => toggleAttendance(person)}
+                          className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
                             isPresent
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-slate-300 text-slate-700'
+                              ? 'bg-sky-100/70 ring-2 ring-blue-500'
+                              : 'opacity-45 grayscale hover:opacity-75'
                           }`}
                         >
-                          {isPresent && <Check className="h-3.5 w-3.5" />}
-                          {isPresent ? t('wizard.present') : t('wizard.absent')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-        )}
+                          <PersonAvatar person={person} size="lg" />
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                              isPresent
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {isPresent && <Check className="h-3.5 w-3.5" />}
+                            {isPresent ? t('wizard.present') : t('wizard.absent')}
+                          </span>
+                          {reasonPill && (
+                            <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                              {reasonPill}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          );
+        })()}
 
         {currentStep.kind === 'template' && (
           <div className="space-y-6">
@@ -3357,6 +4175,8 @@ export function PlanningWizardPage() {
             allClientsById={allClientsById}
             chronologySlots={chronologySlots}
             symbolsById={symbolsById}
+            targetDate={targetDate}
+            onCreateRecurring={handleCreateRecurringFromModal}
             onChangeAppointments={handleChangeSpecialAppointments}
           />
         )}
@@ -3367,7 +4187,16 @@ export function PlanningWizardPage() {
           const acceptsPeople = slotAcceptsPeople(slot.slotType);
           const isDutySlot = slot.slotType === 'duty';
           const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-          const excludedSet = new Set(duty?.excludedClientIds ?? []);
+          const excludedSet = new Set([
+            ...(duty?.excludedClientIds ?? []),
+            ...presentClients.filter((c) => !isClientEligibleForDuties(c)).map((c) => c.id),
+          ]);
+          const presentStaffIdSet = new Set(presentStaffIds);
+          const presentClientIdSet = new Set(presentClientIds);
+          const extraStaffForPopover = allStaff.filter((p) => !presentStaffIdSet.has(p.id));
+          const extraClientsForPopover = allClients.filter(
+            (p) => !presentClientIdSet.has(p.id)
+          );
           const hasLoadedDutyHistory = Boolean(
             slot.dutyId && dutyLastAssignedByDutyId[slot.dutyId]
           );
@@ -3517,6 +4346,8 @@ export function PlanningWizardPage() {
                         symbolsById={symbolsById}
                         presentStaff={presentStaff}
                         presentClients={slotPresentClients}
+                        extraStaff={extraStaffForPopover}
+                        extraClients={extraClientsForPopover}
                         partialAppointmentsByClientId={partialAppointmentsByClientId}
                         activeDragRole={activeDrag?.person.role ?? null}
                         activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
@@ -3552,6 +4383,26 @@ export function PlanningWizardPage() {
                             ),
                           }));
                         }}
+                        onQuickEnableAndAssignStaff={(staff) =>
+                          enableStaffAndOptionallyAssign(staff, slot, card.id)
+                        }
+                        onQuickEnableAndAssignClient={(client) =>
+                          enableClientAndOptionallyAssign(client, slot, card.id)
+                        }
+                        onOpenOneDayStaff={() =>
+                          setOneDayModalState({
+                            role: 'staff',
+                            slotId: slot.id,
+                            cardId: card.id,
+                          })
+                        }
+                        onOpenOneDayClient={() =>
+                          setOneDayModalState({
+                            role: 'client',
+                            slotId: slot.id,
+                            cardId: card.id,
+                          })
+                        }
                         onUpdateCard={(next) => updateCard(slot.id, next)}
                         onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
                       />
@@ -4556,6 +5407,31 @@ export function PlanningWizardPage() {
           }}
         />
       )}
+
+      {oneDayModalState && (
+        <OneDayPersonModal
+          open={Boolean(oneDayModalState)}
+          role={oneDayModalState.role}
+          targetDate={targetDate}
+          onCreated={handleOneDayPersonCreated}
+          onClose={() => setOneDayModalState(null)}
+        />
+      )}
+
+      <AddClientsModal
+        open={addClientsModalOpen}
+        adjacentClients={allClients.filter((p) => p.presenceMode === 'adjacent')}
+        presentClientIds={presentClientIds}
+        targetDate={targetDate}
+        onToggleAdjacent={(client) => toggleAttendance(client)}
+        onCreatedOneDay={(client) => {
+          setBoot((prev) =>
+            prev ? { ...prev, people: [...prev.people, client] } : prev
+          );
+          enableClientAndOptionallyAssign(client);
+        }}
+        onClose={() => setAddClientsModalOpen(false)}
+      />
 
       {leaveDialogOpen &&
         typeof document !== 'undefined' &&

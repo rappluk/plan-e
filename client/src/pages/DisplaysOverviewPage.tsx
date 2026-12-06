@@ -1,6 +1,7 @@
 import {
   BUNDLED_DISPLAY_LANGUAGES,
   getDefaultViewConfig,
+  isClientEligibleForDuties,
   type Display,
   type DisplayViewAssignment,
   type Person,
@@ -80,7 +81,7 @@ export function DisplaysOverviewPage() {
     setTemplates(boot.templates);
     setViews(boot.views);
     setAssignments(boot.displayAssignments ?? []);
-    setClients(boot.people.filter((p) => p.role === 'client'));
+    setClients(boot.people.filter((p) => isClientEligibleForDuties(p)));
   }, []);
 
   useEffect(() => {

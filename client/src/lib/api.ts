@@ -4,6 +4,7 @@ import type {
   CreateDutyInput,
   CreateLibraryInput,
   CreatePersonInput,
+  CreateRecurringAppointmentInput,
   CreateTemplateInput,
   DailyPlan,
   Display,
@@ -17,6 +18,7 @@ import type {
   Person,
   PreviewDisplayPlanInput,
   RecordSymbolUsageInput,
+  RecurringAppointment,
   SaveDailyPlanInput,
   SymbolItem,
   SymbolLibrary,
@@ -28,6 +30,7 @@ import type {
   UpdateDutyInput,
   UpdateLibraryInput,
   UpdatePersonInput,
+  UpdateRecurringAppointmentInput,
   UpdateSymbolInput,
   UpdateTemplateInput,
 } from '@plan-e/shared';
@@ -127,6 +130,39 @@ export async function deletePersonPhoto(id: string): Promise<Person> {
 
 export async function deletePerson(id: string): Promise<void> {
   const res = await fetch(`/api/people/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+}
+
+// Recurring Appointments
+export async function createRecurringAppointment(
+  input: CreateRecurringAppointmentInput
+): Promise<RecurringAppointment> {
+  const res = await fetch('/api/recurring-appointments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<RecurringAppointment>(res);
+}
+
+export async function updateRecurringAppointment(
+  id: string,
+  input: UpdateRecurringAppointmentInput
+): Promise<RecurringAppointment> {
+  const res = await fetch(`/api/recurring-appointments/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<RecurringAppointment>(res);
+}
+
+export async function deleteRecurringAppointment(id: string): Promise<void> {
+  const res = await fetch(`/api/recurring-appointments/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
