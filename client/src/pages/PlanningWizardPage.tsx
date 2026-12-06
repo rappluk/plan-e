@@ -122,6 +122,7 @@ function DraggablePersonChip({
   badgeIcon,
   badgeTone = 'amber',
   cornerBubble,
+  frameTone = 'default',
   overlayBadge,
 }: {
   person: Person;
@@ -134,6 +135,7 @@ function DraggablePersonChip({
   badgeIcon?: ReactNode;
   badgeTone?: 'amber' | 'slate' | 'rose' | 'red';
   cornerBubble?: ReactNode;
+  frameTone?: 'default' | 'teal';
   overlayBadge?: {
     title: string;
     time: string;
@@ -201,7 +203,7 @@ function DraggablePersonChip({
                 : ''
           }
         >
-          <PersonAvatar person={person} size="sm" />
+          <PersonAvatar person={person} size="sm" frameTone={frameTone} />
         </div>
         {overlayBadge && (
           <div
@@ -255,6 +257,7 @@ function DraggableAssignedPerson({
   onRemove,
   extraBadges,
   cornerBubble,
+  frameTone = 'default',
 }: {
   slotId: string;
   cardId: string;
@@ -262,6 +265,7 @@ function DraggableAssignedPerson({
   onRemove: () => void;
   extraBadges?: ReactNode;
   cornerBubble?: ReactNode;
+  frameTone?: 'default' | 'teal';
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
@@ -283,6 +287,7 @@ function DraggableAssignedPerson({
         person={person}
         size="sm"
         onRemove={onRemove}
+        frameTone={frameTone}
       />
       {cornerBubble}
       {extraBadges}
@@ -340,6 +345,7 @@ function RoleDropZone({
   onQuickAssign,
   renderPersonBadges,
   renderPersonCornerBubble,
+  getPersonFrameTone,
 }: {
   slotId: string;
   cardId: string;
@@ -353,6 +359,7 @@ function RoleDropZone({
   onQuickAssign: (personId: string) => void;
   renderPersonBadges?: (person: Person) => ReactNode;
   renderPersonCornerBubble?: (person: Person) => ReactNode;
+  getPersonFrameTone?: (person: Person) => 'default' | 'teal';
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
@@ -466,6 +473,7 @@ function RoleDropZone({
             onRemove={() => onRemovePerson(person.id)}
             extraBadges={renderPersonBadges?.(person)}
             cornerBubble={renderPersonCornerBubble?.(person)}
+            frameTone={getPersonFrameTone?.(person)}
           />
         ))}
 
@@ -507,6 +515,7 @@ function RoleDropZone({
                   <PersonAvatar
                     person={person}
                     size="sm"
+                    frameTone={getPersonFrameTone?.(person)}
                   />
                   {renderPersonCornerBubble?.(person)}
                 </button>
@@ -991,6 +1000,9 @@ function DutySlotEditor({
               <History className="h-3.5 w-3.5" />
             </span>
           ) : null
+        }
+        getPersonFrameTone={(person) =>
+          longestSinceClientIds.has(person.id) ? 'teal' : 'default'
         }
       />
     </div>
@@ -3599,6 +3611,7 @@ export function PlanningWizardPage() {
                     const renderDutyChip = (person: Person) => {
                       const isExcluded = excludedSet.has(person.id);
                       const lastDate = lastAssignedMap[person.id] ?? null;
+                      const isDue = longestSinceClientIds.has(person.id);
                       const formattedShortDate = lastDate
                         ? formatLocalizedShortDate(lastDate, i18n.language)
                         : null;
@@ -3609,6 +3622,7 @@ export function PlanningWizardPage() {
                           unassignedWarning={false}
                           dimmed={isExcluded}
                           badgeTone={isExcluded ? 'rose' : 'slate'}
+                          frameTone={isDue ? 'teal' : 'default'}
                           badgeIcon={
                             !isExcluded && formattedShortDate ? (
                               <Clock
@@ -3648,6 +3662,13 @@ export function PlanningWizardPage() {
                         )}
                         {(dutyRemainingClients.length > 0 || presentClients.length === 0) && (
                           <div className="flex-1 rounded-2xl border-2 border-blue-200 bg-sky-50 p-2 shadow-sm">
+                            <div className="mb-1.5 flex items-center gap-1 text-[10px] font-black tracking-wide text-blue-800 uppercase">
+                              <span>
+                                {t('wizard.dutyRemainingPoolHeader', {
+                                  duty: duty?.name ?? slot.title,
+                                })}
+                              </span>
+                            </div>
                             <div className="flex flex-wrap gap-2">
                               {dutyRemainingClients.map(renderDutyChip)}
                               {presentClients.length === 0 && (
@@ -3781,7 +3802,15 @@ export function PlanningWizardPage() {
                         : 'rotate-1'
                     }`}
                   >
-                    <PersonAvatar person={activeDrag.person} size="sm" />
+                    <PersonAvatar
+                      person={activeDrag.person}
+                      size="sm"
+                      frameTone={
+                        isDutySlot && longestSinceClientIds.has(activeDrag.person.id)
+                          ? 'teal'
+                          : 'default'
+                      }
+                    />
                   </div>
                 ) : null}
               </DragOverlay>

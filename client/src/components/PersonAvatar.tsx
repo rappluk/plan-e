@@ -6,12 +6,14 @@ interface PersonAvatarProps {
   person: Person | ResolvedPerson;
   size?: 'sm' | 'md' | 'lg';
   onRemove?: () => void;
+  frameTone?: 'default' | 'teal';
 }
 
 export function PersonAvatar({
   person,
   size = 'md',
   onRemove,
+  frameTone = 'default',
 }: PersonAvatarProps) {
   const { t } = useTranslation();
   const isPlaceholder = 'isPlaceholder' in person && Boolean(person.isPlaceholder);
@@ -43,18 +45,22 @@ export function PersonAvatar({
 
   // Frame colors and shapes are strictly reserved for role differentiation:
   // Staff -> Emerald + rounded-square frame
-  // Client -> Blue + circular frame
+  // Client -> Blue (or teal when due for a duty) + circular frame
   const cardClasses = isPlaceholder
     ? 'border-2 border-dashed border-slate-300 bg-slate-100 opacity-80'
     : isStaff
       ? 'border-2 border-emerald-500 bg-emerald-50/85'
-      : 'border-2 border-blue-500 bg-sky-50/85';
+      : frameTone === 'teal'
+        ? 'border-2 border-teal-500 bg-teal-50/85'
+        : 'border-2 border-blue-500 bg-sky-50/85';
 
   const portraitClasses = isPlaceholder
     ? 'rounded-full border-4 border-slate-300 bg-slate-400 text-white'
     : isStaff
       ? 'rounded-2xl border-4 border-emerald-600 bg-emerald-700 text-white'
-      : 'rounded-full border-4 border-blue-600 bg-blue-600 text-white';
+      : frameTone === 'teal'
+        ? 'rounded-full border-4 border-teal-600 bg-teal-600 text-white'
+        : 'rounded-full border-4 border-blue-600 bg-blue-600 text-white';
 
   return (
     <div
