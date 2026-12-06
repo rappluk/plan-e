@@ -172,13 +172,15 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
         })
         .run();
 
-      // Sync duty assignment history idempotently for this date
-      syncDutyAssignmentsForPlan(
-        dbCtx.db,
-        date,
-        input.templateId,
-        input.slotEntries
-      );
+      // Sync duty assignment history idempotently for this date (only when published)
+      if (input.status === 'published') {
+        syncDutyAssignmentsForPlan(
+          dbCtx.db,
+          date,
+          input.templateId,
+          input.slotEntries
+        );
+      }
 
       // Clear any 2D overrides for this date when re-planning
       dbCtx.db
