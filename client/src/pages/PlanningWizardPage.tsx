@@ -47,6 +47,7 @@ import {
   removePersonFromCardInSlot,
   setCardSymbolByRole,
   slotAcceptsPeople,
+  sortClientsForDutyPool,
   syncSlotEntriesForStaffToggle,
   timeToMinutes,
 } from '@plan-e/shared';
@@ -150,6 +151,7 @@ function DraggablePersonChip({
   badgeIcon,
   badgeTone = 'amber',
   cornerBubble,
+  highlightFrame = false,
   overlayBadge,
 }: {
   person: Person;
@@ -162,6 +164,7 @@ function DraggablePersonChip({
   badgeIcon?: ReactNode;
   badgeTone?: 'amber' | 'slate' | 'rose' | 'red';
   cornerBubble?: ReactNode;
+  highlightFrame?: boolean;
   overlayBadge?: {
     title: string;
     time: string;
@@ -229,7 +232,7 @@ function DraggablePersonChip({
                 : ''
           }
         >
-          <PersonAvatar person={person} size="sm" />
+          <PersonAvatar person={person} size="sm" highlightFrame={highlightFrame} />
         </div>
         {overlayBadge && (
           <div
@@ -283,6 +286,7 @@ function DraggableAssignedPerson({
   onRemove,
   extraBadges,
   cornerBubble,
+  highlightFrame = false,
 }: {
   slotId: string;
   cardId: string;
@@ -290,6 +294,7 @@ function DraggableAssignedPerson({
   onRemove: () => void;
   extraBadges?: ReactNode;
   cornerBubble?: ReactNode;
+  highlightFrame?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
@@ -307,7 +312,12 @@ function DraggableAssignedPerson({
         isDragging ? 'opacity-35 scale-95' : ''
       }`}
     >
-      <PersonAvatar person={person} size="sm" onRemove={onRemove} />
+      <PersonAvatar
+        person={person}
+        size="sm"
+        onRemove={onRemove}
+        highlightFrame={highlightFrame}
+      />
       {cornerBubble}
       {extraBadges}
     </div>
@@ -364,6 +374,7 @@ function RoleDropZone({
   onQuickAssign,
   renderPersonBadges,
   renderPersonCornerBubble,
+  isPersonHighlighted,
 }: {
   slotId: string;
   cardId: string;
@@ -377,6 +388,7 @@ function RoleDropZone({
   onQuickAssign: (personId: string) => void;
   renderPersonBadges?: (person: Person) => ReactNode;
   renderPersonCornerBubble?: (person: Person) => ReactNode;
+  isPersonHighlighted?: (person: Person) => boolean;
 }) {
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
@@ -470,12 +482,12 @@ function RoleDropZone({
 
   return (
     <div
-      className={`rounded-2xl border-2 border-dashed p-1.5 transition-colors ${containerStyle} ${
+      className={`rounded-2xl border-2 border-dashed p-2 transition-colors ${containerStyle} ${
         isWrongDrag ? 'opacity-50' : ''
       } ${grow ? 'flex flex-1 flex-col' : ''}`}
     >
       <div
-        className={`flex flex-wrap gap-1.5 ${
+        className={`flex flex-wrap gap-2 ${
           assignedPeople.length === 0 && availablePeople.length === 0
             ? 'min-h-[86px]'
             : ''
@@ -490,6 +502,7 @@ function RoleDropZone({
             onRemove={() => onRemovePerson(person.id)}
             extraBadges={renderPersonBadges?.(person)}
             cornerBubble={renderPersonCornerBubble?.(person)}
+            highlightFrame={isPersonHighlighted?.(person)}
           />
         ))}
 
@@ -517,7 +530,7 @@ function RoleDropZone({
             style={popoverStyle}
             className="fixed z-50 max-h-72 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
           >
-            <div className="flex flex-wrap justify-center gap-1.5">
+            <div className="flex flex-wrap justify-center gap-2 p-0.5">
               {availablePeople.map((person) => (
                 <button
                   key={person.id}
@@ -528,7 +541,11 @@ function RoleDropZone({
                   }}
                   className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
-                  <PersonAvatar person={person} size="sm" />
+                  <PersonAvatar
+                    person={person}
+                    size="sm"
+                    highlightFrame={isPersonHighlighted?.(person)}
+                  />
                   {renderPersonCornerBubble?.(person)}
                 </button>
               ))}
@@ -1013,6 +1030,7 @@ function DutySlotEditor({
             </span>
           ) : null
         }
+        isPersonHighlighted={(person) => longestSinceClientIds.has(person.id)}
       />
     </div>
   );
@@ -3373,6 +3391,9 @@ export function PlanningWizardPage() {
                 hasLoadedDutyHistory
               )
             : new Set<string>();
+          const dutySortedClients = isDutySlot
+            ? sortClientsForDutyPool(presentClients, excludedSet, lastAssignedMap)
+            : presentClients;
 
           const slotPresentClients =
             !isDutySlot && slot.startTime && slot.section !== 'plan_info'
@@ -3461,7 +3482,7 @@ export function PlanningWizardPage() {
                   duty={duty}
                   card={singleCard}
                   symbolsById={symbolsById}
-                  presentClients={presentClients}
+                  presentClients={dutySortedClients}
                   lastAssignedByClientId={lastAssignedMap}
                   longestSinceClientIds={longestSinceClientIds}
                   activeDragRole={activeDrag?.person.role ?? null}
@@ -3606,9 +3627,17 @@ export function PlanningWizardPage() {
                   style={{ top: headerHeight }}
                   className="sticky z-20 -mx-4 bg-slate-50 px-4 py-2.5"
                 >
-                  <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
-                    <div className="flex flex-wrap gap-1.5">
-                      {presentClients.map((person) => {
+                  <div
+                    className={`rounded-2xl border-2 border-blue-200 bg-sky-50 shadow-sm ${
+                      isDutySlot ? 'p-2' : 'p-1.5'
+                    }`}
+                  >
+                    <div
+                      className={`flex flex-wrap ${
+                        isDutySlot ? 'gap-2' : 'gap-1.5'
+                      }`}
+                    >
+                      {(isDutySlot ? dutySortedClients : presentClients).map((person) => {
                         if (isDutySlot) {
                           const isExcluded = excludedSet.has(person.id);
                           const lastDate = lastAssignedMap[person.id] ?? null;
@@ -3623,6 +3652,7 @@ export function PlanningWizardPage() {
                               unassignedWarning={false}
                               dimmed={isExcluded}
                               badgeTone={isExcluded ? 'rose' : 'slate'}
+                              highlightFrame={isLongestSince}
                               cornerBubble={
                                 isLongestSince ? (
                                   <span
