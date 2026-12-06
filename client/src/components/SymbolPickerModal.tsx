@@ -23,7 +23,15 @@ interface SymbolPickerModalProps {
   onClose: () => void;
 }
 
-const KNOWN_CATEGORIES = ['activities', 'food', 'meals', 'duties', 'therapy', 'hygiene'];
+const KNOWN_CATEGORIES = [
+  'appointments',
+  'activities',
+  'food',
+  'meals',
+  'duties',
+  'therapy',
+  'hygiene',
+];
 
 export function SymbolPickerModal({
   symbols,

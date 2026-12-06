@@ -1058,7 +1058,7 @@ function SpecialAppointmentsStep({
     setEndsDay(false);
     setSelectedClientIds([]);
     setFormError(null);
-    onSetDraftSymbolId('sym-physio');
+    onSetDraftSymbolId(null);
   }, [onSetDraftSymbolId]);
 
   const closeModal = useCallback(() => {
@@ -1167,107 +1167,114 @@ function SpecialAppointmentsStep({
                 .filter((x) => x.kind !== 'none');
 
               return (
-                <div
-                  key={appt.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center"
-                >
-                  <div className="flex flex-wrap items-center gap-4">
-                    <div className="rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-black text-white tabular-nums">
-                      {appt.startTime}
-                      {appt.endTime ? ` – ${appt.endTime}` : ''}
-                    </div>
-                    {sym && (
-                      <img
-                        src={sym.imageUrl}
-                        alt={sym.label}
-                        className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 p-1 object-contain"
-                      />
-                    )}
-                    <div className="space-y-1">
-                      <div className="text-base font-black text-slate-900">
-                        {sym?.label || t('display.specialAppointmentBadge')}
+                <div key={appt.id} className="flex items-stretch gap-3">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => startEdit(appt)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        startEdit(appt);
+                      }
+                    }}
+                    aria-label={t('wizard.editStep')}
+                    className="group flex flex-1 cursor-pointer flex-col justify-between gap-4 rounded-2xl border-2 border-amber-200 bg-white p-4 shadow-xs transition hover:border-blue-400 hover:shadow-sm sm:flex-row sm:items-center"
+                  >
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="rounded-xl bg-slate-900 px-3 py-1.5 text-sm font-black text-white tabular-nums">
+                        {appt.startTime}
+                        {appt.endTime ? ` – ${appt.endTime}` : ''}
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {appt.endsDay && appt.startTime && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
-                            <LogOut className="h-3 w-3" />
-                            {t('wizard.appointmentEndsDayBadge', {
-                              time: appt.startTime,
-                            })}
-                          </span>
-                        )}
-                        {overlaps.length === 0 ? (
-                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
-                            {t('wizard.appointmentOverlapBetween')}
-                          </span>
-                        ) : (
-                          overlaps.map(({ slot, kind }) => (
-                            <span
-                              key={slot.id}
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                                kind === 'full'
-                                  ? 'bg-amber-200 text-amber-950'
-                                  : 'bg-sky-100 text-sky-900'
-                              }`}
-                            >
-                              {kind === 'full'
-                                ? t('wizard.appointmentOverlapFull', {
-                                    slot: slot.title,
-                                  })
-                                : t('wizard.appointmentOverlapPartial', {
-                                    slot: slot.title,
-                                  })}
+                      {sym && (
+                        <img
+                          src={sym.imageUrl}
+                          alt={sym.label}
+                          className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 p-1 object-contain"
+                        />
+                      )}
+                      <div className="space-y-1">
+                        <div className="text-base font-black text-slate-900">
+                          {sym?.label || t('display.specialAppointmentBadge')}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {appt.endsDay && appt.startTime && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                              <LogOut className="h-3 w-3" />
+                              {t('wizard.appointmentEndsDayBadge', {
+                                time: appt.startTime,
+                              })}
                             </span>
-                          ))
-                        )}
-                        {hasAbsent && (
-                          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
-                            {t('wizard.appointmentAbsentWarning')}
-                          </span>
-                        )}
+                          )}
+                          {overlaps.length === 0 ? (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                              {t('wizard.appointmentOverlapBetween')}
+                            </span>
+                          ) : (
+                            overlaps.map(({ slot, kind }) => (
+                              <span
+                                key={slot.id}
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                                  kind === 'full'
+                                    ? 'bg-amber-200 text-amber-950'
+                                    : 'bg-sky-100 text-sky-900'
+                                }`}
+                              >
+                                {kind === 'full'
+                                  ? t('wizard.appointmentOverlapFull', {
+                                      slot: slot.title,
+                                    })
+                                  : t('wizard.appointmentOverlapPartial', {
+                                      slot: slot.title,
+                                    })}
+                              </span>
+                            ))
+                          )}
+                          {hasAbsent && (
+                            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                              {t('wizard.appointmentAbsentWarning')}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {appt.clientIds.map((cid) => {
-                        const person = allClientsById.get(cid);
-                        if (!person) return null;
-                        return (
-                          <div
-                            key={cid}
-                            className={!presentSet.has(cid) ? 'opacity-45 grayscale' : ''}
-                          >
-                            <PersonAvatar person={person} size="sm" />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {appt.clientIds.map((cid) => {
+                          const person = allClientsById.get(cid);
+                          if (!person) return null;
+                          return (
+                            <div
+                              key={cid}
+                              className={!presentSet.has(cid) ? 'opacity-45 grayscale' : ''}
+                            >
+                              <PersonAvatar person={person} size="sm" />
+                            </div>
+                          );
+                        })}
+                      </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(appt)}
-                        aria-label={t('wizard.editStep')}
-                        className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 transition group-hover:border-blue-300 group-hover:bg-blue-50 group-hover:text-blue-700"
                       >
                         <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onChangeAppointments(
-                            appointments.filter((a) => a.id !== appt.id)
-                          )
-                        }
-                        aria-label={t('common.delete')}
-                        className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      </span>
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeAppointments(appointments.filter((a) => a.id !== appt.id))
+                    }
+                    aria-label={t('common.delete')}
+                    title={t('common.delete')}
+                    className="flex w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-20"
+                  >
+                    <Trash2 className="h-6 w-6 sm:h-7 sm:w-7" />
+                  </button>
                 </div>
               );
             })}
@@ -1310,6 +1317,7 @@ function SpecialAppointmentsStep({
             className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
           >
             <form
+              noValidate
               onSubmit={handleSubmit}
               className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
             >
@@ -1333,11 +1341,12 @@ function SpecialAppointmentsStep({
               </div>
 
               <div className="space-y-5 overflow-y-auto px-6 py-5">
-                <div className="flex flex-col gap-4 md:flex-row md:items-start">
+                {/* Row 1: Symbol Button + Mode Selector */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
                   <button
                     type="button"
                     onClick={onOpenSymbolPicker}
-                    className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 md:w-36"
+                    className="flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 sm:w-36"
                   >
                     {draftSym ? (
                       <>
@@ -1352,7 +1361,7 @@ function SpecialAppointmentsStep({
                       </>
                     ) : (
                       <>
-                        <ImagePlus className="h-8 w-8 text-amber-600" />
+                        <ImagePlus className="h-9 w-9 text-amber-600" />
                         <span className="text-xs font-bold text-amber-900">
                           {t('wizard.pickSymbol')}
                         </span>
@@ -1360,98 +1369,147 @@ function SpecialAppointmentsStep({
                     )}
                   </button>
 
-                  <div className="flex-1 space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1">
-                        <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                          {t('wizard.appointmentStartLabel')}
-                        </label>
-                        <input
-                          type="time"
-                          required
-                          value={startTime}
-                          onChange={(e) => setStartTime(e.target.value)}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                        />
-                      </div>
-
-                      {!endsDay && (
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                              {t('wizard.appointmentEndLabel')}
-                            </label>
-                            {endTime && (
-                              <button
-                                type="button"
-                                onClick={() => setEndTime('')}
-                                className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                              >
-                                {t('wizard.appointmentClearEnd')}
-                              </button>
-                            )}
-                          </div>
-                          <input
-                            type="time"
-                            value={endTime}
-                            onChange={(e) => setEndTime(e.target.value)}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                          />
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {[
-                              { label: '+15m', mins: 15 },
-                              { label: '+30m', mins: 30 },
-                              { label: '+1h', mins: 60 },
-                              { label: '+2h', mins: 120 },
-                            ].map((preset) => (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() =>
-                                  setEndTime(
-                                    addMinutesToTime(startTime || '14:00', preset.mins)
-                                  )
-                                }
-                                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                          </div>
+                  <div className="flex flex-1 flex-col justify-center gap-2">
+                    <label
+                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
+                        !endsDay
+                          ? 'border-amber-500 bg-amber-50/70'
+                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="appointment-mode"
+                        checked={!endsDay}
+                        onChange={() => setEndsDay(false)}
+                        className="mt-0.5 h-5 w-5 shrink-0 accent-amber-600"
+                      />
+                      <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-black text-slate-900">
+                          {t('wizard.appointmentModeTimeRangeTitle')}
                         </div>
-                      )}
+                        <div className="text-xs font-medium text-slate-600">
+                          ({t('wizard.appointmentModeTimeRangeHint')})
+                        </div>
+                      </div>
+                    </label>
+
+                    <div className="flex items-center gap-2 px-2">
+                      <div className="h-px flex-1 bg-slate-200" />
+                      <span className="text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+                        -- {t('wizard.appointmentModeOr')} --
+                      </span>
+                      <div className="h-px flex-1 bg-slate-200" />
                     </div>
 
-                    {/* Ends Day Toggle */}
                     <label
-                      className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition ${
+                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3 transition ${
                         endsDay
                           ? 'border-indigo-500 bg-indigo-50/70'
                           : 'border-slate-200 bg-slate-50 hover:border-slate-300'
                       }`}
                     >
                       <input
-                        type="checkbox"
+                        type="radio"
+                        name="appointment-mode"
                         checked={endsDay}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setEndsDay(checked);
-                          if (checked) setEndTime('');
+                        onChange={() => {
+                          setEndsDay(true);
+                          setEndTime('');
                         }}
-                        className="h-5 w-5 accent-indigo-600"
+                        className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
                       />
-                      <LogOut className="h-5 w-5 shrink-0 text-indigo-700" />
+                      <LogOut className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700" />
                       <div className="min-w-0">
                         <div className="text-sm font-black text-slate-900">
                           {t('wizard.appointmentEndsDayLabel')}
                         </div>
                         <div className="text-xs font-medium text-slate-600">
-                          {t('wizard.appointmentEndsDayHint')}
+                          ({t('wizard.appointmentEndsDayHint')})
                         </div>
                       </div>
                     </label>
                   </div>
                 </div>
+
+                {/* Row 2: Conditional Time Inputs (5-minute steps on mobile pickers) */}
+                {endsDay ? (
+                  <div className="space-y-1">
+                    <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                      {t('wizard.appointmentPointInTimeLabel')}
+                    </label>
+                    <input
+                      type="time"
+                      step={300}
+                      required
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-indigo-500 focus:outline-none sm:max-w-xs"
+                    />
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                        {t('wizard.appointmentStartLabel')}
+                      </label>
+                      <input
+                        type="time"
+                        step={300}
+                        required
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                          {t('wizard.appointmentEndLabel')}
+                        </label>
+                        {endTime && (
+                          <button
+                            type="button"
+                            onClick={() => setEndTime('')}
+                            className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                          >
+                            {t('wizard.appointmentClearEnd')}
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="time"
+                        step={300}
+                        value={endTime}
+                        onChange={(e) => setEndTime(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                      />
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {[
+                          { label: '+15m', mins: 15 },
+                          { label: '+30m', mins: 30 },
+                          { label: '+1h', mins: 60 },
+                          { label: '+2h', mins: 120 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              setEndTime(
+                                addMinutesToTime(startTime || '14:00', preset.mins)
+                              )
+                            }
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
@@ -2096,7 +2154,7 @@ export function PlanningWizardPage() {
   >({});
   const [specialAppointments, setSpecialAppointments] = useState<AssociationCard[]>([]);
   const [appointmentDraftSymbolId, setAppointmentDraftSymbolId] = useState<string | null>(
-    'sym-physio'
+    null
   );
   const [dutyLastAssignedByDutyId, setDutyLastAssignedByDutyId] = useState<
     Record<string, Record<string, string | null>>
@@ -4051,7 +4109,7 @@ export function PlanningWizardPage() {
           usageStats={boot.symbolUsage}
           initialCategory={
             pickerTarget.mode === 'appointment_draft'
-              ? 'therapy'
+              ? 'appointments'
               : pickerTarget.mode === 'meal_add_food' ||
                   pickerTarget.mode === 'meal_replace_food'
                 ? 'food'
