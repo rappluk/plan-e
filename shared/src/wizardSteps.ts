@@ -587,3 +587,31 @@ export function getInitialWizardStepIndex(
   const reviewIdx = steps.findIndex((step) => step.kind === 'review');
   return reviewIdx >= 0 ? reviewIdx : steps.length - 1;
 }
+
+/**
+ * Sorts clients for the duty planning pool and `+` quick-assign picker:
+ * 1. Non-excluded clients before excluded clients.
+ * 2. Never-assigned clients (`null` / missing date) first, then oldest ISO date to most recent.
+ * Preserves relative order on ties and never mutates the input array.
+ */
+export function sortClientsForDutyPool<T extends { id: string }>(
+  clients: T[],
+  excludedClientIds: Iterable<string>,
+  lastAssignedByClientId: Record<string, string | null | undefined>
+): T[] {
+  const excludedSet = new Set(excludedClientIds);
+  return [...clients].sort((a, b) => {
+    const aExcluded = excludedSet.has(a.id);
+    const bExcluded = excludedSet.has(b.id);
+    if (aExcluded !== bExcluded) {
+      return aExcluded ? 1 : -1;
+    }
+
+    const aDate = lastAssignedByClientId[a.id] ?? null;
+    const bDate = lastAssignedByClientId[b.id] ?? null;
+    if (aDate === null && bDate === null) return 0;
+    if (aDate === null) return -1;
+    if (bDate === null) return 1;
+    return aDate.localeCompare(bDate);
+  });
+}

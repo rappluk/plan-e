@@ -32,6 +32,7 @@ import {
   setCardSymbolByRole,
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
+  sortClientsForDutyPool,
   syncSlotEntriesForStaffToggle,
 } from './wizardSteps.js';
 
@@ -1371,5 +1372,52 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     );
     expect(pruned['slot-forenoon'][0].clientIds).toEqual(['c1', 'c2']);
     expect(pruned['slot-afternoon'][0].clientIds).toEqual(['c2']);
+  });
+});
+
+describe('sortClientsForDutyPool', () => {
+  it('places never-assigned first, then oldest-to-newest dates, with excluded clients at the end', () => {
+    const clients = [
+      { id: 'c-recent', name: 'Recent' },
+      { id: 'c-excluded-never', name: 'Excluded Never' },
+      { id: 'c-older', name: 'Older' },
+      { id: 'c-never-1', name: 'Never 1' },
+      { id: 'c-excluded-old', name: 'Excluded Old' },
+      { id: 'c-tie-a', name: 'Tie A' },
+      { id: 'c-never-2', name: 'Never 2' },
+      { id: 'c-tie-b', name: 'Tie B' },
+      { id: 'c-excluded-new', name: 'Excluded New' },
+    ];
+    const originalOrder = clients.map((c) => c.id);
+
+    const sorted = sortClientsForDutyPool(
+      clients,
+      ['c-excluded-never', 'c-excluded-old', 'c-excluded-new'],
+      {
+        'c-recent': '2026-12-04',
+        'c-excluded-never': null,
+        'c-older': '2026-11-10',
+        'c-never-1': null,
+        'c-excluded-old': '2026-10-01',
+        'c-tie-a': '2026-11-20',
+        // 'c-never-2' intentionally omitted (undefined -> treated as never assigned)
+        'c-tie-b': '2026-11-20',
+        'c-excluded-new': '2026-12-01',
+      }
+    );
+
+    expect(sorted.map((c) => c.id)).toEqual([
+      'c-never-1',
+      'c-never-2',
+      'c-older',
+      'c-tie-a',
+      'c-tie-b',
+      'c-recent',
+      'c-excluded-never',
+      'c-excluded-old',
+      'c-excluded-new',
+    ]);
+    // Must not mutate input array
+    expect(clients.map((c) => c.id)).toEqual(originalOrder);
   });
 });
