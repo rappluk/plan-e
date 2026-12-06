@@ -2247,6 +2247,10 @@ export function PlanningWizardPage() {
   const [editingBlockingAppt, setEditingBlockingAppt] = useState<AssociationCard | null>(
     null
   );
+  const [blockingApptNotice, setBlockingApptNotice] = useState<{
+    client: Person;
+    appointment: AssociationCard;
+  } | null>(null);
   const [dutyLastAssignedByDutyId, setDutyLastAssignedByDutyId] = useState<
     Record<string, Record<string, string | null>>
   >({});
@@ -2565,6 +2569,17 @@ export function PlanningWizardPage() {
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [leaveDialogOpen, leaveSaving]);
+
+  useEffect(() => {
+    if (!blockingApptNotice) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setBlockingApptNotice(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [blockingApptNotice]);
 
   if (!boot || !activeTemplate || !currentStep) {
     return (
@@ -3665,12 +3680,12 @@ export function PlanningWizardPage() {
                               key={person.id}
                               person={person}
                               disabled
-                              onClick={() => {
-                                setAppointmentDraftSymbolId(
-                                  endedAppt.symbols[0]?.symbolId ?? null
-                                );
-                                setEditingBlockingAppt(endedAppt);
-                              }}
+                              onClick={() =>
+                                setBlockingApptNotice({
+                                  client: person,
+                                  appointment: endedAppt,
+                                })
+                              }
                               unassignedWarning={false}
                               badgeTone="red"
                               badgeText={endedPillText}
@@ -4337,6 +4352,98 @@ export function PlanningWizardPage() {
           />
         );
       })()}
+
+      {blockingApptNotice &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const { client, appointment } = blockingApptNotice;
+          const symId = appointment.symbols[0]?.symbolId;
+          const sym = symId ? symbolsById.get(symId) : undefined;
+          const activityLabel =
+            appointment.label || sym?.label || t('display.specialAppointmentBadge');
+          const hasRange = !appointment.endsDay && Boolean(appointment.endTime);
+
+          return createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="blocking-appt-notice-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setBlockingApptNotice(null);
+                }
+              }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+            >
+              <div className="max-h-[90dvh] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+                <div className="flex flex-col items-center text-center">
+                  <div className="mb-4 flex items-center justify-center gap-4">
+                    <PersonAvatar person={client} size="md" />
+                    <div className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
+                      {sym && (
+                        <img
+                          src={sym.imageUrl}
+                          alt={sym.label}
+                          className="h-12 w-12 object-contain"
+                        />
+                      )}
+                      <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                        {appointment.startTime}
+                        {appointment.endTime ? ` – ${appointment.endTime}` : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <h2
+                    id="blocking-appt-notice-title"
+                    className="text-xl font-black text-slate-900 sm:text-2xl"
+                  >
+                    {t('wizard.blockingApptTitle', { name: client.name })}
+                  </h2>
+                  <p className="mt-2.5 text-sm font-medium text-slate-600">
+                    {hasRange
+                      ? t('wizard.blockingApptDescRange', {
+                          name: client.name,
+                          start: appointment.startTime ?? '',
+                          end: appointment.endTime ?? '',
+                          activity: activityLabel,
+                        })
+                      : t('wizard.blockingApptDescEndsDay', {
+                          name: client.name,
+                          time: appointment.startTime ?? '',
+                          activity: activityLabel,
+                        })}
+                  </p>
+                </div>
+
+                <div className="mt-6 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlockingApptNotice(null);
+                      setAppointmentDraftSymbolId(
+                        appointment.symbols[0]?.symbolId ?? null
+                      );
+                      setEditingBlockingAppt(appointment);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 py-3 text-base font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400"
+                  >
+                    <Pencil className="h-4 w-4" />
+                    <span>{t('wizard.blockingApptEditBtn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBlockingApptNotice(null)}
+                    className="inline-flex w-full items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    {t('wizard.blockingApptCloseBtn')}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
 
       {editingBlockingAppt && (
         <SpecialAppointmentModal
