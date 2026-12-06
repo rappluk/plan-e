@@ -108,6 +108,7 @@ export function AdminDashboard() {
   }
 
   const hasPlanToday = data.todayPlan?.status === 'published';
+  const hasDraftToday = data.todayPlan?.status === 'preplanned';
   const formattedTodayDate = formatLocalizedDate(data.todayDate, i18n.language);
   const staffCount = data.people.filter((p) => p.role === 'staff').length;
   const clientCount = data.people.filter((p) => p.role === 'client').length;
@@ -142,21 +143,31 @@ export function AdminDashboard() {
                           className={`rounded-full px-3 py-1 text-xs font-extrabold ${
                             hasPlanToday
                               ? 'bg-emerald-600 text-white'
-                              : 'bg-amber-200 text-amber-950'
+                              : hasDraftToday
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-amber-200 text-amber-950'
                           }`}
                         >
                           {hasPlanToday
                             ? t('dashboard.statusPublishedBadge')
-                            : t('dashboard.statusUnplannedBadge')}
+                            : hasDraftToday
+                              ? t('dashboard.statusDraftBadge')
+                              : t('dashboard.statusUnplannedBadge')}
                         </span>
                       </div>
                       <h2 className="text-3xl font-black text-slate-900">
-                        {hasPlanToday ? t('dashboard.editToday') : t('dashboard.planToday')}
+                        {hasPlanToday
+                          ? t('dashboard.editToday')
+                          : hasDraftToday
+                            ? t('dashboard.continueToday')
+                            : t('dashboard.planToday')}
                       </h2>
                       <p className="text-base text-slate-700">
                         {hasPlanToday
                           ? t('dashboard.todayTileDescPublished', { date: formattedTodayDate })
-                          : t('dashboard.todayTileDescUnplanned', { date: formattedTodayDate })}
+                          : hasDraftToday
+                            ? t('dashboard.todayTileDescDraft', { date: formattedTodayDate })
+                            : t('dashboard.todayTileDescUnplanned', { date: formattedTodayDate })}
                       </p>
                     </div>
                   </div>

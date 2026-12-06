@@ -2,8 +2,7 @@ import {
   DndContext,
   DragOverlay,
   MeasuringStrategy,
-  MouseSensor,
-  TouchSensor,
+  PointerSensor,
   pointerWithin,
   useDraggable,
   useDroppable,
@@ -55,26 +54,29 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  CalendarCheck2,
   CalendarPlus,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   Eye,
   History,
+  Home,
   ImagePlus,
   LogOut,
   Pencil,
   Plus,
   RotateCcw,
+  Save,
   Send,
   Shuffle,
   Sparkles,
   Trash2,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -144,6 +146,7 @@ function DraggablePersonChip({
   disabled = false,
   badgeText,
   badgeTitle,
+  badgeIcon,
   badgeTone = 'amber',
   cornerBubble,
   overlayBadge,
@@ -154,6 +157,7 @@ function DraggablePersonChip({
   disabled?: boolean;
   badgeText?: string;
   badgeTitle?: string;
+  badgeIcon?: ReactNode;
   badgeTone?: 'amber' | 'slate' | 'rose' | 'red';
   cornerBubble?: ReactNode;
   overlayBadge?: {
@@ -240,9 +244,12 @@ function DraggablePersonChip({
       {badgeText && !overlayBadge && (
         <span
           title={badgeTitle ?? badgeText}
-          className={`w-full truncate border px-1.5 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
+          className={`inline-flex w-full items-center justify-center gap-1 border px-1.5 py-0.5 text-center text-[10px] font-extrabold leading-tight ${badgeStyles}`}
         >
-          {badgeText}
+          {badgeIcon}
+          <span className={badgeIcon ? 'whitespace-nowrap tabular-nums' : 'truncate'}>
+            {badgeText}
+          </span>
         </span>
       )}
     </div>
@@ -944,14 +951,29 @@ function DutySlotEditor({
         renderPersonBadges={(person) => {
           const lastDate = lastAssignedByClientId[person.id] ?? null;
           const isExcluded = excludedSet.has(person.id);
+          const formattedShortDate = lastDate
+            ? formatLocalizedShortDate(lastDate, i18n.language)
+            : null;
           return (
             <div className="flex w-22 flex-col gap-0.5">
-              <span className="w-full truncate rounded-md border border-slate-200 bg-slate-100 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-slate-700">
-                {lastDate
-                  ? t('wizard.dutyLastDone', {
-                      date: formatLocalizedShortDate(lastDate, i18n.language),
-                    })
-                  : t('wizard.dutyNeverDone')}
+              <span
+                title={
+                  formattedShortDate
+                    ? t('wizard.dutyLastDone', { date: formattedShortDate })
+                    : t('wizard.dutyNeverDone')
+                }
+                className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-slate-700"
+              >
+                {formattedShortDate ? (
+                  <>
+                    <Clock className="h-3 w-3 shrink-0 text-slate-500" aria-hidden="true" />
+                    <span className="whitespace-nowrap tabular-nums">
+                      {formattedShortDate}
+                    </span>
+                  </>
+                ) : (
+                  <span className="truncate">{t('wizard.dutyNeverDone')}</span>
+                )}
               </span>
               {isExcluded && (
                 <span className="w-full truncate rounded-md border border-rose-300 bg-rose-50 px-1 py-0.5 text-center text-[10px] font-extrabold leading-tight text-rose-800">
@@ -988,26 +1010,26 @@ function SpecialAppointmentsStep({
   draftSymbolId,
   onSetDraftSymbolId,
   onOpenSymbolPicker,
+  isSymbolPickerOpen,
   presentClients,
   allClientsById,
   chronologySlots,
   symbolsById,
   onChangeAppointments,
-  onSkipToNext,
 }: {
   appointments: AssociationCard[];
   draftSymbolId: string | null;
   onSetDraftSymbolId: (id: string | null) => void;
   onOpenSymbolPicker: () => void;
+  isSymbolPickerOpen: boolean;
   presentClients: Person[];
   allClientsById: Map<string, Person>;
   chronologySlots: TemplateSlot[];
   symbolsById: Map<string, SymbolItem>;
   onChangeAppointments: (next: AssociationCard[]) => void;
-  onSkipToNext: () => void;
 }) {
   const { t } = useTranslation();
-  const [showForm, setShowForm] = useState<boolean>(() => appointments.length > 0);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [startTime, setStartTime] = useState('14:00');
   const [endTime, setEndTime] = useState('');
@@ -1029,7 +1051,7 @@ function SpecialAppointmentsStep({
     [appointments]
   );
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setEditingId(null);
     setStartTime('14:00');
     setEndTime('');
@@ -1037,6 +1059,27 @@ function SpecialAppointmentsStep({
     setSelectedClientIds([]);
     setFormError(null);
     onSetDraftSymbolId('sym-physio');
+  }, [onSetDraftSymbolId]);
+
+  const closeModal = useCallback(() => {
+    setModalOpen(false);
+    resetForm();
+  }, [resetForm]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSymbolPickerOpen) {
+        closeModal();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen, isSymbolPickerOpen, closeModal]);
+
+  const openNewModal = () => {
+    resetForm();
+    setModalOpen(true);
   };
 
   const toggleClient = (cid: string) => {
@@ -1071,11 +1114,10 @@ function SpecialAppointmentsStep({
     } else {
       onChangeAppointments([...appointments, nextCard]);
     }
-    resetForm();
+    closeModal();
   };
 
   const startEdit = (appt: AssociationCard) => {
-    setShowForm(true);
     setEditingId(appt.id);
     setStartTime(appt.startTime ?? '14:00');
     setEndTime(appt.endTime ?? '');
@@ -1083,257 +1125,17 @@ function SpecialAppointmentsStep({
     setSelectedClientIds(appt.clientIds);
     setFormError(null);
     onSetDraftSymbolId(appt.symbols[0]?.symbolId ?? null);
+    setModalOpen(true);
   };
 
   const canSubmit =
     Boolean(startTime) && selectedClientIds.length > 0 && Boolean(draftSymbolId);
-
-  if (!showForm && appointments.length === 0) {
-    return (
-      <div className="space-y-6 py-4">
-        <p className="text-sm font-medium text-slate-600">
-          {t('wizard.appointmentsSubtitle')}
-        </p>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            className="group flex min-h-[210px] flex-col items-center justify-center gap-4 rounded-3xl border-4 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-8 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-amber-500 hover:shadow-md"
-          >
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-sm transition group-hover:scale-105">
-              <CalendarPlus className="h-11 w-11" />
-            </div>
-            <div className="space-y-1">
-              <div className="text-2xl font-black text-slate-900">
-                {t('wizard.appointmentsGateAddTitle')}
-              </div>
-              <p className="text-sm font-medium text-slate-600">
-                {t('wizard.appointmentsGateAddDesc')}
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={onSkipToNext}
-            className="group flex min-h-[210px] flex-col items-center justify-center gap-4 rounded-3xl border-4 border-slate-300 bg-white p-8 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-blue-500 hover:bg-blue-50/40 hover:shadow-md"
-          >
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-800 text-white shadow-sm transition group-hover:scale-105 group-hover:bg-blue-600">
-              <CalendarCheck2 className="h-11 w-11" />
-            </div>
-            <div className="space-y-1">
-              <div className="text-2xl font-black text-slate-900">
-                {t('wizard.appointmentsGateNoneTitle')}
-              </div>
-              <p className="text-sm font-medium text-slate-600">
-                {t('wizard.appointmentsGateNoneDesc')}
-              </p>
-            </div>
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
       <p className="text-sm font-medium text-slate-600">
         {t('wizard.appointmentsSubtitle')}
       </p>
-
-      {/* Add / Edit Appointment Form */}
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-3xl border-2 border-amber-300 bg-white p-5 shadow-xs"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-black text-slate-900">
-            {editingId
-              ? t('wizard.appointmentEditTitle')
-              : t('wizard.appointmentAddTitle')}
-          </h2>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-xl border border-slate-300 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              {t('common.cancel')}
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-4 md:flex-row md:items-start">
-          <button
-            type="button"
-            onClick={onOpenSymbolPicker}
-            className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 md:w-36"
-          >
-            {draftSym ? (
-              <>
-                <img
-                  src={draftSym.imageUrl}
-                  alt={draftSym.label}
-                  className="h-20 w-20 object-contain"
-                />
-                <span className="line-clamp-1 text-xs font-black text-slate-900">
-                  {draftSym.label}
-                </span>
-              </>
-            ) : (
-              <>
-                <ImagePlus className="h-8 w-8 text-amber-600" />
-                <span className="text-xs font-bold text-amber-900">
-                  {t('wizard.pickSymbol')}
-                </span>
-              </>
-            )}
-          </button>
-
-          <div className="flex-1 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                  {t('wizard.appointmentStartLabel')}
-                </label>
-                <input
-                  type="time"
-                  required
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                />
-              </div>
-
-              {!endsDay && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                      {t('wizard.appointmentEndLabel')}
-                    </label>
-                    {endTime && (
-                      <button
-                        type="button"
-                        onClick={() => setEndTime('')}
-                        className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                      >
-                        {t('wizard.appointmentClearEnd')}
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {[
-                      { label: '+15m', mins: 15 },
-                      { label: '+30m', mins: 30 },
-                      { label: '+1h', mins: 60 },
-                      { label: '+2h', mins: 120 },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() =>
-                          setEndTime(addMinutesToTime(startTime || '14:00', preset.mins))
-                        }
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Ends Day Toggle */}
-            <label
-              className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition ${
-                endsDay
-                  ? 'border-indigo-500 bg-indigo-50/70'
-                  : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={endsDay}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setEndsDay(checked);
-                  if (checked) setEndTime('');
-                }}
-                className="h-5 w-5 accent-indigo-600"
-              />
-              <LogOut className="h-5 w-5 shrink-0 text-indigo-700" />
-              <div className="min-w-0">
-                <div className="text-sm font-black text-slate-900">
-                  {t('wizard.appointmentEndsDayLabel')}
-                </div>
-                <div className="text-xs font-medium text-slate-600">
-                  {t('wizard.appointmentEndsDayHint')}
-                </div>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-            {t('wizard.appointmentClientsLabel')}
-          </div>
-          {presentClients.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
-              {t('people.noClientsYet')}
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
-              {presentClients.map((client) => {
-                const selected = selectedClientIds.includes(client.id);
-                return (
-                  <button
-                    key={client.id}
-                    type="button"
-                    onClick={() => toggleClient(client.id)}
-                    className={`rounded-2xl p-1 transition ${
-                      selected
-                        ? 'bg-blue-100 ring-2 ring-blue-600'
-                        : 'opacity-70 hover:bg-white hover:opacity-100'
-                    }`}
-                  >
-                    <PersonAvatar person={client} size="sm" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {formError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
-            {formError}
-          </div>
-        )}
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-45"
-          >
-            <Plus className="h-4 w-4" />
-            <span>
-              {editingId
-                ? t('wizard.appointmentSaveBtn')
-                : t('wizard.appointmentAddBtn')}
-            </span>
-          </button>
-        </div>
-      </form>
 
       {/* Scheduled Appointments List */}
       <div className="space-y-3">
@@ -1472,6 +1274,248 @@ function SpecialAppointmentsStep({
           </div>
         )}
       </div>
+
+      {/* Big Add Appointment Button */}
+      <button
+        type="button"
+        onClick={openNewModal}
+        className="group flex min-h-[104px] w-full items-center justify-center gap-4 rounded-3xl border-3 border-dashed border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 px-6 py-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-500 hover:shadow-md"
+      >
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-sm transition group-hover:scale-105">
+          <CalendarPlus className="h-8 w-8" />
+        </div>
+        <div className="min-w-0">
+          <div className="text-lg font-black text-slate-900 sm:text-xl">
+            {t('wizard.appointmentAddTileTitle')}
+          </div>
+          <div className="text-sm font-medium text-slate-600">
+            {t('wizard.appointmentAddTileDesc')}
+          </div>
+        </div>
+      </button>
+
+      {/* Add / Edit Appointment Overlay Popup (z-40 so SymbolPickerModal z-50 sits above) */}
+      {modalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="special-appointment-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                closeModal();
+              }
+            }}
+            className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
+          >
+            <form
+              onSubmit={handleSubmit}
+              className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+                <h2
+                  id="special-appointment-modal-title"
+                  className="text-xl font-black text-slate-900"
+                >
+                  {editingId
+                    ? t('wizard.appointmentEditTitle')
+                    : t('wizard.appointmentAddTitle')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  aria-label={t('common.cancel')}
+                  className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-5 overflow-y-auto px-6 py-5">
+                <div className="flex flex-col gap-4 md:flex-row md:items-start">
+                  <button
+                    type="button"
+                    onClick={onOpenSymbolPicker}
+                    className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 md:w-36"
+                  >
+                    {draftSym ? (
+                      <>
+                        <img
+                          src={draftSym.imageUrl}
+                          alt={draftSym.label}
+                          className="h-20 w-20 object-contain"
+                        />
+                        <span className="line-clamp-1 text-xs font-black text-slate-900">
+                          {draftSym.label}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="h-8 w-8 text-amber-600" />
+                        <span className="text-xs font-bold text-amber-900">
+                          {t('wizard.pickSymbol')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex-1 space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                          {t('wizard.appointmentStartLabel')}
+                        </label>
+                        <input
+                          type="time"
+                          required
+                          value={startTime}
+                          onChange={(e) => setStartTime(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                        />
+                      </div>
+
+                      {!endsDay && (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                              {t('wizard.appointmentEndLabel')}
+                            </label>
+                            {endTime && (
+                              <button
+                                type="button"
+                                onClick={() => setEndTime('')}
+                                className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                              >
+                                {t('wizard.appointmentClearEnd')}
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="time"
+                            value={endTime}
+                            onChange={(e) => setEndTime(e.target.value)}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                          />
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {[
+                              { label: '+15m', mins: 15 },
+                              { label: '+30m', mins: 30 },
+                              { label: '+1h', mins: 60 },
+                              { label: '+2h', mins: 120 },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() =>
+                                  setEndTime(
+                                    addMinutesToTime(startTime || '14:00', preset.mins)
+                                  )
+                                }
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Ends Day Toggle */}
+                    <label
+                      className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition ${
+                        endsDay
+                          ? 'border-indigo-500 bg-indigo-50/70'
+                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={endsDay}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEndsDay(checked);
+                          if (checked) setEndTime('');
+                        }}
+                        className="h-5 w-5 accent-indigo-600"
+                      />
+                      <LogOut className="h-5 w-5 shrink-0 text-indigo-700" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-black text-slate-900">
+                          {t('wizard.appointmentEndsDayLabel')}
+                        </div>
+                        <div className="text-xs font-medium text-slate-600">
+                          {t('wizard.appointmentEndsDayHint')}
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                    {t('wizard.appointmentClientsLabel')}
+                  </div>
+                  {presentClients.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
+                      {t('people.noClientsYet')}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
+                      {presentClients.map((client) => {
+                        const selected = selectedClientIds.includes(client.id);
+                        return (
+                          <button
+                            key={client.id}
+                            type="button"
+                            onClick={() => toggleClient(client.id)}
+                            className={`rounded-2xl p-1 transition ${
+                              selected
+                                ? 'bg-blue-100 ring-2 ring-blue-600'
+                                : 'opacity-70 hover:bg-white hover:opacity-100'
+                            }`}
+                          >
+                            <PersonAvatar person={client} size="sm" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {formError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
+                    {formError}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 shadow-xs transition hover:bg-amber-400 disabled:opacity-45"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>
+                    {editingId
+                      ? t('wizard.appointmentSaveBtn')
+                      : t('wizard.appointmentAddBtn')}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -2024,6 +2068,17 @@ interface ActiveDragItem {
   sourceCardId?: string;
 }
 
+function serializeWizardState(state: {
+  templateId: string;
+  presentClientIds: string[];
+  presentStaffIds: string[];
+  slotEntries: Record<string, AssociationCard[]>;
+  specialAppointments: AssociationCard[];
+  slotSubStepOverrides: Record<string, DailySubStepItem[]>;
+}): string {
+  return JSON.stringify(state);
+}
+
 export function PlanningWizardPage() {
   const { t, i18n } = useTranslation();
   const { date: routeDate } = useParams<{ date: string }>();
@@ -2064,10 +2119,12 @@ export function PlanningWizardPage() {
   const stepMenuRef = useRef<HTMLDivElement>(null);
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [baselineSnapshot, setBaselineSnapshot] = useState<string>('');
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [leaveSaving, setLeaveSaving] = useState(false);
 
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { distance: 5 } })
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
 
   useEffect(() => {
@@ -2094,43 +2151,65 @@ export function PlanningWizardPage() {
       const hasExistingTodayPlan = Boolean(
         data.todayPlan && (!routeDate || routeDate === data.todayDate)
       );
+      const hasPublishedTodayPlan = Boolean(
+        data.todayPlan?.status === 'published' && (!routeDate || routeDate === data.todayDate)
+      );
+
+      let initPresentClientIds: string[];
+      let initPresentStaffIds: string[];
+      let initSpecialAppointments: AssociationCard[];
+      let initSlotSubStepOverrides: Record<string, DailySubStepItem[]>;
+      let initSlotEntries: Record<string, AssociationCard[]>;
 
       if (hasExistingTodayPlan && data.todayPlan) {
-        setPresentClientIds(data.todayPlan.presentClientIds);
-        setPresentStaffIds(data.todayPlan.presentStaffIds);
-        setSpecialAppointments(data.todayPlan.specialAppointments ?? []);
-        setSlotSubStepOverrides(data.todayPlan.slotSubStepOverrides ?? {});
-        setSlotEntries(
-          activeTpl
-            ? ensureSlotEntriesForTemplate(
-                activeTpl,
-                data.todayPlan.slotEntries,
-                data.todayPlan.presentStaffIds,
-                makeCardId
-              )
-            : data.todayPlan.slotEntries
-        );
+        initPresentClientIds = data.todayPlan.presentClientIds;
+        initPresentStaffIds = data.todayPlan.presentStaffIds;
+        initSpecialAppointments = data.todayPlan.specialAppointments ?? [];
+        initSlotSubStepOverrides = data.todayPlan.slotSubStepOverrides ?? {};
+        initSlotEntries = activeTpl
+          ? ensureSlotEntriesForTemplate(
+              activeTpl,
+              data.todayPlan.slotEntries,
+              data.todayPlan.presentStaffIds,
+              makeCardId
+            )
+          : data.todayPlan.slotEntries;
       } else {
         const initialStaffIds = data.people
           .filter((p) => p.role === 'staff')
           .map((p) => p.id);
-        setPresentClientIds(
-          data.people.filter((p) => p.role === 'client').map((p) => p.id)
-        );
-        setPresentStaffIds(initialStaffIds);
-        setSpecialAppointments([]);
-        setSlotSubStepOverrides({});
-        setSlotEntries(
-          activeTpl
-            ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
-            : {}
-        );
+        initPresentClientIds = data.people
+          .filter((p) => p.role === 'client')
+          .map((p) => p.id);
+        initPresentStaffIds = initialStaffIds;
+        initSpecialAppointments = [];
+        initSlotSubStepOverrides = {};
+        initSlotEntries = activeTpl
+          ? ensureSlotEntriesForTemplate(activeTpl, {}, initialStaffIds, makeCardId)
+          : {};
       }
+
+      const initTemplateId = activeTpl?.id ?? tplId;
+      setPresentClientIds(initPresentClientIds);
+      setPresentStaffIds(initPresentStaffIds);
+      setSpecialAppointments(initSpecialAppointments);
+      setSlotSubStepOverrides(initSlotSubStepOverrides);
+      setSlotEntries(initSlotEntries);
+      setBaselineSnapshot(
+        serializeWizardState({
+          templateId: initTemplateId,
+          presentClientIds: initPresentClientIds,
+          presentStaffIds: initPresentStaffIds,
+          slotEntries: initSlotEntries,
+          specialAppointments: initSpecialAppointments,
+          slotSubStepOverrides: initSlotSubStepOverrides,
+        })
+      );
 
       const initialSteps = activeTpl
         ? buildWizardSteps(data.templates, activeTpl)
         : [];
-      setStepIndex(getInitialWizardStepIndex(initialSteps, hasExistingTodayPlan));
+      setStepIndex(getInitialWizardStepIndex(initialSteps, hasPublishedTodayPlan));
     })();
     return () => {
       cancelled = true;
@@ -2326,6 +2405,17 @@ export function PlanningWizardPage() {
     }
     return set;
   }, [activeSlotId, slotEntries]);
+
+  useEffect(() => {
+    if (!leaveDialogOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !leaveSaving) {
+        setLeaveDialogOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [leaveDialogOpen, leaveSaving]);
 
   if (!boot || !activeTemplate || !currentStep) {
     return (
@@ -2599,29 +2689,43 @@ export function PlanningWizardPage() {
     if (boot.todayPlan !== null) {
       setSaving(true);
       try {
-        const cleanedAppointments = cleanSpecialAppointmentsForPublish(
-          specialAppointments,
-          presentClientIds
-        );
-        const cleanedEntries = cleanSlotEntriesForPublish(
-          activeTemplate,
-          slotEntries,
-          presentStaffIds,
-          presentClientIds,
-          cleanedAppointments
-        );
+        const nextStatus = boot.todayPlan.status;
+        const apptsToSave =
+          nextStatus === 'published'
+            ? cleanSpecialAppointmentsForPublish(specialAppointments, presentClientIds)
+            : specialAppointments;
+        const entriesToSave =
+          nextStatus === 'published'
+            ? cleanSlotEntriesForPublish(
+                activeTemplate,
+                slotEntries,
+                presentStaffIds,
+                presentClientIds,
+                apptsToSave
+              )
+            : slotEntries;
 
         const savedPlan = await saveDailyPlan(targetDate, {
-          status: 'published',
+          status: nextStatus,
           templateId: activeTemplate.id,
           presentClientIds,
           presentStaffIds,
-          slotEntries: cleanedEntries,
-          specialAppointments: cleanedAppointments,
+          slotEntries: entriesToSave,
+          specialAppointments: apptsToSave,
           slotSubStepOverrides,
           confirmResetOverrides: true,
         });
         setBoot((prev) => (prev ? { ...prev, todayPlan: savedPlan } : prev));
+        setBaselineSnapshot(
+          serializeWizardState({
+            templateId: activeTemplate.id,
+            presentClientIds,
+            presentStaffIds,
+            slotEntries,
+            specialAppointments,
+            slotSubStepOverrides,
+          })
+        );
         setReturnToReview(false);
         setStepIndex(reviewStepIndex);
       } finally {
@@ -2632,6 +2736,62 @@ export function PlanningWizardPage() {
 
     setReturnToReview(false);
     setStepIndex(reviewStepIndex);
+  };
+
+  const currentSnapshot = serializeWizardState({
+    templateId: activeTemplate.id,
+    presentClientIds,
+    presentStaffIds,
+    slotEntries,
+    specialAppointments,
+    slotSubStepOverrides,
+  });
+  const hasUnsavedChanges =
+    Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
+
+  const handleHomeClick = () => {
+    if (!hasUnsavedChanges) {
+      navigate('/admin');
+      return;
+    }
+    setLeaveDialogOpen(true);
+  };
+
+  const handleLeaveSave = async () => {
+    if (leaveSaving) return;
+    setLeaveSaving(true);
+    try {
+      const saveStatus =
+        boot.todayPlan?.status === 'published' ? 'published' : 'preplanned';
+      const apptsToSave =
+        saveStatus === 'published'
+          ? cleanSpecialAppointmentsForPublish(specialAppointments, presentClientIds)
+          : specialAppointments;
+      const entriesToSave =
+        saveStatus === 'published'
+          ? cleanSlotEntriesForPublish(
+              activeTemplate,
+              slotEntries,
+              presentStaffIds,
+              presentClientIds,
+              apptsToSave
+            )
+          : slotEntries;
+
+      await saveDailyPlan(targetDate, {
+        status: saveStatus,
+        templateId: activeTemplate.id,
+        presentClientIds,
+        presentStaffIds,
+        slotEntries: entriesToSave,
+        specialAppointments: apptsToSave,
+        slotSubStepOverrides,
+        confirmResetOverrides: true,
+      });
+      navigate('/admin');
+    } finally {
+      setLeaveSaving(false);
+    }
   };
 
   const handlePublish = async () => {
@@ -2691,12 +2851,15 @@ export function PlanningWizardPage() {
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
               <div className="flex shrink-0 items-center gap-2.5">
-                <Link
-                  to="/admin"
-                  className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                <button
+                  type="button"
+                  onClick={handleHomeClick}
+                  aria-label={t('common.backToHome')}
+                  title={t('common.backToHome')}
+                  className="rounded-xl border border-slate-200 p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <ArrowLeft className="h-5 w-5" />
-                </Link>
+                  <Home className="h-5 w-5" />
+                </button>
                 <div className="leading-tight">
                   <div className="text-xs font-extrabold text-slate-600">
                     {t('wizard.title', {
@@ -2837,7 +3000,9 @@ export function PlanningWizardPage() {
               )}
             </div>
 
-            {currentStep.kind !== 'review' && boot.todayPlan !== null && !returnToReview && (
+            {currentStep.kind !== 'review' &&
+              boot.todayPlan?.status === 'published' &&
+              !returnToReview && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2980,6 +3145,9 @@ export function PlanningWizardPage() {
             <h2 className="text-lg font-bold text-slate-700">
               {t('wizard.stepTemplateTitle')}
             </h2>
+            <p>
+              {t('wizard.stepTemplateSubtitle')}
+            </p>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {boot.templates.map((tpl) => {
                 const selected = tpl.id === activeTemplate.id;
@@ -3011,18 +3179,12 @@ export function PlanningWizardPage() {
             draftSymbolId={appointmentDraftSymbolId}
             onSetDraftSymbolId={setAppointmentDraftSymbolId}
             onOpenSymbolPicker={() => setPickerTarget({ mode: 'appointment_draft' })}
+            isSymbolPickerOpen={pickerTarget?.mode === 'appointment_draft'}
             presentClients={presentClients}
             allClientsById={allClientsById}
             chronologySlots={chronologySlots}
             symbolsById={symbolsById}
             onChangeAppointments={handleChangeSpecialAppointments}
-            onSkipToNext={() => {
-              if (isEditingFromReview) {
-                void handleSaveAndReturnToReview();
-              } else {
-                setStepIndex(Math.min(steps.length - 1, safeStepIndex + 1));
-              }
-            }}
           />
         )}
 
@@ -3287,6 +3449,9 @@ export function PlanningWizardPage() {
                           const isExcluded = excludedSet.has(person.id);
                           const lastDate = lastAssignedMap[person.id] ?? null;
                           const isLongestSince = longestSinceClientIds.has(person.id);
+                          const formattedShortDate = lastDate
+                            ? formatLocalizedShortDate(lastDate, i18n.language)
+                            : null;
                           return (
                             <DraggablePersonChip
                               key={person.id}
@@ -3304,13 +3469,24 @@ export function PlanningWizardPage() {
                                   </span>
                                 ) : undefined
                               }
+                              badgeIcon={
+                                !isExcluded && formattedShortDate ? (
+                                  <Clock
+                                    className="h-3 w-3 shrink-0 text-slate-500"
+                                    aria-hidden="true"
+                                  />
+                                ) : undefined
+                              }
                               badgeText={
                                 isExcluded
                                   ? t('duties.excludedBadge')
-                                  : lastDate
-                                    ? t('wizard.dutyLastDone', {
-                                        date: formatLocalizedShortDate(lastDate, i18n.language),
-                                      })
+                                  : formattedShortDate ?? t('wizard.dutyNeverDone')
+                              }
+                              badgeTitle={
+                                isExcluded
+                                  ? t('duties.excludedBadge')
+                                  : formattedShortDate
+                                    ? t('wizard.dutyLastDone', { date: formattedShortDate })
                                     : t('wizard.dutyNeverDone')
                               }
                             />
@@ -3819,13 +3995,14 @@ export function PlanningWizardPage() {
                   <span>{t('common.back')}</span>
                 </button>
               ) : (
-                <Link
-                  to="/admin"
+                <button
+                  type="button"
+                  onClick={handleHomeClick}
                   className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <Home className="h-4 w-4" />
                   <span>{t('common.backToHome')}</span>
-                </Link>
+                </button>
               )}
 
               {!isLastStep ? (
@@ -4007,6 +4184,77 @@ export function PlanningWizardPage() {
           />
         );
       })()}
+
+      {leaveDialogOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-wizard-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !leaveSaving) {
+                setLeaveDialogOpen(false);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+          >
+            <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                  <Home className="h-8 w-8" />
+                </div>
+                <h2
+                  id="leave-wizard-dialog-title"
+                  className="text-2xl font-black text-slate-900"
+                >
+                  {t('wizard.leaveDialogTitle')}
+                </h2>
+                <p className="mt-2 text-sm font-medium text-slate-600">
+                  {boot.todayPlan?.status === 'published'
+                    ? t('wizard.leaveDialogDescPublished')
+                    : t('wizard.leaveDialogDescDraft')}
+                </p>
+              </div>
+
+              <div className="mt-6 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  disabled={leaveSaving}
+                  onClick={() => void handleLeaveSave()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  <Save className="h-5 w-5" />
+                  <span>
+                    {leaveSaving
+                      ? t('wizard.leaveDialogSaving')
+                      : boot.todayPlan?.status === 'published'
+                        ? t('wizard.leaveDialogSaveChanges')
+                        : t('wizard.leaveDialogSaveDraft')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={leaveSaving}
+                  onClick={() => navigate('/admin')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
+                >
+                  <Trash2 className="h-5 w-5" />
+                  <span>{t('wizard.leaveDialogDiscard')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={leaveSaving}
+                  onClick={() => setLeaveDialogOpen(false)}
+                  className="inline-flex w-full items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {t('wizard.leaveDialogStay')}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
