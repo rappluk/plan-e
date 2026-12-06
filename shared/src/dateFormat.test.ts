@@ -25,11 +25,12 @@ describe('dateFormat utilities', () => {
   });
 
   it('formats short ISO YYYY-MM-DD dates according to locale', () => {
-    expect(formatLocalizedShortDate('2026-11-29', 'de')).toBe('29.11.');
-    expect(formatLocalizedShortDate('2026-01-05', 'de')).toBe('05.01.');
-    expect(formatLocalizedShortDate('2026-11-29', 'en')).toBe('11/29');
-    expect(formatLocalizedShortDate('2026-01-05', 'en')).toBe('01/05');
-    expect(formatLocalizedShortDate('2026-11-29')).toBe('29.11.');
+    expect(formatLocalizedShortDate('2026-11-29', 'de')).toBe('29. Nov.');
+    expect(formatLocalizedShortDate('2026-11-11', 'de')).toBe('11. Nov.');
+    expect(formatLocalizedShortDate('2026-01-05', 'de')).toBe('5. Jan.');
+    expect(formatLocalizedShortDate('2026-11-29', 'en')).toBe('Nov 29');
+    expect(formatLocalizedShortDate('2026-01-05', 'en')).toBe('Jan 5');
+    expect(formatLocalizedShortDate('2026-11-29')).toBe('29. Nov.');
   });
 
   it('returns invalid or non-ISO strings unchanged', () => {

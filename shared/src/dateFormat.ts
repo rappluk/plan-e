@@ -68,11 +68,11 @@ export function formatLocalizedDate(isoDate: string, language?: string): string 
 
 /**
  * Formats an ISO `YYYY-MM-DD` date string into a localized short day/month date
- * (e.g. `'2026-11-29'` -> `'29.11.'` for `'de'`, `'11/29'` for `'en'`).
+ * with month abbreviation (e.g. `'2026-11-11'` -> `'11. Nov.'` for `'de'`, `'Nov 11'` for `'en'`).
  */
 export function formatLocalizedShortDate(isoDate: string, language?: string): string {
   return formatWithOptions(isoDate, language, {
-    day: '2-digit',
-    month: '2-digit',
+    day: 'numeric',
+    month: 'short',
   });
 }
