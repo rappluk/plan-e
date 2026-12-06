@@ -89,6 +89,7 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
@@ -2087,12 +2088,136 @@ function OneDayPersonModal({
   );
 }
 
+function AdjacentMosaicAvatar({
+  role,
+  people,
+}: {
+  role: PersonRole;
+  people: Person[];
+}) {
+  const isStaff = role === 'staff';
+  const frameShape = isStaff ? 'rounded-2xl' : 'rounded-full';
+  const borderColor = isStaff ? 'border-emerald-400' : 'border-blue-400';
+  const fallbackBg = isStaff ? 'bg-emerald-700' : 'bg-blue-700';
+  const placeholderCell = isStaff
+    ? 'bg-emerald-100/80 text-emerald-500'
+    : 'bg-sky-100/80 text-blue-500';
+  const sample = people.slice(0, 4);
+
+  return (
+    <div className="relative h-28 w-28">
+      <div
+        className={`grid h-28 w-28 grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden border-4 ${borderColor} bg-white ${frameShape}`}
+      >
+        {[0, 1, 2, 3].map((slotIdx) => {
+          const p = sample[slotIdx];
+          if (!p) {
+            return (
+              <div
+                key={`placeholder-${slotIdx}`}
+                className={`flex h-full w-full items-center justify-center ${placeholderCell}`}
+              >
+                <UserRound className="h-5 w-5" />
+              </div>
+            );
+          }
+          const initials = p.name
+            .split(/\s+/)
+            .map((part) => part[0]?.toUpperCase() ?? '')
+            .slice(0, 2)
+            .join('');
+          return (
+            <div
+              key={p.id}
+              className={`relative flex h-full w-full items-center justify-center overflow-hidden ${fallbackBg} text-white`}
+            >
+              {p.photoUrl ? (
+                <img
+                  src={p.photoUrl}
+                  alt={p.name}
+                  draggable={false}
+                  className="pointer-events-none h-full w-full select-none object-cover"
+                />
+              ) : (
+                <span className="text-xs font-black select-none">{initials}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <span
+        aria-hidden="true"
+        className="absolute -right-1 -bottom-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-sm"
+      >
+        <Plus className="h-4 w-4 stroke-[2.75]" />
+      </span>
+    </div>
+  );
+}
+
+function AttendancePoolLayout({
+  itemCount,
+  poolContent,
+  actionCards,
+}: {
+  itemCount: number;
+  poolContent: ReactNode;
+  actionCards: ReactNode;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(1024);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => setContainerWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const poolSlots = Math.max(itemCount, 1);
+  const fitsSingleRow = containerWidth >= (poolSlots + 2) * 160 + 28;
+  const useSideDivider = fitsSingleRow || containerWidth >= 640;
+
+  return (
+    <div
+      ref={containerRef}
+      className={`flex ${useSideDivider ? 'flex-row items-start gap-4' : 'flex-col gap-3'}`}
+    >
+      <div className="min-w-0 flex-1">{poolContent}</div>
+      <div
+        className={`shrink-0 ${
+          useSideDivider
+            ? 'border-l-2 border-slate-200 pl-4'
+            : 'border-t-2 border-slate-200 pt-3'
+        }`}
+      >
+        <div
+          className={`flex gap-2 ${
+            fitsSingleRow
+              ? 'flex-row'
+              : useSideDivider
+                ? 'flex-col'
+                : 'flex-wrap'
+          }`}
+        >
+          {actionCards}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AdjacentPeopleModal({
   open,
   role,
   adjacentPeople,
   presentPersonIds,
   onToggleAdjacent,
+  onCreatedAdjacent,
   onClose,
 }: {
   open: boolean;
@@ -2100,21 +2225,73 @@ function AdjacentPeopleModal({
   adjacentPeople: Person[];
   presentPersonIds: string[];
   onToggleAdjacent: (person: Person) => void;
+  onCreatedAdjacent: (person: Person) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const isStaff = role === 'staff';
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setShowCreateForm(false);
+    setNewName('');
+    setPhotoFile(null);
+    setPhotoPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setBusy(false);
+  }, [open, role]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !busy) onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, busy, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleCreateAdjacent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || busy) return;
+    setBusy(true);
+    try {
+      let created = await createPerson({
+        name: newName.trim(),
+        role,
+        presenceMode: 'adjacent',
+      });
+      if (photoFile) {
+        created = await uploadPersonPhoto(created.id, photoFile);
+      }
+      onCreatedAdjacent(created);
+      setNewName('');
+      handleSelectPhoto(null);
+      setShowCreateForm(false);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const presentSet = new Set(presentPersonIds);
   const activeRing = isStaff
@@ -2127,7 +2304,7 @@ function AdjacentPeopleModal({
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !busy) onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
     >
@@ -2145,7 +2322,15 @@ function AdjacentPeopleModal({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-5">
+        <div className="space-y-4 overflow-y-auto px-6 py-5">
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs font-medium text-indigo-950">
+            {t(
+              isStaff
+                ? 'wizard.adjacentModalStaffExplain'
+                : 'wizard.adjacentModalClientExplain'
+            )}
+          </div>
+
           {adjacentPeople.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
               {t(isStaff ? 'wizard.adjacentStaffEmpty' : 'wizard.adjacentClientsEmpty')}
@@ -2176,11 +2361,92 @@ function AdjacentPeopleModal({
               })}
             </div>
           )}
+
+          {!showCreateForm ? (
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 px-4 py-3 text-sm font-extrabold text-indigo-900 transition hover:border-indigo-500 hover:bg-indigo-50"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>
+                {t(
+                  isStaff
+                    ? 'wizard.adjacentCreateBtnStaff'
+                    : 'wizard.adjacentCreateBtnClient'
+                )}
+              </span>
+            </button>
+          ) : (
+            <form
+              onSubmit={(e) => void handleCreateAdjacent(e)}
+              className="space-y-3 rounded-2xl border-2 border-indigo-300 bg-indigo-50/40 p-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold tracking-wide text-indigo-900 uppercase">
+                  {t(
+                    isStaff
+                      ? 'wizard.adjacentCreateBtnStaff'
+                      : 'wizard.adjacentCreateBtnClient'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(false)}
+                  className="rounded-lg p-1 text-slate-500 hover:bg-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={t('wizard.oneDayNamePlaceholder')}
+                  className="min-w-48 flex-1 rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-indigo-600 focus:outline-none"
+                />
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                  {photoPreview ? (
+                    <img
+                      src={photoPreview}
+                      alt=""
+                      className={`h-7 w-7 object-cover ${
+                        isStaff ? 'rounded-lg' : 'rounded-full'
+                      }`}
+                    />
+                  ) : (
+                    <Camera className="h-4 w-4 text-slate-500" />
+                  )}
+                  <span>{t('people.choosePhoto')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={!newName.trim() || busy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-45"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>{t('wizard.adjacentCreateSubmit')}</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
           <button
             type="button"
+            disabled={busy}
             onClick={onClose}
             className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
           >
@@ -3918,74 +4184,68 @@ export function PlanningWizardPage() {
                       {t('wizard.attendanceStaffTitle')}
                     </h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setOneDayModalState({ role: 'staff' })}
-                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      <span>{t('wizard.addOneDayStaffBtn')}</span>
-                    </button>
-                    <Link
-                      to="/admin/staff"
-                      className="text-sm font-bold text-emerald-700 hover:underline"
-                    >
-                      {t('wizard.manageStaffLink')} →
-                    </Link>
-                  </div>
+                  <Link
+                    to="/admin/staff"
+                    className="text-sm font-bold text-emerald-700 hover:underline"
+                  >
+                    {t('wizard.manageStaffLink')} →
+                  </Link>
                 </div>
 
-                {visibleStaff.length === 0 && adjacentStaff.length === 0 ? (
-                  <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
-                    {t('people.noStaffYet')}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {visibleStaff.map((person) => {
-                      const isPresent = presentStaffIds.includes(person.id);
-                      const reasonPill = getReasonPill(person);
-                      return (
-                        <button
-                          key={person.id}
-                          type="button"
-                          onClick={() => toggleAttendance(person)}
-                          className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                            isPresent
-                              ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
-                              : 'opacity-45 grayscale hover:opacity-75'
-                          }`}
-                        >
-                          <PersonAvatar person={person} size="lg" />
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
-                              isPresent
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-300 text-slate-700'
-                            }`}
-                          >
-                            {isPresent && <Check className="h-3.5 w-3.5" />}
-                            {isPresent ? t('wizard.present') : t('wizard.absent')}
-                          </span>
-                          {reasonPill && (
-                            <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                              {reasonPill}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-
-                    {adjacentStaff.length > 0 && (
+                <AttendancePoolLayout
+                  itemCount={visibleStaff.length}
+                  poolContent={
+                    visibleStaff.length === 0 ? (
+                      <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
+                        {t('people.noStaffYet')}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {visibleStaff.map((person) => {
+                          const isPresent = presentStaffIds.includes(person.id);
+                          const reasonPill = getReasonPill(person);
+                          return (
+                            <button
+                              key={person.id}
+                              type="button"
+                              onClick={() => toggleAttendance(person)}
+                              className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
+                                isPresent
+                                  ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
+                                  : 'opacity-45 grayscale hover:opacity-75'
+                              }`}
+                            >
+                              <PersonAvatar person={person} size="lg" />
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                                  isPresent
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {isPresent && <Check className="h-3.5 w-3.5" />}
+                                {isPresent ? t('wizard.present') : t('wizard.absent')}
+                              </span>
+                              {reasonPill && (
+                                <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                  {reasonPill}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )
+                  }
+                  actionCards={
+                    <>
                       <button
                         type="button"
                         onClick={() => setAddPeopleModalRole('staff')}
                         className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                       >
                         <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 p-1.5 text-center transition hover:border-emerald-600 hover:bg-emerald-50">
-                          <div className="flex h-28 w-28 items-center justify-center rounded-2xl border-4 border-dashed border-emerald-400 bg-white text-emerald-700">
-                            <Plus className="h-10 w-10 stroke-[2.25]" />
-                          </div>
+                          <AdjacentMosaicAvatar role="staff" people={adjacentStaff} />
                           <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-emerald-950">
                             {t('wizard.adjacentCardStaffLabel')}
                           </span>
@@ -3998,9 +4258,27 @@ export function PlanningWizardPage() {
                           </span>
                         )}
                       </button>
-                    )}
-                  </div>
-                )}
+
+                      <button
+                        type="button"
+                        onClick={() => setOneDayModalState({ role: 'staff' })}
+                        className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
+                      >
+                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50">
+                          <div className="flex h-28 w-28 items-center justify-center rounded-2xl border-4 border-dashed border-amber-400 bg-white text-amber-700">
+                            <UserPlus className="h-10 w-10 stroke-[2]" />
+                          </div>
+                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-amber-950">
+                            {t('wizard.oneDayCardStaffLabel')}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                          {t('wizard.reasonOneDay')}
+                        </span>
+                      </button>
+                    </>
+                  }
+                />
               </section>
 
               {/* Separate Client Attendance Pool */}
@@ -4014,74 +4292,68 @@ export function PlanningWizardPage() {
                       {t('wizard.attendanceClientsTitle')}
                     </h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setOneDayModalState({ role: 'client' })}
-                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-blue-500 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-blue-900 transition hover:bg-sky-100"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      <span>{t('wizard.addOneDayClientBtn')}</span>
-                    </button>
-                    <Link
-                      to="/admin/clients"
-                      className="text-sm font-bold text-blue-700 hover:underline"
-                    >
-                      {t('wizard.manageClientsLink')} →
-                    </Link>
-                  </div>
+                  <Link
+                    to="/admin/clients"
+                    className="text-sm font-bold text-blue-700 hover:underline"
+                  >
+                    {t('wizard.manageClientsLink')} →
+                  </Link>
                 </div>
 
-                {visibleClients.length === 0 && adjacentClients.length === 0 ? (
-                  <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
-                    {t('people.noClientsYet')}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {visibleClients.map((person) => {
-                      const isPresent = presentClientIds.includes(person.id);
-                      const reasonPill = getReasonPill(person);
-                      return (
-                        <button
-                          key={person.id}
-                          type="button"
-                          onClick={() => toggleAttendance(person)}
-                          className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                            isPresent
-                              ? 'bg-sky-100/70 ring-2 ring-blue-500'
-                              : 'opacity-45 grayscale hover:opacity-75'
-                          }`}
-                        >
-                          <PersonAvatar person={person} size="lg" />
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
-                              isPresent
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-slate-300 text-slate-700'
-                            }`}
-                          >
-                            {isPresent && <Check className="h-3.5 w-3.5" />}
-                            {isPresent ? t('wizard.present') : t('wizard.absent')}
-                          </span>
-                          {reasonPill && (
-                            <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                              {reasonPill}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-
-                    {adjacentClients.length > 0 && (
+                <AttendancePoolLayout
+                  itemCount={visibleClients.length}
+                  poolContent={
+                    visibleClients.length === 0 ? (
+                      <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
+                        {t('people.noClientsYet')}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {visibleClients.map((person) => {
+                          const isPresent = presentClientIds.includes(person.id);
+                          const reasonPill = getReasonPill(person);
+                          return (
+                            <button
+                              key={person.id}
+                              type="button"
+                              onClick={() => toggleAttendance(person)}
+                              className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
+                                isPresent
+                                  ? 'bg-sky-100/70 ring-2 ring-blue-500'
+                                  : 'opacity-45 grayscale hover:opacity-75'
+                              }`}
+                            >
+                              <PersonAvatar person={person} size="lg" />
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                                  isPresent
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-slate-300 text-slate-700'
+                                }`}
+                              >
+                                {isPresent && <Check className="h-3.5 w-3.5" />}
+                                {isPresent ? t('wizard.present') : t('wizard.absent')}
+                              </span>
+                              {reasonPill && (
+                                <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                  {reasonPill}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )
+                  }
+                  actionCards={
+                    <>
                       <button
                         type="button"
                         onClick={() => setAddPeopleModalRole('client')}
                         className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                       >
                         <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-blue-400 bg-sky-50/60 p-1.5 text-center transition hover:border-blue-600 hover:bg-sky-50">
-                          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-dashed border-blue-400 bg-white text-blue-700">
-                            <Plus className="h-10 w-10 stroke-[2.25]" />
-                          </div>
+                          <AdjacentMosaicAvatar role="client" people={adjacentClients} />
                           <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-blue-950">
                             {t('wizard.adjacentCardClientLabel')}
                           </span>
@@ -4094,9 +4366,27 @@ export function PlanningWizardPage() {
                           </span>
                         )}
                       </button>
-                    )}
-                  </div>
-                )}
+
+                      <button
+                        type="button"
+                        onClick={() => setOneDayModalState({ role: 'client' })}
+                        className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
+                      >
+                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50">
+                          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-dashed border-amber-400 bg-white text-amber-700">
+                            <UserPlus className="h-10 w-10 stroke-[2]" />
+                          </div>
+                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-amber-950">
+                            {t('wizard.oneDayCardClientLabel')}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                          {t('wizard.reasonOneDay')}
+                        </span>
+                      </button>
+                    </>
+                  }
+                />
               </section>
             </div>
           );
@@ -5400,6 +5690,16 @@ export function PlanningWizardPage() {
             addPeopleModalRole === 'staff' ? presentStaffIds : presentClientIds
           }
           onToggleAdjacent={(person) => toggleAttendance(person)}
+          onCreatedAdjacent={(person) => {
+            setBoot((prev) =>
+              prev ? { ...prev, people: [...prev.people, person] } : prev
+            );
+            if (person.role === 'staff') {
+              enableStaffAndOptionallyAssign(person);
+            } else {
+              enableClientAndOptionallyAssign(person);
+            }
+          }}
           onClose={() => setAddPeopleModalRole(null)}
         />
       )}
