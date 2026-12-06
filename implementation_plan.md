@@ -112,7 +112,8 @@ flowchart LR
     P1["Phase 1<br/>Thin E2E Slice in DDEV<br/>(Big-Tile UX, Role Separation,<br/>Zero-Lag DnD, 1 Live Display)"] --> P2["Phase 2<br/>People Photos (DSGVO),<br/>.zip Symbol Libraries &<br/>Smart Symbol Picker v1"]
     P2 --> P3["Phase 3<br/>All Slot Types, Appointments<br/>& Group-Level Duties"]
     P3 --> P35["Phase 3.5<br/>Lunch Room TV & Client Room<br/>Portrait Views, Sub-Steps &<br/>Wizard Refinements"]
-    P35 --> P4["Phase 4<br/>Template Builder, Focus Views,<br/>Per-Display Language & Routing"]
+    P35 --> P36["Phase 3.6<br/>People Redux:<br/>Schedules, Guests, Absences &<br/>Recurring Appointments"]
+    P36 --> P4["Phase 4<br/>Template Builder, Focus Views,<br/>Per-Display Language & Routing"]
     P4 --> P5["Phase 5<br/>Per-Display 1920x1080<br/>2D Override Stage"]
     P5 --> P6["Phase 6<br/>Accessibility Polish, Offline AI<br/>Symbol Search, E2E & Seed CLI"]
 ```
@@ -197,6 +198,26 @@ flowchart LR
   - `client/src/pages/DisplaysOverviewPage.tsx` & `client/src/lib/api.ts`: Added view badges, minimal target client `<select>` dropdown for `single_client` displays, and dev-only clock switcher (`?time=HH:MM`).
   - `client/src/pages/PlanningWizardPage.tsx`: Added collapsed-by-default `SlotSubStepsDrawer` (*Einzelschritte anpassen*) with per-day step toggling, label/duration editing, symbol swapping, temporary step addition, and default restore.
   - `client/src/pages/PlanDisplayPage.tsx`: Implemented `16:9` viewport-fit **Lunch Room TV** (*Jetzt & Als Nächstes* + between-slot callouts + full-day sidebar), **Client Room Portrait Tablet** (client header, top *Dein Dienst* & Info strip, compacted past slots, *Freie Zeit*, boundary-trimmed partial overlaps, interior overlaps, and full sub-step replacement with food icon attachment), and `?time=HH:MM` simulation support.
+
+---
+
+## Phase 3.6: People Redux — Presence Modes, Schedules, Planned Absences, One-Day Guests & Recurring Appointments (Completed)
+
+**Goal:** Expand person customization for irregular/floating staff, twin-group/adjacent clients, fixed working/attendance days, planned absences, one-day guests/staff, and client recurring appointments (*Serientermine*) while keeping spontaneous mid-wizard replanning effortless and read-only displays visually unchanged.
+
+### Implemented Scope (Phase 3.6)
+- `@plan-e/shared`:
+  - `shared/src/schemas.ts`: Added `IsoWeekdaySchema`, `PersonPresenceModeSchema` (`'regular' | 'irregular' | 'adjacent'`), `PlannedAbsenceSchema`, `RecurrenceTypeSchema` (`'daily' | 'weekly'`), `RecurringAppointmentSchema` (+ Create/Update inputs), extended `PersonSchema` (`presenceMode`, `regularWeekdays`, `plannedAbsences`, `validForDate`), `AssociationCardSchema.recurringAppointmentId`, `SymbolReferenceSchema` (`'recurring_appointment'`), and `BootstrapPayloadSchema.recurringAppointments`.
+  - `shared/src/peopleSchedule.ts` & `shared/src/peopleSchedule.test.ts`: Added UTC-safe helpers (`getIsoWeekday`, `getActiveAbsenceForDate`, `isPersonDefaultPresentOnDate`, `isClientEligibleForDuties`, `isPersonVisibleOnDate`, `computeDefaultAttendanceForDate`, `doesRecurringAppointmentMatchDate`, `recurringAppointmentToCard`, `syncRecurringAppointmentsForAttendance`) and unit tests.
+- `@plan-e/server`:
+  - `server/src/db/schema.ts` & `server/src/db/index.ts`: Added `presence_mode`, `regular_weekdays_json`, `planned_absences_json`, and `valid_for_date` columns on `people` (with idempotent `ALTER TABLE` migrations) plus `recurring_appointments` table (`ON DELETE CASCADE` to `people`).
+  - `server/src/services/repository.ts`, `routes/people.ts`, `routes/recurringAppointments.ts`, `app.ts`: Role-validated person schedule/mode CRUD, `GET /api/people?date=...`, `purgeExpiredOneDayPeople` (auto-purging expired `validForDate < today` people and uploaded photos on startup and bootstrap), full `/api/recurring-appointments` CRUD, and `includeAllEphemeral: true` lookup in `projectionService.ts`.
+  - `server/src/services/dutyService.ts` & `symbolService.ts`: Auto-excluded adjacent and one-day clients from `computeAutoAssignment` (while preserving manual assignment) and added `recurring_appointment` checks to `findSymbolReferences` (`409 SYMBOL_IN_USE`).
+  - `server/src/phase36.test.ts`: Automated `vitest` suite covering presence modes/schedules/absences validation, one-day people scoping/display rendering/auto-purge, recurring appointments CRUD/DSGVO cascade/`409` symbol guard, and duty auto-assign exclusions.
+- `@plan-e/client`:
+  - `client/src/components/PersonManagementView.tsx`: Filtered persistent people (`!validForDate`), added compact admin-only summary chips (`Springer`, `Nachbargruppe`, weekdays, `Abwesend bis ...`, `N Serientermine`), and added `PersonDetailModal` for editing name/photo, presence mode & weekdays, planned absences, and client recurring appointments (using `SymbolPickerModal`).
+  - `client/src/pages/DisplaysOverviewPage.tsx` & `DutiesSetupPage.tsx`: Filtered single-client display pickers and duty exclusion grids to regular persistent clients (`isClientEligibleForDuties`).
+  - `client/src/pages/PlanningWizardPage.tsx`: Initialized new plans with `computeDefaultAttendanceForDate` and `syncRecurringAppointmentsForAttendance`; added reason pills (`Springer`, `Frei`, `Abwesend bis ...`, `Nachbargruppe`, `Nur heute`), `OneDayPersonModal`, and `AddClientsModal` in Step 1; added *Serientermin* badge, dismissal tracking, and **„Als Serientermin speichern“** toggle in `SpecialAppointmentModal` (Step 3); and enabled mid-wizard 1-click activation/one-day creation directly inside `RoleDropZone` `+` popovers.
 
 ---
 
