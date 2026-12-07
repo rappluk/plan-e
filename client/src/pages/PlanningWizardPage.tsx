@@ -12,6 +12,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type DropAnimation,
 } from '@dnd-kit/core';
 import type {
   AssociationCard,
@@ -48,6 +49,7 @@ import {
   getInitialWizardStepIndex,
   getIsoWeekday,
   hasClientEndedDayBeforeSlot,
+  hasNonDefaultSymbols,
   isCardConfiguredForSlot,
   isClientEligibleForDuties,
   isSlotConfigured,
@@ -56,6 +58,7 @@ import {
   resolveSlotWizardHint,
   setCardSymbolByRole,
   slotAcceptsPeople,
+  slotPrefillsStaffGroups,
   sortClientsForDutyPool,
   splitDutyPoolClients,
   syncRecurringAppointmentsForAttendance,
@@ -66,6 +69,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  CalendarClock,
   CalendarPlus,
   Camera,
   Check,
@@ -90,14 +94,13 @@ import {
   Trash2,
   UserCheck,
   UserPlus,
-  UserRound,
   Users,
   X,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
@@ -114,6 +117,11 @@ import {
 } from '../lib/api';
 
 const TRASH_DROPPABLE_ID = 'wizard-trash-dropzone';
+
+const INVALID_DROP_ANIMATION: DropAnimation = {
+  duration: 220,
+  easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)',
+};
 
 type WizardDropData =
   | { kind: 'trash' }
@@ -133,6 +141,7 @@ function makeCardId(): string {
 function DraggablePersonChip({
   person,
   unassignedWarning,
+  assigned = false,
   dimmed = false,
   disabled = false,
   onClick,
@@ -146,6 +155,7 @@ function DraggablePersonChip({
 }: {
   person: Person;
   unassignedWarning?: boolean;
+  assigned?: boolean;
   dimmed?: boolean;
   disabled?: boolean;
   onClick?: () => void;
@@ -224,7 +234,9 @@ function DraggablePersonChip({
               ? 'opacity-50 grayscale'
               : overlayBadge
                 ? 'opacity-65'
-                : ''
+                : assigned
+                  ? 'opacity-60 saturate-[0.35] transition hover:opacity-90 hover:saturate-100'
+                  : ''
           }
         >
           <PersonAvatar person={person} size="sm" frameTone={frameTone} />
@@ -271,7 +283,16 @@ function DraggablePersonChip({
           <AlertCircle className="h-3.5 w-3.5" />
         </span>
       )}
-      {!unassignedWarning && cornerBubble}
+      {!unassignedWarning && assigned && !disabled && !overlayBadge && (
+        <span
+          title={t('wizard.assignedBadge')}
+          aria-label={t('wizard.assignedBadge')}
+          className="pointer-events-none absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white shadow-xs"
+        >
+          <Check className="h-3.5 w-3.5 stroke-[3]" />
+        </span>
+      )}
+      {!unassignedWarning && !(assigned && !disabled && !overlayBadge) && cornerBubble}
       {badgeText && !overlayBadge && (
         <span
           title={badgeTitle ?? badgeText}
@@ -848,15 +869,17 @@ function AssociationCardEditor({
       className={`relative flex h-full flex-col rounded-3xl border-2 p-2.5 shadow-xs transition-colors ${cardContainerHighlight}`}
     >
       {canRemove && (
-        <button
-          type="button"
-          onClick={onRemoveCard}
-          title={t('wizard.removeCard')}
-          aria-label={t('wizard.removeCard')}
-          className="absolute top-2 right-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-400 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
+        <div className="mb-1.5 flex items-center justify-end border-b border-slate-100 pb-1.5">
+          <button
+            type="button"
+            onClick={onRemoveCard}
+            title={t('wizard.removeCard')}
+            aria-label={t('wizard.removeCard')}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-400 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       <div className="flex flex-1 flex-col gap-2">
@@ -2207,68 +2230,29 @@ function OneDayPersonModal({
   );
 }
 
-function AdjacentMosaicAvatar({
-  role,
-  people,
+function AttendanceUtilityIcon({
+  variant,
 }: {
-  role: PersonRole;
-  people: Person[];
+  variant: 'adjacent' | 'one_day';
 }) {
-  const isStaff = role === 'staff';
-  const frameShape = isStaff ? 'rounded-2xl' : 'rounded-full';
-  const borderColor = isStaff ? 'border-emerald-400' : 'border-blue-400';
-  const fallbackBg = isStaff ? 'bg-emerald-700' : 'bg-blue-700';
-  const placeholderCell = isStaff
-    ? 'bg-emerald-100/80 text-emerald-500'
-    : 'bg-sky-100/80 text-blue-500';
-  const sample = people.slice(0, 4);
-
   return (
     <div className="relative h-28 w-28">
-      <div
-        className={`grid h-28 w-28 grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden border-4 ${borderColor} bg-white ${frameShape}`}
-      >
-        {[0, 1, 2, 3].map((slotIdx) => {
-          const p = sample[slotIdx];
-          if (!p) {
-            return (
-              <div
-                key={`placeholder-${slotIdx}`}
-                className={`flex h-full w-full items-center justify-center ${placeholderCell}`}
-              >
-                <UserRound className="h-5 w-5" />
-              </div>
-            );
-          }
-          const initials = p.name
-            .split(/\s+/)
-            .map((part) => part[0]?.toUpperCase() ?? '')
-            .slice(0, 2)
-            .join('');
-          return (
-            <div
-              key={p.id}
-              className={`relative flex h-full w-full items-center justify-center overflow-hidden ${fallbackBg} text-white`}
-            >
-              {p.photoUrl ? (
-                <img
-                  src={p.photoUrl}
-                  alt={p.name}
-                  draggable={false}
-                  className="pointer-events-none h-full w-full select-none object-cover"
-                />
-              ) : (
-                <span className="text-xs font-black select-none">{initials}</span>
-              )}
-            </div>
-          );
-        })}
+      <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-slate-300 bg-white text-slate-600">
+        {variant === 'adjacent' ? (
+          <Users className="h-11 w-11 stroke-[1.9]" />
+        ) : (
+          <UserPlus className="h-11 w-11 stroke-[1.9]" />
+        )}
       </div>
       <span
         aria-hidden="true"
-        className="absolute -right-1 -bottom-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-sm"
+        className="absolute right-0 bottom-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-slate-700 text-white shadow-sm"
       >
-        <Plus className="h-4 w-4 stroke-[2.75]" />
+        {variant === 'adjacent' ? (
+          <Plus className="h-4 w-4 stroke-[2.75]" />
+        ) : (
+          <CalendarClock className="h-4 w-4 stroke-[2.2]" />
+        )}
       </span>
     </div>
   );
@@ -2621,10 +2605,12 @@ function AddGroupDropButton({
 function HorizontalGroupsTrack({
   count,
   scrollToEndSignal,
+  trailingAction,
   children,
 }: {
   count: number;
   scrollToEndSignal: number;
+  trailingAction?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -2662,44 +2648,54 @@ function HorizontalGroupsTrack({
   }, [scrollToEndSignal]);
 
   return (
-    <div className="relative">
-      {hasOverflow && canScrollLeft && (
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
-      )}
-      {hasOverflow && canScrollRight && (
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
-      )}
+    <div className="flex items-stretch gap-3">
+      <div className="relative min-w-0 w-fit max-w-full">
+        {hasOverflow && canScrollLeft && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-10 bg-gradient-to-r from-slate-50 via-slate-50/80 to-transparent" />
+        )}
+        {hasOverflow && canScrollRight && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-10 bg-gradient-to-l from-slate-50 via-slate-50/80 to-transparent" />
+        )}
 
-      {hasOverflow && canScrollLeft && (
-        <button
-          type="button"
-          aria-label={t('wizard.scrollGroupsLeft')}
-          onClick={() => trackRef.current?.scrollBy({ left: -310, behavior: 'smooth' })}
-          className="absolute top-1/2 -left-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-      )}
-      {hasOverflow && canScrollRight && (
-        <button
-          type="button"
-          aria-label={t('wizard.scrollGroupsRight')}
-          onClick={() => trackRef.current?.scrollBy({ left: 310, behavior: 'smooth' })}
-          className="absolute top-1/2 -right-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-right-4"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-      )}
+        {hasOverflow && canScrollLeft && (
+          <button
+            type="button"
+            aria-label={t('wizard.scrollGroupsLeft')}
+            onClick={() => trackRef.current?.scrollBy({ left: -310, behavior: 'smooth' })}
+            className="absolute top-1/2 -left-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {hasOverflow && canScrollRight && (
+          <button
+            type="button"
+            aria-label={t('wizard.scrollGroupsRight')}
+            onClick={() => trackRef.current?.scrollBy({ left: 310, behavior: 'smooth' })}
+            className="absolute top-1/2 right-1 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
 
-      <div
-        ref={trackRef}
-        onScroll={updateScrollState}
-        className={`groups-scroll-track flex flex-nowrap items-stretch gap-3.5 overflow-x-auto ${
-          hasOverflow ? 'pb-2.5' : 'pb-0.5'
-        }`}
-      >
-        {children}
+        <div
+          ref={trackRef}
+          onScroll={updateScrollState}
+          className={`groups-scroll-track flex w-fit max-w-full flex-nowrap items-stretch gap-3.5 overflow-x-auto ${
+            hasOverflow ? 'pb-2.5' : 'pb-0.5'
+          }`}
+        >
+          {children}
+        </div>
       </div>
+
+      {trailingAction && (
+        <div
+          className={`flex shrink-0 items-stretch ${hasOverflow ? 'pb-2.5' : 'pb-0.5'}`}
+        >
+          {trailingAction}
+        </div>
+      )}
     </div>
   );
 }
@@ -3182,6 +3178,10 @@ export function PlanningWizardPage() {
   } | null>(null);
   const [addPeopleModalRole, setAddPeopleModalRole] = useState<PersonRole | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
+  const [lastOverlayDrag, setLastOverlayDrag] = useState<ActiveDragItem | null>(null);
+  const [dropAnimationConfig, setDropAnimationConfig] = useState<DropAnimation | null>(
+    INVALID_DROP_ANIMATION
+  );
   const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
@@ -3192,8 +3192,13 @@ export function PlanningWizardPage() {
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [baselineSnapshot, setBaselineSnapshot] = useState<string>('');
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [pendingLeaveTarget, setPendingLeaveTarget] = useState<string | null>(null);
   const [leaveSaving, setLeaveSaving] = useState(false);
+  const [pendingDeleteCard, setPendingDeleteCard] = useState<{
+    slot: TemplateSlot;
+    card: AssociationCard;
+  } | null>(null);
+  const prefilledStaffByCardIdRef = useRef<Map<string, string[]>>(new Map());
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -3267,6 +3272,22 @@ export function PlanningWizardPage() {
       }
 
       const initTemplateId = activeTpl?.id ?? tplId;
+      const initialPrefilledMap = new Map<string, string[]>();
+      if (activeTpl) {
+        for (const tplSlot of activeTpl.slots) {
+          for (const card of initSlotEntries[tplSlot.id] ?? []) {
+            if (
+              !hasNonDefaultSymbols(tplSlot, card) &&
+              card.clientIds.length === 0 &&
+              !card.label?.trim() &&
+              card.staffIds.length <= 1
+            ) {
+              initialPrefilledMap.set(card.id, [...card.staffIds]);
+            }
+          }
+        }
+      }
+      prefilledStaffByCardIdRef.current = initialPrefilledMap;
       setPresentClientIds(initPresentClientIds);
       setPresentStaffIds(initPresentStaffIds);
       setSpecialAppointments(initSpecialAppointments);
@@ -3484,15 +3505,26 @@ export function PlanningWizardPage() {
   }, [activeSlotId, slotEntries]);
 
   useEffect(() => {
-    if (!leaveDialogOpen) return;
+    if (pendingLeaveTarget === null) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !leaveSaving) {
-        setLeaveDialogOpen(false);
+        setPendingLeaveTarget(null);
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [leaveDialogOpen, leaveSaving]);
+  }, [pendingLeaveTarget, leaveSaving]);
+
+  useEffect(() => {
+    if (!pendingDeleteCard) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPendingDeleteCard(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [pendingDeleteCard]);
 
   useEffect(() => {
     if (!blockingApptNotice) return;
@@ -3536,11 +3568,42 @@ export function PlanningWizardPage() {
     }
   };
 
+  const registerUntouchedPrefilledCards = (
+    tpl: Template,
+    prevEntries: Record<string, AssociationCard[]>,
+    nextEntries: Record<string, AssociationCard[]>
+  ) => {
+    for (const tplSlot of tpl.slots) {
+      const prevIds = new Set((prevEntries[tplSlot.id] ?? []).map((c) => c.id));
+      for (const card of nextEntries[tplSlot.id] ?? []) {
+        const isNewCard = !prevIds.has(card.id);
+        const wasSingleEmptyCard =
+          (prevEntries[tplSlot.id]?.length ?? 0) === 1 &&
+          prevEntries[tplSlot.id]?.[0]?.id === card.id &&
+          !prefilledStaffByCardIdRef.current.has(card.id);
+        if (
+          (isNewCard || wasSingleEmptyCard) &&
+          !hasNonDefaultSymbols(tplSlot, card) &&
+          card.clientIds.length === 0 &&
+          !card.label?.trim() &&
+          card.staffIds.length <= 1
+        ) {
+          prefilledStaffByCardIdRef.current.set(card.id, [...card.staffIds]);
+        }
+      }
+    }
+  };
+
   const selectTemplate = (nextTpl: Template) => {
     setTemplateId(nextTpl.id);
-    setSlotEntries((prev) =>
-      ensureSlotEntriesForTemplate(nextTpl, prev, presentStaffIds, makeCardId)
+    const nextEntries = ensureSlotEntriesForTemplate(
+      nextTpl,
+      slotEntries,
+      presentStaffIds,
+      makeCardId
     );
+    registerUntouchedPrefilledCards(nextTpl, slotEntries, nextEntries);
+    setSlotEntries(nextEntries);
   };
 
   const toggleAttendance = (person: Person) => {
@@ -3570,16 +3633,18 @@ export function PlanningWizardPage() {
         .map((p) => p.id);
 
       setPresentStaffIds(nextPresentStaffIds);
-      setSlotEntries((prev) =>
-        syncSlotEntriesForStaffToggle(
-          activeTemplate,
-          prev,
-          person.id,
-          isNowPresent,
-          nextPresentStaffIds,
-          makeCardId
-        )
+      const nextEntries = syncSlotEntriesForStaffToggle(
+        activeTemplate,
+        slotEntries,
+        person.id,
+        isNowPresent,
+        nextPresentStaffIds,
+        makeCardId
       );
+      if (isNowPresent) {
+        registerUntouchedPrefilledCards(activeTemplate, slotEntries, nextEntries);
+      }
+      setSlotEntries(nextEntries);
     }
   };
 
@@ -3590,35 +3655,34 @@ export function PlanningWizardPage() {
   ) => {
     const nextPresentStaffIds = Array.from(new Set([...presentStaffIds, staff.id]));
     setPresentStaffIds(nextPresentStaffIds);
-    setSlotEntries((prev) => {
-      const synced = syncSlotEntriesForStaffToggle(
-        activeTemplate,
-        prev,
-        staff.id,
-        true,
-        nextPresentStaffIds,
-        makeCardId
+    const synced = syncSlotEntriesForStaffToggle(
+      activeTemplate,
+      slotEntries,
+      staff.id,
+      true,
+      nextPresentStaffIds,
+      makeCardId
+    );
+    registerUntouchedPrefilledCards(activeTemplate, slotEntries, synced);
+    if (targetSlot && targetCardId) {
+      const cleanedTarget = (synced[targetSlot.id] ?? []).filter(
+        (c) =>
+          !(
+            c.id !== targetCardId &&
+            c.staffIds.length === 1 &&
+            c.staffIds[0] === staff.id &&
+            c.clientIds.length === 0 &&
+            c.symbols.length === 0
+          )
       );
-      if (targetSlot && targetCardId) {
-        const cleanedTarget = (synced[targetSlot.id] ?? []).filter(
-          (c) =>
-            !(
-              c.id !== targetCardId &&
-              c.staffIds.length === 1 &&
-              c.staffIds[0] === staff.id &&
-              c.clientIds.length === 0 &&
-              c.symbols.length === 0
-            )
-        );
-        synced[targetSlot.id] = assignStaffToCardInSlot(
-          targetSlot,
-          cleanedTarget,
-          targetCardId,
-          staff.id
-        );
-      }
-      return synced;
-    });
+      synced[targetSlot.id] = assignStaffToCardInSlot(
+        targetSlot,
+        cleanedTarget,
+        targetCardId,
+        staff.id
+      );
+    }
+    setSlotEntries(synced);
   };
 
   const enableClientAndOptionallyAssign = (
@@ -3712,11 +3776,14 @@ export function PlanningWizardPage() {
       | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
       | undefined;
     if (activeData?.person) {
-      setActiveDrag({
+      const dragItem: ActiveDragItem = {
         person: activeData.person,
         sourceSlotId: activeData.sourceSlotId,
         sourceCardId: activeData.sourceCardId,
-      });
+      };
+      setActiveDrag(dragItem);
+      setLastOverlayDrag(dragItem);
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
     } else {
       setActiveDrag(null);
     }
@@ -3734,14 +3801,24 @@ export function PlanningWizardPage() {
       | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
       | undefined;
     const person = activeData?.person;
-    if (!person) return;
+    if (!person) {
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+      return;
+    }
 
     if (event.over?.id === TRASH_DROPPABLE_ID) {
-      if (!activeData.sourceSlotId || !activeData.sourceCardId) return;
+      if (!activeData.sourceSlotId || !activeData.sourceCardId) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
       const targetSlot = activeTemplate.slots.find(
         (s) => s.id === activeData.sourceSlotId
       );
-      if (!targetSlot) return;
+      if (!targetSlot) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+      setDropAnimationConfig(null);
       setDutyMetaBySlotId((prev) =>
         prev[targetSlot.id]?.autoFilled
           ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
@@ -3761,18 +3838,24 @@ export function PlanningWizardPage() {
     }
 
     const dropData = event.over?.data.current as WizardDropData | undefined;
-    if (!dropData || dropData.kind === 'trash') return;
+    if (!dropData || dropData.kind === 'trash') {
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+      return;
+    }
 
     const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
-    if (!targetSlot) return;
-
-    setDutyMetaBySlotId((prev) =>
-      prev[targetSlot.id]?.autoFilled
-        ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
-        : prev
-    );
+    if (!targetSlot) {
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+      return;
+    }
 
     if (dropData.kind === 'add-group') {
+      setDropAnimationConfig(null);
+      setDutyMetaBySlotId((prev) =>
+        prev[targetSlot.id]?.autoFilled
+          ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+          : prev
+      );
       setSlotEntries((prev) => ({
         ...prev,
         [targetSlot.id]: assignPersonToNewCardInSlot(
@@ -3787,6 +3870,28 @@ export function PlanningWizardPage() {
       setScrollToEndSignal((n) => n + 1);
       return;
     }
+
+    const currentCards = slotEntries[targetSlot.id] ?? [];
+    const targetCard = currentCards.find((c) => c.id === dropData.cardId);
+    const personKey = person.role === 'staff' ? 'staffIds' : 'clientIds';
+    const isSameCard = Boolean(
+      activeData?.sourceCardId && activeData.sourceCardId === dropData.cardId
+    );
+    const isAlreadyInTargetFromPool = Boolean(
+      !activeData?.sourceCardId && targetCard && targetCard[personKey].includes(person.id)
+    );
+
+    if (!targetCard || isSameCard || isAlreadyInTargetFromPool) {
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+      return;
+    }
+
+    setDropAnimationConfig(null);
+    setDutyMetaBySlotId((prev) =>
+      prev[targetSlot.id]?.autoFilled
+        ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+        : prev
+    );
 
     setSlotEntries((prev) => {
       const slotCards = prev[targetSlot.id] ?? [];
@@ -3898,6 +4003,23 @@ export function PlanningWizardPage() {
     }));
   };
 
+  const isCardModifiedFromInitial = (slot: TemplateSlot, card: AssociationCard): boolean => {
+    if (hasNonDefaultSymbols(slot, card)) return true;
+    if (card.clientIds.length > 0) return true;
+    if (Boolean(card.label?.trim())) return true;
+    const initialStaff = prefilledStaffByCardIdRef.current.get(card.id) ?? [];
+    if (card.staffIds.length !== initialStaff.length) return true;
+    return card.staffIds.some((id) => !initialStaff.includes(id));
+  };
+
+  const requestRemoveCardFromSlot = (slot: TemplateSlot, card: AssociationCard) => {
+    if (isCardModifiedFromInitial(slot, card)) {
+      setPendingDeleteCard({ slot, card });
+      return;
+    }
+    removeCardFromSlot(slot.id, card.id);
+  };
+
   const handleChangeSpecialAppointments = (nextAppointments: AssociationCard[]) => {
     const nextIds = new Set(nextAppointments.map((a) => a.id));
     for (const prevAppt of specialAppointments) {
@@ -3980,16 +4102,21 @@ export function PlanningWizardPage() {
   const hasUnsavedChanges =
     Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
 
-  const handleHomeClick = () => {
+  const handleNavigateAway = (target: string) => {
     if (!hasUnsavedChanges) {
-      navigate('/admin');
+      navigate(target);
       return;
     }
-    setLeaveDialogOpen(true);
+    setPendingLeaveTarget(target);
+  };
+
+  const handleHomeClick = () => {
+    handleNavigateAway('/admin');
   };
 
   const handleLeaveSave = async () => {
     if (leaveSaving) return;
+    const target = pendingLeaveTarget ?? '/admin';
     setLeaveSaving(true);
     try {
       const saveStatus =
@@ -4019,7 +4146,8 @@ export function PlanningWizardPage() {
         slotSubStepOverrides,
         confirmResetOverrides: true,
       });
-      navigate('/admin');
+      setPendingLeaveTarget(null);
+      navigate(target);
     } finally {
       setLeaveSaving(false);
     }
@@ -4371,12 +4499,13 @@ export function PlanningWizardPage() {
                       {t('wizard.attendanceStaffTitle')}
                     </h2>
                   </div>
-                  <Link
-                    to="/admin/staff"
+                  <button
+                    type="button"
+                    onClick={() => handleNavigateAway('/admin/staff')}
                     className="text-sm font-bold text-emerald-700 hover:underline"
                   >
                     {t('wizard.manageStaffLink')} →
-                  </Link>
+                  </button>
                 </div>
 
                 <AttendancePoolLayout
@@ -4431,14 +4560,14 @@ export function PlanningWizardPage() {
                         onClick={() => setAddPeopleModalRole('staff')}
                         className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                       >
-                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 p-1.5 text-center transition hover:border-emerald-600 hover:bg-emerald-50">
-                          <AdjacentMosaicAvatar role="staff" people={adjacentStaff} />
-                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-emerald-950">
+                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-1.5 text-center transition hover:border-slate-400 hover:bg-slate-100/80">
+                          <AttendanceUtilityIcon variant="adjacent" />
+                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-slate-800">
                             {t('wizard.adjacentCardStaffLabel')}
                           </span>
                         </div>
                         {unaddedAdjacentStaffCount > 0 && (
-                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                          <span className="rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                             {t('wizard.adjacentAvailableCount', {
                               count: unaddedAdjacentStaffCount,
                             })}
@@ -4451,15 +4580,13 @@ export function PlanningWizardPage() {
                         onClick={() => setOneDayModalState({ role: 'staff' })}
                         className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                       >
-                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50">
-                          <div className="flex h-28 w-28 items-center justify-center rounded-2xl border-4 border-dashed border-amber-400 bg-white text-amber-700">
-                            <UserPlus className="h-10 w-10 stroke-[2]" />
-                          </div>
-                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-amber-950">
+                        <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-1.5 text-center transition hover:border-slate-400 hover:bg-slate-100/80">
+                          <AttendanceUtilityIcon variant="one_day" />
+                          <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-slate-800">
                             {t('wizard.oneDayCardStaffLabel')}
                           </span>
                         </div>
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                        <span className="rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                           {t('wizard.reasonOneDay')}
                         </span>
                       </button>
@@ -4489,12 +4616,13 @@ export function PlanningWizardPage() {
                     {t('wizard.attendanceClientsTitle')}
                   </h2>
                 </div>
-                <Link
-                  to="/admin/clients"
+                <button
+                  type="button"
+                  onClick={() => handleNavigateAway('/admin/clients')}
                   className="text-sm font-bold text-blue-700 hover:underline"
                 >
                   {t('wizard.manageClientsLink')} →
-                </Link>
+                </button>
               </div>
 
               <AttendancePoolLayout
@@ -4549,14 +4677,14 @@ export function PlanningWizardPage() {
                       onClick={() => setAddPeopleModalRole('client')}
                       className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                     >
-                      <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-blue-400 bg-sky-50/60 p-1.5 text-center transition hover:border-blue-600 hover:bg-sky-50">
-                        <AdjacentMosaicAvatar role="client" people={adjacentClients} />
-                        <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-blue-950">
+                      <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-1.5 text-center transition hover:border-slate-400 hover:bg-slate-100/80">
+                        <AttendanceUtilityIcon variant="adjacent" />
+                        <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-slate-800">
                           {t('wizard.adjacentCardClientLabel')}
                         </span>
                       </div>
                       {unaddedAdjacentClientsCount > 0 && (
-                        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                        <span className="rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                           {t('wizard.adjacentAvailableCount', {
                             count: unaddedAdjacentClientsCount,
                           })}
@@ -4569,15 +4697,13 @@ export function PlanningWizardPage() {
                       onClick={() => setOneDayModalState({ role: 'client' })}
                       className="flex flex-col items-center gap-1 rounded-2xl p-1 transition hover:scale-[1.02]"
                     >
-                      <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50">
-                        <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-dashed border-amber-400 bg-white text-amber-700">
-                          <UserPlus className="h-10 w-10 stroke-[2]" />
-                        </div>
-                        <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-amber-950">
+                      <div className="flex w-36 flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-1.5 text-center transition hover:border-slate-400 hover:bg-slate-100/80">
+                        <AttendanceUtilityIcon variant="one_day" />
+                        <span className="line-clamp-2 text-center text-sm font-extrabold leading-tight text-slate-800">
                           {t('wizard.oneDayCardClientLabel')}
                         </span>
                       </div>
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                      <span className="rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                         {t('wizard.reasonOneDay')}
                       </span>
                     </button>
@@ -4709,6 +4835,19 @@ export function PlanningWizardPage() {
             }
           }
 
+          const isActivitySlot = slotPrefillsStaffGroups(slot.slotType);
+          const assignedStaffSet = new Set<string>();
+          if (isActivitySlot) {
+            for (const c of cards) {
+              for (const sid of c.staffIds) {
+                assignedStaffSet.add(sid);
+              }
+            }
+          }
+          const unassignedStaffCount = isActivitySlot
+            ? presentStaff.filter((p) => !assignedStaffSet.has(p.id)).length
+            : 0;
+
           const slotBody = (
             <div className="space-y-6">
               {slot.slotType === 'meal' ? (
@@ -4787,11 +4926,18 @@ export function PlanningWizardPage() {
                 <HorizontalGroupsTrack
                   count={cards.length}
                   scrollToEndSignal={scrollToEndSignal}
+                  trailingAction={
+                    <AddGroupDropButton
+                      slotId={slot.id}
+                      activeDragRole={activeDrag?.person.role ?? null}
+                      onAdd={() => addCardToSlot(slot)}
+                    />
+                  }
                 >
                   {cards.map((card) => (
                     <div
                       key={card.id}
-                      className="min-w-[292px] max-w-[380px] flex-1 shrink-0"
+                      className="min-w-[292px] max-w-[380px] shrink-0"
                     >
                       <AssociationCardEditor
                         slotId={slot.id}
@@ -4858,15 +5004,10 @@ export function PlanningWizardPage() {
                           })
                         }
                         onUpdateCard={(next) => updateCard(slot.id, next)}
-                        onRemoveCard={() => removeCardFromSlot(slot.id, card.id)}
+                        onRemoveCard={() => requestRemoveCardFromSlot(slot, card)}
                       />
                     </div>
                   ))}
-                  <AddGroupDropButton
-                    slotId={slot.id}
-                    activeDragRole={activeDrag?.person.role ?? null}
-                    onAdd={() => addCardToSlot(slot)}
-                  />
                 </HorizontalGroupsTrack>
               )}
 
@@ -4904,6 +5045,23 @@ export function PlanningWizardPage() {
                   }
                 />
               )}
+
+              {isActivitySlot && unassignedStaffCount > 0 && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 text-sm font-extrabold text-red-600"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {t(
+                      unassignedStaffCount === 1
+                        ? 'wizard.unassignedStaffWarningOne'
+                        : 'wizard.unassignedStaffWarningMany',
+                      { count: unassignedStaffCount }
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
           );
 
@@ -4920,6 +5078,7 @@ export function PlanningWizardPage() {
               onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
               onDragCancel={() => {
+                setDropAnimationConfig(INVALID_DROP_ANIMATION);
                 setActiveDrag(null);
                 setIsOverTrash(false);
               }}
@@ -5102,6 +5261,10 @@ export function PlanningWizardPage() {
                                 !currentSlotAssignedClientSet.has(person.id) &&
                                 !apptState.isFullOverlap
                               }
+                              assigned={
+                                currentSlotAssignedClientSet.has(person.id) &&
+                                !apptState.isFullOverlap
+                              }
                               dimmed={apptState.isFullOverlap}
                               badgeTone="amber"
                               overlayBadge={
@@ -5143,8 +5306,8 @@ export function PlanningWizardPage() {
 
               <TrashDropZone visible={Boolean(activeDrag?.sourceCardId)} />
 
-              <DragOverlay dropAnimation={null}>
-                {activeDrag ? (
+              <DragOverlay dropAnimation={dropAnimationConfig}>
+                {lastOverlayDrag ? (
                   <div
                     className={`pointer-events-none select-none rounded-2xl shadow-2xl transition-transform ${
                       isOverTrash
@@ -5153,10 +5316,10 @@ export function PlanningWizardPage() {
                     }`}
                   >
                     <PersonAvatar
-                      person={activeDrag.person}
+                      person={lastOverlayDrag.person}
                       size="sm"
                       frameTone={
-                        isDutySlot && longestSinceClientIds.has(activeDrag.person.id)
+                        isDutySlot && longestSinceClientIds.has(lastOverlayDrag.person.id)
                           ? 'teal'
                           : 'default'
                       }
@@ -5932,7 +6095,65 @@ export function PlanningWizardPage() {
         />
       )}
 
-      {leaveDialogOpen &&
+      {pendingDeleteCard &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-card-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setPendingDeleteCard(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+          >
+            <div className="max-h-[90%] w-[90vw] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+                  <Trash2 className="h-8 w-8" />
+                </div>
+                <h2
+                  id="delete-card-dialog-title"
+                  className="text-2xl font-black text-slate-900"
+                >
+                  {t('wizard.deleteCardConfirmTitle')}
+                </h2>
+                <p className="mt-2 text-sm font-medium text-slate-600">
+                  {t('wizard.deleteCardConfirmDesc')}
+                </p>
+              </div>
+
+              <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => setPendingDeleteCard(null)}
+                  className="inline-flex flex-1 items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeCardFromSlot(
+                      pendingDeleteCard.slot.id,
+                      pendingDeleteCard.card.id
+                    );
+                    setPendingDeleteCard(null);
+                  }}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-rose-700"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>{t('common.delete')}</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {pendingLeaveTarget !== null &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -5941,7 +6162,7 @@ export function PlanningWizardPage() {
             aria-labelledby="leave-wizard-dialog-title"
             onClick={(e) => {
               if (e.target === e.currentTarget && !leaveSaving) {
-                setLeaveDialogOpen(false);
+                setPendingLeaveTarget(null);
               }
             }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
@@ -5983,7 +6204,11 @@ export function PlanningWizardPage() {
                 <button
                   type="button"
                   disabled={leaveSaving}
-                  onClick={() => navigate('/admin')}
+                  onClick={() => {
+                    const target = pendingLeaveTarget ?? '/admin';
+                    setPendingLeaveTarget(null);
+                    navigate(target);
+                  }}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
                 >
                   <Trash2 className="h-5 w-5" />
@@ -5992,7 +6217,7 @@ export function PlanningWizardPage() {
                 <button
                   type="button"
                   disabled={leaveSaving}
-                  onClick={() => setLeaveDialogOpen(false)}
+                  onClick={() => setPendingLeaveTarget(null)}
                   className="inline-flex w-full items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
                 >
                   {t('wizard.leaveDialogStay')}
