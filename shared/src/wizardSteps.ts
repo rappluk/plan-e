@@ -1,6 +1,7 @@
 import { hasClientEndedDayBeforeSlot } from './appointmentOverlap.js';
 import type {
   AssociationCard,
+  Duty,
   PersonRole,
   SlotSection,
   SlotType,
@@ -647,4 +648,25 @@ export function splitDutyPoolClients<T extends { id: string }>(
     longestSinceClients,
     remainingClients: sortedClients.filter((c) => !longestSinceIds.has(c.id)),
   };
+}
+
+/**
+ * Resolves the optional custom wizard hint for a slot step:
+ * 1. Slot's own `wizardHint` if non-empty
+ * 2. Linked Duty's `description` for `duty` slots if non-empty
+ * 3. `null` (caller falls back to built-in default flavor text)
+ */
+export function resolveSlotWizardHint(
+  slot: Pick<TemplateSlot, 'slotType' | 'wizardHint'>,
+  duty?: Pick<Duty, 'description'> | null
+): string | null {
+  const slotHint = slot.wizardHint?.trim();
+  if (slotHint) return slotHint;
+
+  if (slot.slotType === 'duty') {
+    const dutyDesc = duty?.description?.trim();
+    if (dutyDesc) return dutyDesc;
+  }
+
+  return null;
 }

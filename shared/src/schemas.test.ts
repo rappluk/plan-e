@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   AssociationCardSchema,
+  CreateDutyInputSchema,
   CreatePersonInputSchema,
+  DutySchema,
   LibraryZipManifestSchema,
   ROLE_COLORS,
   SaveDailyPlanInputSchema,
+  TemplateSlotInputSchema,
+  TemplateSlotSchema,
   TimeStringSchema,
+  UpdateDutyInputSchema,
   type SymbolItem,
 } from './schemas.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
@@ -29,6 +34,7 @@ import {
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
+  resolveSlotWizardHint,
   setCardSymbolByRole,
   slotAcceptsPeople,
   slotPrefillsStaffGroups,
@@ -1464,5 +1470,84 @@ describe('splitDutyPoolClients', () => {
     );
     expect(result.longestSinceClients).toEqual([]);
     expect(result.remainingClients).toEqual(sampleClients);
+  });
+});
+
+describe('wizardHint & Duty.description schemas and resolveSlotWizardHint', () => {
+  it('accepts optional Duty.description and TemplateSlot.wizardHint', () => {
+    const duty = DutySchema.parse({
+      id: 'duty-1',
+      name: 'Küchendienst',
+      symbolId: 'sym-kitchen-duty',
+      assigneeCount: 1,
+      excludedClientIds: [],
+    });
+    expect(duty.description).toBeNull();
+
+    const created = CreateDutyInputSchema.parse({
+      name: 'Wäsche',
+      description: '  Handtücher einsammeln  ',
+    });
+    expect(created.description).toBe('Handtücher einsammeln');
+
+    const cleared = UpdateDutyInputSchema.parse({ description: null });
+    expect(cleared.description).toBeNull();
+
+    const slot = TemplateSlotSchema.parse({
+      id: 'slot-1',
+      templateId: 'tpl-1',
+      section: 'chronology',
+      sortOrder: 1,
+      startTime: '10:00',
+      endTime: '11:00',
+      timeLabel: null,
+      title: 'Angebot',
+      slotType: 'activity_group',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+      targetClientIds: [],
+      wizardHint: 'Bitte heute Wetter prüfen',
+    });
+    expect(slot.wizardHint).toBe('Bitte heute Wetter prüfen');
+
+    const slotInput = TemplateSlotInputSchema.parse({
+      section: 'plan_info',
+      sortOrder: 1,
+      title: 'Tagesinfo',
+      slotType: 'simple_symbol',
+      wizardHint: '  Wetter oder Ausflug eintragen  ',
+    });
+    expect(slotInput.wizardHint).toBe('Wetter oder Ausflug eintragen');
+  });
+
+  it('resolves slot wizardHint > duty description > null precedence', () => {
+    expect(
+      resolveSlotWizardHint(
+        { slotType: 'duty', wizardHint: '  Heute inkl. Spülmaschine  ' },
+        { description: 'Tisch abräumen' }
+      )
+    ).toBe('Heute inkl. Spülmaschine');
+
+    expect(
+      resolveSlotWizardHint(
+        { slotType: 'duty', wizardHint: '   ' },
+        { description: '  Tisch abräumen  ' }
+      )
+    ).toBe('Tisch abräumen');
+
+    expect(
+      resolveSlotWizardHint(
+        { slotType: 'activity_group', wizardHint: null },
+        { description: 'Sollte ignoriert werden' }
+      )
+    ).toBeNull();
+
+    expect(
+      resolveSlotWizardHint(
+        { slotType: 'duty', wizardHint: null },
+        { description: '   ' }
+      )
+    ).toBeNull();
   });
 });

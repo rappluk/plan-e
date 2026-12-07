@@ -93,6 +93,7 @@ const SAMPLE_DUTIES: Duty[] = [
     id: 'duty-kitchen',
     name: 'Küchendienst',
     nameTranslations: {},
+    description: null,
     symbolId: 'sym-kitchen-duty',
     assigneeCount: 2,
     excludedClientIds: ['client-2', 'client-3'],

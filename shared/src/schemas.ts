@@ -234,6 +234,7 @@ export const DutySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   nameTranslations: z.record(z.string(), z.string()).default({}),
+  description: z.string().nullable().default(null),
   symbolId: z.string().nullable(),
   assigneeCount: z.number().int().min(1),
   excludedClientIds: z.array(z.string()),
@@ -243,6 +244,7 @@ export type Duty = z.infer<typeof DutySchema>;
 export const CreateDutyInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   nameTranslations: z.record(z.string(), z.string()).default({}),
+  description: z.string().trim().max(240).nullable().optional(),
   symbolId: z.string().min(1).nullable().default(null),
   assigneeCount: z.number().int().min(1).max(20).default(1),
   excludedClientIds: z.array(z.string()).default([]),
@@ -252,6 +254,7 @@ export type CreateDutyInput = z.input<typeof CreateDutyInputSchema>;
 export const UpdateDutyInputSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   nameTranslations: z.record(z.string(), z.string()).optional(),
+  description: z.string().trim().max(240).nullable().optional(),
   symbolId: z.string().min(1).nullable().optional(),
   assigneeCount: z.number().int().min(1).max(20).optional(),
   excludedClientIds: z.array(z.string()).optional(),
@@ -373,6 +376,7 @@ export const TemplateSlotSchema = z.object({
   dutyId: z.string().nullable(),
   targetClientIds: z.array(z.string()),
   subSteps: z.array(TemplateSlotSubStepSchema).optional(),
+  wizardHint: z.string().nullable().optional(),
 });
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
 
@@ -522,6 +526,7 @@ export const TemplateSlotInputSchema = z.object({
   dutyId: z.string().min(1).nullable().default(null),
   targetClientIds: z.array(z.string()).default([]),
   subSteps: z.array(TemplateSlotSubStepSchema).default([]),
+  wizardHint: z.string().trim().max(240).nullable().optional(),
 });
 export type TemplateSlotInput = z.input<typeof TemplateSlotInputSchema>;
 
