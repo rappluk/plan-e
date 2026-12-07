@@ -35,6 +35,7 @@ import {
 
 interface DutyFormState {
   name: string;
+  description: string;
   symbolId: string | null;
   assigneeCount: number;
   excludedClientIds: string[];
@@ -43,6 +44,7 @@ interface DutyFormState {
 function emptyDutyForm(): DutyFormState {
   return {
     name: '',
+    description: '',
     symbolId: 'sym-kitchen-duty',
     assigneeCount: 1,
     excludedClientIds: [],
@@ -117,6 +119,21 @@ function DutyFormFields({
               placeholder={t('duties.namePlaceholder')}
               className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-base font-semibold focus:border-teal-600 focus:outline-none"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-sm font-extrabold text-slate-700">
+              {t('duties.descriptionLabel')}
+            </label>
+            <input
+              type="text"
+              maxLength={240}
+              value={value.description}
+              onChange={(e) => onChange({ ...value, description: e.target.value })}
+              placeholder={t('duties.descriptionPlaceholder')}
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold focus:border-teal-600 focus:outline-none"
+            />
+            <p className="text-xs text-slate-500">{t('duties.descriptionHelp')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -266,6 +283,7 @@ export function DutiesSetupPage() {
     try {
       await createDuty({
         name: createForm.name.trim(),
+        description: createForm.description.trim() || null,
         symbolId: createForm.symbolId,
         assigneeCount: createForm.assigneeCount,
         excludedClientIds: createForm.excludedClientIds,
@@ -281,6 +299,7 @@ export function DutiesSetupPage() {
     setEditingId(duty.id);
     setEditForm({
       name: duty.name,
+      description: duty.description ?? '',
       symbolId: duty.symbolId,
       assigneeCount: duty.assigneeCount,
       excludedClientIds: duty.excludedClientIds,
@@ -294,6 +313,7 @@ export function DutiesSetupPage() {
     try {
       await updateDuty(editingId, {
         name: editForm.name.trim(),
+        description: editForm.description.trim() || null,
         symbolId: editForm.symbolId,
         assigneeCount: editForm.assigneeCount,
         excludedClientIds: editForm.excludedClientIds,
@@ -465,6 +485,11 @@ export function DutiesSetupPage() {
                             <h3 className="text-2xl font-black text-slate-900">
                               {duty.name}
                             </h3>
+                            {duty.description && (
+                              <p className="text-sm font-medium text-slate-600">
+                                {duty.description}
+                              </p>
+                            )}
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-3 py-0.5 text-xs font-extrabold text-teal-900">
                                 <Users className="h-3.5 w-3.5" />

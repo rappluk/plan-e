@@ -28,6 +28,7 @@ import {
   RotateCcw,
   Save,
   Sparkles,
+  StickyNote,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -76,6 +77,7 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
           labelTranslations: { ...(st.labelTranslations ?? {}) },
           targetClientIds: [...(st.targetClientIds ?? [])],
         })),
+        wizardHint: s.wizardHint ?? null,
       })),
     views: views
       .filter((v) => v.templateId === tpl.id)
@@ -132,6 +134,7 @@ export function TemplatesSetupPage() {
   const [expandedTransSlotIds, setExpandedTransSlotIds] = useState<Set<string>>(new Set());
   const [expandedClientsSlotIds, setExpandedClientsSlotIds] = useState<Set<string>>(new Set());
   const [expandedSubStepsSlotIds, setExpandedSubStepsSlotIds] = useState<Set<string>>(new Set());
+  const [expandedHintSlotIds, setExpandedHintSlotIds] = useState<Set<string>>(new Set());
 
   const [pickerTarget, setPickerTarget] = useState<
     | { kind: 'slot_fixed'; slotId: string; slotType: SlotType }
@@ -278,6 +281,7 @@ export function TemplatesSetupPage() {
             targetClientIds: st.targetClientIds ?? [],
             labelTranslations: st.labelTranslations ?? {},
           })),
+          wizardHint: slot.wizardHint?.trim() || null,
         };
       });
 
@@ -375,6 +379,7 @@ export function TemplatesSetupPage() {
       dutyId: defaultDuty?.id ?? null,
       targetClientIds: [],
       subSteps: [],
+      wizardHint: null,
     };
     setDraft({ ...draft, slots: [...draft.slots, newSlot] });
     if (section === 'sub_chronology') {
@@ -473,6 +478,8 @@ export function TemplatesSetupPage() {
               (section === 'sub_chronology' && slot.targetClientIds.length > 0);
             const subStepsOpen =
               expandedSubStepsSlotIds.has(slot.id) || subSteps.length > 0;
+            const hintOpen =
+              expandedHintSlotIds.has(slot.id) || Boolean(slot.wizardHint?.trim());
 
             return (
               <div
@@ -753,7 +760,51 @@ export function TemplatesSetupPage() {
                       )}
                     </button>
                   )}
+
+                  {slot.fillMode === 'prompt_daily' && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSet(setExpandedHintSlotIds, slot.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                        slot.wizardHint?.trim()
+                          ? 'border-amber-300 bg-amber-50 text-amber-900'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <StickyNote className="h-3.5 w-3.5" />
+                      <span>
+                        {slot.wizardHint?.trim()
+                          ? t('templates.slotWizardHintBtnActive')
+                          : t('templates.slotWizardHintBtn')}
+                      </span>
+                    </button>
+                  )}
                 </div>
+
+                {/* Daily Planning Hint Drawer */}
+                {slot.fillMode === 'prompt_daily' && hintOpen && (
+                  <div className="space-y-1.5 rounded-2xl border border-amber-200 bg-amber-50/50 p-3">
+                    <label className="block text-xs font-extrabold tracking-wide text-amber-950 uppercase">
+                      {t('templates.slotWizardHintLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={240}
+                      placeholder={t('templates.slotWizardHintPlaceholder')}
+                      value={slot.wizardHint ?? ''}
+                      onChange={(e) =>
+                        updateSlot(slot.id, (prev) => ({
+                          ...prev,
+                          wizardHint: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
+                    />
+                    <p className="text-xs text-slate-600">
+                      {t('templates.slotWizardHintHelp')}
+                    </p>
+                  </div>
+                )}
 
                 {/* Title Translations Drawer */}
                 {transOpen && (

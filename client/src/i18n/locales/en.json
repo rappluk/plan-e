@@ -85,6 +85,9 @@
     "createButton": "Create Duty",
     "nameLabel": "Duty Name",
     "namePlaceholder": "e.g., Kitchen Duty, Water Plants, Set Table...",
+    "descriptionLabel": "Planning Hint (optional)",
+    "descriptionPlaceholder": "e.g., Empty dishwasher and wipe tables...",
+    "descriptionHelp": "Shown in the planning wizard step unless overridden by a slot-specific hint.",
     "assigneeCountLabel": "Number of simultaneous clients",
     "decreaseCount": "Decrease count",
     "increaseCount": "Increase count",
@@ -297,7 +300,12 @@
     "specialViewNamePlaceholder": "Name (e.g., Kitchen Tablet)",
     "specialViewFocusSlotLabel": "Pinned Focus Item",
     "specialViewFocusAuto": "Automatic (Current / Up Next)",
-    "specialViewIncludedSlotsLabel": "Selected items (empty = whole sections)"
+    "specialViewIncludedSlotsLabel": "Selected items (empty = whole sections)",
+    "slotWizardHintBtn": "Planning hint",
+    "slotWizardHintBtnActive": "Planning hint set",
+    "slotWizardHintLabel": "Daily planning hint (optional)",
+    "slotWizardHintPlaceholder": "e.g., Check weather for outdoor option today...",
+    "slotWizardHintHelp": "Replaces the built-in default hint in the planning wizard for this specific item. Leave blank to use the default."
   },
   "wizard": {
     "title": "Daily Planning – {{date}}",
@@ -481,7 +489,145 @@
     "leaveDialogSaveChanges": "Save changes",
     "leaveDialogDiscard": "Discard",
     "leaveDialogStay": "Keep planning",
-    "leaveDialogSaving": "Saving..."
+    "leaveDialogSaving": "Saving...",
+    "moreInfoBtn": "More info",
+    "infoModalClose": "Got it",
+    "infoModalHowItWorks": "What you do here",
+    "infoModalHowItConnects": "How it connects & displays",
+    "infoModalCustomSlotNote": "Note for this item",
+    "infoModalCustomDutyNote": "Note for this duty",
+    "stepGuidance": {
+      "attendance_staff": {
+        "flavor": "Choose which employees are working today – one activity group is automatically prepared for each present employee.",
+        "howItWorks": [
+          "Employees with matching fixed working days and no active absence are pre-selected automatically; floating staff start greyed out.",
+          "Click any portrait to toggle between present and absent.",
+          "Use the right-hand cards to bring in adjacent-group staff or create a one-day substitute for today only."
+        ],
+        "howItConnects": [
+          "Each present employee automatically gets a pre-filled group card in upcoming activity steps.",
+          "Absent employees will not appear on displays or leave unused empty groups."
+        ]
+      },
+      "attendance_clients": {
+        "flavor": "Mark which clients are here today so they can be scheduled for appointments, activities, and duties.",
+        "howItWorks": [
+          "Regular clients are pre-selected based on their regular attendance days and planned absences.",
+          "Click any portrait to toggle attendance for today.",
+          "Use “Adjacent / Visitors” or “One-day guest” on the right to include extra people for today only."
+        ],
+        "howItConnects": [
+          "Only present clients appear in the drag pools for activities and duties or as recipients for Special Appointments.",
+          "Recurring appointments for present clients are loaded automatically into today's Special Appointments step.",
+          "Client Room displays of absent residents automatically show the calm “Not Here Today” screen."
+        ]
+      },
+      "template": {
+        "flavor": "Select the schedule template that defines today's time slots, activities, and duties.",
+        "howItWorks": [
+          "Click the schedule template you want to follow today (e.g., Basic Schedule or Weekend).",
+          "Templates are configured upfront in the Admin Area and simply chosen here each day."
+        ],
+        "howItConnects": [
+          "Your choice determines which daily-prompted steps follow and which fixed items are included automatically.",
+          "All displays adapt automatically to whichever template is selected for today."
+        ]
+      },
+      "special_appointments": {
+        "flavor": "Record one-off or pre-scheduled individual appointments (such as therapy, doctor visits, or early pick-up) before planning groups.",
+        "howItWorks": [
+          "Click “Add Special Appointment”, then choose a symbol, time, and one or more clients.",
+          "Choose “Specific time range” (client returns afterward) or “Ends day for client” (client leaves from this time onward).",
+          "Today's recurring appointments are pre-populated as cards and can be edited or removed for today without changing the recurring rule."
+        ],
+        "howItConnects": [
+          "Full-slot overlaps and day-ending appointments automatically lock affected clients in later activity steps as “Scheduled” or “Gone”.",
+          "Partial overlaps appear as warning pills in activity pools and render directly beside/under the client on displays.",
+          "Appointments falling between slots are automatically interleaved into the display timeline."
+        ]
+      },
+      "slot_meal": {
+        "flavor": "Optionally add which food and drink items are being served for this meal today.",
+        "howItWorks": [
+          "The main meal icon is fixed; below it you can add any number of food or drink pictograms.",
+          "You can customize the text label of any added food item directly on its card.",
+          "If this meal defines detailed sub-steps, expand “Customize sub-steps” to adjust them for today only."
+        ],
+        "howItConnects": [
+          "Meals do not assign specific people and apply to all present clients (until an early day-ending appointment).",
+          "On displays with sub-steps enabled, today's food items appear right alongside the eating step."
+        ]
+      },
+      "slot_simple_symbol": {
+        "flavor": "Pick a single pictogram for this item and optionally add a short note.",
+        "howItWorks": [
+          "Click the large symbol placeholder to choose an appropriate pictogram.",
+          "Optionally enter a short text note underneath."
+        ],
+        "howItConnects": [
+          "Person-less symbol items apply generally – typically in the Plan Info bar for the full day or as a simple chronology entry.",
+          "They appear directly on group displays and in the top info strip of client room displays."
+        ]
+      },
+      "slot_activity_group": {
+        "flavor": "Assign activity symbols, participating clients, and employees to each group.",
+        "howItWorks": [
+          "Drag clients from the top blue pool onto a group card (or use the “+” button inside a group).",
+          "Present employees start pre-filled in groups and can be dragged between cards, added to multiple groups via “+”, or dropped into the bottom trash zone.",
+          "Use the trailing “+” area to create an extra group; unused empty groups are discarded automatically on publish."
+        ],
+        "howItConnects": [
+          "Clients with overlapping Special Appointments are automatically marked as “Scheduled”/“Gone” or show a time badge.",
+          "Group displays show all groups side-by-side; single-client displays show only that client's group (or “Free Time”)."
+        ]
+      },
+      "slot_activity_group_alt": {
+        "flavor": "Plan the activity groups together with an alternative (e.g., for rain) so no re-pinning is needed if weather changes.",
+        "howItWorks": [
+          "Pick a primary activity on each card and optionally an alternative next to it (marked with the rain cloud icon).",
+          "Drag clients from the top pool into groups or move employees between cards.",
+          "The “+” picker inside any group also lets you bring in absent people or one-day guests on the spot."
+        ],
+        "howItConnects": [
+          "Both primary and alternative activities render side-by-side on all displays so residents see both options clearly.",
+          "Special Appointments from the earlier step automatically lock or badge overlapping clients."
+        ]
+      },
+      "slot_symbol_person_assoc": {
+        "flavor": "Pair pictograms with employees and clients across one or more cards.",
+        "howItWorks": [
+          "Choose a symbol on each card and drag clients or employees into the blue and green bands.",
+          "Use “+” to add more people or create additional cards."
+        ],
+        "howItConnects": [
+          "Each configured card appears in this chronology slot across group and client displays."
+        ]
+      },
+      "slot_duty": {
+        "flavor": "Assign clients to this duty today – the longest-due eligible clients are highlighted in teal on the left.",
+        "howItWorks": [
+          "Opening an empty duty step automatically pre-fills the “Due” suggestion; use “Random” or “Suggest (Due)” anytime to re-roll.",
+          "You can also drag or “+”-assign any client manually (excluded clients are clearly badged).",
+          "Each portrait shows when the client last performed this duty (or “Never”)."
+        ],
+        "howItConnects": [
+          "Publishing the plan records today's assignment in duty history for future rotations (drafts do not alter history).",
+          "Group displays show the duty in the sidebar; assigned clients see it highlighted as “Your Duty” on their room tablet."
+        ]
+      },
+      "review": {
+        "flavor": "Review all entries for today, optionally inspect the live display preview, and publish to screens.",
+        "howItWorks": [
+          "Click any summary card (or its “Edit” button) to jump directly back to that step.",
+          "Use “Display Preview” to see how your draft renders on every screen at any simulated time before publishing.",
+          "Click “Save & Publish to Displays” to push today's schedule live immediately."
+        ],
+        "howItConnects": [
+          "Publishing updates duty rotation history and pushes the new schedule in real time via WebSockets to all connected displays.",
+          "You can reopen today's schedule later anytime to adjust individual steps."
+        ]
+      }
+    }
   },
   "symbolPicker": {
     "title": "Choose a Symbol",

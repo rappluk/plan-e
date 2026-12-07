@@ -53,6 +53,7 @@ import {
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
+  resolveSlotWizardHint,
   setCardSymbolByRole,
   slotAcceptsPeople,
   sortClientsForDutyPool,
@@ -101,6 +102,7 @@ import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
+import { WizardStepInfoBar } from '../components/WizardStepInfoBar';
 import {
   autoAssignDuty,
   createPerson,
@@ -1854,10 +1856,6 @@ function SpecialAppointmentsStep({
 
   return (
     <div className="space-y-6">
-      <p className="text-sm font-medium text-slate-600">
-        {t('wizard.appointmentsSubtitle')}
-      </p>
-
       {/* Scheduled Appointments List */}
       <div className="space-y-3">
         <h3 className="text-sm font-extrabold tracking-wider text-slate-500 uppercase">
@@ -4074,6 +4072,69 @@ export function PlanningWizardPage() {
     (s) => s.section !== 'plan_info' && Boolean(s.startTime)
   );
 
+  const currentStepGuidance = (() => {
+    let guidanceKey: string;
+    let customNote: { label: string; text: string } | null = null;
+    let customFlavor: string | null = null;
+
+    switch (currentStep.kind) {
+      case 'attendance_staff':
+        guidanceKey = 'attendance_staff';
+        break;
+      case 'attendance_clients':
+        guidanceKey = 'attendance_clients';
+        break;
+      case 'template':
+        guidanceKey = 'template';
+        break;
+      case 'special_appointments':
+        guidanceKey = 'special_appointments';
+        break;
+      case 'review':
+        guidanceKey = 'review';
+        break;
+      case 'slot': {
+        guidanceKey = `slot_${currentStep.slot.slotType}`;
+        const slotDuty = currentStep.slot.dutyId
+          ? dutiesById.get(currentStep.slot.dutyId)
+          : undefined;
+        const resolvedHint = resolveSlotWizardHint(currentStep.slot, slotDuty);
+        if (resolvedHint) {
+          customFlavor = resolvedHint;
+          const isFromSlot = Boolean(currentStep.slot.wizardHint?.trim());
+          customNote = {
+            label: t(
+              isFromSlot
+                ? 'wizard.infoModalCustomSlotNote'
+                : 'wizard.infoModalCustomDutyNote'
+            ),
+            text: resolvedHint,
+          };
+        }
+        break;
+      }
+    }
+
+    const defaultFlavor = t(`wizard.stepGuidance.${guidanceKey}.flavor`);
+    const rawHowItWorks = t(`wizard.stepGuidance.${guidanceKey}.howItWorks`, {
+      returnObjects: true,
+    });
+    const rawHowItConnects = t(`wizard.stepGuidance.${guidanceKey}.howItConnects`, {
+      returnObjects: true,
+    });
+
+    return {
+      flavorText: customFlavor ?? defaultFlavor,
+      customNote,
+      howItWorks: Array.isArray(rawHowItWorks)
+        ? rawHowItWorks.filter((x): x is string => typeof x === 'string')
+        : [],
+      howItConnects: Array.isArray(rawHowItConnects)
+        ? rawHowItConnects.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
+  })();
+
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50">
       <header
@@ -4257,6 +4318,16 @@ export function PlanningWizardPage() {
           isPeopleSlotStep ? 'pt-0 pb-1' : 'py-4'
         }`}
       >
+        <div className={isPeopleSlotStep ? 'pt-2 pb-1' : 'mb-4'}>
+          <WizardStepInfoBar
+            key={currentStep.id}
+            stepTitle={stepTitle(currentStep)}
+            flavorText={currentStepGuidance.flavorText}
+            customNote={currentStepGuidance.customNote}
+            howItWorks={currentStepGuidance.howItWorks}
+            howItConnects={currentStepGuidance.howItConnects}
+          />
+        </div>
         {(currentStep.kind === 'attendance_staff' ||
           currentStep.kind === 'attendance_clients') && (() => {
           const getReasonPill = (person: Person): string | null => {
@@ -4522,9 +4593,6 @@ export function PlanningWizardPage() {
             <h2 className="text-lg font-bold text-slate-700">
               {t('wizard.stepTemplateTitle')}
             </h2>
-            <p>
-              {t('wizard.stepTemplateSubtitle')}
-            </p>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {boot.templates.map((tpl) => {
                 const selected = tpl.id === activeTemplate.id;
@@ -5102,11 +5170,8 @@ export function PlanningWizardPage() {
 
         {currentStep.kind === 'review' && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm font-medium text-slate-600">
-                {t('wizard.reviewSubtitle')}
-              </p>
-              {boot.displays.length > 0 && (
+            {boot.displays.length > 0 && (
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => setPreviewOpen(true)}
@@ -5115,8 +5180,8 @@ export function PlanningWizardPage() {
                   <Eye className="h-4 w-4" />
                   <span>{t('wizard.displayPreviewBtn')}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Attendance Summary (Staff & Clients as two separate step cards) */}
             {(() => {

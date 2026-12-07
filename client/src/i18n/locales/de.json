@@ -85,6 +85,9 @@
     "createButton": "Dienst anlegen",
     "nameLabel": "Name des Dienstes",
     "namePlaceholder": "z. B. Küchendienst, Blumendienst, Tisch decken...",
+    "descriptionLabel": "Hinweis für die Tagesplanung (optional)",
+    "descriptionPlaceholder": "z. B. Spülmaschine ausräumen und Tische abwischen...",
+    "descriptionHelp": "Erscheint im Planungs-Schritt als Hinweistext, sofern im Tagesablauf kein eigener Punkt-Hinweis steht.",
     "assigneeCountLabel": "Anzahl Klienten gleichzeitig",
     "decreaseCount": "Anzahl verringern",
     "increaseCount": "Anzahl erhöhen",
@@ -297,7 +300,12 @@
     "specialViewNamePlaceholder": "Name (z. B. Küchen-Tablet)",
     "specialViewFocusSlotLabel": "Angepinnter Fokus-Punkt",
     "specialViewFocusAuto": "Automatisch (Aktuell / Als Nächstes)",
-    "specialViewIncludedSlotsLabel": "Ausgewählte Punkte (leer = ganze Bereiche)"
+    "specialViewIncludedSlotsLabel": "Ausgewählte Punkte (leer = ganze Bereiche)",
+    "slotWizardHintBtn": "Planungs-Hinweis",
+    "slotWizardHintBtnActive": "Planungs-Hinweis hinterlegt",
+    "slotWizardHintLabel": "Planungs-Hinweis für den Alltag (optional)",
+    "slotWizardHintPlaceholder": "z. B. Heute besonders auf Regen-Alternative achten...",
+    "slotWizardHintHelp": "Ersetzt beim täglichen Planen den Standard-Hinweistext für genau diesen Punkt. Leer lassen für den Standardtext."
   },
   "wizard": {
     "title": "Tagesplanung – {{date}}",
@@ -482,7 +490,145 @@
     "leaveDialogSaveChanges": "Änderungen speichern",
     "leaveDialogDiscard": "Verwerfen",
     "leaveDialogStay": "Weiter planen",
-    "leaveDialogSaving": "Speichere..."
+    "leaveDialogSaving": "Speichere...",
+    "moreInfoBtn": "Mehr erfahren",
+    "infoModalClose": "Verstanden",
+    "infoModalHowItWorks": "Was du hier machst",
+    "infoModalHowItConnects": "Zusammenspiel & Displays",
+    "infoModalCustomSlotNote": "Hinweis zu diesem Punkt",
+    "infoModalCustomDutyNote": "Hinweis zu diesem Dienst",
+    "stepGuidance": {
+      "attendance_staff": {
+        "flavor": "Wähle aus, welche Mitarbeiter heute im Dienst sind – für jeden anwesenden Mitarbeiter entsteht automatisch eine Aktivitätsgruppe.",
+        "howItWorks": [
+          "Mitarbeiter mit festen Arbeitstagen und ohne eingetragenen Urlaub sind automatisch als anwesend vorausgewählt; Springer starten ausgegraut.",
+          "Ein Klick auf eine Person schaltet zwischen anwesend und abwesend um.",
+          "Über die rechten Kacheln kannst du dauerhafte Nachbargruppen-Kräfte zuschalten oder eine einmalige Vertretung nur für heute anlegen."
+        ],
+        "howItConnects": [
+          "Jeder anwesende Mitarbeiter bildet in späteren Aktivitätsschritten automatisch eine eigene Gruppe als Begleitung.",
+          "Abwesende Mitarbeiter erscheinen nicht auf den Displays und blockieren keine leeren Gruppen."
+        ]
+      },
+      "attendance_clients": {
+        "flavor": "Lege fest, welche Klienten heute da sind, damit sie in Terminen, Aktivitäten und Diensten eingeplant werden können.",
+        "howItWorks": [
+          "Stammklienten werden anhand ihrer Anwesenheitstage und hinterlegten Abwesenheiten automatisch vorbelegt.",
+          "Ein Klick auf ein Porträt schaltet die Anwesenheit für heute direkt um.",
+          "Über „Nachbargruppe / Besuch“ oder „Einmaliger Gast“ lassen sich bei Bedarf weitere Personen nur für heute dazunehmen."
+        ],
+        "howItConnects": [
+          "Nur anwesende Klienten erscheinen im Zieh-Pool bei Aktivitäten und Diensten sowie als Empfänger für Besondere Termine.",
+          "Wiederkehrende Serientermine werden automatisch für heute anwesende Klienten geladen.",
+          "Klienten-Zimmer-Displays von abwesenden Bewohnern zeigen automatisch den ruhigen „Heute nicht da“-Bildschirm."
+        ]
+      },
+      "template": {
+        "flavor": "Wähle den Tagesablauf (die Vorlage), der heute die Zeiten, Punkte und Dienste vorgibt.",
+        "howItWorks": [
+          "Tippe einfach auf den passenden Tagesablauf (z. B. Basis-Tagesplan oder Wochenende).",
+          "Tagesabläufe werden vorab im Administratorbereich eingerichtet und hier nur ausgewählt."
+        ],
+        "howItConnects": [
+          "Deine Auswahl bestimmt, welche Punkte im weiteren Verlauf abgefragt werden und welche Punkte fest übernommen werden.",
+          "Alle Displays passen ihre Darstellung automatisch an den gewählten Tagesablauf an."
+        ]
+      },
+      "special_appointments": {
+        "flavor": "Trage einmalige oder vorgeplante Einzeltermine (z. B. Therapie, Arzt oder früheres Abholen) ein, bevor Gruppen verteilt werden.",
+        "howItWorks": [
+          "Klicke auf „Neuen besonderen Termin hinzufügen“ und wähle ein Symbol, die Uhrzeit und einen oder mehrere Klienten.",
+          "Wähle zwischen „Bestimmter Zeitraum“ (Klient kommt danach zurück) oder „Beendet den Tag für Klienten“ (Klient geht ab dieser Uhrzeit).",
+          "Vorhandene Serientermine für heute erscheinen bereits als Karten und lassen sich für heute anpassen oder löschen, ohne die Regel zu verändern."
+        ],
+        "howItConnects": [
+          "Belegt ein Termin einen ganzen Aktivitäts-Zeitraum oder beendet den Tag, wird der Klient in den betroffenen Aktivitätsschritten automatisch als „Verplant“ bzw. „Weg“ gesperrt.",
+          "Teilweise überlappende Termine erscheinen im Aktivitäts-Pool als Hinweis und auf den Displays direkt beim Klienten bzw. vor/nach dem Angebot.",
+          "Termine zwischen zwei Programmpunkten werden automatisch passend in die Chronologie einsortiert."
+        ]
+      },
+      "slot_meal": {
+        "flavor": "Ergänze optional, welche Speisen und Getränke heute zu dieser Mahlzeit serviert werden.",
+        "howItWorks": [
+          "Das Hauptsymbol der Mahlzeit ist fest vorgegeben; darunter kannst du beliebig viele Speise- oder Getränke-Symbole hinzufügen.",
+          "Die Bezeichnung einzelner Speisen lässt sich direkt auf der Karte anpassen.",
+          "Falls für diese Mahlzeit Einzelschritte hinterlegt sind, kannst du sie bei Bedarf über „Einzelschritte anpassen“ nur für heute ändern."
+        ],
+        "howItConnects": [
+          "Mahlzeiten verknüpfen keine Personen und gelten für alle anwesenden Klienten (bis zu einem eventuellen früheren Tagesende).",
+          "Auf Einzel-Displays mit aktiven Einzelschritten werden die gewählten Speisen direkt neben dem Essens-Schritt angezeigt."
+        ]
+      },
+      "slot_simple_symbol": {
+        "flavor": "Wähle für diesen Programmpunkt ein einzelnes Symbol und ergänze bei Bedarf eine kurze Notiz.",
+        "howItWorks": [
+          "Klicke auf das große Symbolfeld, um ein passendes Piktogramm auszuwählen.",
+          "Optional kannst du eine kurze Textnotiz darunter eintragen."
+        ],
+        "howItConnects": [
+          "Punkte ohne Personenzuordnung gelten allgemein – in der Regel im Bereich Plan-Infos für den gesamten Tag oder als einfacher Chronologie-Punkt.",
+          "Sie erscheinen direkt auf Gruppen-Displays und in der Info-Leiste der Klienten-Displays."
+        ]
+      },
+      "slot_activity_group": {
+        "flavor": "Ordne den Gruppen passende Aktivitäts-Symbole und die teilnehmenden Klienten sowie Mitarbeiter zu.",
+        "howItWorks": [
+          "Ziehe Klienten aus der oberen blauen Leiste auf eine Gruppenkarte (oder nutze das „+“ direkt in einer Gruppe).",
+          "Mitarbeiter sind bereits auf die Gruppen verteilt und können per Drag & Drop verschoben, per „+“ mehreren Gruppen zugeordnet oder in den unteren Papierkorb entfernt werden.",
+          "Über die rechte „+“-Fläche kannst du eine zusätzliche Gruppe anlegen; ungenutzte leere Gruppen werden beim Speichern automatisch verworfen."
+        ],
+        "howItConnects": [
+          "Klienten mit sich überschneidenden Besonderen Terminen sind hier als „Verplant“/„Weg“ gesperrt oder tragen ein Zeit-Hinweisbadge.",
+          "Auf dem Speisesaal-TV erscheinen alle Gruppen nebeneinander; auf dem Klienten-Tablet sieht jeder Klient nur seine eigene Gruppe (oder „Freie Zeit“)."
+        ]
+      },
+      "slot_activity_group_alt": {
+        "flavor": "Plane die Aktivitätsgruppen samt einer Alternative (z. B. bei Regen), damit bei Wetterumschwung nichts neu gesteckt werden muss.",
+        "howItWorks": [
+          "Wähle auf jeder Gruppenkarte die Hauptaktivität und optional rechts daneben die Alternative (mit Regenwolken-Symbol).",
+          "Ziehe Klienten aus der oberen Leiste in die Gruppen oder verschiebe Mitarbeiter zwischen den Karten.",
+          "Über „+“ in einer Gruppe kannst du auch kurzfristig abwesende Personen oder Tagesgäste hinzuschalten."
+        ],
+        "howItConnects": [
+          "Hauptaktivität und Alternative werden auf allen Displays nebeneinander dargestellt, damit Bewohner jederzeit beide Optionen im Blick haben.",
+          "Besondere Termine aus dem vorherigen Schritt sperren oder markieren verplante Klienten automatisch."
+        ]
+      },
+      "slot_symbol_person_assoc": {
+        "flavor": "Verknüpfe in diesem Schritt passende Symbole mit Mitarbeitern und Klienten in einer oder mehreren Gruppen.",
+        "howItWorks": [
+          "Wähle pro Karte ein Symbol und ziehe Klienten bzw. Mitarbeiter in die passenden blauen und grünen Bereiche.",
+          "Mit „+“ lassen sich weitere Personen schnell hinzufügen oder neue Gruppen ergänzen."
+        ],
+        "howItConnects": [
+          "Jede gestaltete Karte erscheint in diesem Chronologie-Abschnitt auf den Gruppen- und Einzel-Displays."
+        ]
+      },
+      "slot_duty": {
+        "flavor": "Teile heute Klienten für diesen Dienst ein – die am längsten fälligen Personen sind links bereits türkisfarben hervorgehoben.",
+        "howItWorks": [
+          "Beim ersten Öffnen wird automatisch der Vorschlag „Fällig“ eingetragen; mit „Zufällig“ oder „Vorschlag (Fällig)“ kannst du jederzeit neu würfeln.",
+          "Du kannst auch beliebige Klienten aus den oberen Pools per Drag & Drop oder über „+“ selbst zuweisen (ausgenommene Klienten werden dabei markiert).",
+          "Unter jedem Namen siehst du, wann dieser Dienst zuletzt übernommen wurde (oder „Noch nie“)."
+        ],
+        "howItConnects": [
+          "Beim Veröffentlichen des Plans wird die heutige Einteilung für die künftige Rotations-Historie gespeichert (Entwürfe verändern den Verlauf noch nicht).",
+          "Auf Gruppen-Displays erscheint der Dienst in der Seitenleiste; auf dem Zimmer-Tablet des eingeteilten Klienten wird er prominent als „Dein Dienst“ hervorgehoben."
+        ]
+      },
+      "review": {
+        "flavor": "Prüfe alle Einträge für heute im Überblick, sieh dir bei Bedarf die Display-Vorschau an und gib den Plan live frei.",
+        "howItWorks": [
+          "Klicke auf eine beliebige Bereichskarte (oder auf „Ändern“), um gezielt zu diesem Schritt zurückzuspringen.",
+          "Über „Display-Vorschau“ kannst du schon vor dem Veröffentlichen prüfen, wie jedes Display zu verschiedenen Uhrzeiten aussieht.",
+          "Ein Klick auf „Plan speichern & ausspielen“ schaltet den Tagesplan sofort auf allen verbundenen Displays live."
+        ],
+        "howItConnects": [
+          "Beim Ausspielen werden die Dienst-Historie aktualisiert und alle offenen Displays in Echtzeit per WebSocket neu gezeichnet.",
+          "Du kannst denselben Tagesplan später jederzeit wieder öffnen, direkt hier einsehen und einzelne Bereiche anpassen."
+        ]
+      }
+    }
   },
   "symbolPicker": {
     "title": "Symbol auswählen",
