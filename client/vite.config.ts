@@ -1,10 +1,26 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 
+function displayManifestHtmlPlugin(): Plugin {
+  return {
+    name: 'plan-e-display-manifest-html',
+    transformIndexHtml(html, ctx) {
+      const reqUrl = ctx.originalUrl ?? ctx.path ?? '';
+      const match = /^\/display\/([^/?#]+)/.exec(reqUrl);
+      if (!match) return html;
+      const displayId = decodeURIComponent(match[1]);
+      return html.replace(
+        'href="/manifest.webmanifest"',
+        `href="/api/displays/${encodeURIComponent(displayId)}/manifest.webmanifest"`
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), displayManifestHtmlPlugin()],
   resolve: {
     alias: {
       '@plan-e/shared': path.resolve(__dirname, '../shared/src/index.ts'),
