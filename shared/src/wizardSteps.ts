@@ -9,7 +9,8 @@ import type {
 } from './schemas.js';
 
 export type WizardStep =
-  | { id: 'attendance'; kind: 'attendance' }
+  | { id: 'attendance_staff'; kind: 'attendance_staff' }
+  | { id: 'attendance_clients'; kind: 'attendance_clients' }
   | { id: 'template'; kind: 'template' }
   | { id: 'special_appointments'; kind: 'special_appointments' }
   | {
@@ -529,17 +530,21 @@ export function cleanSpecialAppointmentsForPublish(
 
 /**
  * Builds the ordered step-by-step progression for the daily planning wizard:
- * 1. Attendance
- * 2. Template selection (when multiple templates exist)
- * 3. Special appointments (when enabled on template)
- * 4. One focused step per daily-prompted chronology, sub-chronology, or plan-info slot
- * 5. Review & publish
+ * 1. Employee attendance (`attendance_staff`)
+ * 2. Client attendance (`attendance_clients`)
+ * 3. Template selection (when multiple templates exist)
+ * 4. Special appointments (when enabled on template)
+ * 5. One focused step per daily-prompted chronology, sub-chronology, or plan-info slot
+ * 6. Review & publish
  */
 export function buildWizardSteps(
   templates: Template[],
   activeTemplate: Template
 ): WizardStep[] {
-  const steps: WizardStep[] = [{ id: 'attendance', kind: 'attendance' }];
+  const steps: WizardStep[] = [
+    { id: 'attendance_staff', kind: 'attendance_staff' },
+    { id: 'attendance_clients', kind: 'attendance_clients' },
+  ];
 
   if (templates.length > 1) {
     steps.push({ id: 'template', kind: 'template' });
@@ -575,7 +580,7 @@ export function buildWizardSteps(
 /**
  * Returns the starting step index when opening the planning wizard:
  * - If a plan already exists for the target date, jump straight to the final 'review' summary step.
- * - Otherwise start at step 0 (attendance).
+ * - Otherwise start at step 0 (`attendance_staff`, followed by `attendance_clients` at index 1).
  */
 export function getInitialWizardStepIndex(
   steps: WizardStep[],

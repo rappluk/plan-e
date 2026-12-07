@@ -285,7 +285,8 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
 
     const steps = buildWizardSteps([template], template);
     expect(steps.map((s) => s.id)).toEqual([
-      'attendance',
+      'attendance_staff',
+      'attendance_clients',
       'slot:slot-chron-1',
       'slot:slot-chron-2',
       'slot:slot-info-2',
@@ -323,7 +324,8 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
 
     const steps = buildWizardSteps([tplA, tplB], tplA);
     expect(steps.map((s) => s.id)).toEqual([
-      'attendance',
+      'attendance_staff',
+      'attendance_clients',
       'template',
       'special_appointments',
       'slot:s1',
