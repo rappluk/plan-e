@@ -35,6 +35,67 @@ export function registerDisplayRoutes(
     listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id))
   );
 
+  app.get<{ Params: { displayId: string } }>(
+    '/api/displays/:displayId/manifest.webmanifest',
+    async (req, reply) => {
+      const existingRow = dbCtx.db
+        .select()
+        .from(displaysTable)
+        .where(eq(displaysTable.id, req.params.displayId))
+        .get();
+      if (!existingRow) {
+        return reply.code(404).send({ error: 'Display not found' });
+      }
+
+      const display = mapDisplayRow(existingRow);
+      const orientation =
+        display.viewConfig.layoutMode === 'tablet_portrait'
+          ? 'portrait'
+          : display.viewConfig.layoutMode === 'tv_landscape'
+            ? 'landscape'
+            : 'any';
+
+      const manifest = {
+        id: `/display/${display.id}`,
+        name: `Plan E – ${display.name}`,
+        short_name: display.name.slice(0, 24) || 'Plan E',
+        start_url: `/display/${display.id}`,
+        scope: '/',
+        display: 'fullscreen',
+        display_override: ['fullscreen', 'standalone'],
+        orientation,
+        background_color: '#f8fafc',
+        theme_color: '#216778',
+        lang: display.language || 'de',
+        icons: [
+          {
+            src: '/icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      };
+
+      return reply
+        .header('Content-Type', 'application/manifest+json; charset=utf-8')
+        .header('Cache-Control', 'no-cache')
+        .send(JSON.stringify(manifest));
+    }
+  );
+
   app.post('/api/displays', async (req, reply) => {
     const parsed = CreateDisplayInputSchema.safeParse(req.body);
     if (!parsed.success) {
