@@ -125,7 +125,7 @@ flowchart LR
 **Goal:** Stand up the entire DDEV + Monorepo + SQLite + Fastify + WebSocket + React + Tailwind + `i18next` pipeline and prove the complete loop from **Non-Technical Big-Tile Admin → Wizard → SQLite → WebSocket → Read-Only Display** using a starter *Tagesablauf* (`symbol_person_assoc`).
 
 ### Implemented Scope (Phase 1)
-- `.ddev/config.yaml` & `.ddev/start-dev.sh`: DDEV Node 22 environment with `plan-e-dev` daemon and `https://plan-e.ddev.site` HTTP/WSS routing.
+- `.ddev/config.yaml`, `.ddev/docker-compose.ports.yaml` & `.ddev/start-dev.sh`: DDEV Node 22 environment with `plan-e-dev` daemon, `https://plan-e.ddev.site` HTTP/WSS routing, and fixed `0.0.0.0:8080:5173` host port mapping so direct `IP:port` / LAN URLs remain stable across `ddev restart`s.
 - `@plan-e/shared`: Zod schemas (`ROLE_COLORS`, `Person`, `SymbolItem`, `AssociationCard` with `food` role & `customLabel`, `SlotType` including `'meal'`, `DailyPlan`, `DisplayRenderPayload`).
 - `@plan-e/server`: SQLite WAL DB with idempotent column & starter-slot migration, 22 built-in TEACCH SVG pictograms (including 8 food/drink symbols), Fastify REST + WebSocket hub, meal slot projection (locked meal symbol + `0..N` food symbols, zero people), and DSGVO hard-delete + *"Unbekannte Person"* substitution.
 - `@plan-e/client`:
