@@ -379,6 +379,8 @@
     "quickAssignTabGuestStaff": "Einmalig",
     "quickAssignOneDayClientHint": "Einmaligen Gast nur für heute anlegen und direkt zuordnen.",
     "quickAssignOneDayStaffHint": "Einmaligen Mitarbeiter nur für heute anlegen und direkt zuordnen.",
+    "quickAssignSubAbsent": "Abwesend",
+    "quickAssignSubAdjacent": "Nachbargruppe",
     "recurringBadge": "Serientermin",
     "saveAsRecurringToggle": "Als Serientermin speichern",
     "saveAsRecurringHint": "Wird an den gewählten Tagen automatisch in „Besondere Termine“ eingetragen.",

@@ -416,6 +416,27 @@ function RoleDropZone({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
+  const extraSections = useMemo(() => {
+    const absent = extraAvailablePeople.filter((p) => p.presenceMode !== 'adjacent');
+    const adjacent = extraAvailablePeople.filter((p) => p.presenceMode === 'adjacent');
+    const sections: Array<{ key: string; label: string; people: Person[] }> = [];
+    if (absent.length > 0) {
+      sections.push({
+        key: 'absent',
+        label: t('wizard.quickAssignSubAbsent'),
+        people: absent,
+      });
+    }
+    if (adjacent.length > 0) {
+      sections.push({
+        key: 'adjacent',
+        label: t('wizard.quickAssignSubAdjacent'),
+        people: adjacent,
+      });
+    }
+    return sections;
+  }, [extraAvailablePeople, t]);
+
   const tabs = useMemo(() => {
     const items: Array<{ id: QuickAssignTab; label: string; count?: number }> = [];
     if (availablePeople.length > 0) {
@@ -659,31 +680,36 @@ function RoleDropZone({
               )}
 
               {activeTab === 'extra' &&
-                extraAvailablePeople.length > 0 &&
+                extraSections.length > 0 &&
                 onQuickEnableAndAssign && (
                   <div role="tabpanel">
-                    <div className="mb-2 px-1 text-center text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
-                      {t(
-                        isStaffZone
-                          ? 'wizard.quickAssignAbsentStaff'
-                          : 'wizard.quickAssignMoreClients'
-                      )}
-                    </div>
-                    <div className="flex flex-wrap justify-center gap-2 p-0.5">
-                      {extraAvailablePeople.map((person) => (
-                        <button
-                          key={person.id}
-                          type="button"
-                          onClick={() => {
-                            onQuickEnableAndAssign(person);
-                            setPickerOpen(false);
-                          }}
-                          className="relative rounded-2xl opacity-80 transition hover:scale-[1.03] hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                        >
-                          <PersonAvatar person={person} size="sm" />
-                        </button>
-                      ))}
-                    </div>
+                    {extraSections.map((section, sectionIdx) => (
+                      <div
+                        key={section.key}
+                        className={
+                          sectionIdx > 0 ? 'mt-2.5 border-t border-slate-200 pt-2.5' : ''
+                        }
+                      >
+                        <div className="mb-1.5 px-1 text-center text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                          {section.label}
+                        </div>
+                        <div className="flex flex-wrap justify-center gap-2 p-0.5">
+                          {section.people.map((person) => (
+                            <button
+                              key={person.id}
+                              type="button"
+                              onClick={() => {
+                                onQuickEnableAndAssign(person);
+                                setPickerOpen(false);
+                              }}
+                              className="relative rounded-2xl opacity-80 transition hover:scale-[1.03] hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            >
+                              <PersonAvatar person={person} size="sm" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
 

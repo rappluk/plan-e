@@ -378,6 +378,8 @@
     "quickAssignTabGuestStaff": "One-day",
     "quickAssignOneDayClientHint": "Create a one-day guest for today only and assign immediately.",
     "quickAssignOneDayStaffHint": "Create a one-day employee for today only and assign immediately.",
+    "quickAssignSubAbsent": "Absent",
+    "quickAssignSubAdjacent": "Adjacent group",
     "recurringBadge": "Recurring",
     "saveAsRecurringToggle": "Save as recurring appointment",
     "saveAsRecurringHint": "Automatically pre-populates in “Special Appointments” on matching days.",
