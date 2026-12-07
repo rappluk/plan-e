@@ -97,6 +97,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
@@ -366,6 +367,8 @@ function TrashDropZone({ visible }: { visible: boolean }) {
   );
 }
 
+type QuickAssignTab = 'present' | 'extra' | 'guest';
+
 function RoleDropZone({
   slotId,
   cardId,
@@ -404,6 +407,7 @@ function RoleDropZone({
   const { t } = useTranslation();
   const isStaffZone = acceptRole === 'staff';
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<QuickAssignTab>('present');
   const [popoverStyle, setPopoverStyle] = useState<{
     left: number;
     top?: number;
@@ -411,6 +415,33 @@ function RoleDropZone({
   }>({ left: 12, top: 12 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  const tabs = useMemo(() => {
+    const items: Array<{ id: QuickAssignTab; label: string; count?: number }> = [];
+    if (availablePeople.length > 0) {
+      items.push({
+        id: 'present',
+        label: t('wizard.quickAssignTabPresent'),
+        count: availablePeople.length,
+      });
+    }
+    if (extraAvailablePeople.length > 0 && onQuickEnableAndAssign) {
+      items.push({
+        id: 'extra',
+        label: t('wizard.quickAssignTabExtra'),
+        count: extraAvailablePeople.length,
+      });
+    }
+    if (onOpenOneDayCreate) {
+      items.push({
+        id: 'guest',
+        label: t(
+          isStaffZone ? 'wizard.quickAssignTabGuestStaff' : 'wizard.quickAssignTabGuestClient'
+        ),
+      });
+    }
+    return items;
+  }, [availablePeople.length, extraAvailablePeople.length, isStaffZone, onOpenOneDayCreate, onQuickEnableAndAssign, t]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -441,26 +472,28 @@ function RoleDropZone({
     };
   }, [pickerOpen]);
 
-  const hasAnyOptions =
-    availablePeople.length > 0 ||
-    extraAvailablePeople.length > 0 ||
-    Boolean(onOpenOneDayCreate);
+  const hasAnyOptions = tabs.length > 0;
 
   useEffect(() => {
     if (!hasAnyOptions) {
       setPickerOpen(false);
+      return;
     }
-  }, [hasAnyOptions]);
+    if (pickerOpen && !tabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab(tabs[0].id);
+    }
+  }, [activeTab, hasAnyOptions, pickerOpen, tabs]);
 
   const togglePicker = () => {
     if (pickerOpen) {
       setPickerOpen(false);
       return;
     }
+    setActiveTab(tabs[0]?.id ?? 'present');
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
-      const popoverWidth = Math.min(320, window.innerWidth - 24);
-      const estimatedHeight = 260;
+      const popoverWidth = Math.min(352, window.innerWidth - 24);
+      const estimatedHeight = 320;
       const left = Math.max(
         12,
         Math.min(rect.left, window.innerWidth - popoverWidth - 12)
@@ -542,89 +575,151 @@ function RoleDropZone({
           <div
             ref={popoverRef}
             style={popoverStyle}
-            className="fixed z-50 max-h-80 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
+            className="fixed z-50 flex w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-900/5"
           >
-            {availablePeople.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-2 p-0.5">
-                {availablePeople.map((person) => (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => {
-                      onQuickAssign(person.id);
-                      setPickerOpen(false);
-                    }}
-                    className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                  >
-                    <PersonAvatar
-                      person={person}
-                      size="sm"
-                      frameTone={getPersonFrameTone?.(person)}
-                    />
-                    {renderPersonCornerBubble?.(person)}
-                  </button>
-                ))}
+            {tabs.length > 1 && (
+              <div
+                role="tablist"
+                aria-label={actionLabel}
+                className="flex shrink-0 items-center gap-1 border-b border-slate-200 bg-slate-100/80 p-1.5"
+              >
+                {tabs.map((tab) => {
+                  const isSelected = activeTab === tab.id;
+                  const activeTabStyle = isStaffZone
+                    ? 'bg-white text-emerald-800 shadow-xs ring-1 ring-emerald-200'
+                    : 'bg-white text-blue-800 shadow-xs ring-1 ring-blue-200';
+                  const badgeStyle = isSelected
+                    ? isStaffZone
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-blue-100 text-blue-800'
+                    : 'bg-slate-200/80 text-slate-600';
+
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      title={
+                        tab.id === 'extra'
+                          ? t(
+                              isStaffZone
+                                ? 'wizard.quickAssignAbsentStaff'
+                                : 'wizard.quickAssignMoreClients'
+                            )
+                          : undefined
+                      }
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-extrabold transition ${
+                        isSelected
+                          ? activeTabStyle
+                          : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.id === 'guest' && <UserPlus className="h-3.5 w-3.5 shrink-0" />}
+                      <span className="truncate">{tab.label}</span>
+                      {tab.count !== undefined && (
+                        <span
+                          className={`inline-flex min-w-4.5 items-center justify-center rounded-full px-1 py-0.25 text-[10px] font-black tabular-nums ${badgeStyle}`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {extraAvailablePeople.length > 0 && onQuickEnableAndAssign && (
-              <div className={availablePeople.length > 0 ? 'mt-2.5 border-t border-slate-200 pt-2' : ''}>
-                <div className="mb-1.5 px-1 text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
-                  {t(
-                    isStaffZone
-                      ? 'wizard.quickAssignAbsentStaff'
-                      : 'wizard.quickAssignMoreClients'
-                  )}
-                </div>
-                <div className="flex flex-wrap justify-center gap-2 p-0.5">
-                  {extraAvailablePeople.map((person) => (
+            <AlwaysVisibleScrollArea
+              viewportClassName="max-h-64 p-2.5"
+              resetKey={`${pickerOpen}-${activeTab}`}
+            >
+              {activeTab === 'present' && availablePeople.length > 0 && (
+                <div role="tabpanel" className="flex flex-wrap justify-center gap-2 p-0.5">
+                  {availablePeople.map((person) => (
                     <button
                       key={person.id}
                       type="button"
                       onClick={() => {
-                        onQuickEnableAndAssign(person);
+                        onQuickAssign(person.id);
                         setPickerOpen(false);
                       }}
-                      className="relative rounded-2xl opacity-75 transition hover:scale-[1.03] hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="relative rounded-2xl transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
-                      <PersonAvatar person={person} size="sm" />
+                      <PersonAvatar
+                        person={person}
+                        size="sm"
+                        frameTone={getPersonFrameTone?.(person)}
+                      />
+                      {renderPersonCornerBubble?.(person)}
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            {onOpenOneDayCreate && (
-              <div
-                className={
-                  availablePeople.length > 0 || extraAvailablePeople.length > 0
-                    ? 'mt-2.5 border-t border-slate-200 pt-2'
-                    : ''
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    onOpenOneDayCreate();
-                  }}
-                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-2 text-xs font-extrabold transition ${
-                    isStaffZone
-                      ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-blue-300 bg-sky-50/70 text-blue-800 hover:bg-sky-100'
-                  }`}
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>
+              {activeTab === 'extra' &&
+                extraAvailablePeople.length > 0 &&
+                onQuickEnableAndAssign && (
+                  <div role="tabpanel">
+                    <div className="mb-2 px-1 text-center text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                      {t(
+                        isStaffZone
+                          ? 'wizard.quickAssignAbsentStaff'
+                          : 'wizard.quickAssignMoreClients'
+                      )}
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-2 p-0.5">
+                      {extraAvailablePeople.map((person) => (
+                        <button
+                          key={person.id}
+                          type="button"
+                          onClick={() => {
+                            onQuickEnableAndAssign(person);
+                            setPickerOpen(false);
+                          }}
+                          className="relative rounded-2xl opacity-80 transition hover:scale-[1.03] hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <PersonAvatar person={person} size="sm" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {activeTab === 'guest' && onOpenOneDayCreate && (
+                <div role="tabpanel" className="flex flex-col items-center gap-2.5 p-1 text-center">
+                  <p className="text-xs font-semibold text-slate-600">
                     {t(
                       isStaffZone
-                        ? 'wizard.quickAssignOneDayStaff'
-                        : 'wizard.quickAssignOneDayClient'
+                        ? 'wizard.quickAssignOneDayStaffHint'
+                        : 'wizard.quickAssignOneDayClientHint'
                     )}
-                  </span>
-                </button>
-              </div>
-            )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickerOpen(false);
+                      onOpenOneDayCreate();
+                    }}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-2.5 text-xs font-extrabold transition ${
+                      isStaffZone
+                        ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+                        : 'border-blue-300 bg-sky-50/70 text-blue-800 hover:bg-sky-100'
+                    }`}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>
+                      {t(
+                        isStaffZone
+                          ? 'wizard.quickAssignOneDayStaff'
+                          : 'wizard.quickAssignOneDayClient'
+                      )}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </AlwaysVisibleScrollArea>
           </div>,
           document.body
         )}
