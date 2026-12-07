@@ -122,7 +122,8 @@ Spezifisch können immer da, wo es eine Aktivität / Therapie / anderes Symbol b
 
 ## Technische Architektur & Prototyp-Scope
 
-- **Plattform:** Web-Applikation (Browser-basiert für Admin-Oberfläche und Plan-Displays im Kiosk-Modus).
+- **Plattform:** Installierbare Web-Applikation (PWA mit Home-Screen-/Vollbild-Unterstützung für Admin-Oberfläche sowie individuellen dynamischen Web-App-Manifesten pro Plan-Display `/display/:displayId` inkl. iPadOS- & Android-Tablets).
+- **Kiosk- & Dauerbetrieb:** Read-only Plan-Displays fordern automatisch den **Screen Wake Lock** an (inkl. automatischer Re-Aktivierung bei Rückkehr in den Vordergrund) und wechseln bei Browser-Nutzung nach dem ersten Tipp lautlos und ohne sichtbare Bedienelemente in den Vollbildmodus; in der Display-Verwaltung hilft eine geführte Anleitung bei der OS-Sperre (*Geführter Zugriff* unter iPadOS bzw. *App anheften* unter Android).
 - **Netzwerk / Betrieb:** Muss vollständig **air-gapped innerhalb eines lokalen Netzwerks (LAN)** ohne Cloud-Abhängigkeit lauffähig sein.
 - **Topologie (Prototyp):** `1 Server → 1 Wohngruppe → 1 Admin → X Displays`.
 - **Authentifizierung & Display-Pairing:** Auth-Konzept und ein sicheres Pairing zwischen Admin und Displays werden später final entschieden; im Prototyp genügt ein Platzhalter-Auth-Mechanismus sowie der direkte Aufruf einer dedizierten Display-URL im Browser.

@@ -113,7 +113,8 @@ flowchart LR
     P2 --> P3["Phase 3<br/>All Slot Types, Appointments<br/>& Group-Level Duties"]
     P3 --> P35["Phase 3.5<br/>Lunch Room TV & Client Room<br/>Portrait Views, Sub-Steps &<br/>Wizard Refinements"]
     P35 --> P36["Phase 3.6<br/>People Redux:<br/>Schedules, Guests, Absences &<br/>Recurring Appointments"]
-    P36 --> P4["Phase 4<br/>Template Builder, Focus Views,<br/>Per-Display Language & Routing"]
+    P36 --> P37["Phase 3.7<br/>Installable Web App (PWA) &<br/>Always-On Kiosk Mode"]
+    P37 --> P4["Phase 4<br/>Template Builder, Focus Views,<br/>Per-Display Language & Routing"]
     P4 --> P5["Phase 5<br/>Per-Display 1920x1080<br/>2D Override Stage"]
     P5 --> P6["Phase 6<br/>Accessibility Polish, Offline AI<br/>Symbol Search, E2E & Seed CLI"]
 ```
@@ -218,6 +219,25 @@ flowchart LR
   - `client/src/components/PersonManagementView.tsx`: Replaced inline add form with a big-tile button opening `AddPersonModal` (matching `SpecialAppointmentModal`), split **Zugehörigkeit** (*Stammteam/Stammklient*, *Nachbargruppe*, *Besuch (Einmalig)* with inline date picker) and **Anwesenheit** (*Täglich*, *Feste Tage* with inline Mo–So toggles inside the box, and *Nach Bedarf (Springer)* for staff) into explanatory selectable boxes shared via `PersonScheduleBoxes` with `PersonDetailModal`, added compact admin-only summary chips and a today-only ephemeral strip, plus client recurring appointments (using `SymbolPickerModal`).
   - `client/src/pages/DisplaysOverviewPage.tsx` & `DutiesSetupPage.tsx`: Filtered single-client display pickers and duty exclusion grids to regular persistent clients (`isClientEligibleForDuties`).
   - `client/src/pages/PlanningWizardPage.tsx`: Initialized new plans with `computeDefaultAttendanceForDate` and `syncRecurringAppointmentsForAttendance`; separated Step 1's *Nachbargruppe* card (always-2×2 `AdjacentMosaicAvatar` with placeholder silhouettes and `+` badge, opening `AdjacentPeopleModal` with an explanation banner and inline persistent `adjacent` person creation) and *Einmaliger Mitarbeiter / Einmaliger Gast* card (opening `OneDayPersonModal`) behind a subtle divider into a right-hand column beside the main attendance pool, and added reason pills (`Springer`, `Frei`, `Abwesend bis ...`, `Nachbargruppe`, `Nur heute`); added *Serientermin* badge, dismissal tracking, and **„Als Serientermin speichern“** toggle in `SpecialAppointmentModal` (Step 3); and enabled mid-wizard 1-click activation/one-day creation (`OneDayPersonModal`) directly inside `RoleDropZone` `+` popovers.
+
+---
+
+## Phase 3.7: Installable Web App (PWA) & Always-On Kiosk Mode (Completed)
+
+**Goal:** Make both the Admin UI and each individual Display (`/display/:displayId`) installable as a Home Screen / standalone Web App across Android tablets and iPads, keep Display screens automatically awake and fullscreen without visible UI clutter, and provide a non-technical OS kiosk setup guide.
+
+### Implemented Scope (Phase 3.7)
+- **Air-Gapped Icons & Manifests (`client/public/`, `server/src/routes/displays.ts`):**
+  - Path-converted `client/public/plane_icon.svg` (removing external `'Caveat Brush'` font dependency) and generated static PNG app icons (`client/public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`).
+  - Added static Admin PWA manifest (`client/public/manifest.webmanifest` with `start_url: "/admin"`, `display: "standalone"`), iOS/Android PWA `<head>` meta tags & `viewport-fit=cover` in `client/index.html`, and an air-gapped Service Worker (`client/public/sw.js` registered in `client/src/main.tsx`, bypassing `/api/*`, `/ws/*`, and Vite HMR paths while caching app shell/icons/built-in symbols).
+  - Added `GET /api/displays/:displayId/manifest.webmanifest` in `server/src/routes/displays.ts` returning per-display manifests (`id` & `start_url: /display/:displayId`, `display: "fullscreen"`, `display_override: ["fullscreen", "standalone"]`, and `orientation` matched to `layoutMode`).
+- **Silent Always-On Kiosk Behavior & Safe-Area Support (`client/src/hooks/useDisplayKiosk.ts`, `PlanDisplayPage.tsx`, `DisplayViewRenderer.tsx`):**
+  - `useDisplayKiosk` dynamically syncs `<link rel="manifest">`, `document.title`, and `apple-mobile-web-app-title` to the active display, requests and re-acquires `navigator.wakeLock` on `visibilitychange` / interaction, and silently triggers gesture-assisted `requestFullscreen()` when opened in a regular browser (skipped when already standalone), rendering zero visible UI controls on displays.
+  - Added `env(safe-area-inset-*)` padding helpers (`display-safe-header` / `display-safe-main` in `client/src/index.css` and `DisplayViewRenderer.tsx`) for notched tablets in standalone mode.
+- **Admin Install Prompt & Kiosk Setup Guide (`client/src/hooks/usePwaInstallPrompt.ts`, `AdminHeader.tsx`, `AppInstallGuideModal.tsx`, `DisplaysOverviewPage.tsx`):**
+  - `usePwaInstallPrompt` captures `beforeinstallprompt` across route transitions and detects standalone mode; `AdminHeader` shows a subtle **App installieren** button when installable.
+  - Added **Als App / Kiosk einrichten** (`AppInstallGuideModal`) on `/admin/displays` with 1-click install (when supported) and step-by-step instructions for Android (*App installieren* + *App anheften*) and iPadOS (*Zum Home-Bildschirm* + *Geführter Zugriff*).
+- `server/src/phase37.test.ts`: Automated `vitest` test verifying dynamic per-display manifest fields, orientations (`landscape`/`portrait`/`any`), and `404` handling.
 
 ---
 
