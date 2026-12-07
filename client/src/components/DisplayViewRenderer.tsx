@@ -819,7 +819,11 @@ export function DisplayViewRenderer({
     >
       <header
         className={`${weekdayTheme.bannerBg} shrink-0 overflow-hidden text-white shadow-md ${
-          isViewportFit ? 'px-4 py-3' : 'px-4 py-4 sm:px-5'
+          isPreview
+            ? isViewportFit
+              ? 'px-4 py-3'
+              : 'px-4 py-4 sm:px-5'
+            : 'display-safe-header pb-3'
         }`}
       >
         <div className="flex w-full items-center justify-between gap-4">
@@ -878,7 +882,11 @@ export function DisplayViewRenderer({
         </div>
       </header>
 
-      <main className="relative min-h-0 w-full flex-1 overflow-hidden">
+      <main
+        className={`relative min-h-0 w-full flex-1 overflow-hidden ${
+          isPreview ? '' : 'display-safe-main'
+        }`}
+      >
         <AutoFitContainer className="p-3 sm:p-4" fitKey={fitKey}>
           {(!payload || payload.mode === 'unplanned') && (
             <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-slate-300 bg-white p-16 text-center shadow-sm">

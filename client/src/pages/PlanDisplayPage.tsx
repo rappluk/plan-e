@@ -2,6 +2,7 @@ import type { DisplayRenderPayload, WsDisplayMessage } from '@plan-e/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { DisplayViewRenderer } from '../components/DisplayViewRenderer';
+import { useDisplayKiosk } from '../hooks/useDisplayKiosk';
 import { fetchDisplayRender } from '../lib/api';
 
 function getLocalDateStr(d: Date): string {
@@ -41,6 +42,11 @@ export function PlanDisplayPage() {
   const [now, setNow] = useState(() => new Date());
   const wsRef = useRef<WebSocket | null>(null);
   const currentDateRef = useRef<string>(getLocalDateStr(new Date()));
+
+  useDisplayKiosk({
+    displayId,
+    displayName: payload?.display.name,
+  });
 
   const simulatedTime = useMemo(
     () => parseSimulatedTimeParam(searchParams.get('time')),
