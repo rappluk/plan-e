@@ -495,7 +495,7 @@ export function DisplayViewRenderer({
     if (options.tvLayout) {
       return (
         <div
-          className={`flex flex-nowrap items-start min-w-0 max-w-full ${
+          className={`flex flex-nowrap items-start justify-evenly min-w-0 max-w-full ${
             cardsToRender.length >= 6 ? 'gap-2' : 'gap-3'
           }`}
         >
@@ -552,7 +552,13 @@ export function DisplayViewRenderer({
       <div className="space-y-4">
         <div
           className={`flex flex-wrap items-center gap-4 rounded-3xl border-2 border-amber-200 bg-amber-50/45 ${
-            isSlim ? 'p-3.5' : focusLayout ? 'justify-center p-6 sm:p-8' : 'p-5 sm:p-6'
+            tvLayout
+              ? 'justify-center p-3.5'
+              : isSlim
+                ? 'p-3.5'
+                : focusLayout
+                  ? 'justify-center p-6 sm:p-8'
+                  : 'p-5 sm:p-6'
           }`}
         >
           {anchorRef && (
@@ -652,7 +658,7 @@ export function DisplayViewRenderer({
       <div className="min-w-0 max-w-full space-y-4">
         <div
           className={`flex flex-wrap items-stretch gap-3 ${
-            focusLayout ? 'justify-center gap-4' : ''
+            focusLayout ? 'justify-center gap-4' : tvLayout ? 'justify-center' : ''
           }`}
         >
           {subSteps.map((step, idx) => {
@@ -847,7 +853,11 @@ export function DisplayViewRenderer({
 
     if (isFreeTime) {
       return (
-        <div className="flex items-center gap-4 rounded-3xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-5">
+        <div
+          className={`flex items-center gap-4 rounded-3xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-5 ${
+            options.tvLayout ? 'justify-center text-center' : ''
+          }`}
+        >
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-200 text-slate-600">
             <Coffee className="h-9 w-9" />
           </div>
@@ -871,7 +881,13 @@ export function DisplayViewRenderer({
 
     if (cards.length === 0) {
       return (
-        <div className="py-3 text-lg font-medium text-slate-400">{dt('emptySlot')}</div>
+        <div
+          className={`py-3 text-lg font-medium text-slate-400 ${
+            options.tvLayout ? 'text-center' : ''
+          }`}
+        >
+          {dt('emptySlot')}
+        </div>
       );
     }
 
@@ -894,7 +910,7 @@ export function DisplayViewRenderer({
       return (
         <div
           className={
-            options.focusLayout
+            options.focusLayout || options.tvLayout
               ? 'flex min-w-0 max-w-full justify-center'
               : 'flex min-w-0 max-w-full justify-start'
           }
@@ -1306,7 +1322,7 @@ export function DisplayViewRenderer({
             >
               <div className="flex h-full min-h-0 min-w-0 flex-col gap-4">
                 {tvWindow.calloutAppointments.length > 0 && (
-                  <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
+                  <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-200 px-3 py-1 text-xs font-black text-amber-950 uppercase">
                       <CalendarClock className="h-3.5 w-3.5" />
                       <span>{dt('betweenAppointmentCallout')}</span>
