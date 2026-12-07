@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS duties (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   name_translations_json TEXT NOT NULL DEFAULT '{}',
+  description TEXT,
   symbol_id TEXT,
   assignee_count INTEGER NOT NULL DEFAULT 1,
   excluded_client_ids_json TEXT NOT NULL DEFAULT '[]'
@@ -116,7 +117,8 @@ CREATE TABLE IF NOT EXISTS template_slots (
   fixed_symbol_id TEXT,
   duty_id TEXT,
   target_client_ids_json TEXT NOT NULL DEFAULT '[]',
-  sub_steps_json TEXT NOT NULL DEFAULT '[]'
+  sub_steps_json TEXT NOT NULL DEFAULT '[]',
+  wizard_hint TEXT
 );
 
 CREATE TABLE IF NOT EXISTS template_views (
@@ -271,10 +273,16 @@ export function createDatabase(dbPath: string): DatabaseContext {
   if (!dutyCols.includes('name_translations_json')) {
     sqlite.exec("ALTER TABLE duties ADD COLUMN name_translations_json TEXT NOT NULL DEFAULT '{}';");
   }
+  if (!dutyCols.includes('description')) {
+    sqlite.exec('ALTER TABLE duties ADD COLUMN description TEXT;');
+  }
   if (!templateSlotCols.includes('title_translations_json')) {
     sqlite.exec(
       "ALTER TABLE template_slots ADD COLUMN title_translations_json TEXT NOT NULL DEFAULT '{}';"
     );
+  }
+  if (!templateSlotCols.includes('wizard_hint')) {
+    sqlite.exec('ALTER TABLE template_slots ADD COLUMN wizard_hint TEXT;');
   }
 
   const displayCols = (

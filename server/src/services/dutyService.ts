@@ -22,6 +22,7 @@ export function mapDutyRow(row: typeof dutiesTable.$inferSelect): Duty {
     id: row.id,
     name: row.name,
     nameTranslations: safeJsonParse<Record<string, string>>(row.nameTranslationsJson, {}),
+    description: row.description ?? null,
     symbolId: row.symbolId ?? null,
     assigneeCount: row.assigneeCount,
     excludedClientIds: safeJsonParse<string[]>(row.excludedClientIdsJson, []),

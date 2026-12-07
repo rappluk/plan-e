@@ -38,6 +38,7 @@ export function registerDutyRoutes(
         id,
         name: parsed.data.name,
         nameTranslationsJson: JSON.stringify(parsed.data.nameTranslations ?? {}),
+        description: parsed.data.description?.trim() || null,
         symbolId: parsed.data.symbolId,
         assigneeCount: parsed.data.assigneeCount,
         excludedClientIdsJson: JSON.stringify(parsed.data.excludedClientIds),
@@ -62,6 +63,9 @@ export function registerDutyRoutes(
     if (parsed.data.name !== undefined) updates.name = parsed.data.name;
     if (parsed.data.nameTranslations !== undefined) {
       updates.nameTranslationsJson = JSON.stringify(parsed.data.nameTranslations);
+    }
+    if (parsed.data.description !== undefined) {
+      updates.description = parsed.data.description?.trim() || null;
     }
     if (parsed.data.symbolId !== undefined) updates.symbolId = parsed.data.symbolId;
     if (parsed.data.assigneeCount !== undefined) {

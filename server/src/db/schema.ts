@@ -79,6 +79,7 @@ export const dutiesTable = sqliteTable('duties', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   nameTranslationsJson: text('name_translations_json').notNull().default('{}'),
+  description: text('description'),
   symbolId: text('symbol_id'),
   assigneeCount: integer('assignee_count').notNull().default(1),
   excludedClientIdsJson: text('excluded_client_ids_json').notNull().default('[]'),
@@ -128,6 +129,7 @@ export const templateSlotsTable = sqliteTable('template_slots', {
   dutyId: text('duty_id'),
   targetClientIdsJson: text('target_client_ids_json').notNull().default('[]'),
   subStepsJson: text('sub_steps_json').notNull().default('[]'),
+  wizardHint: text('wizard_hint'),
 });
 
 export const templateViewsTable = sqliteTable('template_views', {

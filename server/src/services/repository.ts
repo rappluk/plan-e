@@ -279,6 +279,7 @@ export function mapSlotRow(s: typeof templateSlotsTable.$inferSelect): TemplateS
     dutyId: s.dutyId,
     targetClientIds: safeJsonParse<string[]>(s.targetClientIdsJson, []),
     subSteps,
+    wizardHint: s.wizardHint ?? null,
   };
 }
 

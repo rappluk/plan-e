@@ -437,4 +437,104 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     });
     expect(checkNoPlan.statusCode).toBe(404);
   });
+
+  it('persists, updates, duplicates, and clears Duty.description and TemplateSlot.wizardHint', async () => {
+    const { app } = await createTestApp();
+
+    // 1. Create Duty with description
+    const createDutyRes = await app.inject({
+      method: 'POST',
+      url: '/api/duties',
+      payload: {
+        name: 'Blumendienst',
+        description: '  Pflanzen im Wintergarten gießen  ',
+        assigneeCount: 1,
+      },
+    });
+    expect(createDutyRes.statusCode).toBe(201);
+    const createdDuty = createDutyRes.json() as { id: string; description: string | null };
+    expect(createdDuty.description).toBe('Pflanzen im Wintergarten gießen');
+
+    // Update Duty description to null
+    const clearDutyRes = await app.inject({
+      method: 'PUT',
+      url: `/api/duties/${createdDuty.id}`,
+      payload: { description: null },
+    });
+    expect(clearDutyRes.statusCode).toBe(200);
+    expect((clearDutyRes.json() as { description: string | null }).description).toBeNull();
+
+    // Restore Duty description
+    const updateDutyRes = await app.inject({
+      method: 'PUT',
+      url: `/api/duties/${createdDuty.id}`,
+      payload: { description: 'Gießkanne steht im Abstellraum' },
+    });
+    expect(updateDutyRes.statusCode).toBe(200);
+    expect((updateDutyRes.json() as { description: string | null }).description).toBe(
+      'Gießkanne steht im Abstellraum'
+    );
+
+    // 2. Create Template with slot.wizardHint
+    const createTplRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates',
+      payload: {
+        name: 'Hinweis-Test',
+        enableSpecialAppointments: true,
+        slots: [
+          {
+            section: 'chronology',
+            sortOrder: 1,
+            startTime: '10:00',
+            endTime: '11:30',
+            title: 'Ausflug',
+            slotType: 'activity_group',
+            fillMode: 'prompt_daily',
+            wizardHint: '  Bitte Wetterlage berücksichtigen  ',
+          },
+        ],
+      },
+    });
+    expect(createTplRes.statusCode).toBe(201);
+    const createdTpl = (createTplRes.json() as { template: { id: string; slots: Array<{ id: string; wizardHint?: string | null }> } }).template;
+    expect(createdTpl.slots[0].wizardHint).toBe('Bitte Wetterlage berücksichtigen');
+
+    // 3. Duplicate preserves wizardHint
+    const dupRes = await app.inject({
+      method: 'POST',
+      url: `/api/templates/${createdTpl.id}/duplicate`,
+      payload: { name: 'Hinweis-Test Kopie' },
+    });
+    expect(dupRes.statusCode).toBe(201);
+    const dupTpl = (dupRes.json() as { template: { id: string; slots: Array<{ wizardHint?: string | null }> } }).template;
+    expect(dupTpl.slots[0].wizardHint).toBe('Bitte Wetterlage berücksichtigen');
+
+    // 4. Update clears wizardHint when set to null / whitespace
+    const updateTplRes = await app.inject({
+      method: 'PUT',
+      url: `/api/templates/${createdTpl.id}`,
+      payload: {
+        name: 'Hinweis-Test',
+        description: '',
+        enableSpecialAppointments: true,
+        slots: [
+          {
+            id: createdTpl.slots[0].id,
+            section: 'chronology',
+            sortOrder: 1,
+            startTime: '10:00',
+            endTime: '11:30',
+            title: 'Ausflug',
+            slotType: 'activity_group',
+            fillMode: 'prompt_daily',
+            wizardHint: '   ',
+          },
+        ],
+      },
+    });
+    expect(updateTplRes.statusCode).toBe(200);
+    const updatedTpl = (updateTplRes.json() as { template: { slots: Array<{ wizardHint?: string | null }> } }).template;
+    expect(updatedTpl.slots[0].wizardHint).toBeNull();
+  });
 });

@@ -94,6 +94,7 @@ export function registerTemplateRoutes(
             dutyId: slot.dutyId,
             targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
             subStepsJson: JSON.stringify(normalizeSubStepsForSave(slot.subSteps)),
+            wizardHint: slot.wizardHint?.trim() || null,
           })
           .run();
       }
@@ -176,6 +177,7 @@ export function registerTemplateRoutes(
               dutyId: slot.dutyId,
               targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
               subStepsJson: JSON.stringify(clonedSubSteps),
+              wizardHint: slot.wizardHint ?? null,
             })
             .run();
         }
@@ -263,6 +265,7 @@ export function registerTemplateRoutes(
           dutyId: slot.dutyId,
           targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
           subStepsJson: JSON.stringify(normalizeSubStepsForSave(slot.subSteps)),
+          wizardHint: slot.wizardHint?.trim() || null,
         };
 
         if (isExisting) {
