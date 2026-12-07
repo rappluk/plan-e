@@ -61,7 +61,7 @@ export function registerDisplayRoutes(
         short_name: display.name.slice(0, 24) || 'Plan E',
         start_url: `/display/${display.id}`,
         scope: '/',
-        display: 'fullscreen',
+        display: 'standalone',
         display_override: ['fullscreen', 'standalone'],
         orientation,
         background_color: '#f8fafc',

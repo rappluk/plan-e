@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,11 +11,16 @@ import {
 
 describe('Phase 3.7 PWA Per-Display Manifests', () => {
   const appsToClose: Array<() => Promise<void>> = [];
+  const dirsToRemove: string[] = [];
 
   afterEach(async () => {
     while (appsToClose.length > 0) {
       const fn = appsToClose.pop();
       if (fn) await fn();
+    }
+    while (dirsToRemove.length > 0) {
+      const dir = dirsToRemove.pop();
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -41,7 +47,7 @@ describe('Phase 3.7 PWA Per-Display Manifests', () => {
     const m1 = res1.json() as Record<string, unknown>;
     expect(m1.id).toBe(`/display/${DEFAULT_DISPLAY_ID}`);
     expect(m1.start_url).toBe(`/display/${DEFAULT_DISPLAY_ID}`);
-    expect(m1.display).toBe('fullscreen');
+    expect(m1.display).toBe('standalone');
     expect(m1.display_override).toEqual(['fullscreen', 'standalone']);
     expect(m1.orientation).toBe('landscape');
     expect(m1.name).toContain('Plan E');
@@ -76,5 +82,61 @@ describe('Phase 3.7 PWA Per-Display Manifests', () => {
       url: '/api/displays/non-existent-display/manifest.webmanifest',
     });
     expect(resMissing.statusCode).toBe(404);
+  });
+
+  it('rewrites initial HTML manifest and Apple title for /display/:displayId in production serving', async () => {
+    const distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-e-dist-'));
+    dirsToRemove.push(distDir);
+    fs.writeFileSync(
+      path.join(distDir, 'index.html'),
+      [
+        '<!doctype html>',
+        '<html><head>',
+        '<meta name="apple-mobile-web-app-title" content="Plan E" />',
+        '<link rel="manifest" href="/manifest.webmanifest" />',
+        '<title>Plan E – Digitaler Tagesplan</title>',
+        '</head><body></body></html>',
+      ].join(''),
+      'utf8'
+    );
+
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const { app } = await buildApp({
+        dbPath: ':memory:',
+        uploadsDir: path.join(os.tmpdir(), `plan-e-p37-prod-${Date.now()}-${Math.random()}`),
+        clientDistDir: distDir,
+        logger: false,
+      });
+      appsToClose.push(() => app.close());
+
+      const displayRes = await app.inject({
+        method: 'GET',
+        url: `/display/${DEFAULT_DISPLAY_ID}`,
+      });
+      expect(displayRes.statusCode).toBe(200);
+      expect(displayRes.headers['content-type']).toContain('text/html');
+      expect(displayRes.body).toContain(
+        `href="/api/displays/${DEFAULT_DISPLAY_ID}/manifest.webmanifest"`
+      );
+      expect(displayRes.body).toContain(
+        '<meta name="apple-mobile-web-app-title" content="Speisesaal TV" />'
+      );
+      expect(displayRes.body).toContain('<title>Speisesaal TV – Plan E</title>');
+
+      const adminRes = await app.inject({
+        method: 'GET',
+        url: '/admin',
+      });
+      expect(adminRes.statusCode).toBe(200);
+      expect(adminRes.body).toContain('href="/manifest.webmanifest"');
+    } finally {
+      if (prevNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
+    }
   });
 });
