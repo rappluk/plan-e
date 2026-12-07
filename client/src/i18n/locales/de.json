@@ -421,6 +421,7 @@
     "foodCustomLabelPlaceholder": "Bezeichnung anpassen...",
     "trashDropIdle": "Hierher ziehen zum Entfernen",
     "trashDropActive": "Loslassen zum Entfernen",
+    "returnToPoolDropActive": "Loslassen zum Zurücklegen in den Pool",
     "publishPlan": "Plan speichern & ausspielen",
     "saving": "Wird ausgespielt...",
     "primaryActivityLabel": "Hauptaktivität",

@@ -97,7 +97,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -123,15 +131,37 @@ const INVALID_DROP_ANIMATION: DropAnimation = {
   easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)',
 };
 
+type ActivitySymbolRole = 'primary' | 'alternative';
+
+interface ActiveSymbolDragItem {
+  kind: 'card-symbol';
+  slotId: string;
+  cardId: string;
+  symbolRole: ActivitySymbolRole;
+  symbol: SymbolItem;
+}
+
 type WizardDropData =
   | { kind: 'trash' }
+  | { kind: 'client-pool'; slotId: string }
   | { kind: 'card'; slotId: string; cardId: string }
+  | { kind: 'symbol-slot'; slotId: string; cardId: string; symbolRole: ActivitySymbolRole }
   | { kind: 'add-group'; slotId: string };
 
 const trashAwareCollisionDetection: CollisionDetection = (args) => {
   const collisions = pointerWithin(args);
   const trashCollision = collisions.find((c) => c.id === TRASH_DROPPABLE_ID);
-  return trashCollision ? [trashCollision] : collisions;
+  if (trashCollision) return [trashCollision];
+
+  const activeData = args.active.data.current as { kind?: string } | undefined;
+  if (activeData?.kind === 'card-symbol') {
+    const symbolSlotCollision = collisions.find((c) =>
+      String(c.id).startsWith('drop-symbol-slot:')
+    );
+    if (symbolSlotCollision) return [symbolSlotCollision];
+  }
+
+  return collisions;
 };
 
 function makeCardId(): string {
@@ -287,7 +317,7 @@ function DraggablePersonChip({
         <span
           title={t('wizard.assignedBadge')}
           aria-label={t('wizard.assignedBadge')}
-          className="pointer-events-none absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white shadow-xs"
+          className="pointer-events-none absolute -top-1.5 -left-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white shadow-xs"
         >
           <Check className="h-3.5 w-3.5 stroke-[3]" />
         </span>
@@ -349,6 +379,51 @@ function DraggableAssignedPerson({
       />
       {cornerBubble}
       {extraBadges}
+    </div>
+  );
+}
+
+function ClientPoolDropZone({
+  slotId,
+  isClientFromCardDrag,
+  style,
+  children,
+}: {
+  slotId: string;
+  isClientFromCardDrag: boolean;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { isOver, setNodeRef } = useDroppable({
+    id: `drop-client-pool:${slotId}`,
+    disabled: !isClientFromCardDrag,
+    data: { kind: 'client-pool', slotId } satisfies WizardDropData,
+  });
+
+  const isActiveReturnOver = isOver && isClientFromCardDrag;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`sticky z-20 -mx-4 px-4 py-2.5 transition-colors ${
+        isActiveReturnOver
+          ? 'bg-sky-100/95 ring-2 ring-blue-500 ring-inset'
+          : isClientFromCardDrag
+            ? 'bg-sky-50/95 ring-1 ring-blue-300/80 ring-inset'
+            : 'bg-slate-50'
+      }`}
+    >
+      {children}
+      {isActiveReturnOver && (
+        <div className="pointer-events-none absolute inset-x-4 bottom-1 z-30 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-extrabold text-white shadow-md">
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('wizard.returnToPoolDropActive')}</span>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -776,6 +851,131 @@ function RoleDropZone({
   );
 }
 
+function ActivitySymbolSlotBox({
+  slotId,
+  cardId,
+  symbolRole,
+  symbol,
+  compact,
+  placeholderLabel,
+  activeSymbolDrag,
+  onPick,
+}: {
+  slotId: string;
+  cardId: string;
+  symbolRole: ActivitySymbolRole;
+  symbol?: SymbolItem;
+  compact: boolean;
+  placeholderLabel: string;
+  activeSymbolDrag: ActiveSymbolDragItem | null;
+  onPick: () => void;
+}) {
+  const isAlternative = symbolRole === 'alternative';
+  const { isOver, setNodeRef: setDropRef } = useDroppable({
+    id: `drop-symbol-slot:${slotId}:${cardId}:${symbolRole}`,
+    disabled: activeSymbolDrag === null,
+    data: {
+      kind: 'symbol-slot',
+      slotId,
+      cardId,
+      symbolRole,
+    } satisfies WizardDropData,
+  });
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: `card-symbol:${slotId}:${cardId}:${symbolRole}`,
+    disabled: !symbol,
+    data: symbol
+      ? ({
+          kind: 'card-symbol',
+          slotId,
+          cardId,
+          symbolRole,
+          symbol,
+        } satisfies ActiveSymbolDragItem)
+      : undefined,
+  });
+
+  const setCombinedRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      setDropRef(node);
+      setDragRef(node);
+    },
+    [setDropRef, setDragRef]
+  );
+
+  const isSameSource =
+    activeSymbolDrag !== null &&
+    activeSymbolDrag.cardId === cardId &&
+    activeSymbolDrag.symbolRole === symbolRole;
+  const isSymbolDropOver = isOver && activeSymbolDrag !== null && !isSameSource;
+
+  const baseTone = isAlternative
+    ? isSymbolDropOver
+      ? 'border-amber-500 bg-amber-100/90 ring-2 ring-amber-400'
+      : 'border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50'
+    : isSymbolDropOver
+      ? 'border-blue-500 bg-blue-100/80 ring-2 ring-blue-400'
+      : 'border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50';
+
+  return (
+    <button
+      ref={setCombinedRef}
+      type="button"
+      onClick={onPick}
+      {...(symbol ? listeners : {})}
+      {...(symbol ? attributes : {})}
+      onContextMenu={symbol ? (e) => e.preventDefault() : undefined}
+      onDragStart={symbol ? (e) => e.preventDefault() : undefined}
+      className={`flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed text-center transition ${
+        compact ? 'p-1.5' : 'p-2'
+      } ${baseTone} ${
+        symbol ? 'touch-drag-item cursor-grab active:cursor-grabbing' : ''
+      } ${isDragging ? 'scale-95 opacity-35' : ''}`}
+    >
+      {symbol ? (
+        <>
+          <img
+            src={symbol.imageUrl}
+            alt={symbol.label}
+            draggable={false}
+            className={`pointer-events-none select-none object-contain ${
+              compact ? 'h-12 w-12' : 'h-14 w-14'
+            }`}
+          />
+          <span
+            className={`line-clamp-1 font-black ${
+              compact ? 'text-[11px]' : 'text-xs'
+            } ${isAlternative ? 'text-amber-950' : 'text-slate-900'}`}
+          >
+            {symbol.label}
+          </span>
+        </>
+      ) : (
+        <>
+          <ImagePlus
+            className={`${compact ? 'h-6 w-6' : 'h-7 w-7'} ${
+              isAlternative ? 'text-amber-500' : 'text-slate-400'
+            }`}
+          />
+          <span
+            className={`font-bold ${compact ? 'text-[11px]' : 'text-xs'} ${
+              isAlternative ? 'text-amber-900' : 'text-slate-600'
+            }`}
+          >
+            {placeholderLabel}
+          </span>
+        </>
+      )}
+    </button>
+  );
+}
+
 function AssociationCardEditor({
   slotId,
   card,
@@ -788,6 +988,7 @@ function AssociationCardEditor({
   partialAppointmentsByClientId,
   activeDragRole,
   activeDragSourceCardId,
+  activeSymbolDrag,
   canRemove,
   onPickSymbol,
   onPickAlternative,
@@ -811,6 +1012,7 @@ function AssociationCardEditor({
   partialAppointmentsByClientId: Map<string, AssociationCard[]>;
   activeDragRole: PersonRole | null;
   activeDragSourceCardId: string | null;
+  activeSymbolDrag: ActiveSymbolDragItem | null;
   canRemove: boolean;
   onPickSymbol: () => void;
   onPickAlternative: () => void;
@@ -830,8 +1032,10 @@ function AssociationCardEditor({
     data: { kind: 'card', slotId, cardId: card.id } satisfies WizardDropData,
   });
 
-  const isActiveDropTarget =
+  const isActivePersonDropTarget =
     isOver && activeDragRole !== null && activeDragSourceCardId !== card.id;
+  const isActiveSymbolDropTarget =
+    isOver && activeSymbolDrag !== null && activeSymbolDrag.cardId !== card.id;
 
   const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
@@ -857,11 +1061,13 @@ function AssociationCardEditor({
   const availableStaff = presentStaff.filter((p) => !card.staffIds.includes(p.id));
   const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
 
-  const cardContainerHighlight = isActiveDropTarget
+  const cardContainerHighlight = isActivePersonDropTarget
     ? activeDragRole === 'staff'
       ? 'border-emerald-500 bg-emerald-50/30 ring-2 ring-emerald-400/70'
       : 'border-blue-500 bg-sky-50/30 ring-2 ring-blue-400/70'
-    : 'border-slate-200 bg-white';
+    : isActiveSymbolDropTarget
+      ? 'border-blue-500 bg-blue-50/30 ring-2 ring-blue-400/70'
+      : 'border-slate-200 bg-white';
 
   return (
     <div
@@ -886,63 +1092,34 @@ function AssociationCardEditor({
         {/* Prominent Visual Symbol Button(s) */}
         {supportsAlternative ? (
           <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={onPickSymbol}
-              className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-1.5 text-center transition hover:border-blue-500 hover:bg-blue-50"
-            >
-              {primarySymbol ? (
-                <>
-                  <img
-                    src={primarySymbol.imageUrl}
-                    alt={primarySymbol.label}
-                    draggable={false}
-                    className="pointer-events-none h-12 w-12 select-none object-contain"
-                  />
-                  <span className="line-clamp-1 text-[11px] font-black text-slate-900">
-                    {primarySymbol.label}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <ImagePlus className="h-6 w-6 text-slate-400" />
-                  <span className="text-[11px] font-bold text-slate-600">
-                    {t('wizard.primaryActivityLabel')}
-                  </span>
-                </>
-              )}
-            </button>
+            <ActivitySymbolSlotBox
+              slotId={slotId}
+              cardId={card.id}
+              symbolRole="primary"
+              symbol={primarySymbol}
+              compact
+              placeholderLabel={t('wizard.primaryActivityLabel')}
+              activeSymbolDrag={activeSymbolDrag}
+              onPick={onPickSymbol}
+            />
 
             <div className="relative">
-              <button
-                type="button"
-                onClick={onPickAlternative}
-                className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-1.5 text-center transition hover:border-amber-500 hover:bg-amber-50"
-              >
-                {altSymbol ? (
-                  <>
-                    <img
-                      src={altSymbol.imageUrl}
-                      alt={altSymbol.label}
-                      draggable={false}
-                      className="pointer-events-none h-12 w-12 select-none object-contain"
-                    />
-                    <span className="line-clamp-1 text-[11px] font-black text-amber-950">
-                      {altSymbol.label}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <ImagePlus className="h-6 w-6 text-amber-500" />
-                    <span className="text-[11px] font-bold text-amber-900">
-                      {t('wizard.pickAlternative')}
-                    </span>
-                  </>
-                )}
-              </button>
+              <ActivitySymbolSlotBox
+                slotId={slotId}
+                cardId={card.id}
+                symbolRole="alternative"
+                symbol={altSymbol}
+                compact
+                placeholderLabel={t('wizard.pickAlternative')}
+                activeSymbolDrag={activeSymbolDrag}
+                onPick={onPickAlternative}
+              />
               {altSymbol && (
                 <button
                   type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     onClearAlternative();
@@ -957,32 +1134,16 @@ function AssociationCardEditor({
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={onPickSymbol}
-            className="flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center transition hover:border-blue-500 hover:bg-blue-50"
-          >
-            {primarySymbol ? (
-              <>
-                <img
-                  src={primarySymbol.imageUrl}
-                  alt={primarySymbol.label}
-                  draggable={false}
-                  className="pointer-events-none h-14 w-14 select-none object-contain"
-                />
-                <span className="line-clamp-1 text-xs font-black text-slate-900">
-                  {primarySymbol.label}
-                </span>
-              </>
-            ) : (
-              <>
-                <ImagePlus className="h-7 w-7 text-slate-400" />
-                <span className="text-xs font-bold text-slate-600">
-                  {t('wizard.pickSymbol')}
-                </span>
-              </>
-            )}
-          </button>
+          <ActivitySymbolSlotBox
+            slotId={slotId}
+            cardId={card.id}
+            symbolRole="primary"
+            symbol={primarySymbol}
+            compact={false}
+            placeholderLabel={t('wizard.pickSymbol')}
+            activeSymbolDrag={activeSymbolDrag}
+            onPick={onPickSymbol}
+          />
         )}
 
         {/* Strictly Separated Staff Pool (Top) & Client Pool (Bottom) */}
@@ -991,7 +1152,7 @@ function AssociationCardEditor({
           cardId={card.id}
           acceptRole="staff"
           activeDragRole={activeDragRole}
-          isCardOver={isActiveDropTarget}
+          isCardOver={isActivePersonDropTarget}
           assignedPeople={assignedStaff}
           availablePeople={availableStaff}
           extraAvailablePeople={extraStaff}
@@ -1015,7 +1176,7 @@ function AssociationCardEditor({
           cardId={card.id}
           acceptRole="client"
           activeDragRole={activeDragRole}
-          isCardOver={isActiveDropTarget}
+          isCardOver={isActivePersonDropTarget}
           assignedPeople={assignedClients}
           availablePeople={availableClients}
           extraAvailablePeople={extraClients}
@@ -2565,10 +2726,12 @@ function AdjacentPeopleModal({
 function AddGroupDropButton({
   slotId,
   activeDragRole,
+  isDraggingSymbol = false,
   onAdd,
 }: {
   slotId: string;
   activeDragRole: PersonRole | null;
+  isDraggingSymbol?: boolean;
   onAdd: () => void;
 }) {
   const { t } = useTranslation();
@@ -2580,11 +2743,11 @@ function AddGroupDropButton({
   const buttonStyle =
     isOver && activeDragRole === 'staff'
       ? 'border-emerald-600 bg-emerald-100 text-emerald-700 ring-2 ring-emerald-400 scale-[1.02]'
-      : isOver && activeDragRole === 'client'
+      : isOver && (activeDragRole === 'client' || isDraggingSymbol)
         ? 'border-blue-600 bg-sky-100 text-blue-700 ring-2 ring-blue-400 scale-[1.02]'
         : activeDragRole === 'staff'
           ? 'border-emerald-300 bg-emerald-50/40 text-emerald-500'
-          : activeDragRole === 'client'
+          : activeDragRole === 'client' || isDraggingSymbol
             ? 'border-blue-300 bg-sky-50/40 text-blue-500'
             : 'border-slate-300 bg-white/70 text-slate-400 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-600';
 
@@ -3179,6 +3342,11 @@ export function PlanningWizardPage() {
   const [addPeopleModalRole, setAddPeopleModalRole] = useState<PersonRole | null>(null);
   const [activeDrag, setActiveDrag] = useState<ActiveDragItem | null>(null);
   const [lastOverlayDrag, setLastOverlayDrag] = useState<ActiveDragItem | null>(null);
+  const [activeSymbolDrag, setActiveSymbolDrag] = useState<ActiveSymbolDragItem | null>(
+    null
+  );
+  const [lastOverlaySymbolDrag, setLastOverlaySymbolDrag] =
+    useState<ActiveSymbolDragItem | null>(null);
   const [dropAnimationConfig, setDropAnimationConfig] = useState<DropAnimation | null>(
     INVALID_DROP_ANIMATION
   );
@@ -3205,11 +3373,14 @@ export function PlanningWizardPage() {
   );
 
   useEffect(() => {
-    document.body.classList.toggle('is-dragging', activeDrag !== null);
+    document.body.classList.toggle(
+      'is-dragging',
+      activeDrag !== null || activeSymbolDrag !== null
+    );
     return () => {
       document.body.classList.remove('is-dragging');
     };
-  }, [activeDrag]);
+  }, [activeDrag, activeSymbolDrag]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3773,19 +3944,29 @@ export function PlanningWizardPage() {
 
   const handleDragStart = (event: DragStartEvent) => {
     const activeData = event.active.data.current as
-      | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
+      | ActiveSymbolDragItem
+      | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
       | undefined;
-    if (activeData?.person) {
+    if (activeData?.kind === 'card-symbol') {
+      setActiveDrag(null);
+      setLastOverlayDrag(null);
+      setActiveSymbolDrag(activeData);
+      setLastOverlaySymbolDrag(activeData);
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+    } else if (activeData?.person) {
       const dragItem: ActiveDragItem = {
         person: activeData.person,
         sourceSlotId: activeData.sourceSlotId,
         sourceCardId: activeData.sourceCardId,
       };
+      setActiveSymbolDrag(null);
+      setLastOverlaySymbolDrag(null);
       setActiveDrag(dragItem);
       setLastOverlayDrag(dragItem);
       setDropAnimationConfig(INVALID_DROP_ANIMATION);
     } else {
       setActiveDrag(null);
+      setActiveSymbolDrag(null);
     }
     setIsOverTrash(false);
   };
@@ -3796,17 +3977,132 @@ export function PlanningWizardPage() {
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDrag(null);
+    setActiveSymbolDrag(null);
     setIsOverTrash(false);
     const activeData = event.active.data.current as
-      | { person?: Person; sourceSlotId?: string; sourceCardId?: string }
+      | ActiveSymbolDragItem
+      | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
       | undefined;
+    const dropData = event.over?.data.current as WizardDropData | undefined;
+
+    if (activeData?.kind === 'card-symbol') {
+      const {
+        slotId: srcSlotId,
+        cardId: srcCardId,
+        symbolRole: srcRole,
+        symbol: draggedSymbol,
+      } = activeData;
+
+      if (event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash') {
+        const srcCards = slotEntries[srcSlotId] ?? [];
+        const srcCard = srcCards.find((c) => c.id === srcCardId);
+        if (!srcCard) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+        setDropAnimationConfig(null);
+        setSlotEntries((prev) => ({
+          ...prev,
+          [srcSlotId]: (prev[srcSlotId] ?? []).map((c) =>
+            c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
+          ),
+        }));
+        return;
+      }
+
+      if (!dropData || dropData.kind === 'client-pool') {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
+      if (!targetSlot) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      if (dropData.kind === 'add-group') {
+        setDropAnimationConfig(null);
+        setSlotEntries((prev) => {
+          const prevCards = prev[targetSlot.id] ?? [];
+          const withoutSource = prevCards.map((c) =>
+            c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
+          );
+          const newCard: AssociationCard = {
+            id: makeCardId(),
+            symbols: [{ symbolId: draggedSymbol.id, role: 'primary' }],
+            staffIds: [],
+            clientIds: [],
+          };
+          return {
+            ...prev,
+            [targetSlot.id]: [...withoutSource, newCard],
+          };
+        });
+        setScrollToEndSignal((n) => n + 1);
+        return;
+      }
+
+      const targetCardId = dropData.cardId;
+      const targetRole: ActivitySymbolRole =
+        dropData.kind === 'symbol-slot'
+          ? dropData.symbolRole
+          : targetSlot.slotType === 'activity_group_alt'
+            ? srcRole
+            : 'primary';
+
+      if (
+        dropData.slotId === srcSlotId &&
+        targetCardId === srcCardId &&
+        targetRole === srcRole
+      ) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      const currentCards = slotEntries[targetSlot.id] ?? [];
+      const srcCard = currentCards.find((c) => c.id === srcCardId);
+      const targetCard = currentCards.find((c) => c.id === targetCardId);
+      if (!srcCard || !targetCard) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      const targetExistingSymbolId =
+        targetCard.symbols.find((s) => s.role === targetRole)?.symbolId ?? null;
+
+      setDropAnimationConfig(null);
+      setSlotEntries((prev) => ({
+        ...prev,
+        [targetSlot.id]: (prev[targetSlot.id] ?? []).map((c) => {
+          if (srcCardId === targetCardId && c.id === srcCardId) {
+            const withSrcUpdated = setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
+            return setCardSymbolByRole(withSrcUpdated, targetRole, draggedSymbol.id);
+          }
+          if (c.id === srcCardId) {
+            return setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
+          }
+          if (c.id === targetCardId) {
+            return setCardSymbolByRole(c, targetRole, draggedSymbol.id);
+          }
+          return c;
+        }),
+      }));
+      return;
+    }
+
     const person = activeData?.person;
     if (!person) {
       setDropAnimationConfig(INVALID_DROP_ANIMATION);
       return;
     }
 
-    if (event.over?.id === TRASH_DROPPABLE_ID) {
+    const isTrashDrop =
+      event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash';
+    const isClientReturnToPoolDrop =
+      dropData?.kind === 'client-pool' && person.role === 'client';
+
+    if (isTrashDrop || isClientReturnToPoolDrop) {
       if (!activeData.sourceSlotId || !activeData.sourceCardId) {
         setDropAnimationConfig(INVALID_DROP_ANIMATION);
         return;
@@ -3837,8 +4133,11 @@ export function PlanningWizardPage() {
       return;
     }
 
-    const dropData = event.over?.data.current as WizardDropData | undefined;
-    if (!dropData || dropData.kind === 'trash') {
+    if (
+      !dropData ||
+      dropData.kind === 'client-pool' ||
+      dropData.kind === 'symbol-slot'
+    ) {
       setDropAnimationConfig(INVALID_DROP_ANIMATION);
       return;
     }
@@ -4930,6 +5229,7 @@ export function PlanningWizardPage() {
                     <AddGroupDropButton
                       slotId={slot.id}
                       activeDragRole={activeDrag?.person.role ?? null}
+                      isDraggingSymbol={activeSymbolDrag !== null}
                       onAdd={() => addCardToSlot(slot)}
                     />
                   }
@@ -4951,6 +5251,7 @@ export function PlanningWizardPage() {
                         partialAppointmentsByClientId={partialAppointmentsByClientId}
                         activeDragRole={activeDrag?.person.role ?? null}
                         activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
+                        activeSymbolDrag={activeSymbolDrag}
                         canRemove={cards.length > 1}
                         onPickSymbol={() =>
                           setPickerTarget({
@@ -5080,14 +5381,18 @@ export function PlanningWizardPage() {
               onDragCancel={() => {
                 setDropAnimationConfig(INVALID_DROP_ANIMATION);
                 setActiveDrag(null);
+                setActiveSymbolDrag(null);
                 setIsOverTrash(false);
               }}
             >
               <div className="flex flex-col">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
-                <div
+                <ClientPoolDropZone
+                  slotId={slot.id}
+                  isClientFromCardDrag={Boolean(
+                    activeDrag?.person.role === 'client' && activeDrag.sourceCardId
+                  )}
                   style={{ top: headerHeight }}
-                  className="sticky z-20 -mx-4 bg-slate-50 px-4 py-2.5"
                 >
                   {isDutySlot ? (() => {
                     const renderDutyChip = (person: Person) => {
@@ -5299,15 +5604,43 @@ export function PlanningWizardPage() {
                       </div>
                     </div>
                   )}
-                </div>
+                </ClientPoolDropZone>
 
                 {slotBody}
               </div>
 
-              <TrashDropZone visible={Boolean(activeDrag?.sourceCardId)} />
+              <TrashDropZone
+                visible={Boolean(activeDrag?.sourceCardId) || Boolean(activeSymbolDrag)}
+              />
 
               <DragOverlay dropAnimation={dropAnimationConfig}>
-                {lastOverlayDrag ? (
+                {lastOverlaySymbolDrag ? (
+                  <div
+                    className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-2xl select-none transition-transform ${
+                      isOverTrash
+                        ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
+                        : lastOverlaySymbolDrag.symbolRole === 'alternative'
+                          ? 'rotate-1 border-amber-400 bg-amber-50'
+                          : 'rotate-1 border-blue-400 bg-white'
+                    }`}
+                  >
+                    <img
+                      src={lastOverlaySymbolDrag.symbol.imageUrl}
+                      alt={lastOverlaySymbolDrag.symbol.label}
+                      draggable={false}
+                      className="pointer-events-none h-12 w-12 select-none object-contain"
+                    />
+                    <span
+                      className={`line-clamp-1 text-xs font-black ${
+                        lastOverlaySymbolDrag.symbolRole === 'alternative'
+                          ? 'text-amber-950'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {lastOverlaySymbolDrag.symbol.label}
+                    </span>
+                  </div>
+                ) : lastOverlayDrag ? (
                   <div
                     className={`pointer-events-none select-none rounded-2xl shadow-2xl transition-transform ${
                       isOverTrash

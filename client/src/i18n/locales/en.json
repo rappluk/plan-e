@@ -420,6 +420,7 @@
     "foodCustomLabelPlaceholder": "Custom label...",
     "trashDropIdle": "Drag here to remove",
     "trashDropActive": "Release to remove",
+    "returnToPoolDropActive": "Release to return to pool",
     "publishPlan": "Save & Publish to Displays",
     "saving": "Publishing...",
     "primaryActivityLabel": "Primary Activity",
