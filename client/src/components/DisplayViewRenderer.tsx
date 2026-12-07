@@ -137,6 +137,7 @@ export function DisplayViewRenderer({
       tvLayout?: boolean;
       focusLayout?: boolean;
       singleCard?: boolean;
+      cardCount?: number;
       hideAppointmentHeader?: boolean;
     } = {}
   ) => {
@@ -144,6 +145,9 @@ export function DisplayViewRenderer({
     const tvLayout = Boolean(options.tvLayout);
     const focusLayout = Boolean(options.focusLayout);
     const singleCard = Boolean(options.singleCard);
+    const cardCount = options.cardCount ?? 1;
+    const isDenseTv = tvLayout && cardCount >= 4;
+    const isVeryDenseTv = tvLayout && cardCount >= 6;
     const hideAppointmentHeader = Boolean(options.hideAppointmentHeader);
     const isSpecial = Boolean(card.isSpecialAppointment);
     const primaryRef = card.symbols.find((s) => s.role === 'primary');
@@ -167,9 +171,13 @@ export function DisplayViewRenderer({
     const altTileClass = focusLayout
       ? 'w-36 min-w-0 shrink p-3'
       : tvLayout
-        ? compact
-          ? 'w-24 min-w-0 shrink p-2'
-          : 'w-26 min-w-0 shrink p-2.5'
+        ? isVeryDenseTv
+          ? 'w-18 min-w-0 max-w-full shrink p-1'
+          : isDenseTv
+            ? 'w-20 min-w-0 max-w-full shrink p-1.5'
+            : compact
+              ? 'w-22 min-w-0 max-w-full shrink p-1.5'
+              : 'w-24 min-w-0 max-w-full shrink p-2'
         : compact
           ? 'w-26 min-w-0 shrink p-2'
           : 'w-32 min-w-0 shrink p-2.5';
@@ -177,9 +185,13 @@ export function DisplayViewRenderer({
     const altIconSize = focusLayout
       ? 'h-24 w-24'
       : tvLayout
-        ? compact
-          ? 'h-14 w-14'
-          : 'h-16 w-16'
+        ? isVeryDenseTv
+          ? 'h-10 w-10 max-w-full'
+          : isDenseTv
+            ? 'h-12 w-12 max-w-full'
+            : compact
+              ? 'h-12 w-12 max-w-full'
+              : 'h-14 w-14 max-w-full'
         : compact
           ? 'h-16 w-16'
           : 'h-20 w-20';
@@ -187,9 +199,13 @@ export function DisplayViewRenderer({
     const singleTileClass = focusLayout
       ? 'w-44 p-4'
       : tvLayout
-        ? compact
-          ? 'w-26 p-2'
-          : 'w-28 p-2.5'
+        ? isVeryDenseTv
+          ? 'w-20 min-w-0 max-w-full shrink p-1.5'
+          : isDenseTv
+            ? 'w-24 min-w-0 max-w-full shrink p-2'
+            : compact
+              ? 'w-24 min-w-0 max-w-full shrink p-2'
+              : 'w-28 min-w-0 max-w-full shrink p-2.5'
         : compact
           ? 'w-28 p-2.5'
           : 'w-36 p-3';
@@ -197,40 +213,76 @@ export function DisplayViewRenderer({
     const singleIconSize = focusLayout
       ? 'h-32 w-32'
       : tvLayout
-        ? compact
-          ? 'h-16 w-16'
-          : 'h-18 w-18'
+        ? isVeryDenseTv
+          ? 'h-12 w-12 max-w-full'
+          : isDenseTv
+            ? 'h-14 w-14 max-w-full'
+            : compact
+              ? 'h-14 w-14 max-w-full'
+              : 'h-18 w-18 max-w-full'
         : compact
           ? 'h-18 w-18'
           : 'h-24 w-24';
 
     const cardPadding = tvLayout
-      ? 'p-3 sm:p-3.5'
+      ? isVeryDenseTv
+        ? 'p-1.5'
+        : isDenseTv
+          ? 'p-2'
+          : 'p-2.5 sm:p-3'
       : compact
         ? 'p-3.5'
         : focusLayout
           ? 'p-5 sm:p-6'
           : 'p-4 sm:p-5';
 
+    const cardGap = tvLayout
+      ? isVeryDenseTv
+        ? 'gap-1.5'
+        : isDenseTv
+          ? 'gap-2'
+          : 'gap-2.5 sm:gap-3'
+      : 'gap-3';
+
+    const symbolTextClass = isVeryDenseTv
+      ? 'text-[11px] sm:text-xs'
+      : isDenseTv
+        ? 'text-xs'
+        : tvLayout || compact
+          ? 'text-xs sm:text-sm'
+          : focusLayout
+            ? 'text-lg'
+            : 'text-sm sm:text-base';
+
     const apptTileWidth =
-      avatarSize === 'sm' ? 'w-22' : avatarSize === 'md' ? 'w-28' : 'w-36';
+      avatarSize === 'sm'
+        ? 'w-22 max-w-full min-w-0'
+        : avatarSize === 'md'
+          ? 'w-28 max-w-full min-w-0'
+          : 'w-36 max-w-full min-w-0';
     const apptIconSize =
       avatarSize === 'sm'
-        ? 'h-11 w-11'
+        ? 'h-11 w-11 max-w-full'
         : avatarSize === 'md'
-          ? 'h-14 w-14'
-          : 'h-18 w-18';
+          ? 'h-14 w-14 max-w-full'
+          : 'h-18 w-18 max-w-full';
 
     return (
       <div
         key={card.id}
-        className={`flex flex-col items-center gap-3 rounded-3xl border-2 text-center ${cardPadding} ${
+        className={`flex flex-col items-center rounded-3xl border-2 text-center ${cardGap} ${cardPadding} ${
+          tvLayout ? 'w-fit min-w-0 max-w-full shrink grow-0 basis-auto' : ''
+        } ${
           isSpecial ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-slate-50'
         }`}
       >
         {/* Row 1: Employees (or Special Appointment Time/Badge) */}
         {!isSpecial && card.staff.length > 0 && (
-          <div className="flex flex-wrap items-start justify-center gap-2">
+          <div
+            className={`flex max-w-full min-w-0 flex-wrap items-start justify-center [&>*]:max-w-full ${
+              isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+            }`}
+          >
             {card.staff.map((s) => (
               <PersonAvatar key={s.id} person={s} size={avatarSize} />
             ))}
@@ -238,23 +290,31 @@ export function DisplayViewRenderer({
         )}
 
         {isSpecial && !hideAppointmentHeader && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
             {card.startTime && (
-              <span className="rounded-xl bg-slate-900 px-2.5 py-1 text-sm font-black text-white tabular-nums">
+              <span
+                className={`rounded-xl bg-slate-900 font-black text-white tabular-nums ${
+                  isVeryDenseTv ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm'
+                }`}
+              >
                 {card.startTime}
                 {card.endTime ? ` – ${card.endTime}` : ''}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-1 text-[11px] font-black tracking-wide text-amber-950 uppercase">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-amber-200 px-2.5 py-1 text-[11px] font-black tracking-wide text-amber-950 uppercase">
               <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-              <span>{dt('specialAppointmentBadge')}</span>
+              <span className="truncate">{dt('specialAppointmentBadge')}</span>
             </span>
           </div>
         )}
 
         {/* Row 2: Compact Activity Symbol(s) */}
         {hasAltPair && primaryRef && altRef ? (
-          <div className="flex max-w-full items-center justify-center gap-2">
+          <div
+            className={`flex max-w-full min-w-0 flex-wrap items-center justify-center ${
+              isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
+            }`}
+          >
             <div
               className={`flex flex-col items-center rounded-2xl border-2 border-slate-300 bg-white text-center shadow-xs ${altTileClass}`}
             >
@@ -264,9 +324,7 @@ export function DisplayViewRenderer({
                 className={`${altIconSize} object-contain`}
               />
               <span
-                className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
-                  tvLayout || compact ? 'text-xs sm:text-sm' : focusLayout ? 'text-lg' : 'text-sm sm:text-base'
-                }`}
+                className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-slate-900 ${symbolTextClass}`}
               >
                 {symLabel(primaryRef)}
               </span>
@@ -276,10 +334,28 @@ export function DisplayViewRenderer({
               title={dt('alternativeBadge')}
               aria-label={dt('alternativeBadge')}
               className={`flex shrink-0 items-center justify-center rounded-full border border-amber-300 bg-amber-100 text-amber-800 shadow-2xs ${
-                focusLayout ? 'h-10 w-10' : tvLayout || compact ? 'h-7 w-7' : 'h-8 w-8'
+                focusLayout
+                  ? 'h-10 w-10'
+                  : isVeryDenseTv
+                    ? 'h-5 w-5'
+                    : isDenseTv
+                      ? 'h-6 w-6'
+                      : tvLayout || compact
+                        ? 'h-7 w-7'
+                        : 'h-8 w-8'
               }`}
             >
-              <CloudRain className={focusLayout ? 'h-5 w-5' : 'h-4 w-4'} />
+              <CloudRain
+                className={
+                  focusLayout
+                    ? 'h-5 w-5'
+                    : isVeryDenseTv
+                      ? 'h-3 w-3'
+                      : isDenseTv
+                        ? 'h-3.5 w-3.5'
+                        : 'h-4 w-4'
+                }
+              />
             </div>
 
             <div
@@ -291,9 +367,7 @@ export function DisplayViewRenderer({
                 className={`${altIconSize} object-contain`}
               />
               <span
-                className={`mt-1.5 w-full break-words leading-tight font-black text-amber-950 ${
-                  tvLayout || compact ? 'text-xs sm:text-sm' : focusLayout ? 'text-lg' : 'text-sm sm:text-base'
-                }`}
+                className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-amber-950 ${symbolTextClass}`}
               >
                 {symLabel(altRef)}
               </span>
@@ -301,7 +375,11 @@ export function DisplayViewRenderer({
           </div>
         ) : (
           card.symbols.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div
+              className={`flex max-w-full min-w-0 flex-wrap items-center justify-center ${
+                isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
+              }`}
+            >
               {card.symbols.map((symRef, idx) => (
                 <div
                   key={`${symRef.symbol.id}-${idx}`}
@@ -315,8 +393,16 @@ export function DisplayViewRenderer({
                     className={`${singleIconSize} object-contain`}
                   />
                   <span
-                    className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
-                      tvLayout || compact ? 'text-xs sm:text-sm' : focusLayout ? 'text-xl' : 'text-base'
+                    className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-slate-900 ${
+                      isVeryDenseTv
+                        ? 'text-[11px] sm:text-xs'
+                        : isDenseTv
+                          ? 'text-xs'
+                          : tvLayout || compact
+                            ? 'text-xs sm:text-sm'
+                            : focusLayout
+                              ? 'text-xl'
+                              : 'text-base'
                     }`}
                   >
                     {symLabel(symRef)}
@@ -328,23 +414,43 @@ export function DisplayViewRenderer({
         )}
 
         {card.label && (
-          <div className={`font-extrabold text-slate-900 ${focusLayout ? 'text-xl' : 'text-base'}`}>
+          <div
+            className={`max-w-full min-w-0 break-words [overflow-wrap:anywhere] font-extrabold text-slate-900 ${
+              isVeryDenseTv
+                ? 'text-xs'
+                : isDenseTv
+                  ? 'text-sm'
+                  : focusLayout
+                    ? 'text-xl'
+                    : 'text-base'
+            }`}
+          >
             {card.label}
           </div>
         )}
 
         {/* Row 3: Clients (with optional appointments directly underneath) */}
         {card.clients.length > 0 && (
-          <div className="flex flex-wrap items-start justify-center gap-2">
+          <div
+            className={`flex max-w-full min-w-0 flex-wrap items-start justify-center ${
+              isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+            }`}
+          >
             {card.clients.map(({ person, embeddedAppointments }) => (
-              <div key={person.id} className="flex flex-col items-center gap-1.5">
+              <div
+                key={person.id}
+                className="flex max-w-full min-w-0 flex-col items-center gap-1.5 [&>*]:max-w-full"
+              >
                 <PersonAvatar person={person} size={avatarSize} />
                 {embeddedAppointments.map((appt) => {
                   const apptFirstSym = appt.symbols[0];
                   const apptLabel =
                     appt.label || (apptFirstSym ? symLabel(apptFirstSym) : '');
                   return (
-                    <div key={appt.id} className="flex flex-col items-center gap-0.5">
+                    <div
+                      key={appt.id}
+                      className="flex max-w-full min-w-0 flex-col items-center gap-0.5"
+                    >
                       <div
                         className={`flex flex-col items-center rounded-2xl border-2 border-amber-400 bg-amber-50 p-1.5 text-center shadow-2xs ${apptTileWidth}`}
                       >
@@ -356,7 +462,7 @@ export function DisplayViewRenderer({
                           />
                         )}
                         {apptLabel && (
-                          <span className="mt-1 w-full break-words leading-tight text-[11px] font-extrabold text-amber-950">
+                          <span className="mt-1 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight text-[11px] font-extrabold text-amber-950">
                             {apptLabel}
                           </span>
                         )}
@@ -373,6 +479,55 @@ export function DisplayViewRenderer({
               </div>
             ))}
           </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderCardCollection = (
+    cardsToRender: ProjectedCard[],
+    options: {
+      compact?: boolean;
+      tvLayout?: boolean;
+      focusLayout?: boolean;
+    } = {}
+  ) => {
+    if (options.tvLayout) {
+      return (
+        <div
+          className={`flex flex-nowrap items-start min-w-0 max-w-full ${
+            cardsToRender.length >= 6 ? 'gap-2' : 'gap-3'
+          }`}
+        >
+          {cardsToRender.map((card) =>
+            renderActivityOrAppointmentCard(card, {
+              ...options,
+              singleCard: cardsToRender.length === 1,
+              cardCount: cardsToRender.length,
+            })
+          )}
+        </div>
+      );
+    }
+
+    const minColPx = options.compact ? 185 : 220;
+
+    return (
+      <div
+        className="grid min-w-0 items-start gap-3 sm:gap-4"
+        style={{
+          gridTemplateColumns:
+            cardsToRender.length === 1
+              ? 'minmax(0, 1fr)'
+              : `repeat(${cardsToRender.length}, minmax(${minColPx}px, 1fr))`,
+        }}
+      >
+        {cardsToRender.map((card) =>
+          renderActivityOrAppointmentCard(card, {
+            ...options,
+            singleCard: cardsToRender.length === 1,
+            cardCount: cardsToRender.length,
+          })
         )}
       </div>
     );
@@ -466,26 +621,12 @@ export function DisplayViewRenderer({
           )}
         </div>
 
-        {extraApptCards.length > 0 && (
-          <div
-            className="grid items-start gap-3 sm:gap-4"
-            style={{
-              gridTemplateColumns:
-                extraApptCards.length === 1
-                  ? 'minmax(0, 1fr)'
-                  : `repeat(${extraApptCards.length}, minmax(${isSlim ? 185 : 220}px, 1fr))`,
-            }}
-          >
-            {extraApptCards.map((c) =>
-              renderActivityOrAppointmentCard(c, {
-                compact,
-                tvLayout,
-                focusLayout,
-                singleCard: extraApptCards.length === 1,
-              })
-            )}
-          </div>
-        )}
+        {extraApptCards.length > 0 &&
+          renderCardCollection(extraApptCards, {
+            compact,
+            tvLayout,
+            focusLayout,
+          })}
       </div>
     );
   };
@@ -494,7 +635,11 @@ export function DisplayViewRenderer({
    * Renders nested sub-steps replacing the parent slot's primary symbol card completely.
    * For meal slots, daily food icons attach onto the eating step (or beside the strip).
    */
-  const renderSubStepsStrip = (projSlot: ProjectedSlot, focusLayout = false) => {
+  const renderSubStepsStrip = (
+    projSlot: ProjectedSlot,
+    focusLayout = false,
+    tvLayout = false
+  ) => {
     const subSteps = projSlot.subSteps ?? [];
     const foodRefs: ProjectedSymbol[] =
       projSlot.slot.slotType === 'meal'
@@ -504,7 +649,7 @@ export function DisplayViewRenderer({
     const anyAttachStep = subSteps.some((s) => s.attachDailyFood);
 
     return (
-      <div className="space-y-4">
+      <div className="min-w-0 max-w-full space-y-4">
         <div
           className={`flex flex-wrap items-stretch gap-3 ${
             focusLayout ? 'justify-center gap-4' : ''
@@ -612,25 +757,12 @@ export function DisplayViewRenderer({
           )}
         </div>
 
-        {extraApptCards.length > 0 && (
-          <div
-            className="grid items-start gap-3 sm:gap-4"
-            style={{
-              gridTemplateColumns:
-                extraApptCards.length === 1
-                  ? 'minmax(0, 1fr)'
-                  : `repeat(${extraApptCards.length}, minmax(${focusLayout ? 220 : 185}px, 1fr))`,
-            }}
-          >
-            {extraApptCards.map((c) =>
-              renderActivityOrAppointmentCard(c, {
-                compact: !focusLayout,
-                focusLayout,
-                singleCard: extraApptCards.length === 1,
-              })
-            )}
-          </div>
-        )}
+        {extraApptCards.length > 0 &&
+          renderCardCollection(extraApptCards, {
+            compact: !focusLayout,
+            tvLayout,
+            focusLayout,
+          })}
       </div>
     );
   };
@@ -730,7 +862,11 @@ export function DisplayViewRenderer({
     }
 
     if ((subSteps?.length ?? 0) > 0) {
-      return renderSubStepsStrip(projSlot, Boolean(options.focusLayout));
+      return renderSubStepsStrip(
+        projSlot,
+        Boolean(options.focusLayout),
+        Boolean(options.tvLayout)
+      );
     }
 
     if (cards.length === 0) {
@@ -756,35 +892,23 @@ export function DisplayViewRenderer({
 
     if (isSinglePersonlessCard) {
       return (
-        <div className={options.focusLayout ? 'flex justify-center' : 'flex justify-start'}>
+        <div
+          className={
+            options.focusLayout
+              ? 'flex min-w-0 max-w-full justify-center'
+              : 'flex min-w-0 max-w-full justify-start'
+          }
+        >
           {renderActivityOrAppointmentCard(cards[0], {
             ...options,
             singleCard: true,
+            cardCount: 1,
           })}
         </div>
       );
     }
 
-    const minColPx = options.tvLayout || options.compact ? 185 : 220;
-
-    return (
-      <div
-        className="grid items-start gap-3 sm:gap-4"
-        style={{
-          gridTemplateColumns:
-            cards.length === 1
-              ? 'minmax(0, 1fr)'
-              : `repeat(${cards.length}, minmax(${minColPx}px, 1fr))`,
-        }}
-      >
-        {cards.map((card) =>
-          renderActivityOrAppointmentCard(card, {
-            ...options,
-            singleCard: cards.length === 1,
-          })
-        )}
-      </div>
-    );
+    return renderCardCollection(cards, options);
   };
 
   const targetClientHeaderPerson =
@@ -1126,14 +1250,14 @@ export function DisplayViewRenderer({
             return (
               <section
                 key={`${kind}-${projSlot.slot.id}`}
-                className={`flex flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
+                className={`flex min-w-0 flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
                   isNow
                     ? `${weekdayTheme.border} ring-4 ring-amber-300 shadow-lg`
                     : 'border-slate-300 shadow-xs'
                 }`}
               >
-                <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-3">
+                <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
                     {projSlot.slot.startTime && (
                       <span
                         className={`rounded-2xl bg-slate-900 px-3.5 py-1.5 font-black text-white tabular-nums ${
@@ -1162,7 +1286,7 @@ export function DisplayViewRenderer({
                   </span>
                 </div>
 
-                <div className={sizeClass === 'shrink-0' ? '' : 'flex-1'}>
+                <div className={sizeClass === 'shrink-0' ? 'min-w-0' : 'min-w-0 flex-1'}>
                   {renderSlotContent(projSlot, {
                     compact: !isNow,
                     tvLayout: true,
@@ -1176,13 +1300,13 @@ export function DisplayViewRenderer({
             <div
               className={
                 planInfoSlots.length > 0
-                  ? 'grid h-full gap-5 md:grid-cols-[minmax(0,1fr)_260px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]'
-                  : 'flex h-full flex-col'
+                  ? 'grid h-full w-full min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_260px] lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]'
+                  : 'flex h-full w-full min-w-0 flex-col'
               }
             >
-              <div className="flex h-full min-h-0 flex-col gap-4">
+              <div className="flex h-full min-h-0 min-w-0 flex-col gap-4">
                 {tvWindow.calloutAppointments.length > 0 && (
-                  <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
+                  <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 shadow-2xs">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-200 px-3 py-1 text-xs font-black text-amber-950 uppercase">
                       <CalendarClock className="h-3.5 w-3.5" />
                       <span>{dt('betweenAppointmentCallout')}</span>
@@ -1237,7 +1361,7 @@ export function DisplayViewRenderer({
                     </p>
                   </div>
                 ) : (
-                  <div className="flex min-h-0 flex-1 flex-col gap-4">
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
                     {tvWindow.primarySlot &&
                       tvWindow.primaryKind &&
                       renderTvChronologyPanel(
@@ -1257,7 +1381,7 @@ export function DisplayViewRenderer({
               </div>
 
               {planInfoSlots.length > 0 && (
-                <aside className="flex flex-col gap-4">
+                <aside className="flex min-w-0 flex-col gap-4">
                   {planInfoSlots.map((slot) => renderPlanInfoSlot(slot, true))}
                 </aside>
               )}
@@ -1563,11 +1687,11 @@ export function DisplayViewRenderer({
               <div
                 className={
                   planInfoSlots.length > 0
-                    ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]'
-                    : ''
+                    ? 'grid w-full min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]'
+                    : 'min-w-0'
                 }
               >
-                <div className="space-y-6">
+                <div className="min-w-0 space-y-6">
                   {timelineItems.map((item) => {
                     if (item.kind === 'between_appointment') {
                       const appt = item.appointment;
@@ -1618,7 +1742,7 @@ export function DisplayViewRenderer({
                     return (
                       <section
                         key={slot.id}
-                        className={`rounded-3xl border-4 bg-white p-6 transition ${
+                        className={`min-w-0 rounded-3xl border-4 bg-white p-6 transition ${
                           timeState === 'now'
                             ? `${weekdayTheme.border} ring-4 ring-amber-300 shadow-lg`
                             : timeState === 'past'
@@ -1646,7 +1770,9 @@ export function DisplayViewRenderer({
                           )}
                         </div>
 
-                        {renderSlotContent(item.slot)}
+                        {renderSlotContent(item.slot, {
+                          tvLayout: payload.view.viewType === 'group_overview',
+                        })}
                       </section>
                     );
                   })}
