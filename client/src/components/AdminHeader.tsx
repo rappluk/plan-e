@@ -1,6 +1,7 @@
-import { ArrowLeft, Languages } from 'lucide-react';
+import { ArrowLeft, Download, Languages } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { usePwaInstallPrompt } from '../hooks/usePwaInstallPrompt';
 
 interface AdminHeaderProps {
   title?: string;
@@ -11,6 +12,7 @@ interface AdminHeaderProps {
 
 export function AdminHeader({ title, subtitle, backTo, backLabel }: AdminHeaderProps) {
   const { t, i18n } = useTranslation();
+  const { canInstall, promptInstall } = usePwaInstallPrompt();
 
   const toggleLanguage = () => {
     const next = i18n.language === 'de' ? 'en' : 'de';
@@ -62,14 +64,26 @@ export function AdminHeader({ title, subtitle, backTo, backLabel }: AdminHeaderP
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleLanguage}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-        >
-          <Languages className="h-4 w-4" />
-          <span>{i18n.language.toUpperCase()}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {canInstall && (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-teal-200 bg-teal-50 px-3.5 py-2 text-sm font-bold text-teal-800 hover:bg-teal-100"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">{t('pwa.installApp')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <Languages className="h-4 w-4" />
+            <span>{i18n.language.toUpperCase()}</span>
+          </button>
+        </div>
       </div>
     </header>
   );

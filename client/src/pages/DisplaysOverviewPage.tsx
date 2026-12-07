@@ -24,6 +24,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Smartphone,
   Trash2,
   User,
   X,
@@ -32,6 +33,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { AdminHeader } from '../components/AdminHeader';
+import { AppInstallGuideModal } from '../components/AppInstallGuideModal';
 import {
   createDisplay,
   deleteDisplay,
@@ -74,6 +76,7 @@ export function DisplaysOverviewPage() {
     Record<string, string>
   >({});
   const [expandedOverrides, setExpandedOverrides] = useState<Set<string>>(new Set());
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const load = useCallback(async () => {
     const boot = await fetchBootstrap();
@@ -231,7 +234,15 @@ export function DisplaysOverviewPage() {
       />
 
       <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        <div className="flex justify-end">
+        <div className="flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setShowInstallGuide(true)}
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-bold text-teal-800 shadow-xs hover:bg-teal-100"
+          >
+            <Smartphone className="h-4 w-4" />
+            <span>{t('pwa.openGuideBtn')}</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowCreate((prev) => !prev)}
@@ -895,6 +906,11 @@ export function DisplaysOverviewPage() {
           })}
         </div>
       </main>
+
+      <AppInstallGuideModal
+        open={showInstallGuide}
+        onClose={() => setShowInstallGuide(false)}
+      />
     </div>
   );
 }
