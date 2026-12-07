@@ -10,22 +10,23 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Prevent pinch-zoom and trackpad Ctrl+wheel zoom across iPadOS Safari, Android, and desktop
+// Prevent pinch-zoom and trackpad Ctrl+wheel zoom without interfering with iPadOS keyboard focus
+function isEditableTarget(node: EventTarget | Element | null): boolean {
+  if (!(node instanceof Element)) return false;
+  const tag = node.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return node instanceof HTMLElement && node.isContentEditable;
+}
+
 const preventZoomGesture: EventListener = (event) => {
+  if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) {
+    return;
+  }
   event.preventDefault();
 };
 document.addEventListener('gesturestart', preventZoomGesture, { passive: false });
 document.addEventListener('gesturechange', preventZoomGesture, { passive: false });
 document.addEventListener('gestureend', preventZoomGesture, { passive: false });
-document.addEventListener(
-  'touchmove',
-  (event) => {
-    if (event.touches.length > 1) {
-      event.preventDefault();
-    }
-  },
-  { passive: false }
-);
 window.addEventListener(
   'wheel',
   (event) => {

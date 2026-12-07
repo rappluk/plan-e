@@ -36,7 +36,7 @@ export function AppInstallGuideModal({ open, onClose }: AppInstallGuideModalProp
       aria-modal="true"
       aria-labelledby="app-install-guide-title"
     >
-      <div className="flex max-h-[90dvh] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xl">
+      <div className="flex max-h-[90%] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4">
           <div className="flex items-center gap-3">

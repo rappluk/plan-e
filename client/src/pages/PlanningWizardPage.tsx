@@ -1430,7 +1430,7 @@ function SpecialAppointmentModal({
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="flex max-h-[90dvh] w-[90vw] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+        className="flex max-h-[90%] w-[90vw] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
           <h2
@@ -2429,7 +2429,7 @@ function AdjacentPeopleModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
     >
-      <div className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+      <div className="flex max-h-[90%] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
           <h3 className="text-lg font-black text-slate-900">
             {t(isStaff ? 'wizard.adjacentModalStaffTitle' : 'wizard.adjacentModalClientTitle')}
@@ -5690,7 +5690,7 @@ export function PlanningWizardPage() {
               }}
               className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
             >
-              <div className="max-h-[90dvh] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+              <div className="max-h-[90%] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center">
                   <div className="mb-4 flex items-center justify-center gap-4">
                     <PersonAvatar person={client} size="md" />
@@ -5839,7 +5839,7 @@ export function PlanningWizardPage() {
             }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
           >
-            <div className="max-h-[90dvh] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="max-h-[90%] w-[90vw] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
               <div className="flex flex-col items-center text-center">
                 <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
                   <Home className="h-8 w-8" />
