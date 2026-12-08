@@ -346,6 +346,7 @@ function DraggableAssignedPerson({
   cardId,
   person,
   onRemove,
+  removeIcon,
   extraBadges,
   cornerBubble,
   frameTone = 'default',
@@ -354,6 +355,7 @@ function DraggableAssignedPerson({
   cardId: string;
   person: Person;
   onRemove: () => void;
+  removeIcon?: 'x' | 'trash';
   extraBadges?: ReactNode;
   cornerBubble?: ReactNode;
   frameTone?: 'default' | 'teal';
@@ -378,6 +380,7 @@ function DraggableAssignedPerson({
         person={person}
         size="sm"
         onRemove={onRemove}
+        removeIcon={removeIcon}
         frameTone={frameTone}
       />
       {cornerBubble}
@@ -480,6 +483,7 @@ function RoleDropZone({
   availablePeople,
   extraAvailablePeople = [],
   grow = false,
+  removeIcon,
   onRemovePerson,
   onQuickAssign,
   onQuickEnableAndAssign,
@@ -497,6 +501,7 @@ function RoleDropZone({
   availablePeople: Person[];
   extraAvailablePeople?: Person[];
   grow?: boolean;
+  removeIcon?: 'x' | 'trash';
   onRemovePerson: (personId: string) => void;
   onQuickAssign: (personId: string) => void;
   onQuickEnableAndAssign?: (person: Person) => void;
@@ -669,6 +674,7 @@ function RoleDropZone({
             cardId={cardId}
             person={person}
             onRemove={() => onRemovePerson(person.id)}
+            removeIcon={removeIcon}
             extraBadges={renderPersonBadges?.(person)}
             cornerBubble={renderPersonCornerBubble?.(person)}
             frameTone={getPersonFrameTone?.(person)}
@@ -993,6 +999,7 @@ function AssociationCardEditor({
   activeDragSourceCardId,
   activeSymbolDrag,
   canRemove,
+  isExiting = false,
   onPickSymbol,
   onPickAlternative,
   onClearAlternative,
@@ -1017,6 +1024,7 @@ function AssociationCardEditor({
   activeDragSourceCardId: string | null;
   activeSymbolDrag: ActiveSymbolDragItem | null;
   canRemove: boolean;
+  isExiting?: boolean;
   onPickSymbol: () => void;
   onPickAlternative: () => void;
   onClearAlternative: () => void;
@@ -1032,6 +1040,7 @@ function AssociationCardEditor({
 
   const { isOver, setNodeRef } = useDroppable({
     id: `drop-card:${slotId}:${card.id}`,
+    disabled: isExiting,
     data: { kind: 'card', slotId, cardId: card.id } satisfies WizardDropData,
   });
 
@@ -1159,6 +1168,7 @@ function AssociationCardEditor({
           assignedPeople={assignedStaff}
           availablePeople={availableStaff}
           extraAvailablePeople={extraStaff}
+          removeIcon="trash"
           onRemovePerson={(pid) =>
             onUpdateCard({
               ...card,
@@ -3277,20 +3287,20 @@ function HorizontalGroupsTrack({
           <button
             type="button"
             aria-label={t('wizard.scrollGroupsLeft')}
-            onClick={() => trackRef.current?.scrollBy({ left: -310, behavior: 'smooth' })}
-            className="absolute top-1/2 -left-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 sm:-left-4"
+            onClick={() => trackRef.current?.scrollBy({ left: -340, behavior: 'smooth' })}
+            className="absolute top-1/2 -left-3 z-10 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg ring-1 ring-slate-900/15 transition hover:bg-blue-700 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:-left-4"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-6 w-6 stroke-[2.75]" />
           </button>
         )}
         {hasOverflow && canScrollRight && (
           <button
             type="button"
             aria-label={t('wizard.scrollGroupsRight')}
-            onClick={() => trackRef.current?.scrollBy({ left: 310, behavior: 'smooth' })}
-            className="absolute top-1/2 right-1 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-slate-700 shadow-md transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700"
+            onClick={() => trackRef.current?.scrollBy({ left: 340, behavior: 'smooth' })}
+            className="absolute top-1/2 right-1 z-10 inline-flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg ring-1 ring-slate-900/15 transition hover:bg-blue-700 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="h-6 w-6 stroke-[2.75]" />
           </button>
         )}
 
@@ -3819,7 +3829,55 @@ export function PlanningWizardPage() {
     slot: TemplateSlot;
     card: AssociationCard;
   } | null>(null);
+  const [exitingCardIds, setExitingCardIds] = useState<Set<string>>(() => new Set());
+  const exitTimersRef = useRef<Map<string, number>>(new Map());
   const prefilledStaffByCardIdRef = useRef<Map<string, string[]>>(new Map());
+
+  useEffect(() => {
+    const timers = exitTimersRef.current;
+    return () => {
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const scheduleCardExit = useCallback((slotId: string, cardId: string) => {
+    if (exitTimersRef.current.has(cardId)) return;
+    setExitingCardIds((prev) => {
+      if (prev.has(cardId)) return prev;
+      const next = new Set(prev);
+      next.add(cardId);
+      return next;
+    });
+    const timerId = window.setTimeout(() => {
+      exitTimersRef.current.delete(cardId);
+      setSlotEntries((prev) => ({
+        ...prev,
+        [slotId]: (prev[slotId] ?? []).filter((c) => c.id !== cardId),
+      }));
+      setExitingCardIds((prev) => {
+        if (!prev.has(cardId)) return prev;
+        const next = new Set(prev);
+        next.delete(cardId);
+        return next;
+      });
+    }, 240);
+    exitTimersRef.current.set(cardId, timerId);
+  }, []);
+
+  const stripExitingCards = useCallback(
+    (entries: Record<string, AssociationCard[]>): Record<string, AssociationCard[]> => {
+      if (exitingCardIds.size === 0) return entries;
+      const next: Record<string, AssociationCard[]> = {};
+      for (const [slotId, cards] of Object.entries(entries)) {
+        next[slotId] = cards.filter((c) => !exitingCardIds.has(c.id));
+      }
+      return next;
+    },
+    [exitingCardIds]
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -4574,6 +4632,67 @@ export function PlanningWizardPage() {
       return;
     }
 
+    const commitPersonCardTransition = (
+      slotId: string,
+      sourceCardId: string | undefined,
+      movedPerson: Person,
+      computeNext: (prevCards: AssociationCard[]) => AssociationCard[]
+    ) => {
+      const currentCards = slotEntries[slotId] ?? [];
+      const activeCards =
+        exitingCardIds.size > 0
+          ? currentCards.filter((c) => !exitingCardIds.has(c.id))
+          : currentCards;
+      const nextActiveCards = computeNext(activeCards);
+      const sourceIdx = sourceCardId
+        ? activeCards.findIndex((c) => c.id === sourceCardId)
+        : -1;
+      const sourceVanished =
+        Boolean(sourceCardId) &&
+        sourceIdx !== -1 &&
+        !nextActiveCards.some((c) => c.id === sourceCardId);
+
+      if (sourceVanished && sourceCardId) {
+        const key = movedPerson.role === 'staff' ? 'staffIds' : 'clientIds';
+        const emptiedSource: AssociationCard = {
+          ...activeCards[sourceIdx],
+          [key]: activeCards[sourceIdx][key].filter((id) => id !== movedPerson.id),
+        };
+        const nextWithPlaceholder = [
+          ...nextActiveCards.slice(0, sourceIdx),
+          emptiedSource,
+          ...nextActiveCards.slice(sourceIdx),
+        ];
+        setSlotEntries((prev) => {
+          const stillExiting = (prev[slotId] ?? []).filter(
+            (c) => exitingCardIds.has(c.id) && c.id !== sourceCardId
+          );
+          return {
+            ...prev,
+            [slotId]: [...nextWithPlaceholder, ...stillExiting],
+          };
+        });
+        scheduleCardExit(slotId, sourceCardId);
+        return;
+      }
+
+      setSlotEntries((prev) => {
+        const prevCards = prev[slotId] ?? [];
+        const stillExiting =
+          exitingCardIds.size > 0
+            ? prevCards.filter((c) => exitingCardIds.has(c.id))
+            : [];
+        const prevActive =
+          exitingCardIds.size > 0
+            ? prevCards.filter((c) => !exitingCardIds.has(c.id))
+            : prevCards;
+        return {
+          ...prev,
+          [slotId]: [...computeNext(prevActive), ...stillExiting],
+        };
+      });
+    };
+
     const isTrashDrop =
       event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash';
     const isClientReturnToPoolDrop =
@@ -4597,16 +4716,19 @@ export function PlanningWizardPage() {
           ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
           : prev
       );
-      setSlotEntries((prev) => ({
-        ...prev,
-        [targetSlot.id]: removePersonFromCardInSlot(
-          targetSlot,
-          prev[targetSlot.id] ?? [],
-          activeData.sourceCardId!,
-          person.id,
-          person.role
-        ),
-      }));
+      commitPersonCardTransition(
+        targetSlot.id,
+        activeData.sourceCardId,
+        person,
+        (prevCards) =>
+          removePersonFromCardInSlot(
+            targetSlot,
+            prevCards,
+            activeData.sourceCardId!,
+            person.id,
+            person.role
+          )
+      );
       return;
     }
 
@@ -4632,23 +4754,28 @@ export function PlanningWizardPage() {
           ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
           : prev
       );
-      setSlotEntries((prev) => ({
-        ...prev,
-        [targetSlot.id]: assignPersonToNewCardInSlot(
-          targetSlot,
-          prev[targetSlot.id] ?? [],
-          person.id,
-          person.role,
-          makeCardId,
-          activeData?.sourceCardId
-        ),
-      }));
+      commitPersonCardTransition(
+        targetSlot.id,
+        activeData?.sourceCardId,
+        person,
+        (prevCards) =>
+          assignPersonToNewCardInSlot(
+            targetSlot,
+            prevCards,
+            person.id,
+            person.role,
+            makeCardId,
+            activeData?.sourceCardId
+          )
+      );
       setScrollToEndSignal((n) => n + 1);
       return;
     }
 
     const currentCards = slotEntries[targetSlot.id] ?? [];
-    const targetCard = currentCards.find((c) => c.id === dropData.cardId);
+    const targetCard = currentCards.find(
+      (c) => c.id === dropData.cardId && !exitingCardIds.has(c.id)
+    );
     const personKey = person.role === 'staff' ? 'staffIds' : 'clientIds';
     const isSameCard = Boolean(
       activeData?.sourceCardId && activeData.sourceCardId === dropData.cardId
@@ -4669,31 +4796,27 @@ export function PlanningWizardPage() {
         : prev
     );
 
-    setSlotEntries((prev) => {
-      const slotCards = prev[targetSlot.id] ?? [];
-      if (person.role === 'staff') {
-        return {
-          ...prev,
-          [targetSlot.id]: assignStaffToCardInSlot(
-            targetSlot,
-            slotCards,
-            dropData.cardId,
-            person.id,
-            activeData?.sourceCardId
-          ),
-        };
-      }
-      return {
-        ...prev,
-        [targetSlot.id]: assignClientToCardInSlot(
-          targetSlot,
-          slotCards,
-          dropData.cardId,
-          person.id,
-          activeData?.sourceCardId
-        ),
-      };
-    });
+    commitPersonCardTransition(
+      targetSlot.id,
+      activeData?.sourceCardId,
+      person,
+      (slotCards) =>
+        person.role === 'staff'
+          ? assignStaffToCardInSlot(
+              targetSlot,
+              slotCards,
+              dropData.cardId,
+              person.id,
+              activeData?.sourceCardId
+            )
+          : assignClientToCardInSlot(
+              targetSlot,
+              slotCards,
+              dropData.cardId,
+              person.id,
+              activeData?.sourceCardId
+            )
+    );
   };
 
   const updateCard = (slotId: string, nextCard: AssociationCard) => {
@@ -4773,10 +4896,7 @@ export function PlanningWizardPage() {
   };
 
   const removeCardFromSlot = (slotId: string, cardId: string) => {
-    setSlotEntries((prev) => ({
-      ...prev,
-      [slotId]: (prev[slotId] ?? []).filter((c) => c.id !== cardId),
-    }));
+    scheduleCardExit(slotId, cardId);
   };
 
   const isCardModifiedFromInitial = (slot: TemplateSlot, card: AssociationCard): boolean => {
@@ -4823,16 +4943,17 @@ export function PlanningWizardPage() {
           nextStatus === 'published'
             ? cleanSpecialAppointmentsForPublish(specialAppointments, presentClientIds)
             : specialAppointments;
+        const activeEntries = stripExitingCards(slotEntries);
         const entriesToSave =
           nextStatus === 'published'
             ? cleanSlotEntriesForPublish(
                 activeTemplate,
-                slotEntries,
+                activeEntries,
                 presentStaffIds,
                 presentClientIds,
                 apptsToSave
               )
-            : slotEntries;
+            : activeEntries;
 
         const savedPlan = await saveDailyPlan(targetDate, {
           status: nextStatus,
@@ -4850,7 +4971,7 @@ export function PlanningWizardPage() {
             templateId: activeTemplate.id,
             presentClientIds,
             presentStaffIds,
-            slotEntries,
+            slotEntries: activeEntries,
             specialAppointments,
             slotSubStepOverrides,
           })
@@ -4901,16 +5022,17 @@ export function PlanningWizardPage() {
         saveStatus === 'published'
           ? cleanSpecialAppointmentsForPublish(specialAppointments, presentClientIds)
           : specialAppointments;
+      const activeEntries = stripExitingCards(slotEntries);
       const entriesToSave =
         saveStatus === 'published'
           ? cleanSlotEntriesForPublish(
               activeTemplate,
-              slotEntries,
+              activeEntries,
               presentStaffIds,
               presentClientIds,
               apptsToSave
             )
-          : slotEntries;
+          : activeEntries;
 
       await saveDailyPlan(targetDate, {
         status: saveStatus,
@@ -4938,7 +5060,7 @@ export function PlanningWizardPage() {
       );
       const cleanedEntries = cleanSlotEntriesForPublish(
         activeTemplate,
-        slotEntries,
+        stripExitingCards(slotEntries),
         presentStaffIds,
         presentClientIds,
         cleanedAppointments
@@ -5789,81 +5911,102 @@ export function PlanningWizardPage() {
                     />
                   }
                 >
-                  {cards.map((card) => (
-                    <div
-                      key={card.id}
-                      className="min-w-[292px] max-w-[380px] shrink-0"
-                    >
-                      <AssociationCardEditor
-                        slotId={slot.id}
-                        card={card}
-                        supportsAlternative={slot.slotType === 'activity_group_alt'}
-                        symbolsById={symbolsById}
-                        presentStaff={presentStaff}
-                        presentClients={slotPresentClients}
-                        extraStaff={extraStaffForPopover}
-                        extraClients={extraClientsForPopover}
-                        partialAppointmentsByClientId={partialAppointmentsByClientId}
-                        activeDragRole={activeDrag?.person.role ?? null}
-                        activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
-                        activeSymbolDrag={activeSymbolDrag}
-                        canRemove={cards.length > 1}
-                        onPickSymbol={() =>
-                          setPickerTarget({
-                            mode: 'assoc_primary',
-                            slotId: slot.id,
-                            cardId: card.id,
-                          })
-                        }
-                        onPickAlternative={() =>
-                          setPickerTarget({
-                            mode: 'assoc_alternative',
-                            slotId: slot.id,
-                            cardId: card.id,
-                          })
-                        }
-                        onClearAlternative={() =>
-                          updateCard(
-                            slot.id,
-                            setCardSymbolByRole(card, 'alternative', null)
-                          )
-                        }
-                        onAssignStaff={(staffId) => {
-                          setSlotEntries((prev) => ({
-                            ...prev,
-                            [slot.id]: assignStaffToCardInSlot(
-                              slot,
-                              prev[slot.id] ?? [],
-                              card.id,
-                              staffId
-                            ),
-                          }));
-                        }}
-                        onQuickEnableAndAssignStaff={(staff) =>
-                          enableStaffAndOptionallyAssign(staff, slot, card.id)
-                        }
-                        onQuickEnableAndAssignClient={(client) =>
-                          enableClientAndOptionallyAssign(client, slot, card.id)
-                        }
-                        onOpenOneDayStaff={() =>
-                          setOneDayModalState({
-                            role: 'staff',
-                            slotId: slot.id,
-                            cardId: card.id,
-                          })
-                        }
-                        onOpenOneDayClient={() =>
-                          setOneDayModalState({
-                            role: 'client',
-                            slotId: slot.id,
-                            cardId: card.id,
-                          })
-                        }
-                        onUpdateCard={(next) => updateCard(slot.id, next)}
-                        onRemoveCard={() => requestRemoveCardFromSlot(slot, card)}
-                      />
-                    </div>
-                  ))}
+                  {cards.map((card, cardIdx) => {
+                    const isExiting = exitingCardIds.has(card.id);
+                    const activeCardCount = cards.filter(
+                      (c) => !exitingCardIds.has(c.id)
+                    ).length;
+                    const collapseGapMargin = isExiting
+                      ? cardIdx < cards.length - 1
+                        ? '-mr-3.5'
+                        : cards.length > 1
+                          ? '-ml-3.5'
+                          : ''
+                      : '';
+                    return (
+                      <div
+                        key={card.id}
+                        aria-hidden={isExiting || undefined}
+                        className={`shrink-0 transition-[width,margin,opacity,transform] duration-[240ms] ease-out ${
+                          isExiting
+                            ? `pointer-events-none w-0 overflow-hidden opacity-0 scale-95 ${collapseGapMargin}`
+                            : 'w-[326px] opacity-100 scale-100'
+                        }`}
+                      >
+                        <div className="h-full w-[326px]">
+                          <AssociationCardEditor
+                            slotId={slot.id}
+                            card={card}
+                            supportsAlternative={slot.slotType === 'activity_group_alt'}
+                            symbolsById={symbolsById}
+                            presentStaff={presentStaff}
+                            presentClients={slotPresentClients}
+                            extraStaff={extraStaffForPopover}
+                            extraClients={extraClientsForPopover}
+                            partialAppointmentsByClientId={partialAppointmentsByClientId}
+                            activeDragRole={activeDrag?.person.role ?? null}
+                            activeDragSourceCardId={activeDrag?.sourceCardId ?? null}
+                            activeSymbolDrag={activeSymbolDrag}
+                            canRemove={activeCardCount > 1}
+                            isExiting={isExiting}
+                            onPickSymbol={() =>
+                              setPickerTarget({
+                                mode: 'assoc_primary',
+                                slotId: slot.id,
+                                cardId: card.id,
+                              })
+                            }
+                            onPickAlternative={() =>
+                              setPickerTarget({
+                                mode: 'assoc_alternative',
+                                slotId: slot.id,
+                                cardId: card.id,
+                              })
+                            }
+                            onClearAlternative={() =>
+                              updateCard(
+                                slot.id,
+                                setCardSymbolByRole(card, 'alternative', null)
+                              )
+                            }
+                            onAssignStaff={(staffId) => {
+                              setSlotEntries((prev) => ({
+                                ...prev,
+                                [slot.id]: assignStaffToCardInSlot(
+                                  slot,
+                                  prev[slot.id] ?? [],
+                                  card.id,
+                                  staffId
+                                ),
+                              }));
+                            }}
+                            onQuickEnableAndAssignStaff={(staff) =>
+                              enableStaffAndOptionallyAssign(staff, slot, card.id)
+                            }
+                            onQuickEnableAndAssignClient={(client) =>
+                              enableClientAndOptionallyAssign(client, slot, card.id)
+                            }
+                            onOpenOneDayStaff={() =>
+                              setOneDayModalState({
+                                role: 'staff',
+                                slotId: slot.id,
+                                cardId: card.id,
+                              })
+                            }
+                            onOpenOneDayClient={() =>
+                              setOneDayModalState({
+                                role: 'client',
+                                slotId: slot.id,
+                                cardId: card.id,
+                              })
+                            }
+                            onUpdateCard={(next) => updateCard(slot.id, next)}
+                            onRemoveCard={() => requestRemoveCardFromSlot(slot, card)}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </HorizontalGroupsTrack>
               )}
 
@@ -6549,6 +6692,70 @@ export function PlanningWizardPage() {
                               )
                               .map((id) => clientMap.get(id))
                               .filter((p): p is Person => Boolean(p));
+
+                            const isActivitySlot = slotPrefillsStaffGroups(slot.slotType);
+
+                            if (isActivitySlot) {
+                              return (
+                                <div
+                                  key={card.id}
+                                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-start"
+                                >
+                                  {(primarySym || altSym || card.label) && (
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                      {primarySym && (
+                                        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                                          <img
+                                            src={primarySym.imageUrl}
+                                            alt={primarySym.label}
+                                            className="h-12 w-12 object-contain"
+                                          />
+                                          <span className="text-sm font-black text-slate-900">
+                                            {primarySym.label}
+                                          </span>
+                                        </div>
+                                      )}
+                                      {altSym && (
+                                        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
+                                          <img
+                                            src={altSym.imageUrl}
+                                            alt={altSym.label}
+                                            className="h-12 w-12 object-contain"
+                                          />
+                                          <span className="text-sm font-black text-amber-950">
+                                            {altSym.label}
+                                          </span>
+                                        </div>
+                                      )}
+                                      {card.label && (
+                                        <span className="text-sm font-bold text-slate-800">
+                                          {card.label}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {(staff.length > 0 || clients.length > 0) && (
+                                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                                      {staff.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2">
+                                          {staff.map((p) => (
+                                            <PersonAvatar key={p.id} person={p} size="sm" />
+                                          ))}
+                                        </div>
+                                      )}
+                                      {clients.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200 bg-sky-50/60 p-2">
+                                          {clients.map((p) => (
+                                            <PersonAvatar key={p.id} person={p} size="sm" />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            }
 
                             return (
                               <div
