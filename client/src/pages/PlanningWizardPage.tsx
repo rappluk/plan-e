@@ -114,7 +114,6 @@ import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
-import { TimeSelect5Min } from '../components/TimeSelect5Min';
 import { WizardStepInfoBar } from '../components/WizardStepInfoBar';
 import {
   autoAssignDuty,
@@ -2053,19 +2052,19 @@ function SpecialAppointmentModal({
             </div>
           </div>
 
-          {/* Row 2: Conditional Time Inputs (strict 5-minute increments across all OSes) */}
+          {/* Row 2: Conditional Time Inputs */}
           {endsDay ? (
             <div className="space-y-1">
               <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
                 {t('wizard.appointmentPointInTimeLabel')}
               </label>
-              <TimeSelect5Min
-                value={startTime}
-                onChange={setStartTime}
+              <input
+                type="time"
+                step={300}
                 required
-                accent="indigo"
-                ariaLabelPrefix={t('wizard.appointmentPointInTimeLabel')}
-                className="sm:max-w-xs"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-base font-black text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none sm:max-w-xs"
               />
             </div>
           ) : (
@@ -2074,12 +2073,13 @@ function SpecialAppointmentModal({
                 <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
                   {t('wizard.appointmentStartLabel')}
                 </label>
-                <TimeSelect5Min
-                  value={startTime}
-                  onChange={setStartTime}
+                <input
+                  type="time"
+                  step={300}
                   required
-                  accent="amber"
-                  ariaLabelPrefix={t('wizard.appointmentStartLabel')}
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-base font-black text-slate-900 tabular-nums focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
@@ -2087,14 +2087,26 @@ function SpecialAppointmentModal({
                 <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
                   {t('wizard.appointmentEndLabel')}
                 </label>
-                <TimeSelect5Min
-                  value={endTime}
-                  onChange={setEndTime}
-                  allowEmpty
-                  accent="amber"
-                  ariaLabelPrefix={t('wizard.appointmentEndLabel')}
-                  clearLabel={t('wizard.appointmentClearEnd')}
-                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="time"
+                    step={300}
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-base font-black text-slate-900 tabular-nums focus:border-amber-500 focus:outline-none"
+                  />
+                  {endTime && (
+                    <button
+                      type="button"
+                      onClick={() => setEndTime('')}
+                      title={t('wizard.appointmentClearEnd')}
+                      aria-label={t('wizard.appointmentClearEnd')}
+                      className="shrink-0 rounded-xl border-2 border-slate-200 px-2.5 py-2.5 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {[
                     { label: '+15 Min.', mins: 15 },
@@ -2710,14 +2722,14 @@ function OneDayPersonModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || busy) return;
-    if (!isStaff && expiryDate && expiryDate < targetDate) return;
+    if (expiryDate && expiryDate < targetDate) return;
     setBusy(true);
     try {
       let created = await createPerson({
         name: name.trim(),
         role,
         validForDate: targetDate,
-        ...(isStaff ? {} : { validUntilDate: expiryDate || null }),
+        validUntilDate: expiryDate || null,
       });
       if (photoFile) {
         created = await uploadPersonPhoto(created.id, photoFile);
@@ -2768,38 +2780,36 @@ function OneDayPersonModal({
           className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
         />
 
-        {!isStaff && (
-          <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="one-day-guest-expiry"
-                className="text-xs font-extrabold tracking-wider text-slate-700 uppercase"
+        <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="one-day-guest-expiry"
+              className="text-xs font-extrabold tracking-wider text-slate-700 uppercase"
+            >
+              {t('wizard.oneDayGuestExpiryLabel')}
+            </label>
+            {expiryDate && (
+              <button
+                type="button"
+                onClick={() => setExpiryDate('')}
+                className="text-xs font-bold text-slate-500 hover:text-rose-600"
               >
-                {t('wizard.oneDayGuestExpiryLabel')}
-              </label>
-              {expiryDate && (
-                <button
-                  type="button"
-                  onClick={() => setExpiryDate('')}
-                  className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                >
-                  {t('wizard.oneDayGuestExpiryClear')}
-                </button>
-              )}
-            </div>
-            <input
-              id="one-day-guest-expiry"
-              type="date"
-              min={targetDate}
-              value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
-            />
-            <p className="text-xs font-medium leading-relaxed text-slate-600">
-              {t('wizard.oneDayGuestExpiryHint')}
-            </p>
+                {t('wizard.oneDayGuestExpiryClear')}
+              </button>
+            )}
           </div>
-        )}
+          <input
+            id="one-day-guest-expiry"
+            type="date"
+            min={targetDate}
+            value={expiryDate}
+            onChange={(e) => setExpiryDate(e.target.value)}
+            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
+          />
+          <p className="text-xs font-medium leading-relaxed text-slate-600">
+            {t('wizard.oneDayGuestExpiryHint')}
+          </p>
+        </div>
 
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
           {photoPreview ? (
@@ -2841,7 +2851,7 @@ function OneDayPersonModal({
             <UserPlus className="h-4 w-4" />
             <span>
               {t(
-                !isStaff && expiryDate
+                expiryDate
                   ? 'wizard.oneDayAddGuestUntilSubmit'
                   : 'wizard.oneDayAddSubmit'
               )}
@@ -2884,10 +2894,12 @@ function AttendanceUtilityIcon({
 
 function AttendancePoolLayout({
   itemCount,
+  hasMultipleRows = false,
   poolContent,
   actionCards,
 }: {
   itemCount: number;
+  hasMultipleRows?: boolean;
   poolContent: ReactNode;
   actionCards: ReactNode;
 }) {
@@ -2906,7 +2918,8 @@ function AttendancePoolLayout({
   }, []);
 
   const poolSlots = Math.max(itemCount, 1);
-  const fitsSingleRow = containerWidth >= (poolSlots + 2) * 160 + 28;
+  const fitsSingleRow =
+    !hasMultipleRows && containerWidth >= (poolSlots + 2) * 160 + 28;
   const useSideDivider = fitsSingleRow || containerWidth >= 640;
 
   return (
@@ -5462,6 +5475,9 @@ export function PlanningWizardPage() {
                     defaultPresentStaff.length,
                     systemAbsentStaff.length
                   )}
+                  hasMultipleRows={
+                    defaultPresentStaff.length > 0 && systemAbsentStaff.length > 0
+                  }
                   poolContent={
                     visibleStaff.length === 0 ? (
                       <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
@@ -5614,6 +5630,9 @@ export function PlanningWizardPage() {
                   defaultPresentClients.length,
                   systemAbsentClients.length
                 )}
+                hasMultipleRows={
+                  defaultPresentClients.length > 0 && systemAbsentClients.length > 0
+                }
                 poolContent={
                   visibleClients.length === 0 ? (
                     <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
