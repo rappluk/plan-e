@@ -48,24 +48,44 @@ export const PersonSchema = z.object({
   regularWeekdays: z.array(IsoWeekdaySchema).nullable().default(null),
   plannedAbsences: z.array(PlannedAbsenceSchema).default([]),
   validForDate: DateStringSchema.nullable().default(null),
+  validUntilDate: DateStringSchema.nullable().optional(),
   createdAt: z.string(),
 });
 export type Person = z.infer<typeof PersonSchema>;
 
-export const CreatePersonInputSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  role: PersonRoleSchema,
-  staffRoleTitle: z.string().trim().max(80).optional(),
-  clientRoom: z.string().trim().max(80).optional(),
-  colorHex: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional(),
-  presenceMode: PersonPresenceModeSchema.optional(),
-  regularWeekdays: z.array(IsoWeekdaySchema).nullable().optional(),
-  plannedAbsences: z.array(PlannedAbsenceSchema).optional(),
-  validForDate: DateStringSchema.nullable().optional(),
-});
+export const CreatePersonInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    role: PersonRoleSchema,
+    staffRoleTitle: z.string().trim().max(80).optional(),
+    clientRoom: z.string().trim().max(80).optional(),
+    colorHex: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
+    presenceMode: PersonPresenceModeSchema.optional(),
+    regularWeekdays: z.array(IsoWeekdaySchema).nullable().optional(),
+    plannedAbsences: z.array(PlannedAbsenceSchema).optional(),
+    validForDate: DateStringSchema.nullable().optional(),
+    validUntilDate: DateStringSchema.nullable().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.validUntilDate) {
+      if (!v.validForDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'validUntilDate requires validForDate to be set',
+          path: ['validUntilDate'],
+        });
+      } else if (v.validUntilDate < v.validForDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'validUntilDate must be on or after validForDate',
+          path: ['validUntilDate'],
+        });
+      }
+    }
+  });
 export type CreatePersonInput = z.infer<typeof CreatePersonInputSchema>;
 
 export const UpdatePersonInputSchema = z.object({
@@ -73,6 +93,7 @@ export const UpdatePersonInputSchema = z.object({
   presenceMode: PersonPresenceModeSchema.optional(),
   regularWeekdays: z.array(IsoWeekdaySchema).nullable().optional(),
   plannedAbsences: z.array(PlannedAbsenceSchema).optional(),
+  validUntilDate: DateStringSchema.nullable().optional(),
 });
 export type UpdatePersonInput = z.infer<typeof UpdatePersonInputSchema>;
 

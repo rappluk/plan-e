@@ -19,7 +19,7 @@ import {
   type TemplateView,
   type ViewType,
 } from '@plan-e/shared';
-import { asc, desc, eq, isNotNull, lt, and } from 'drizzle-orm';
+import { asc, desc, eq, isNotNull, and, sql } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -63,6 +63,7 @@ export function mapPersonRow(r: typeof peopleTable.$inferSelect): Person {
     regularWeekdays: parsedWeekdays && parsedWeekdays.length > 0 ? parsedWeekdays : null,
     plannedAbsences: safeJsonParse<PlannedAbsence[]>(r.plannedAbsencesJson, []),
     validForDate: r.validForDate ?? null,
+    validUntilDate: r.validUntilDate ?? null,
     createdAt: r.createdAt,
   };
 }
@@ -81,7 +82,9 @@ export function listPeople(
     .filter((r) => {
       if (options?.includeAllEphemeral) return true;
       if (options?.forDate) {
-        return !r.validForDate || r.validForDate === options.forDate;
+        if (!r.validForDate) return true;
+        const until = r.validUntilDate ?? r.validForDate;
+        return r.validForDate <= options.forDate && options.forDate <= until;
       }
       return !r.validForDate;
     })
@@ -126,7 +129,12 @@ export function purgeExpiredOneDayPeople(
   const expired = db
     .select()
     .from(peopleTable)
-    .where(and(isNotNull(peopleTable.validForDate), lt(peopleTable.validForDate, todayDate)))
+    .where(
+      and(
+        isNotNull(peopleTable.validForDate),
+        sql`COALESCE(${peopleTable.validUntilDate}, ${peopleTable.validForDate}) < ${todayDate}`
+      )
+    )
     .all();
 
   for (const row of expired) {

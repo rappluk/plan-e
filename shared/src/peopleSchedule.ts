@@ -39,11 +39,12 @@ export function isPersonDefaultPresentOnDate(
   person: Pick<
     Person,
     'presenceMode' | 'regularWeekdays' | 'plannedAbsences' | 'validForDate'
-  >,
+  > &
+    Partial<Pick<Person, 'validUntilDate'>>,
   dateStr: string
 ): boolean {
   if (person.validForDate) {
-    return person.validForDate === dateStr;
+    return isPersonVisibleOnDate(person, dateStr);
   }
   const mode = person.presenceMode ?? 'regular';
   if (mode === 'irregular' || mode === 'adjacent') {
@@ -73,10 +74,14 @@ export function isClientEligibleForDuties(
 }
 
 export function isPersonVisibleOnDate(
-  person: Pick<Person, 'validForDate'>,
+  person: Pick<Person, 'validForDate'> & Partial<Pick<Person, 'validUntilDate'>>,
   dateStr: string
 ): boolean {
-  return !person.validForDate || person.validForDate === dateStr;
+  if (!person.validForDate) return true;
+  if (person.validUntilDate) {
+    return dateStr >= person.validForDate && dateStr <= person.validUntilDate;
+  }
+  return person.validForDate === dateStr;
 }
 
 export function computeDefaultAttendanceForDate(

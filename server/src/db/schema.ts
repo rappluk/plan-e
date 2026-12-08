@@ -12,6 +12,7 @@ export const peopleTable = sqliteTable('people', {
   regularWeekdaysJson: text('regular_weekdays_json'),
   plannedAbsencesJson: text('planned_absences_json').notNull().default('[]'),
   validForDate: text('valid_for_date'),
+  validUntilDate: text('valid_until_date'),
   createdAt: text('created_at').notNull(),
 });
 

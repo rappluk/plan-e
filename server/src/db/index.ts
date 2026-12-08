@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS people (
   regular_weekdays_json TEXT,
   planned_absences_json TEXT NOT NULL DEFAULT '[]',
   valid_for_date TEXT,
+  valid_until_date TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -207,6 +208,9 @@ export function createDatabase(dbPath: string): DatabaseContext {
   }
   if (!peopleCols.includes('valid_for_date')) {
     sqlite.exec('ALTER TABLE people ADD COLUMN valid_for_date TEXT;');
+  }
+  if (!peopleCols.includes('valid_until_date')) {
+    sqlite.exec('ALTER TABLE people ADD COLUMN valid_until_date TEXT;');
   }
   // Enforce strictly reserved role colors across any pre-existing rows
   sqlite.exec(

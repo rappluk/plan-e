@@ -340,4 +340,103 @@ describe('Phase 3.6 People Redux', () => {
     expect(result.assignedClientIds).toEqual([regularClient.id]);
     expect(result.shortfall).toBe(false);
   });
+
+  it('supports optional validUntilDate on guests, filters by date range, validates bounds, and purges after expiry', async () => {
+    const { app, dbCtx, uploadsDir } = await createTestApp();
+
+    // Validation: validUntilDate without validForDate is rejected
+    const noStartRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { name: 'Ohne Start', role: 'client', validUntilDate: '2026-12-10' },
+    });
+    expect(noStartRes.statusCode).toBe(400);
+
+    // Validation: validUntilDate < validForDate is rejected
+    const badRangeRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: {
+        name: 'Ungueltig',
+        role: 'client',
+        validForDate: '2026-12-08',
+        validUntilDate: '2026-12-07',
+      },
+    });
+    expect(badRangeRes.statusCode).toBe(400);
+
+    // Create 1-day guest and multi-day guest
+    const oneDayRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: {
+        name: 'Eintages Gast',
+        role: 'client',
+        validForDate: '2026-12-08',
+      },
+    });
+    expect(oneDayRes.statusCode).toBe(201);
+    const oneDay = oneDayRes.json() as Person;
+    expect(oneDay.validUntilDate).toBeNull();
+
+    const multiRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: {
+        name: 'Mehrtages Gast',
+        role: 'client',
+        validForDate: '2026-12-08',
+        validUntilDate: '2026-12-10',
+      },
+    });
+    expect(multiRes.statusCode).toBe(201);
+    const multi = multiRes.json() as Person;
+    expect(multi.validUntilDate).toBe('2026-12-10');
+
+    // Attach dummy photo to multi-day guest to verify cleanup on purge
+    const peopleDir = path.join(uploadsDir, 'people');
+    fs.mkdirSync(peopleDir, { recursive: true });
+    const multiPhoto = path.join(peopleDir, 'multi-guest.png');
+    fs.writeFileSync(multiPhoto, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    dbCtx.sqlite
+      .prepare('UPDATE people SET photo_url = ? WHERE id = ?')
+      .run('/media/uploads/people/multi-guest.png', multi.id);
+
+    // PUT validation rejects validUntilDate < validForDate
+    const badPutRes = await app.inject({
+      method: 'PUT',
+      url: `/api/people/${multi.id}`,
+      payload: { name: 'Mehrtages Gast', validUntilDate: '2026-12-07' },
+    });
+    expect(badPutRes.statusCode).toBe(400);
+
+    // Filtering via GET /api/people?date=...
+    const getNames = async (date: string): Promise<string[]> => {
+      const res = await app.inject({ method: 'GET', url: `/api/people?date=${date}` });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as Person[]).map((p) => p.name);
+    };
+
+    expect(await getNames('2026-12-07')).not.toContain('Mehrtages Gast');
+    expect(await getNames('2026-12-08')).toEqual(
+      expect.arrayContaining(['Eintages Gast', 'Mehrtages Gast'])
+    );
+    const dec09 = await getNames('2026-12-09');
+    expect(dec09).toContain('Mehrtages Gast');
+    expect(dec09).not.toContain('Eintages Gast');
+    expect(await getNames('2026-12-10')).toContain('Mehrtages Gast');
+    expect(await getNames('2026-12-11')).not.toContain('Mehrtages Gast');
+
+    // Purge on 2026-12-09 removes 1-day guest but keeps multi-day guest
+    expect(purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, '2026-12-09')).toBe(1);
+    expect(fs.existsSync(multiPhoto)).toBe(true);
+
+    // Purge on 2026-12-10 still keeps multi-day guest
+    expect(purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, '2026-12-10')).toBe(0);
+    expect(fs.existsSync(multiPhoto)).toBe(true);
+
+    // Purge on 2026-12-11 removes multi-day guest and its photo
+    expect(purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, '2026-12-11')).toBe(1);
+    expect(fs.existsSync(multiPhoto)).toBe(false);
+  });
 });

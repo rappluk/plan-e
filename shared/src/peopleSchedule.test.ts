@@ -6,9 +6,10 @@ import {
   getIsoWeekday,
   isClientEligibleForDuties,
   isPersonDefaultPresentOnDate,
+  isPersonVisibleOnDate,
   syncRecurringAppointmentsForAttendance,
 } from './peopleSchedule.js';
-import type { Person, RecurringAppointment } from './schemas.js';
+import { CreatePersonInputSchema, type Person, type RecurringAppointment } from './schemas.js';
 
 function makePerson(overrides: Partial<Person> & { id: string; role: 'staff' | 'client' }): Person {
   return {
@@ -19,6 +20,7 @@ function makePerson(overrides: Partial<Person> & { id: string; role: 'staff' | '
     regularWeekdays: null,
     plannedAbsences: [],
     validForDate: null,
+    validUntilDate: null,
     createdAt: '2026-01-01T00:00:00Z',
     ...overrides,
   };
@@ -184,5 +186,88 @@ describe('peopleSchedule', () => {
       createCardId,
     });
     expect(restoredWithDismissal.map((c) => c.recurringAppointmentId)).toEqual(['rec-daily']);
+  });
+
+  it('supports optional validUntilDate for multi-day guests and validates date range', () => {
+    const oneDayGuest = makePerson({
+      id: 'g-1d',
+      role: 'client',
+      validForDate: '2026-12-08',
+      validUntilDate: null,
+    });
+    const multiDayGuest = makePerson({
+      id: 'g-multi',
+      role: 'client',
+      validForDate: '2026-12-08',
+      validUntilDate: '2026-12-10',
+    });
+
+    // 1-day guest only visible/present on validForDate
+    expect(isPersonVisibleOnDate(oneDayGuest, '2026-12-07')).toBe(false);
+    expect(isPersonVisibleOnDate(oneDayGuest, '2026-12-08')).toBe(true);
+    expect(isPersonVisibleOnDate(oneDayGuest, '2026-12-09')).toBe(false);
+    expect(isPersonDefaultPresentOnDate(oneDayGuest, '2026-12-08')).toBe(true);
+    expect(isPersonDefaultPresentOnDate(oneDayGuest, '2026-12-09')).toBe(false);
+
+    // Multi-day guest visible/present across [validForDate, validUntilDate]
+    expect(isPersonVisibleOnDate(multiDayGuest, '2026-12-07')).toBe(false);
+    expect(isPersonVisibleOnDate(multiDayGuest, '2026-12-08')).toBe(true);
+    expect(isPersonVisibleOnDate(multiDayGuest, '2026-12-09')).toBe(true);
+    expect(isPersonVisibleOnDate(multiDayGuest, '2026-12-10')).toBe(true);
+    expect(isPersonVisibleOnDate(multiDayGuest, '2026-12-11')).toBe(false);
+    expect(isPersonDefaultPresentOnDate(multiDayGuest, '2026-12-09')).toBe(true);
+    expect(isPersonDefaultPresentOnDate(multiDayGuest, '2026-12-11')).toBe(false);
+
+    expect(computeDefaultAttendanceForDate([oneDayGuest, multiDayGuest], '2026-12-08').presentClientIds).toEqual([
+      'g-1d',
+      'g-multi',
+    ]);
+    expect(computeDefaultAttendanceForDate([oneDayGuest, multiDayGuest], '2026-12-09').presentClientIds).toEqual([
+      'g-multi',
+    ]);
+    expect(computeDefaultAttendanceForDate([oneDayGuest, multiDayGuest], '2026-12-11').presentClientIds).toEqual([]);
+
+    expect(isClientEligibleForDuties(oneDayGuest)).toBe(false);
+    expect(isClientEligibleForDuties(multiDayGuest)).toBe(false);
+
+    // Schema validation
+    expect(
+      CreatePersonInputSchema.safeParse({
+        name: 'Gast',
+        role: 'client',
+        validForDate: '2026-12-08',
+        validUntilDate: '2026-12-10',
+      }).success
+    ).toBe(true);
+    expect(
+      CreatePersonInputSchema.safeParse({
+        name: 'Gast',
+        role: 'client',
+        validForDate: '2026-12-08',
+        validUntilDate: '2026-12-08',
+      }).success
+    ).toBe(true);
+    expect(
+      CreatePersonInputSchema.safeParse({
+        name: 'Gast',
+        role: 'client',
+        validUntilDate: null,
+      }).success
+    ).toBe(true);
+    expect(
+      CreatePersonInputSchema.safeParse({
+        name: 'Gast',
+        role: 'client',
+        validUntilDate: '2026-12-10',
+      }).success
+    ).toBe(false);
+    expect(
+      CreatePersonInputSchema.safeParse({
+        name: 'Gast',
+        role: 'client',
+        validForDate: '2026-12-08',
+        validUntilDate: '2026-12-07',
+      }).success
+    ).toBe(false);
   });
 });

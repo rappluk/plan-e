@@ -58,6 +58,7 @@ export function registerPeopleRoutes(
     }
     const role = parsed.data.role;
     const validForDate = parsed.data.validForDate ?? null;
+    const validUntilDate = parsed.data.validUntilDate ?? null;
     const presenceMode: PersonPresenceMode = validForDate
       ? 'regular'
       : parsed.data.presenceMode ?? 'regular';
@@ -80,6 +81,7 @@ export function registerPeopleRoutes(
       regularWeekdaysJson: normalizeWeekdaysJson(parsed.data.regularWeekdays),
       plannedAbsencesJson: JSON.stringify(parsed.data.plannedAbsences ?? []),
       validForDate,
+      validUntilDate,
       createdAt: new Date().toISOString(),
     };
     dbCtx.db.insert(peopleTable).values(row).run();
@@ -122,6 +124,21 @@ export function registerPeopleRoutes(
     }
     if (parsed.data.plannedAbsences !== undefined) {
       updates.plannedAbsencesJson = JSON.stringify(parsed.data.plannedAbsences);
+    }
+    if (parsed.data.validUntilDate !== undefined) {
+      if (parsed.data.validUntilDate !== null) {
+        if (!existing.validForDate) {
+          return reply.code(400).send({
+            error: 'validUntilDate is only allowed when validForDate is set',
+          });
+        }
+        if (parsed.data.validUntilDate < existing.validForDate) {
+          return reply.code(400).send({
+            error: 'validUntilDate must be on or after validForDate',
+          });
+        }
+      }
+      updates.validUntilDate = parsed.data.validUntilDate;
     }
 
     dbCtx.db
