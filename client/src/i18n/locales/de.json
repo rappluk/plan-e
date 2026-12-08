@@ -191,7 +191,22 @@
     "recurringDaily": "Täglich",
     "recurringWeekly": "Wöchentlich",
     "recurringLabelPlaceholder": "Bezeichnung (optional, z. B. Ergo)",
-    "recurringSaveBtn": "Serientermin speichern"
+    "recurringSaveBtn": "Serientermin speichern",
+    "tabCoreStaff": "Stammteam",
+    "tabCoreClients": "Stammklienten",
+    "tabAdjacent": "Nachbargruppe",
+    "tabEphemeralStaff": "Einmalig / Besuch",
+    "tabEphemeralClients": "Einmalige Gäste",
+    "noStaffCoreYet": "Noch niemand im Stammteam angelegt.",
+    "noStaffAdjacentYet": "Noch keine Mitarbeiter aus der Nachbargruppe angelegt.",
+    "noStaffEphemeralYet": "Aktuell keine einmaligen Mitarbeiter oder Besucher angelegt.",
+    "noClientsCoreYet": "Noch keine Stammklienten angelegt.",
+    "noClientsAdjacentYet": "Noch keine Klienten aus der Nachbargruppe angelegt.",
+    "noClientsEphemeralYet": "Aktuell keine einmaligen Gäste angelegt.",
+    "deletePersonAria": "{{name}} löschen",
+    "deleteConfirmTitle": "{{name}} dauerhaft löschen?",
+    "deleteConfirmDesc": "Alle persönlichen Daten und das Foto von {{name}} werden sofort und unwiderruflich gelöscht. In aktiven Plänen erscheint stattdessen „Unbekannte Person“.",
+    "deleteConfirmButton": "Dauerhaft löschen"
   },
   "displaysPage": {
     "title": "Plan-Displays",

@@ -191,7 +191,22 @@
     "recurringDaily": "Daily",
     "recurringWeekly": "Weekly",
     "recurringLabelPlaceholder": "Label (optional, e.g., OT)",
-    "recurringSaveBtn": "Save recurring appointment"
+    "recurringSaveBtn": "Save recurring appointment",
+    "tabCoreStaff": "Core team",
+    "tabCoreClients": "Regular clients",
+    "tabAdjacent": "Adjacent group",
+    "tabEphemeralStaff": "One-day / Visitor",
+    "tabEphemeralClients": "One-day guests",
+    "noStaffCoreYet": "No core team members added yet.",
+    "noStaffAdjacentYet": "No adjacent group employees added yet.",
+    "noStaffEphemeralYet": "No one-day employees or visitors added.",
+    "noClientsCoreYet": "No regular clients added yet.",
+    "noClientsAdjacentYet": "No adjacent group clients added yet.",
+    "noClientsEphemeralYet": "No one-day guests added.",
+    "deletePersonAria": "Delete {{name}}",
+    "deleteConfirmTitle": "Permanently delete {{name}}?",
+    "deleteConfirmDesc": "All personal data and the photo for {{name}} will be permanently erased immediately. Active schedules will show “Unknown Person” instead.",
+    "deleteConfirmButton": "Delete permanently"
   },
   "displaysPage": {
     "title": "Plan Displays",

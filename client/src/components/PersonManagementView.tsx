@@ -488,7 +488,6 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const isStaff = role === 'staff';
 
   const [people, setPeople] = useState<Person[]>([]);
-  const [ephemeralPeople, setEphemeralPeople] = useState<Person[]>([]);
   const [recurringAppointments, setRecurringAppointments] = useState<
     RecurringAppointment[]
   >([]);
@@ -497,13 +496,14 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const [todayDate, setTodayDate] = useState<string>('');
   const [busy, setBusy] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<AffiliationChoice>('core');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
+  const [pendingDeletePerson, setPendingDeletePerson] = useState<Person | null>(null);
 
   const load = useCallback(async () => {
     const boot = await fetchBootstrap();
-    setPeople(boot.people.filter((p) => p.role === role && !p.validForDate));
-    setEphemeralPeople(boot.people.filter((p) => p.role === role && Boolean(p.validForDate)));
+    setPeople(boot.people.filter((p) => p.role === role));
     setRecurringAppointments(boot.recurringAppointments ?? []);
     setSymbols(boot.symbols);
     setSymbolUsage(boot.symbolUsage ?? []);
@@ -513,6 +513,22 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setActiveTab('core');
+    setPendingDeletePerson(null);
+  }, [role]);
+
+  useEffect(() => {
+    if (!pendingDeletePerson) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) {
+        setPendingDeletePerson(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [pendingDeletePerson, busy]);
 
   const symbolsById = useMemo(
     () => new Map(symbols.map((s) => [s.id, s])),
@@ -533,6 +549,35 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
     () => people.find((p) => p.id === editingPersonId) ?? null,
     [people, editingPersonId]
   );
+
+  const tabs = useMemo(() => {
+    const core = people.filter((p) => !p.validForDate && p.presenceMode !== 'adjacent');
+    const adjacent = people.filter((p) => !p.validForDate && p.presenceMode === 'adjacent');
+    const ephemeral = people.filter((p) => Boolean(p.validForDate));
+
+    return [
+      {
+        id: 'core' as const,
+        label: t(isStaff ? 'people.tabCoreStaff' : 'people.tabCoreClients'),
+        people: core,
+        emptyText: t(isStaff ? 'people.noStaffCoreYet' : 'people.noClientsCoreYet'),
+      },
+      {
+        id: 'adjacent' as const,
+        label: t('people.tabAdjacent'),
+        people: adjacent,
+        emptyText: t(isStaff ? 'people.noStaffAdjacentYet' : 'people.noClientsAdjacentYet'),
+      },
+      {
+        id: 'ephemeral' as const,
+        label: t(isStaff ? 'people.tabEphemeralStaff' : 'people.tabEphemeralClients'),
+        people: ephemeral,
+        emptyText: t(isStaff ? 'people.noStaffEphemeralYet' : 'people.noClientsEphemeralYet'),
+      },
+    ];
+  }, [people, isStaff, t]);
+
+  const currentTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
 
   const handleUploadExistingPhoto = async (personId: string, file: File | null) => {
     if (!file || busy) return;
@@ -624,15 +669,63 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
             <span>{t('people.dsgvoHint')}</span>
           </div>
 
-          {people.length === 0 ? (
+          {people.length > 0 && (
             <div
-              className={`rounded-2xl border-2 border-dashed ${listBorder} p-10 text-center text-slate-500`}
+              role="tablist"
+              aria-label={t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
+              className="mb-5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/80 p-1.5"
             >
-              {t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')}
+              {tabs.map((tab) => {
+                const isSelected = activeTab === tab.id;
+                const activeTabStyle = isStaff
+                  ? 'bg-white text-emerald-800 shadow-xs ring-1 ring-emerald-200'
+                  : 'bg-white text-blue-800 shadow-xs ring-1 ring-blue-200';
+                const badgeStyle = isSelected
+                  ? isStaff
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-blue-100 text-blue-800'
+                  : 'bg-slate-200/80 text-slate-600';
+
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-extrabold transition ${
+                      isSelected
+                        ? activeTabStyle
+                        : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className="truncate">{tab.label}</span>
+                    <span
+                      className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${badgeStyle}`}
+                    >
+                      {tab.people.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {currentTab.people.length === 0 ? (
+            <div
+              role="tabpanel"
+              className={`rounded-2xl border-2 border-dashed ${listBorder} p-10 text-center text-sm font-semibold text-slate-500`}
+            >
+              {people.length === 0
+                ? t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')
+                : currentTab.emptyText}
             </div>
           ) : (
-            <div className="flex flex-wrap gap-3">
-              {people.map((person) => {
+            <div
+              role="tabpanel"
+              className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+            >
+              {currentTab.people.map((person) => {
                 const weekdayChip = formatWeekdaySummary(person.regularWeekdays);
                 const activeAbsence = todayDate
                   ? getActiveAbsenceForDate(person, todayDate)
@@ -642,16 +735,29 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                 return (
                   <div
                     key={person.id}
-                    className="flex w-44 flex-col items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-2.5"
+                    className="relative flex flex-col items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 pt-4"
                   >
-                    <PersonAvatar
-                      person={person}
-                      size="lg"
-                      onRemove={() => void handleDelete(person.id)}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeletePerson(person)}
+                      aria-label={t('people.deletePersonAria', { name: person.name })}
+                      title={t('people.deletePersonAria', { name: person.name })}
+                      className="absolute top-2.5 right-2.5 z-10 flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 active:bg-rose-100"
+                    >
+                      <Trash2 className="h-5 w-5" />
+                    </button>
+
+                    <PersonAvatar person={person} size="lg" />
 
                     {/* Admin-only compact summary chips */}
-                    <div className="flex min-h-5 flex-wrap items-center justify-center gap-1">
+                    <div className="flex min-h-6 flex-wrap items-center justify-center gap-1">
+                      {person.validForDate && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                          {person.validForDate === todayDate
+                            ? t('people.ephemeralBadge')
+                            : formatLocalizedShortDate(person.validForDate, i18n.language)}
+                        </span>
+                      )}
                       {person.presenceMode === 'irregular' && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                           {t('people.staffModeIrregularBadge')}
@@ -687,73 +793,68 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
-                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100">
-                        <Camera className="h-3 w-3" />
-                        <span>{t('people.changePhoto')}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            void handleUploadExistingPhoto(
-                              person.id,
-                              e.target.files?.[0] ?? null
-                            );
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-
-                      {person.photoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveExistingPhoto(person.id)}
-                          title={t('people.removePhoto')}
-                          className="inline-flex items-center rounded-lg border border-slate-300 bg-white p-1 text-slate-600 hover:border-rose-300 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                    <div className="mt-auto flex w-full flex-col gap-2 pt-1">
+                      {person.photoUrl ? (
+                        <div className="flex min-h-[44px] w-full items-stretch overflow-hidden rounded-xl border border-slate-300 bg-white">
+                          <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200">
+                            <Camera className="h-4 w-4 shrink-0" />
+                            <span>{t('people.changePhoto')}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                void handleUploadExistingPhoto(
+                                  person.id,
+                                  e.target.files?.[0] ?? null
+                                );
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <div className="w-px bg-slate-200" />
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveExistingPhoto(person.id)}
+                            title={t('people.removePhoto')}
+                            aria-label={t('people.removePhoto')}
+                            className="flex min-w-[44px] shrink-0 items-center justify-center px-3 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 active:bg-rose-100"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200">
+                          <Camera className="h-4 w-4 shrink-0" />
+                          <span>{t('people.changePhoto')}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              void handleUploadExistingPhoto(
+                                person.id,
+                                e.target.files?.[0] ?? null
+                              );
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
                       )}
 
                       <button
                         type="button"
                         onClick={() => setEditingPersonId(person.id)}
                         title={t('people.editPerson')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-4 w-4 shrink-0" />
                         <span>{t('people.editPerson')}</span>
                       </button>
                     </div>
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {ephemeralPeople.length > 0 && (
-            <div className="mt-6 border-t border-slate-200 pt-4">
-              <div className="mb-2.5 text-xs font-extrabold tracking-wider text-amber-800 uppercase">
-                {t('people.ephemeralSectionTitle', { count: ephemeralPeople.length })}
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                {ephemeralPeople.map((person) => (
-                  <div
-                    key={person.id}
-                    className="flex flex-col items-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/50 p-2"
-                  >
-                    <PersonAvatar
-                      person={person}
-                      size="sm"
-                      onRemove={() => void handleDelete(person.id)}
-                    />
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
-                      {t('people.ephemeralBadge')}
-                    </span>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
         </section>
@@ -764,9 +865,71 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
           role={role}
           todayDate={todayDate}
           onClose={() => setAddModalOpen(false)}
-          onCreated={load}
+          onCreated={async (createdAffiliation) => {
+            await load();
+            setActiveTab(createdAffiliation);
+          }}
         />
       )}
+
+      {pendingDeletePerson &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-person-dialog-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !busy) {
+                setPendingDeletePerson(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+          >
+            <div className="max-h-[90%] w-[90vw] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+                  <Trash2 className="h-8 w-8" />
+                </div>
+                <h2
+                  id="delete-person-dialog-title"
+                  className="text-2xl font-black text-slate-900"
+                >
+                  {t('people.deleteConfirmTitle', { name: pendingDeletePerson.name })}
+                </h2>
+                <p className="mt-2 text-sm font-medium text-slate-600">
+                  {t('people.deleteConfirmDesc', { name: pendingDeletePerson.name })}
+                </p>
+              </div>
+
+              <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPendingDeletePerson(null)}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const targetId = pendingDeletePerson.id;
+                    void handleDelete(targetId).then(() => {
+                      setPendingDeletePerson(null);
+                    });
+                  }}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>{t('people.deleteConfirmButton')}</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {editingPerson && (
         <PersonDetailModal
@@ -793,7 +956,7 @@ function AddPersonModal({
   role: PersonRole;
   todayDate: string;
   onClose: () => void;
-  onCreated: () => Promise<void>;
+  onCreated: (createdAffiliation: AffiliationChoice) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const isStaff = role === 'staff';
@@ -864,7 +1027,7 @@ function AddPersonModal({
       if (photoFile) {
         await uploadPersonPhoto(created.id, photoFile);
       }
-      await onCreated();
+      await onCreated(affiliation);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
