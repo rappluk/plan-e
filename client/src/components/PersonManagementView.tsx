@@ -103,17 +103,20 @@ function resolvePayloadFromChoices(
   affiliation: AffiliationChoice,
   attendance: AttendanceChoice,
   weekdays: IsoWeekday[],
-  ephemeralDate: string
+  ephemeralDate: string,
+  ephemeralUntilDate: string
 ): {
   presenceMode: PersonPresenceMode;
   regularWeekdays: IsoWeekday[] | null;
   validForDate: string | null;
+  validUntilDate: string | null;
 } {
   if (affiliation === 'ephemeral') {
     return {
       presenceMode: 'regular',
       regularWeekdays: null,
       validForDate: ephemeralDate,
+      validUntilDate: ephemeralUntilDate || null,
     };
   }
   if (affiliation === 'adjacent') {
@@ -121,6 +124,7 @@ function resolvePayloadFromChoices(
       presenceMode: 'adjacent',
       regularWeekdays: null,
       validForDate: null,
+      validUntilDate: null,
     };
   }
   if (attendance === 'irregular') {
@@ -128,6 +132,7 @@ function resolvePayloadFromChoices(
       presenceMode: 'irregular',
       regularWeekdays: null,
       validForDate: null,
+      validUntilDate: null,
     };
   }
   if (attendance === 'weekdays') {
@@ -135,12 +140,14 @@ function resolvePayloadFromChoices(
       presenceMode: 'regular',
       regularWeekdays: weekdays.length > 0 ? weekdays : null,
       validForDate: null,
+      validUntilDate: null,
     };
   }
   return {
     presenceMode: 'regular',
     regularWeekdays: null,
     validForDate: null,
+    validUntilDate: null,
   };
 }
 
@@ -151,10 +158,12 @@ function PersonScheduleBoxes({
   attendance,
   weekdays,
   ephemeralDate,
+  ephemeralUntilDate,
   onChangeAffiliation,
   onChangeAttendance,
   onToggleWeekday,
   onChangeEphemeralDate,
+  onChangeEphemeralUntilDate,
 }: {
   isStaff: boolean;
   allowEphemeral: boolean;
@@ -162,10 +171,12 @@ function PersonScheduleBoxes({
   attendance: AttendanceChoice;
   weekdays: IsoWeekday[];
   ephemeralDate: string;
+  ephemeralUntilDate: string;
   onChangeAffiliation: (next: AffiliationChoice) => void;
   onChangeAttendance: (next: AttendanceChoice) => void;
   onToggleWeekday: (day: IsoWeekday) => void;
   onChangeEphemeralDate: (date: string) => void;
+  onChangeEphemeralUntilDate: (date: string) => void;
 }) {
   const { t } = useTranslation();
   const activeBorder = isStaff
@@ -307,21 +318,58 @@ function PersonScheduleBoxes({
                   </div>
 
                   {affiliation === 'ephemeral' && (
-                    <label
+                    <div
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5"
+                      className="space-y-2.5 pt-1"
                     >
-                      <span className="text-xs font-bold text-slate-700">
-                        {t('people.affiliationEphemeralDateLabel')}
-                      </span>
-                      <input
-                        type="date"
-                        required
-                        value={ephemeralDate}
-                        onChange={(e) => onChangeEphemeralDate(e.target.value)}
-                        className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900"
-                      />
-                    </label>
+                      <div className="flex flex-wrap gap-2">
+                        <label className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
+                          <span className="text-xs font-bold text-slate-700">
+                            {t('people.affiliationEphemeralDateLabel')}
+                          </span>
+                          <input
+                            type="date"
+                            required
+                            value={ephemeralDate}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              onChangeEphemeralDate(next);
+                              if (ephemeralUntilDate && next && ephemeralUntilDate < next) {
+                                onChangeEphemeralUntilDate('');
+                              }
+                            }}
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
+                          />
+                        </label>
+
+                        <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
+                          <label className="inline-flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-slate-700">
+                              {t('people.affiliationEphemeralUntilLabel')}
+                            </span>
+                            <input
+                              type="date"
+                              min={ephemeralDate}
+                              value={ephemeralUntilDate}
+                              onChange={(e) => onChangeEphemeralUntilDate(e.target.value)}
+                              className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
+                            />
+                          </label>
+                          {ephemeralUntilDate && (
+                            <button
+                              type="button"
+                              onClick={() => onChangeEphemeralUntilDate('')}
+                              className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                            >
+                              {t('people.affiliationEphemeralUntilClear')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-[11px] font-medium leading-relaxed text-slate-600">
+                        {t('people.affiliationEphemeralUntilHint')}
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>
@@ -753,9 +801,16 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                     <div className="flex min-h-6 flex-wrap items-center justify-center gap-1">
                       {person.validForDate && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
-                          {person.validForDate === todayDate
-                            ? t('people.ephemeralBadge')
-                            : formatLocalizedShortDate(person.validForDate, i18n.language)}
+                          {person.validUntilDate
+                            ? t('people.ephemeralUntilBadge', {
+                                date: formatLocalizedShortDate(
+                                  person.validUntilDate,
+                                  i18n.language
+                                ),
+                              })
+                            : person.validForDate === todayDate
+                              ? t('people.ephemeralBadge')
+                              : formatLocalizedShortDate(person.validForDate, i18n.language)}
                         </span>
                       )}
                       {person.presenceMode === 'irregular' && (
@@ -970,6 +1025,7 @@ function AddPersonModal({
   const [ephemeralDate, setEphemeralDate] = useState(
     todayDate || new Date().toISOString().slice(0, 10)
   );
+  const [ephemeralUntilDate, setEphemeralUntilDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -1008,6 +1064,10 @@ function AddPersonModal({
       setErrorMsg('Bitte mindestens einen Wochentag auswählen.');
       return;
     }
+    if (affiliation === 'ephemeral' && ephemeralUntilDate && ephemeralUntilDate < ephemeralDate) {
+      setErrorMsg('Das Ablaufdatum darf nicht vor dem Besuchsdatum liegen.');
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -1015,7 +1075,8 @@ function AddPersonModal({
         affiliation,
         attendance,
         weekdays,
-        ephemeralDate
+        ephemeralDate,
+        ephemeralUntilDate
       );
       const created = await createPerson({
         name: name.trim(),
@@ -1023,6 +1084,7 @@ function AddPersonModal({
         presenceMode: resolved.presenceMode,
         regularWeekdays: resolved.regularWeekdays,
         validForDate: resolved.validForDate,
+        validUntilDate: resolved.validUntilDate,
       });
       if (photoFile) {
         await uploadPersonPhoto(created.id, photoFile);
@@ -1128,10 +1190,12 @@ function AddPersonModal({
             attendance={attendance}
             weekdays={weekdays}
             ephemeralDate={ephemeralDate}
+            ephemeralUntilDate={ephemeralUntilDate}
             onChangeAffiliation={setAffiliation}
             onChangeAttendance={setAttendance}
             onToggleWeekday={toggleWeekday}
             onChangeEphemeralDate={setEphemeralDate}
+            onChangeEphemeralUntilDate={setEphemeralUntilDate}
           />
         </div>
 
@@ -1196,6 +1260,9 @@ function PersonDetailModal({
     initialChoices.attendance
   );
   const [weekdays, setWeekdays] = useState<IsoWeekday[]>(initialChoices.weekdays);
+  const [ephemeralUntilDate, setEphemeralUntilDate] = useState(
+    person.validUntilDate ?? ''
+  );
   const [plannedAbsences, setPlannedAbsences] = useState<PlannedAbsence[]>(
     person.plannedAbsences ?? []
   );
@@ -1218,6 +1285,7 @@ function PersonDetailModal({
     setAffiliation(next.affiliation);
     setAttendance(next.attendance);
     setWeekdays(next.weekdays);
+    setEphemeralUntilDate(person.validUntilDate ?? '');
     setPlannedAbsences(person.plannedAbsences ?? []);
   }, [person]);
 
@@ -1250,6 +1318,28 @@ function PersonDetailModal({
 
   const handleSavePerson = async () => {
     if (!name.trim() || saving) return;
+    if (person.validForDate) {
+      if (ephemeralUntilDate && ephemeralUntilDate < person.validForDate) {
+        setErrorMsg('Das Ablaufdatum darf nicht vor dem Startdatum liegen.');
+        return;
+      }
+      setSaving(true);
+      setErrorMsg(null);
+      try {
+        await updatePerson(person.id, {
+          name: name.trim(),
+          plannedAbsences,
+          validUntilDate: ephemeralUntilDate || null,
+        });
+        await onChanged();
+        onClose();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (affiliation === 'core' && attendance === 'weekdays' && weekdays.length === 0) {
       setErrorMsg('Bitte mindestens einen Wochentag auswählen.');
       return;
@@ -1261,7 +1351,8 @@ function PersonDetailModal({
         affiliation,
         attendance,
         weekdays,
-        todayDate
+        todayDate,
+        ''
       );
       await updatePerson(person.id, {
         name: name.trim(),
@@ -1402,18 +1493,67 @@ function PersonDetailModal({
             </label>
           </div>
 
-          <PersonScheduleBoxes
-            isStaff={isStaff}
-            allowEphemeral={false}
-            affiliation={affiliation}
-            attendance={attendance}
-            weekdays={weekdays}
-            ephemeralDate={todayDate}
-            onChangeAffiliation={setAffiliation}
-            onChangeAttendance={setAttendance}
-            onToggleWeekday={toggleWeekday}
-            onChangeEphemeralDate={() => {}}
-          />
+          {person.validForDate ? (
+            <div className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4">
+              <div>
+                <div className="text-sm font-black text-slate-900">
+                  {t('people.affiliationEphemeralTitle')}
+                </div>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {t('people.affiliationEphemeralDesc')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+                  {t('people.affiliationEphemeralDateLabel')}:{' '}
+                  <span className="font-black text-slate-900 tabular-nums">
+                    {formatLocalizedShortDate(person.validForDate, i18n.language)}
+                  </span>
+                </div>
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
+                  <label className="inline-flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-700">
+                      {t('people.affiliationEphemeralUntilLabel')}
+                    </span>
+                    <input
+                      type="date"
+                      min={person.validForDate}
+                      value={ephemeralUntilDate}
+                      onChange={(e) => setEphemeralUntilDate(e.target.value)}
+                      className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
+                    />
+                  </label>
+                  {ephemeralUntilDate && (
+                    <button
+                      type="button"
+                      onClick={() => setEphemeralUntilDate('')}
+                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                    >
+                      {t('people.affiliationEphemeralUntilClear')}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs font-medium leading-relaxed text-slate-600">
+                {t('people.affiliationEphemeralUntilHint')}
+              </p>
+            </div>
+          ) : (
+            <PersonScheduleBoxes
+              isStaff={isStaff}
+              allowEphemeral={false}
+              affiliation={affiliation}
+              attendance={attendance}
+              weekdays={weekdays}
+              ephemeralDate={todayDate}
+              ephemeralUntilDate=""
+              onChangeAffiliation={setAffiliation}
+              onChangeAttendance={setAttendance}
+              onToggleWeekday={toggleWeekday}
+              onChangeEphemeralDate={() => {}}
+              onChangeEphemeralUntilDate={() => {}}
+            />
+          )}
 
           {/* Planned Absences */}
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
