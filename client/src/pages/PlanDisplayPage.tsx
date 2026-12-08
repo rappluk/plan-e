@@ -62,6 +62,16 @@ export function PlanDisplayPage() {
 
   useEffect(() => {
     const html = document.documentElement;
+    const prevLang = html.lang;
+    html.lang = payload?.display.language ?? 'de';
+
+    return () => {
+      html.lang = prevLang;
+    };
+  }, [payload?.display.language]);
+
+  useEffect(() => {
+    const html = document.documentElement;
     const body = document.body;
     const prevHtmlOverflow = html.style.overflow;
     const prevBodyOverflow = body.style.overflow;

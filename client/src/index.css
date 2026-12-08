@@ -79,6 +79,13 @@ body.is-dragging {
   display: none;
 }
 
+.card-label-hyphen {
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   textarea,

@@ -23,10 +23,77 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { type ReactNode, useMemo, useRef } from 'react';
 import { createDisplayTranslator } from '../i18n/displayLocales';
 import { AutoFitContainer } from './AutoFitContainer';
+import { FittedCardLabel } from './FittedCardLabel';
 import { PersonAvatar } from './PersonAvatar';
+
+interface SquareSymbolCardProps {
+  imageUrl?: string;
+  imageAlt?: string;
+  label?: string;
+  lang: string;
+  cardClass: string;
+  baseFontPx: number;
+  minFontPx?: number;
+  labelHeightPx: number;
+  borderClass?: string;
+  labelClass?: string;
+  imageFrameClass?: string;
+  topRow?: ReactNode;
+}
+
+function SquareSymbolCard({
+  imageUrl,
+  imageAlt,
+  label,
+  lang,
+  cardClass,
+  baseFontPx,
+  minFontPx = 9,
+  labelHeightPx,
+  borderClass = 'border-slate-300 bg-white',
+  labelClass = 'font-black text-slate-900',
+  imageFrameClass = 'rounded-xl bg-white',
+  topRow,
+}: SquareSymbolCardProps) {
+  return (
+    <div
+      className={`flex aspect-square flex-col items-center justify-between overflow-hidden border-2 text-center shadow-xs ${cardClass} ${borderClass}`}
+    >
+      {topRow && (
+        <div className="flex w-full shrink-0 items-center justify-between gap-1">
+          {topRow}
+        </div>
+      )}
+      {imageUrl && (
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+          <div
+            className={`aspect-square h-full max-h-full max-w-full overflow-hidden ${imageFrameClass}`}
+          >
+            <img
+              src={imageUrl}
+              alt={imageAlt ?? label ?? ''}
+              draggable={false}
+              className="pointer-events-none h-full w-full select-none object-contain"
+            />
+          </div>
+        </div>
+      )}
+      {label && (
+        <FittedCardLabel
+          text={label}
+          lang={lang}
+          baseFontPx={baseFontPx}
+          minFontPx={minFontPx}
+          maxHeightPx={labelHeightPx}
+          className={labelClass}
+        />
+      )}
+    </div>
+  );
+}
 
 const WEEKDAY_COLORS: Record<number, { bannerBg: string; border: string }> = {
   1: { bannerBg: 'bg-blue-700', border: 'border-blue-600' },
@@ -168,61 +235,117 @@ export function DisplayViewRenderer({
             ? 'lg'
             : 'md';
 
-    const altTileClass = focusLayout
-      ? 'w-36 min-w-0 shrink p-3'
+    const altTileConfig = focusLayout
+      ? {
+          cardClass: 'w-36 min-w-0 shrink rounded-2xl p-2.5 gap-1.5',
+          baseFontPx: 17,
+          minFontPx: 11,
+          labelHeightPx: 34,
+          imageFrameClass: 'rounded-xl bg-white',
+        }
       : tvLayout
         ? isVeryDenseTv
-          ? 'w-18 min-w-0 max-w-full shrink p-1'
+          ? {
+              cardClass: 'w-18 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
+              baseFontPx: 11,
+              minFontPx: 8.5,
+              labelHeightPx: 20,
+              imageFrameClass: 'rounded-lg bg-white',
+            }
           : isDenseTv
-            ? 'w-20 min-w-0 max-w-full shrink p-1.5'
+            ? {
+                cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1.5 gap-0.5',
+                baseFontPx: 12,
+                minFontPx: 8.5,
+                labelHeightPx: 22,
+                imageFrameClass: 'rounded-lg bg-white',
+              }
             : compact
-              ? 'w-22 min-w-0 max-w-full shrink p-1.5'
-              : 'w-24 min-w-0 max-w-full shrink p-2'
+              ? {
+                  cardClass: 'w-22 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                  baseFontPx: 12.5,
+                  minFontPx: 9,
+                  labelHeightPx: 24,
+                  imageFrameClass: 'rounded-lg bg-white',
+                }
+              : {
+                  cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                  baseFontPx: 13,
+                  minFontPx: 9,
+                  labelHeightPx: 24,
+                  imageFrameClass: 'rounded-lg bg-white',
+                }
         : compact
-          ? 'w-26 min-w-0 shrink p-2'
-          : 'w-32 min-w-0 shrink p-2.5';
+          ? {
+              cardClass: 'w-26 min-w-0 shrink rounded-2xl p-2 gap-1',
+              baseFontPx: 13,
+              minFontPx: 9.5,
+              labelHeightPx: 26,
+              imageFrameClass: 'rounded-lg bg-white',
+            }
+          : {
+              cardClass: 'w-32 min-w-0 shrink rounded-2xl p-2 gap-1',
+              baseFontPx: 15,
+              minFontPx: 10,
+              labelHeightPx: 28,
+              imageFrameClass: 'rounded-xl bg-white',
+            };
 
-    const altIconSize = focusLayout
-      ? 'h-24 w-24'
+    const singleTileConfig = focusLayout
+      ? {
+          cardClass: 'w-44 rounded-2xl p-3 gap-1.5',
+          baseFontPx: 20,
+          minFontPx: 12,
+          labelHeightPx: 40,
+          imageFrameClass: 'rounded-xl bg-white',
+        }
       : tvLayout
         ? isVeryDenseTv
-          ? 'h-10 w-10 max-w-full'
+          ? {
+              cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
+              baseFontPx: 11,
+              minFontPx: 8.5,
+              labelHeightPx: 20,
+              imageFrameClass: 'rounded-lg bg-white',
+            }
           : isDenseTv
-            ? 'h-12 w-12 max-w-full'
+            ? {
+                cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                baseFontPx: 12,
+                minFontPx: 9,
+                labelHeightPx: 22,
+                imageFrameClass: 'rounded-lg bg-white',
+              }
             : compact
-              ? 'h-12 w-12 max-w-full'
-              : 'h-14 w-14 max-w-full'
+              ? {
+                  cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                  baseFontPx: 13,
+                  minFontPx: 9,
+                  labelHeightPx: 24,
+                  imageFrameClass: 'rounded-lg bg-white',
+                }
+              : {
+                  cardClass: 'w-28 min-w-0 max-w-full shrink rounded-2xl p-2 gap-1',
+                  baseFontPx: 14,
+                  minFontPx: 9.5,
+                  labelHeightPx: 26,
+                  imageFrameClass: 'rounded-lg bg-white',
+                }
         : compact
-          ? 'h-16 w-16'
-          : 'h-20 w-20';
-
-    const singleTileClass = focusLayout
-      ? 'w-44 p-4'
-      : tvLayout
-        ? isVeryDenseTv
-          ? 'w-20 min-w-0 max-w-full shrink p-1.5'
-          : isDenseTv
-            ? 'w-24 min-w-0 max-w-full shrink p-2'
-            : compact
-              ? 'w-24 min-w-0 max-w-full shrink p-2'
-              : 'w-28 min-w-0 max-w-full shrink p-2.5'
-        : compact
-          ? 'w-28 p-2.5'
-          : 'w-36 p-3';
-
-    const singleIconSize = focusLayout
-      ? 'h-32 w-32'
-      : tvLayout
-        ? isVeryDenseTv
-          ? 'h-12 w-12 max-w-full'
-          : isDenseTv
-            ? 'h-14 w-14 max-w-full'
-            : compact
-              ? 'h-14 w-14 max-w-full'
-              : 'h-18 w-18 max-w-full'
-        : compact
-          ? 'h-18 w-18'
-          : 'h-24 w-24';
+          ? {
+              cardClass: 'w-28 rounded-2xl p-2 gap-1',
+              baseFontPx: 14,
+              minFontPx: 9.5,
+              labelHeightPx: 26,
+              imageFrameClass: 'rounded-lg bg-white',
+            }
+          : {
+              cardClass: 'w-36 rounded-2xl p-2.5 gap-1.5',
+              baseFontPx: 16,
+              minFontPx: 10.5,
+              labelHeightPx: 32,
+              imageFrameClass: 'rounded-xl bg-white',
+            };
 
     const cardPadding = tvLayout
       ? isVeryDenseTv
@@ -244,28 +367,27 @@ export function DisplayViewRenderer({
           : 'gap-2.5 sm:gap-3'
       : 'gap-3';
 
-    const symbolTextClass = isVeryDenseTv
-      ? 'text-[11px] sm:text-xs'
-      : isDenseTv
-        ? 'text-xs'
-        : tvLayout || compact
-          ? 'text-xs sm:text-sm'
-          : focusLayout
-            ? 'text-lg'
-            : 'text-sm sm:text-base';
-
-    const apptTileWidth =
+    const apptTileConfig =
       avatarSize === 'sm'
-        ? 'w-22 max-w-full min-w-0'
+        ? {
+            cardClass: 'w-22 max-w-full min-w-0 rounded-2xl p-1.5 gap-0.5',
+            baseFontPx: 11,
+            minFontPx: 8.5,
+            labelHeightPx: 22,
+          }
         : avatarSize === 'md'
-          ? 'w-28 max-w-full min-w-0'
-          : 'w-36 max-w-full min-w-0';
-    const apptIconSize =
-      avatarSize === 'sm'
-        ? 'h-11 w-11 max-w-full'
-        : avatarSize === 'md'
-          ? 'h-14 w-14 max-w-full'
-          : 'h-18 w-18 max-w-full';
+          ? {
+              cardClass: 'w-28 max-w-full min-w-0 rounded-2xl p-1.5 gap-1',
+              baseFontPx: 12,
+              minFontPx: 9,
+              labelHeightPx: 24,
+            }
+          : {
+              cardClass: 'w-36 max-w-full min-w-0 rounded-2xl p-2 gap-1',
+              baseFontPx: 14,
+              minFontPx: 9.5,
+              labelHeightPx: 28,
+            };
 
     return (
       <div
@@ -284,7 +406,7 @@ export function DisplayViewRenderer({
             }`}
           >
             {card.staff.map((s) => (
-              <PersonAvatar key={s.id} person={s} size={avatarSize} />
+              <PersonAvatar key={s.id} person={s} size={avatarSize} lang={displayLang} />
             ))}
           </div>
         )}
@@ -315,20 +437,18 @@ export function DisplayViewRenderer({
               isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
             }`}
           >
-            <div
-              className={`flex flex-col items-center rounded-2xl border-2 border-slate-300 bg-white text-center shadow-xs ${altTileClass}`}
-            >
-              <img
-                src={primaryRef.symbol.imageUrl}
-                alt={symLabel(primaryRef)}
-                className={`${altIconSize} object-contain`}
-              />
-              <span
-                className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-slate-900 ${symbolTextClass}`}
-              >
-                {symLabel(primaryRef)}
-              </span>
-            </div>
+            <SquareSymbolCard
+              imageUrl={primaryRef.symbol.imageUrl}
+              label={symLabel(primaryRef)}
+              lang={displayLang}
+              cardClass={altTileConfig.cardClass}
+              baseFontPx={altTileConfig.baseFontPx}
+              minFontPx={altTileConfig.minFontPx}
+              labelHeightPx={altTileConfig.labelHeightPx}
+              borderClass="border-slate-300 bg-white"
+              labelClass="font-black text-slate-900"
+              imageFrameClass={altTileConfig.imageFrameClass}
+            />
 
             <div
               title={dt('alternativeBadge')}
@@ -358,20 +478,18 @@ export function DisplayViewRenderer({
               />
             </div>
 
-            <div
-              className={`flex flex-col items-center rounded-2xl border-2 border-amber-300 bg-amber-50 text-center shadow-xs ${altTileClass}`}
-            >
-              <img
-                src={altRef.symbol.imageUrl}
-                alt={symLabel(altRef)}
-                className={`${altIconSize} object-contain`}
-              />
-              <span
-                className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-amber-950 ${symbolTextClass}`}
-              >
-                {symLabel(altRef)}
-              </span>
-            </div>
+            <SquareSymbolCard
+              imageUrl={altRef.symbol.imageUrl}
+              label={symLabel(altRef)}
+              lang={displayLang}
+              cardClass={altTileConfig.cardClass}
+              baseFontPx={altTileConfig.baseFontPx}
+              minFontPx={altTileConfig.minFontPx}
+              labelHeightPx={altTileConfig.labelHeightPx}
+              borderClass="border-amber-300 bg-amber-50"
+              labelClass="font-black text-amber-950"
+              imageFrameClass="rounded-lg bg-white/80"
+            />
           </div>
         ) : (
           card.symbols.length > 0 && (
@@ -381,33 +499,19 @@ export function DisplayViewRenderer({
               }`}
             >
               {card.symbols.map((symRef, idx) => (
-                <div
+                <SquareSymbolCard
                   key={`${symRef.symbol.id}-${idx}`}
-                  className={`flex flex-col items-center rounded-2xl border-2 bg-white text-center shadow-xs ${singleTileClass} ${
-                    isSpecial ? 'border-amber-400' : 'border-slate-300'
-                  }`}
-                >
-                  <img
-                    src={symRef.symbol.imageUrl}
-                    alt={symLabel(symRef)}
-                    className={`${singleIconSize} object-contain`}
-                  />
-                  <span
-                    className={`mt-1.5 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight font-black text-slate-900 ${
-                      isVeryDenseTv
-                        ? 'text-[11px] sm:text-xs'
-                        : isDenseTv
-                          ? 'text-xs'
-                          : tvLayout || compact
-                            ? 'text-xs sm:text-sm'
-                            : focusLayout
-                              ? 'text-xl'
-                              : 'text-base'
-                    }`}
-                  >
-                    {symLabel(symRef)}
-                  </span>
-                </div>
+                  imageUrl={symRef.symbol.imageUrl}
+                  label={symLabel(symRef)}
+                  lang={displayLang}
+                  cardClass={singleTileConfig.cardClass}
+                  baseFontPx={singleTileConfig.baseFontPx}
+                  minFontPx={singleTileConfig.minFontPx}
+                  labelHeightPx={singleTileConfig.labelHeightPx}
+                  borderClass={isSpecial ? 'border-amber-400 bg-white' : 'border-slate-300 bg-white'}
+                  labelClass="font-black text-slate-900"
+                  imageFrameClass={singleTileConfig.imageFrameClass}
+                />
               ))}
             </div>
           )
@@ -415,7 +519,8 @@ export function DisplayViewRenderer({
 
         {card.label && (
           <div
-            className={`max-w-full min-w-0 break-words [overflow-wrap:anywhere] font-extrabold text-slate-900 ${
+            lang={displayLang}
+            className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-extrabold text-slate-900 ${
               isVeryDenseTv
                 ? 'text-xs'
                 : isDenseTv
@@ -441,7 +546,7 @@ export function DisplayViewRenderer({
                 key={person.id}
                 className="flex max-w-full min-w-0 flex-col items-center gap-1.5 [&>*]:max-w-full"
               >
-                <PersonAvatar person={person} size={avatarSize} />
+                <PersonAvatar person={person} size={avatarSize} lang={displayLang} />
                 {embeddedAppointments.map((appt) => {
                   const apptFirstSym = appt.symbols[0];
                   const apptLabel =
@@ -451,22 +556,19 @@ export function DisplayViewRenderer({
                       key={appt.id}
                       className="flex max-w-full min-w-0 flex-col items-center gap-0.5"
                     >
-                      <div
-                        className={`flex flex-col items-center rounded-2xl border-2 border-amber-400 bg-amber-50 p-1.5 text-center shadow-2xs ${apptTileWidth}`}
-                      >
-                        {apptFirstSym && (
-                          <img
-                            src={apptFirstSym.symbol.imageUrl}
-                            alt={symLabel(apptFirstSym)}
-                            className={`${apptIconSize} object-contain`}
-                          />
-                        )}
-                        {apptLabel && (
-                          <span className="mt-1 w-full min-w-0 break-words [overflow-wrap:anywhere] leading-tight text-[11px] font-extrabold text-amber-950">
-                            {apptLabel}
-                          </span>
-                        )}
-                      </div>
+                      <SquareSymbolCard
+                        imageUrl={apptFirstSym?.symbol.imageUrl}
+                        imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
+                        label={apptLabel || undefined}
+                        lang={displayLang}
+                        cardClass={apptTileConfig.cardClass}
+                        baseFontPx={apptTileConfig.baseFontPx}
+                        minFontPx={apptTileConfig.minFontPx}
+                        labelHeightPx={apptTileConfig.labelHeightPx}
+                        borderClass="border-amber-400 bg-amber-50"
+                        labelClass="font-extrabold text-amber-950"
+                        imageFrameClass="rounded-lg bg-white/80"
+                      />
                       {appt.startTime && (
                         <span className="text-xs font-black text-amber-900 tabular-nums">
                           {appt.startTime}
@@ -548,6 +650,48 @@ export function DisplayViewRenderer({
 
     const isSlim = compact || tvLayout;
 
+    const anchorTileConfig = isSlim
+      ? {
+          cardClass: 'w-36 rounded-3xl p-2.5 gap-1.5',
+          baseFontPx: 16,
+          minFontPx: 10.5,
+          labelHeightPx: 32,
+        }
+      : focusLayout
+        ? {
+            cardClass: 'w-56 rounded-3xl p-4 gap-2',
+            baseFontPx: 24,
+            minFontPx: 14,
+            labelHeightPx: 48,
+          }
+        : {
+            cardClass: 'w-48 rounded-3xl p-3.5 gap-1.5',
+            baseFontPx: 20,
+            minFontPx: 12,
+            labelHeightPx: 40,
+          };
+
+    const foodTileConfig = isSlim
+      ? {
+          cardClass: 'w-32 rounded-3xl p-2.5 gap-1',
+          baseFontPx: 14,
+          minFontPx: 9.5,
+          labelHeightPx: 28,
+        }
+      : focusLayout
+        ? {
+            cardClass: 'w-52 rounded-3xl p-4 gap-2',
+            baseFontPx: 20,
+            minFontPx: 12,
+            labelHeightPx: 40,
+          }
+        : {
+            cardClass: 'w-44 rounded-3xl p-3.5 gap-1.5',
+            baseFontPx: 18,
+            minFontPx: 11,
+            labelHeightPx: 36,
+          };
+
     return (
       <div className="space-y-4">
         <div
@@ -562,66 +706,39 @@ export function DisplayViewRenderer({
           }`}
         >
           {anchorRef && (
-            <div
-              className={`flex flex-col items-center rounded-3xl border-2 border-amber-400 bg-white text-center shadow-xs ${
-                isSlim ? 'w-36 p-3' : focusLayout ? 'w-56 p-5' : 'w-48 p-4'
-              }`}
-            >
-              <img
-                src={anchorRef.symbol.imageUrl}
-                alt={symLabel(anchorRef)}
-                className={
-                  isSlim
-                    ? 'h-24 w-24 object-contain'
-                    : focusLayout
-                      ? 'h-44 w-44 object-contain'
-                      : 'h-36 w-36 object-contain'
-                }
-              />
-              <span
-                className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
-                  isSlim ? 'text-base' : focusLayout ? 'text-2xl' : 'text-xl'
-                }`}
-              >
-                {symLabel(anchorRef)}
-              </span>
-            </div>
+            <SquareSymbolCard
+              imageUrl={anchorRef.symbol.imageUrl}
+              label={symLabel(anchorRef)}
+              lang={displayLang}
+              cardClass={anchorTileConfig.cardClass}
+              baseFontPx={anchorTileConfig.baseFontPx}
+              minFontPx={anchorTileConfig.minFontPx}
+              labelHeightPx={anchorTileConfig.labelHeightPx}
+              borderClass="border-amber-400 bg-white"
+              labelClass="font-black text-slate-900"
+              imageFrameClass="rounded-xl bg-white"
+            />
           )}
 
           {foodRefs.length > 0 && (
             <>
               <ArrowRight className="hidden h-8 w-8 shrink-0 text-amber-500 sm:block" />
               <div className="flex flex-wrap items-center gap-3">
-                {foodRefs.map((symRef, idx) => {
-                  const displayTitle = symLabel(symRef);
-                  return (
-                    <div
-                      key={`${symRef.symbol.id}-${idx}`}
-                      className={`flex flex-col items-center rounded-3xl border-2 border-slate-300 bg-white text-center shadow-xs ${
-                        isSlim ? 'w-32 p-2.5' : focusLayout ? 'w-52 p-5' : 'w-44 p-4'
-                      }`}
-                    >
-                      <img
-                        src={symRef.symbol.imageUrl}
-                        alt={displayTitle}
-                        className={
-                          isSlim
-                            ? 'h-20 w-20 object-contain'
-                            : focusLayout
-                              ? 'h-40 w-40 object-contain'
-                              : 'h-32 w-32 object-contain'
-                        }
-                      />
-                      <span
-                        className={`mt-1.5 w-full break-words leading-tight font-extrabold text-slate-900 ${
-                          isSlim ? 'text-sm' : focusLayout ? 'text-xl' : 'text-lg'
-                        }`}
-                      >
-                        {displayTitle}
-                      </span>
-                    </div>
-                  );
-                })}
+                {foodRefs.map((symRef, idx) => (
+                  <SquareSymbolCard
+                    key={`${symRef.symbol.id}-${idx}`}
+                    imageUrl={symRef.symbol.imageUrl}
+                    label={symLabel(symRef)}
+                    lang={displayLang}
+                    cardClass={foodTileConfig.cardClass}
+                    baseFontPx={foodTileConfig.baseFontPx}
+                    minFontPx={foodTileConfig.minFontPx}
+                    labelHeightPx={foodTileConfig.labelHeightPx}
+                    borderClass="border-slate-300 bg-white"
+                    labelClass="font-extrabold text-slate-900"
+                    imageFrameClass="rounded-xl bg-white"
+                  />
+                ))}
               </div>
             </>
           )}
@@ -663,69 +780,76 @@ export function DisplayViewRenderer({
         >
           {subSteps.map((step, idx) => {
             const attachedFoods = step.attachDailyFood ? foodRefs : [];
+            const stepTopRow = (
+              <>
+                <span
+                  className={`inline-flex items-center justify-center rounded-full bg-slate-900 px-2 font-black text-white ${
+                    focusLayout ? 'h-7 min-w-7 text-sm' : 'h-6 min-w-6 text-xs'
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+                {step.durationLabel && (
+                  <span
+                    className={`truncate rounded-full bg-amber-100 px-2 py-0.5 font-black text-amber-950 ${
+                      focusLayout ? 'text-xs' : 'text-[11px]'
+                    }`}
+                  >
+                    {step.durationLabel}
+                  </span>
+                )}
+              </>
+            );
             return (
               <div key={step.id} className="flex items-center gap-2.5">
                 <div
-                  className={`flex flex-col items-center justify-between rounded-3xl border-2 border-slate-300 bg-slate-50 text-center shadow-xs ${
-                    focusLayout ? 'min-w-[180px] p-5' : 'min-w-[136px] p-3.5'
-                  }`}
+                  className={
+                    attachedFoods.length > 0
+                      ? 'flex flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-amber-200 bg-amber-50/70 p-2'
+                      : 'flex items-center'
+                  }
                 >
-                  <div className="mb-1.5 flex w-full items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center justify-center rounded-full bg-slate-900 px-2 font-black text-white ${
-                        focusLayout ? 'h-8 min-w-8 text-sm' : 'h-6 min-w-6 text-xs'
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
-                    {step.durationLabel && (
-                      <span
-                        className={`rounded-full bg-amber-100 px-2.5 py-0.5 font-black text-amber-950 ${
-                          focusLayout ? 'text-sm' : 'text-xs'
-                        }`}
-                      >
-                        {step.durationLabel}
-                      </span>
-                    )}
-                  </div>
+                  <SquareSymbolCard
+                    imageUrl={step.symbol.imageUrl}
+                    label={step.label}
+                    lang={displayLang}
+                    cardClass={
+                      focusLayout
+                        ? 'w-52 rounded-3xl p-3.5 gap-1.5'
+                        : 'w-36 rounded-3xl p-2.5 gap-1'
+                    }
+                    baseFontPx={focusLayout ? 19 : 15}
+                    minFontPx={focusLayout ? 11.5 : 10}
+                    labelHeightPx={focusLayout ? 38 : 30}
+                    borderClass="border-slate-300 bg-slate-50"
+                    labelClass="font-black text-slate-900"
+                    imageFrameClass="rounded-xl bg-white p-1"
+                    topRow={stepTopRow}
+                  />
 
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <img
-                      src={step.symbol.imageUrl}
-                      alt={step.label}
-                      className={focusLayout ? 'h-36 w-36 object-contain' : 'h-24 w-24 object-contain'}
-                    />
-                    {attachedFoods.length > 0 && (
-                      <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/80 p-1.5">
-                        {attachedFoods.map((foodRef, fIdx) => {
-                          const foodLabel = symLabel(foodRef);
-                          return (
-                            <div
-                              key={`${foodRef.symbol.id}-${fIdx}`}
-                              className="flex flex-col items-center rounded-xl bg-white p-1.5 shadow-2xs"
-                            >
-                              <img
-                                src={foodRef.symbol.imageUrl}
-                                alt={foodLabel}
-                                className={focusLayout ? 'h-20 w-20 object-contain' : 'h-14 w-14 object-contain'}
-                              />
-                              <span className="mt-0.5 max-w-[92px] truncate text-xs font-extrabold text-slate-800">
-                                {foodLabel}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    className={`mt-2 w-full break-words leading-tight font-black text-slate-900 ${
-                      focusLayout ? 'text-xl' : 'text-base'
-                    }`}
-                  >
-                    {step.label}
-                  </span>
+                  {attachedFoods.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {attachedFoods.map((foodRef, fIdx) => (
+                        <SquareSymbolCard
+                          key={`${foodRef.symbol.id}-${fIdx}`}
+                          imageUrl={foodRef.symbol.imageUrl}
+                          label={symLabel(foodRef)}
+                          lang={displayLang}
+                          cardClass={
+                            focusLayout
+                              ? 'w-32 rounded-2xl p-2 gap-1'
+                              : 'w-24 rounded-2xl p-1.5 gap-0.5'
+                          }
+                          baseFontPx={focusLayout ? 14 : 12}
+                          minFontPx={focusLayout ? 9.5 : 8.5}
+                          labelHeightPx={focusLayout ? 28 : 22}
+                          borderClass="border-amber-300 bg-white"
+                          labelClass="font-extrabold text-slate-800"
+                          imageFrameClass="rounded-lg bg-white"
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {idx < subSteps.length - 1 && (
@@ -741,24 +865,21 @@ export function DisplayViewRenderer({
 
           {!anyAttachStep && foodRefs.length > 0 && (
             <div className="flex flex-wrap items-center gap-2.5 rounded-3xl border-2 border-amber-200 bg-amber-50/60 p-3">
-              {foodRefs.map((foodRef, idx) => {
-                const foodLabel = symLabel(foodRef);
-                return (
-                  <div
-                    key={`${foodRef.symbol.id}-${idx}`}
-                    className="flex w-28 flex-col items-center rounded-2xl border border-amber-300 bg-white p-2.5 text-center shadow-2xs"
-                  >
-                    <img
-                      src={foodRef.symbol.imageUrl}
-                      alt={foodLabel}
-                      className="h-18 w-18 object-contain"
-                    />
-                    <span className="mt-1 w-full break-words leading-tight text-xs font-extrabold text-slate-900">
-                      {foodLabel}
-                    </span>
-                  </div>
-                );
-              })}
+              {foodRefs.map((foodRef, idx) => (
+                <SquareSymbolCard
+                  key={`${foodRef.symbol.id}-${idx}`}
+                  imageUrl={foodRef.symbol.imageUrl}
+                  label={symLabel(foodRef)}
+                  lang={displayLang}
+                  cardClass="w-28 rounded-2xl p-2 gap-1"
+                  baseFontPx={12.5}
+                  minFontPx={9}
+                  labelHeightPx={24}
+                  borderClass="border-amber-300 bg-white"
+                  labelClass="font-extrabold text-slate-900"
+                  imageFrameClass="rounded-lg bg-white"
+                />
+              ))}
             </div>
           )}
         </div>
@@ -802,35 +923,43 @@ export function DisplayViewRenderer({
               }`}
             >
               {card.symbols.map((symRef, idx) => (
-                <div
+                <SquareSymbolCard
                   key={`${symRef.symbol.id}-${idx}`}
-                  className={`flex flex-col items-center rounded-2xl border-2 border-slate-300 bg-white shadow-xs ${
-                    compact ? 'w-32 p-2.5' : 'w-44 p-3'
-                  }`}
-                >
-                  <img
-                    src={symRef.symbol.imageUrl}
-                    alt={symLabel(symRef)}
-                    className={compact ? 'h-20 w-20 object-contain' : 'h-28 w-28 object-contain'}
-                  />
-                  <span
-                    className={`mt-1.5 w-full break-words leading-tight font-black text-slate-900 ${
-                      compact ? 'text-base' : 'text-lg'
-                    }`}
-                  >
-                    {symLabel(symRef)}
-                  </span>
-                </div>
+                  imageUrl={symRef.symbol.imageUrl}
+                  label={symLabel(symRef)}
+                  lang={displayLang}
+                  cardClass={
+                    compact
+                      ? 'w-32 rounded-2xl p-2.5 gap-1'
+                      : 'w-44 rounded-2xl p-3 gap-1.5'
+                  }
+                  baseFontPx={compact ? 15 : 18}
+                  minFontPx={compact ? 10 : 11}
+                  labelHeightPx={compact ? 30 : 36}
+                  borderClass="border-slate-300 bg-white"
+                  labelClass="font-black text-slate-900"
+                  imageFrameClass="rounded-xl bg-white"
+                />
               ))}
 
               {card.label && (
-                <div className="text-base font-extrabold text-slate-900">{card.label}</div>
+                <div
+                  lang={displayLang}
+                  className="card-label-hyphen line-clamp-2 text-base font-extrabold text-slate-900"
+                >
+                  {card.label}
+                </div>
               )}
 
               {card.clients.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-2">
                   {card.clients.map(({ person }) => (
-                    <PersonAvatar key={person.id} person={person} size={compact ? 'sm' : 'md'} />
+                    <PersonAvatar
+                      key={person.id}
+                      person={person}
+                      size={compact ? 'sm' : 'md'}
+                      lang={displayLang}
+                    />
                   ))}
                 </div>
               )}
@@ -951,6 +1080,7 @@ export function DisplayViewRenderer({
 
   return (
     <div
+      lang={displayLang}
       className={`flex flex-col overflow-hidden select-none bg-slate-100 text-slate-900 ${
         isPreview
           ? 'h-full w-full min-h-0'
@@ -970,7 +1100,11 @@ export function DisplayViewRenderer({
           {targetClientHeaderPerson ? (
             <div className="flex min-w-0 items-center gap-4">
               <div className="rounded-2xl bg-white/95 p-1.5 shadow-sm">
-                <PersonAvatar person={targetClientHeaderPerson} size="md" />
+                <PersonAvatar
+                  person={targetClientHeaderPerson}
+                  size="md"
+                  lang={displayLang}
+                />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold opacity-90">
@@ -1112,7 +1246,7 @@ export function DisplayViewRenderer({
                           <img
                             src={firstSym.symbol.imageUrl}
                             alt={symLabel(firstSym)}
-                            className="h-8 w-8 object-contain"
+                            className="aspect-square h-8 w-8 rounded-lg object-contain"
                           />
                         )}
                         <span className="text-sm font-black text-slate-900 tabular-nums">
@@ -1338,7 +1472,7 @@ export function DisplayViewRenderer({
                             <img
                               src={firstSym.symbol.imageUrl}
                               alt={symLabel(firstSym)}
-                              className="h-8 w-8 object-contain"
+                              className="aspect-square h-8 w-8 rounded-lg object-contain"
                             />
                           )}
                           <span className="text-sm font-black text-slate-900 tabular-nums">
@@ -1452,52 +1586,45 @@ export function DisplayViewRenderer({
             <div className="space-y-6">
               {/* Compact Top Plan-Info & "Dein Dienst" Strip */}
               {planInfoSlots.length > 0 && (
-                <section className="grid gap-3 sm:grid-cols-2">
+                <section className="flex flex-wrap items-start justify-center gap-4">
                   {planInfoSlots.map(({ slot, cards }) => {
                     const isDuty = slot.slotType === 'duty';
                     const firstCard = cards[0];
                     const symRef = firstCard?.symbols[0];
+                    const cardLabel =
+                      firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
 
                     return (
-                      <div
-                        key={slot.id}
-                        className={`flex items-center gap-4 rounded-3xl border-2 p-4 shadow-xs ${
-                          isDuty
-                            ? 'border-teal-400 bg-teal-50/80'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {symRef && (
-                          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white p-2">
-                            <img
-                              src={symRef.symbol.imageUrl}
-                              alt={symLabel(symRef)}
-                              className="h-16 w-16 object-contain"
-                            />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-black tracking-wide text-slate-600 uppercase">
-                              {slot.title}
-                            </span>
-                            {isDuty && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 px-2.5 py-0.5 text-xs font-black text-white uppercase">
-                                <Award className="h-3.5 w-3.5" />
-                                {dt('yourDutyBadge')}
+                      <div key={slot.id} className="flex flex-col items-center gap-1.5">
+                        <SquareSymbolCard
+                          imageUrl={symRef?.symbol.imageUrl}
+                          imageAlt={symRef ? symLabel(symRef) : slot.title}
+                          label={cardLabel}
+                          lang={displayLang}
+                          cardClass="w-40 rounded-3xl p-3 gap-1.5"
+                          baseFontPx={15}
+                          minFontPx={10}
+                          labelHeightPx={30}
+                          borderClass={
+                            isDuty
+                              ? 'border-teal-400 bg-teal-50/80'
+                              : 'border-slate-300 bg-white'
+                          }
+                          labelClass="font-extrabold text-slate-900"
+                          imageFrameClass="rounded-xl bg-white p-1"
+                          topRow={
+                            isDuty ? (
+                              <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-black text-white uppercase">
+                                <Award className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{dt('yourDutyBadge')}</span>
                               </span>
-                            )}
-                          </div>
-                          {firstCard?.label ? (
-                            <div className="mt-1 text-lg font-extrabold text-slate-900">
-                              {firstCard.label}
-                            </div>
-                          ) : symRef ? (
-                            <div className="mt-1 text-lg font-extrabold text-slate-900">
-                              {symLabel(symRef)}
-                            </div>
-                          ) : null}
-                        </div>
+                            ) : (
+                              <span className="mx-auto max-w-full truncate text-[11px] font-black tracking-wide text-slate-500 uppercase">
+                                {slot.title}
+                              </span>
+                            )
+                          }
+                        />
                       </div>
                     );
                   })}
@@ -1578,7 +1705,7 @@ export function DisplayViewRenderer({
                           <img
                             src={previewSym.imageUrl}
                             alt={resolveLocalizedSymbolLabel(previewSym, displayLang)}
-                            className="h-10 w-10 shrink-0 object-contain"
+                            className="aspect-square h-10 w-10 shrink-0 rounded-lg object-contain"
                           />
                         )}
                       </section>
@@ -1618,37 +1745,40 @@ export function DisplayViewRenderer({
                         {renderSlotContent(item.slot)}
 
                         {item.interiorAppointments.length > 0 && (
-                          <div className="space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-3">
+                          <div className="flex flex-wrap items-start gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-3">
                             {item.interiorAppointments.map((appt) => {
                               const firstSym = appt.symbols[0];
+                              const apptTitle =
+                                appt.label || (firstSym ? symLabel(firstSym) : '');
                               return (
                                 <div
                                   key={appt.id}
-                                  className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-white p-2.5"
+                                  className="flex flex-col items-center gap-1.5"
                                 >
-                                  {firstSym && (
-                                    <img
-                                      src={firstSym.symbol.imageUrl}
-                                      alt={symLabel(firstSym)}
-                                      className="h-14 w-14 object-contain"
-                                    />
-                                  )}
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      {appt.startTime && (
-                                        <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-sm font-black text-white tabular-nums">
-                                          {appt.startTime}
-                                          {appt.endTime ? ` – ${appt.endTime}` : ''}
-                                        </span>
-                                      )}
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-black text-amber-950 uppercase">
-                                        <CalendarClock className="h-3 w-3" />
-                                        {dt('specialAppointmentBadge')}
+                                  <SquareSymbolCard
+                                    imageUrl={firstSym?.symbol.imageUrl}
+                                    imageAlt={firstSym ? symLabel(firstSym) : apptTitle}
+                                    label={apptTitle || undefined}
+                                    lang={displayLang}
+                                    cardClass="w-32 rounded-2xl p-2 gap-1"
+                                    baseFontPx={14}
+                                    minFontPx={9.5}
+                                    labelHeightPx={28}
+                                    borderClass="border-amber-400 bg-white"
+                                    labelClass="font-extrabold text-slate-900"
+                                    imageFrameClass="rounded-lg bg-white"
+                                  />
+                                  <div className="flex flex-wrap items-center justify-center gap-1">
+                                    {appt.startTime && (
+                                      <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-black text-white tabular-nums">
+                                        {appt.startTime}
+                                        {appt.endTime ? `–${appt.endTime}` : ''}
                                       </span>
-                                    </div>
-                                    <div className="mt-1 text-base font-extrabold text-slate-900">
-                                      {appt.label || (firstSym ? symLabel(firstSym) : '')}
-                                    </div>
+                                    )}
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950 uppercase">
+                                      <CalendarClock className="h-3 w-3" />
+                                      {dt('specialAppointmentBadge')}
+                                    </span>
                                   </div>
                                 </div>
                               );
