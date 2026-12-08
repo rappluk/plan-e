@@ -52,6 +52,7 @@ import {
   hasNonDefaultSymbols,
   isCardConfiguredForSlot,
   isClientEligibleForDuties,
+  isPersonDefaultPresentOnDate,
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
@@ -113,11 +114,13 @@ import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
+import { TimeSelect5Min } from '../components/TimeSelect5Min';
 import { WizardStepInfoBar } from '../components/WizardStepInfoBar';
 import {
   autoAssignDuty,
   createPerson,
   createRecurringAppointment,
+  deleteRecurringAppointment,
   fetchBootstrap,
   fetchDutyHistory,
   saveDailyPlan,
@@ -1446,6 +1449,231 @@ function addMinutesToTime(hhmm: string, deltaMinutes: number): string {
   return `${h}:${m}`;
 }
 
+function DeleteAppointmentConfirmDialog({
+  appointment,
+  symbolsById,
+  onDeleteToday,
+  onDeleteRecurring,
+  onClose,
+}: {
+  appointment: AssociationCard | null;
+  symbolsById: Map<string, SymbolItem>;
+  onDeleteToday: (appointmentId: string) => void;
+  onDeleteRecurring?: (
+    appointmentId: string,
+    recurringAppointmentId: string
+  ) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<'choose' | 'confirm_series'>('choose');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStep('choose');
+    setBusy(false);
+    setError(null);
+  }, [appointment]);
+
+  useEffect(() => {
+    if (!appointment) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) {
+        event.stopPropagation();
+        if (step === 'confirm_series') {
+          setStep('choose');
+        } else {
+          onClose();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [appointment, busy, step, onClose]);
+
+  if (!appointment || typeof document === 'undefined') {
+    return null;
+  }
+
+  const symId = appointment.symbols[0]?.symbolId;
+  const sym = symId ? symbolsById.get(symId) : undefined;
+  const title = sym?.label || appointment.label || t('display.specialAppointmentBadge');
+  const time = appointment.startTime
+    ? appointment.endTime
+      ? `${appointment.startTime} – ${appointment.endTime}`
+      : appointment.startTime
+    : '';
+  const recurringId = appointment.recurringAppointmentId;
+
+  const handleConfirmSeriesDelete = async () => {
+    if (!recurringId || !onDeleteRecurring || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onDeleteRecurring(appointment.id, recurringId);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-appointment-confirm-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-[2px]"
+    >
+      <div className="w-[90vw] max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+        {!recurringId ? (
+          <>
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="delete-appointment-confirm-title"
+                  className="text-lg font-black text-slate-900"
+                >
+                  {t('wizard.appointmentDeleteConfirmTitle')}
+                </h3>
+                <p className="text-sm font-medium text-slate-600">
+                  {t('wizard.appointmentDeleteConfirmDesc', { title, time })}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteToday(appointment.id);
+                  onClose();
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white transition hover:bg-rose-700"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>{t('wizard.appointmentDeleteConfirmBtn')}</span>
+              </button>
+            </div>
+          </>
+        ) : step === 'choose' ? (
+          <>
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                <Repeat className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="delete-appointment-confirm-title"
+                  className="text-lg font-black text-slate-900"
+                >
+                  {t('wizard.appointmentDeleteRecurringTitle')}
+                </h3>
+                <p className="text-sm font-medium text-slate-600">
+                  {t('wizard.appointmentDeleteRecurringDesc', { title, time })}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteToday(appointment.id);
+                  onClose();
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-extrabold text-amber-950 transition hover:border-amber-400 hover:bg-amber-100"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>{t('wizard.appointmentDeleteTodayOnlyBtn')}</span>
+              </button>
+              {onDeleteRecurring && (
+                <button
+                  type="button"
+                  onClick={() => setStep('confirm_series')}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-rose-700"
+                >
+                  <Repeat className="h-4 w-4" />
+                  <span>{t('wizard.appointmentDeleteSeriesBtn')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="delete-appointment-confirm-title"
+                  className="text-lg font-black text-slate-900"
+                >
+                  {t('wizard.appointmentDeleteSeriesConfirmTitle')}
+                </h3>
+                <p className="text-sm font-medium text-slate-600">
+                  {t('wizard.appointmentDeleteSeriesConfirmDesc', { title })}
+                </p>
+              </div>
+            </div>
+            {error && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700">
+                {error}
+              </div>
+            )}
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setStep('choose')}
+                className="min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                {t('wizard.appointmentDeleteSeriesBackBtn')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmSeriesDelete()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white transition hover:bg-rose-700 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>
+                  {busy
+                    ? t('wizard.appointmentDeleteSeriesBusy')
+                    : t('wizard.appointmentDeleteSeriesConfirmBtn')}
+                </span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function SpecialAppointmentModal({
   open,
   editingAppointment,
@@ -1458,6 +1686,7 @@ function SpecialAppointmentModal({
   onCreateRecurring,
   onSave,
   onDelete,
+  onDeleteRecurring,
   onClose,
 }: {
   open: boolean;
@@ -1479,6 +1708,10 @@ function SpecialAppointmentModal({
   }) => Promise<RecurringAppointment[]>;
   onSave: (card: AssociationCard, isEdit: boolean) => void;
   onDelete?: (appointmentId: string) => void;
+  onDeleteRecurring?: (
+    appointmentId: string,
+    recurringAppointmentId: string
+  ) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -1491,8 +1724,71 @@ function SpecialAppointmentModal({
   const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<IsoWeekday[]>([1]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
+
+  const initialSnapshot = useMemo(() => {
+    const defaultDay: IsoWeekday = targetDate ? getIsoWeekday(targetDate) : 1;
+    return {
+      symbolId: editingAppointment?.symbols[0]?.symbolId ?? null,
+      startTime: editingAppointment?.startTime ?? '14:00',
+      endTime: editingAppointment?.endTime ?? '',
+      endsDay: Boolean(editingAppointment?.endsDay),
+      clientIds: editingAppointment ? [...editingAppointment.clientIds].sort() : [],
+      saveAsRecurring: false,
+      recurrenceType: 'weekly' as RecurrenceType,
+      recurrenceWeekdays: [defaultDay] as IsoWeekday[],
+    };
+  }, [editingAppointment, targetDate]);
+
+  const isDirty = useMemo(() => {
+    if (draftSymbolId !== initialSnapshot.symbolId) return true;
+    if (startTime !== initialSnapshot.startTime) return true;
+    if (endTime !== initialSnapshot.endTime) return true;
+    if (endsDay !== initialSnapshot.endsDay) return true;
+    const sortedClients = [...selectedClientIds].sort();
+    if (
+      sortedClients.length !== initialSnapshot.clientIds.length ||
+      sortedClients.some((id, idx) => id !== initialSnapshot.clientIds[idx])
+    ) {
+      return true;
+    }
+    if (!editingAppointment) {
+      if (saveAsRecurring !== initialSnapshot.saveAsRecurring) return true;
+      if (saveAsRecurring) {
+        if (recurrenceType !== initialSnapshot.recurrenceType) return true;
+        const sortedDays = [...recurrenceWeekdays].sort((a, b) => a - b);
+        if (
+          sortedDays.length !== initialSnapshot.recurrenceWeekdays.length ||
+          sortedDays.some((d, idx) => d !== initialSnapshot.recurrenceWeekdays[idx])
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [
+    draftSymbolId,
+    startTime,
+    endTime,
+    endsDay,
+    selectedClientIds,
+    editingAppointment,
+    saveAsRecurring,
+    recurrenceType,
+    recurrenceWeekdays,
+    initialSnapshot,
+  ]);
+
+  const requestClose = useCallback(() => {
+    if (isDirty) {
+      setDiscardConfirmOpen(true);
+    } else {
+      onClose();
+    }
+  }, [isDirty, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -1512,18 +1808,26 @@ function SpecialAppointmentModal({
     setRecurrenceWeekdays([targetDate ? getIsoWeekday(targetDate) : 1]);
     setSubmitting(false);
     setFormError(null);
+    setDiscardConfirmOpen(false);
+    setDeleteConfirmOpen(false);
   }, [open, editingAppointment, targetDate]);
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isSymbolPickerOpen) {
-        onClose();
+      if (event.key !== 'Escape') return;
+      if (deleteConfirmOpen) return;
+      if (discardConfirmOpen) {
+        setDiscardConfirmOpen(false);
+        return;
+      }
+      if (!isSymbolPickerOpen) {
+        requestClose();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, isSymbolPickerOpen, onClose]);
+  }, [open, isSymbolPickerOpen, discardConfirmOpen, deleteConfirmOpen, requestClose]);
 
   if (!open || typeof document === 'undefined') {
     return null;
@@ -1602,40 +1906,49 @@ function SpecialAppointmentModal({
     Boolean(draftSymbolId);
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="special-appointment-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
-    >
-      <form
-        noValidate
-        onSubmit={handleSubmit}
-        className="flex max-h-[90%] w-[90vw] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="special-appointment-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            requestClose();
+          }
+        }}
+        className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-[2px]"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-          <h2
-            id="special-appointment-modal-title"
-            className="text-xl font-black text-slate-900"
-          >
-            {editingAppointment
-              ? t('wizard.appointmentEditTitle')
-              : t('wizard.appointmentAddTitle')}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.cancel')}
-            className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          className="flex max-h-[90%] w-[90vw] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2
+                id="special-appointment-modal-title"
+                className="text-xl font-black text-slate-900"
+              >
+                {editingAppointment
+                  ? t('wizard.appointmentEditTitle')
+                  : t('wizard.appointmentAddTitle')}
+              </h2>
+              {editingAppointment?.recurringAppointmentId && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-extrabold text-blue-900">
+                  <Repeat className="h-3.5 w-3.5" />
+                  {t('wizard.recurringBadge')}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('common.cancel')}
+              className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
         <div className="space-y-5 overflow-y-auto px-6 py-5">
           {/* Row 1: Symbol Button + Mode Selector */}
@@ -1730,19 +2043,19 @@ function SpecialAppointmentModal({
             </div>
           </div>
 
-          {/* Row 2: Conditional Time Inputs (5-minute steps on mobile pickers) */}
+          {/* Row 2: Conditional Time Inputs (strict 5-minute increments across all OSes) */}
           {endsDay ? (
             <div className="space-y-1">
               <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
                 {t('wizard.appointmentPointInTimeLabel')}
               </label>
-              <input
-                type="time"
-                step={300}
-                required
+              <TimeSelect5Min
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-indigo-500 focus:outline-none sm:max-w-xs"
+                onChange={setStartTime}
+                required
+                accent="indigo"
+                ariaLabelPrefix={t('wizard.appointmentPointInTimeLabel')}
+                className="sm:max-w-xs"
               />
             </div>
           ) : (
@@ -1751,44 +2064,35 @@ function SpecialAppointmentModal({
                 <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
                   {t('wizard.appointmentStartLabel')}
                 </label>
-                <input
-                  type="time"
-                  step={300}
-                  required
+                <TimeSelect5Min
                   value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                  onChange={setStartTime}
+                  required
+                  accent="amber"
+                  ariaLabelPrefix={t('wizard.appointmentStartLabel')}
                 />
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
-                    {t('wizard.appointmentEndLabel')}
-                  </label>
-                  {endTime && (
-                    <button
-                      type="button"
-                      onClick={() => setEndTime('')}
-                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                    >
-                      {t('wizard.appointmentClearEnd')}
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="time"
-                  step={300}
+                <label className="block text-xs font-extrabold tracking-wider text-slate-600 uppercase">
+                  {t('wizard.appointmentEndLabel')}
+                </label>
+                <TimeSelect5Min
                   value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-base font-bold tabular-nums focus:border-amber-500 focus:outline-none"
+                  onChange={setEndTime}
+                  allowEmpty
+                  accent="amber"
+                  ariaLabelPrefix={t('wizard.appointmentEndLabel')}
+                  clearLabel={t('wizard.appointmentClearEnd')}
                 />
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {[
-                    { label: '+15m', mins: 15 },
-                    { label: '+30m', mins: 30 },
-                    { label: '+1h', mins: 60 },
-                    { label: '+2h', mins: 120 },
+                    { label: '+15 Min.', mins: 15 },
+                    { label: '+30 Min.', mins: 30 },
+                    { label: '+45 Min.', mins: 45 },
+                    { label: '+1 h', mins: 60 },
+                    { label: '+1:30 h', mins: 90 },
+                    { label: '+2 h', mins: 120 },
                   ].map((preset) => (
                     <button
                       key={preset.label}
@@ -1798,7 +2102,7 @@ function SpecialAppointmentModal({
                           addMinutesToTime(startTime || '14:00', preset.mins)
                         )
                       }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:border-amber-300 hover:bg-amber-50"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50"
                     >
                       {preset.label}
                     </button>
@@ -1817,21 +2121,30 @@ function SpecialAppointmentModal({
                 {t('people.noClientsYet')}
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2 rounded-2xl border border-blue-200 bg-sky-50/40 p-2.5">
+              <div className="flex flex-wrap gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
                 {presentClients.map((client) => {
                   const selected = selectedClientIds.includes(client.id);
                   return (
                     <button
                       key={client.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => toggleClient(client.id)}
-                      className={`rounded-2xl p-1 transition ${
+                      className={`relative rounded-2xl p-1.5 transition ${
                         selected
-                          ? 'bg-blue-100 ring-2 ring-blue-600'
-                          : 'opacity-70 hover:bg-white hover:opacity-100'
+                          ? 'bg-emerald-50 ring-2 ring-emerald-500 shadow-sm'
+                          : 'opacity-45 grayscale hover:opacity-75 hover:grayscale-0'
                       }`}
                     >
                       <PersonAvatar person={client} size="sm" />
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white shadow-sm"
+                        >
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -1931,7 +2244,7 @@ function SpecialAppointmentModal({
           {editingAppointment && onDelete && (
             <button
               type="button"
-              onClick={() => onDelete(editingAppointment.id)}
+              onClick={() => setDeleteConfirmOpen(true)}
               className="inline-flex items-center gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-extrabold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100"
             >
               <Trash2 className="h-4 w-4" />
@@ -1941,7 +2254,7 @@ function SpecialAppointmentModal({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
             >
               {t('common.cancel')}
@@ -1961,7 +2274,80 @@ function SpecialAppointmentModal({
           </div>
         </div>
       </form>
-    </div>,
+    </div>
+
+    {discardConfirmOpen && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="discard-appointment-confirm-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setDiscardConfirmOpen(false);
+          }
+        }}
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-[2px]"
+      >
+        <div className="w-[90vw] max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <h3
+                id="discard-appointment-confirm-title"
+                className="text-lg font-black text-slate-900"
+              >
+                {t('wizard.appointmentDiscardTitle')}
+              </h3>
+              <p className="text-sm font-medium text-slate-600">
+                {t('wizard.appointmentDiscardDesc')}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDiscardConfirmOpen(false)}
+              className="min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+            >
+              {t('wizard.appointmentDiscardKeepBtn')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDiscardConfirmOpen(false);
+                onClose();
+              }}
+              className="min-h-[44px] rounded-2xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white transition hover:bg-rose-700"
+            >
+              {t('wizard.appointmentDiscardConfirmBtn')}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {deleteConfirmOpen && editingAppointment && onDelete && (
+      <DeleteAppointmentConfirmDialog
+        appointment={editingAppointment}
+        symbolsById={symbolsById}
+        onDeleteToday={(apptId) => {
+          setDeleteConfirmOpen(false);
+          onDelete(apptId);
+        }}
+        onDeleteRecurring={
+          onDeleteRecurring
+            ? async (apptId, recurringId) => {
+                await onDeleteRecurring(apptId, recurringId);
+                setDeleteConfirmOpen(false);
+              }
+            : undefined
+        }
+        onClose={() => setDeleteConfirmOpen(false)}
+      />
+    )}
+    </>,
     document.body
   );
 }
@@ -1978,6 +2364,7 @@ function SpecialAppointmentsStep({
   symbolsById,
   targetDate,
   onCreateRecurring,
+  onDeleteRecurring,
   onChangeAppointments,
 }: {
   appointments: AssociationCard[];
@@ -1999,11 +2386,18 @@ function SpecialAppointmentsStep({
     recurrenceType: RecurrenceType;
     weekdays: IsoWeekday[];
   }) => Promise<RecurringAppointment[]>;
+  onDeleteRecurring: (
+    appointmentId: string,
+    recurringAppointmentId: string
+  ) => Promise<void>;
   onChangeAppointments: (next: AssociationCard[]) => void;
 }) {
   const { t } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState<AssociationCard | null>(
+    null
+  );
+  const [pendingDeleteAppt, setPendingDeleteAppt] = useState<AssociationCard | null>(
     null
   );
 
@@ -2175,9 +2569,7 @@ function SpecialAppointmentsStep({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      onChangeAppointments(appointments.filter((a) => a.id !== appt.id))
-                    }
+                    onClick={() => setPendingDeleteAppt(appt)}
                     aria-label={t('common.delete')}
                     title={t('common.delete')}
                     className="flex w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-20"
@@ -2234,7 +2626,25 @@ function SpecialAppointmentsStep({
           onChangeAppointments(appointments.filter((a) => a.id !== apptId));
           closeModal();
         }}
+        onDeleteRecurring={async (apptId, recurringId) => {
+          await onDeleteRecurring(apptId, recurringId);
+          closeModal();
+        }}
         onClose={closeModal}
+      />
+
+      <DeleteAppointmentConfirmDialog
+        appointment={pendingDeleteAppt}
+        symbolsById={symbolsById}
+        onDeleteToday={(apptId) => {
+          onChangeAppointments(appointments.filter((a) => a.id !== apptId));
+          setPendingDeleteAppt(null);
+        }}
+        onDeleteRecurring={async (apptId, recurringId) => {
+          await onDeleteRecurring(apptId, recurringId);
+          setPendingDeleteAppt(null);
+        }}
+        onClose={() => setPendingDeleteAppt(null)}
       />
     </div>
   );
@@ -2256,6 +2666,7 @@ function OneDayPersonModal({
   const { t } = useTranslation();
   const isStaff = role === 'staff';
   const [name, setName] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2263,6 +2674,7 @@ function OneDayPersonModal({
   useEffect(() => {
     if (!open) return;
     setName('');
+    setExpiryDate('');
     setPhotoFile(null);
     setPhotoPreview((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -2288,12 +2700,14 @@ function OneDayPersonModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || busy) return;
+    if (!isStaff && expiryDate && expiryDate < targetDate) return;
     setBusy(true);
     try {
       let created = await createPerson({
         name: name.trim(),
         role,
         validForDate: targetDate,
+        ...(isStaff ? {} : { validUntilDate: expiryDate || null }),
       });
       if (photoFile) {
         created = await uploadPersonPhoto(created.id, photoFile);
@@ -2344,6 +2758,39 @@ function OneDayPersonModal({
           className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
         />
 
+        {!isStaff && (
+          <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="one-day-guest-expiry"
+                className="text-xs font-extrabold tracking-wider text-slate-700 uppercase"
+              >
+                {t('wizard.oneDayGuestExpiryLabel')}
+              </label>
+              {expiryDate && (
+                <button
+                  type="button"
+                  onClick={() => setExpiryDate('')}
+                  className="text-xs font-bold text-slate-500 hover:text-rose-600"
+                >
+                  {t('wizard.oneDayGuestExpiryClear')}
+                </button>
+              )}
+            </div>
+            <input
+              id="one-day-guest-expiry"
+              type="date"
+              min={targetDate}
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-600 focus:outline-none"
+            />
+            <p className="text-xs font-medium leading-relaxed text-slate-600">
+              {t('wizard.oneDayGuestExpiryHint')}
+            </p>
+          </div>
+        )}
+
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
           {photoPreview ? (
             <img
@@ -2382,7 +2829,13 @@ function OneDayPersonModal({
             }`}
           >
             <UserPlus className="h-4 w-4" />
-            <span>{t('wizard.oneDayAddSubmit')}</span>
+            <span>
+              {t(
+                !isStaff && expiryDate
+                  ? 'wizard.oneDayAddGuestUntilSubmit'
+                  : 'wizard.oneDayAddSubmit'
+              )}
+            </span>
           </button>
         </div>
       </form>
@@ -3942,6 +4395,30 @@ export function PlanningWizardPage() {
     return createdList;
   };
 
+  const handleDeleteRecurringAppointment = async (
+    appointmentId: string,
+    recurringAppointmentId: string
+  ): Promise<void> => {
+    await deleteRecurringAppointment(recurringAppointmentId);
+    setBoot((prev) =>
+      prev
+        ? {
+            ...prev,
+            recurringAppointments: (prev.recurringAppointments ?? []).filter(
+              (r) => r.id !== recurringAppointmentId
+            ),
+          }
+        : prev
+    );
+    handleChangeSpecialAppointments(
+      specialAppointments.filter(
+        (a) =>
+          a.id !== appointmentId &&
+          a.recurringAppointmentId !== recurringAppointmentId
+      )
+    );
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     const activeData = event.active.data.current as
       | ActiveSymbolDragItem
@@ -4758,7 +5235,14 @@ export function PlanningWizardPage() {
         {(currentStep.kind === 'attendance_staff' ||
           currentStep.kind === 'attendance_clients') && (() => {
           const getReasonPill = (person: Person): string | null => {
-            if (person.validForDate) return t('wizard.reasonOneDay');
+            if (person.validForDate) {
+              if (person.validUntilDate) {
+                return t('wizard.reasonGuestUntil', {
+                  date: formatLocalizedShortDate(person.validUntilDate, i18n.language),
+                });
+              }
+              return t('wizard.reasonOneDay');
+            }
             if (person.presenceMode === 'adjacent') return t('wizard.reasonAdjacent');
             if (person.presenceMode === 'irregular') return t('wizard.reasonSpringer');
             const abs = targetDate ? getActiveAbsenceForDate(person, targetDate) : null;
@@ -4786,6 +5270,50 @@ export function PlanningWizardPage() {
             const visibleStaff = allStaff.filter(
               (p) => p.presenceMode !== 'adjacent' || presentStaffIds.includes(p.id)
             );
+            const defaultPresentStaff = visibleStaff.filter(
+              (p) =>
+                p.presenceMode === 'adjacent' ||
+                isPersonDefaultPresentOnDate(p, targetDate)
+            );
+            const systemAbsentStaff = visibleStaff.filter(
+              (p) =>
+                p.presenceMode !== 'adjacent' &&
+                !isPersonDefaultPresentOnDate(p, targetDate)
+            );
+
+            const renderStaffButton = (person: Person) => {
+              const isPresent = presentStaffIds.includes(person.id);
+              const reasonPill = getReasonPill(person);
+              return (
+                <button
+                  key={person.id}
+                  type="button"
+                  onClick={() => toggleAttendance(person)}
+                  className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
+                    isPresent
+                      ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
+                      : 'opacity-45 grayscale hover:opacity-75'
+                  }`}
+                >
+                  <PersonAvatar person={person} size="lg" />
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                      isPresent
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-300 text-slate-700'
+                    }`}
+                  >
+                    {isPresent && <Check className="h-3.5 w-3.5" />}
+                    {isPresent ? t('wizard.present') : t('wizard.absent')}
+                  </span>
+                  {reasonPill && (
+                    <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                      {reasonPill}
+                    </span>
+                  )}
+                </button>
+              );
+            };
 
             return (
               <section className="rounded-3xl border-4 border-emerald-500 bg-white p-4 shadow-xs">
@@ -4808,47 +5336,38 @@ export function PlanningWizardPage() {
                 </div>
 
                 <AttendancePoolLayout
-                  itemCount={visibleStaff.length}
+                  itemCount={Math.max(
+                    defaultPresentStaff.length,
+                    systemAbsentStaff.length
+                  )}
                   poolContent={
                     visibleStaff.length === 0 ? (
                       <div className="rounded-2xl border-2 border-dashed border-emerald-200 p-8 text-center text-slate-500">
                         {t('people.noStaffYet')}
                       </div>
                     ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {visibleStaff.map((person) => {
-                          const isPresent = presentStaffIds.includes(person.id);
-                          const reasonPill = getReasonPill(person);
-                          return (
-                            <button
-                              key={person.id}
-                              type="button"
-                              onClick={() => toggleAttendance(person)}
-                              className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                                isPresent
-                                  ? 'bg-emerald-100/70 ring-2 ring-emerald-500'
-                                  : 'opacity-45 grayscale hover:opacity-75'
-                              }`}
-                            >
-                              <PersonAvatar person={person} size="lg" />
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
-                                  isPresent
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-slate-300 text-slate-700'
-                                }`}
-                              >
-                                {isPresent && <Check className="h-3.5 w-3.5" />}
-                                {isPresent ? t('wizard.present') : t('wizard.absent')}
-                              </span>
-                              {reasonPill && (
-                                <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                  {reasonPill}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
+                      <div>
+                        {defaultPresentStaff.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {defaultPresentStaff.map(renderStaffButton)}
+                          </div>
+                        )}
+                        {systemAbsentStaff.length > 0 && (
+                          <div
+                            className={
+                              defaultPresentStaff.length > 0
+                                ? 'mt-4 border-t border-slate-200 pt-3'
+                                : ''
+                            }
+                          >
+                            <div className="mb-2 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+                              {t('wizard.attendanceSystemAbsentHeader')}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {systemAbsentStaff.map(renderStaffButton)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )
                   }
@@ -4903,6 +5422,50 @@ export function PlanningWizardPage() {
           const visibleClients = allClients.filter(
             (p) => p.presenceMode !== 'adjacent' || presentClientIds.includes(p.id)
           );
+          const defaultPresentClients = visibleClients.filter(
+            (p) =>
+              p.presenceMode === 'adjacent' ||
+              isPersonDefaultPresentOnDate(p, targetDate)
+          );
+          const systemAbsentClients = visibleClients.filter(
+            (p) =>
+              p.presenceMode !== 'adjacent' &&
+              !isPersonDefaultPresentOnDate(p, targetDate)
+          );
+
+          const renderClientButton = (person: Person) => {
+            const isPresent = presentClientIds.includes(person.id);
+            const reasonPill = getReasonPill(person);
+            return (
+              <button
+                key={person.id}
+                type="button"
+                onClick={() => toggleAttendance(person)}
+                className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
+                  isPresent
+                    ? 'bg-sky-100/70 ring-2 ring-blue-500'
+                    : 'opacity-45 grayscale hover:opacity-75'
+                }`}
+              >
+                <PersonAvatar person={person} size="lg" />
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
+                    isPresent
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-300 text-slate-700'
+                  }`}
+                >
+                  {isPresent && <Check className="h-3.5 w-3.5" />}
+                  {isPresent ? t('wizard.present') : t('wizard.absent')}
+                </span>
+                {reasonPill && (
+                  <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                    {reasonPill}
+                  </span>
+                )}
+              </button>
+            );
+          };
 
           return (
             <section className="rounded-3xl border-4 border-blue-500 bg-white p-4 shadow-xs">
@@ -4925,47 +5488,38 @@ export function PlanningWizardPage() {
               </div>
 
               <AttendancePoolLayout
-                itemCount={visibleClients.length}
+                itemCount={Math.max(
+                  defaultPresentClients.length,
+                  systemAbsentClients.length
+                )}
                 poolContent={
                   visibleClients.length === 0 ? (
                     <div className="rounded-2xl border-2 border-dashed border-blue-200 p-8 text-center text-slate-500">
                       {t('people.noClientsYet')}
                     </div>
                   ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {visibleClients.map((person) => {
-                        const isPresent = presentClientIds.includes(person.id);
-                        const reasonPill = getReasonPill(person);
-                        return (
-                          <button
-                            key={person.id}
-                            type="button"
-                            onClick={() => toggleAttendance(person)}
-                            className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
-                              isPresent
-                                ? 'bg-sky-100/70 ring-2 ring-blue-500'
-                                : 'opacity-45 grayscale hover:opacity-75'
-                            }`}
-                          >
-                            <PersonAvatar person={person} size="lg" />
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${
-                                isPresent
-                                  ? 'bg-blue-600 text-white'
-                                  : 'bg-slate-300 text-slate-700'
-                              }`}
-                            >
-                              {isPresent && <Check className="h-3.5 w-3.5" />}
-                              {isPresent ? t('wizard.present') : t('wizard.absent')}
-                            </span>
-                            {reasonPill && (
-                              <span className="rounded-full bg-slate-200/90 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                {reasonPill}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                    <div>
+                      {defaultPresentClients.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {defaultPresentClients.map(renderClientButton)}
+                        </div>
+                      )}
+                      {systemAbsentClients.length > 0 && (
+                        <div
+                          className={
+                            defaultPresentClients.length > 0
+                              ? 'mt-4 border-t border-slate-200 pt-3'
+                              : ''
+                          }
+                        >
+                          <div className="mb-2 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
+                            {t('wizard.attendanceSystemAbsentHeader')}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {systemAbsentClients.map(renderClientButton)}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )
                 }
@@ -5056,6 +5610,7 @@ export function PlanningWizardPage() {
             symbolsById={symbolsById}
             targetDate={targetDate}
             onCreateRecurring={handleCreateRecurringFromModal}
+            onDeleteRecurring={handleDeleteRecurringAppointment}
             onChangeAppointments={handleChangeSpecialAppointments}
           />
         )}
@@ -6383,6 +6938,11 @@ export function PlanningWizardPage() {
             handleChangeSpecialAppointments(
               specialAppointments.filter((a) => a.id !== apptId)
             );
+            setEditingBlockingAppt(null);
+            setAppointmentDraftSymbolId(null);
+          }}
+          onDeleteRecurring={async (apptId, recurringId) => {
+            await handleDeleteRecurringAppointment(apptId, recurringId);
             setEditingBlockingAppt(null);
             setAppointmentDraftSymbolId(null);
           }}
