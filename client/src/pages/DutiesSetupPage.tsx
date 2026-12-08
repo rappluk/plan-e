@@ -18,6 +18,7 @@ import {
   Plus,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -178,13 +179,23 @@ function DutyFormFields({
       </div>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-extrabold text-slate-700">
+        <div className="space-y-1">
+          <span className="block text-sm font-extrabold text-slate-700">
             {t('duties.excludedClientsLabel')}
           </span>
-          <span className="text-xs text-slate-500">
-            {t('duties.excludedClientsHint')}
-          </span>
+          <p className="text-xs text-slate-500">
+            {t('duties.excludedClientsHint')
+              .split(/(\*\*[^*]+\*\*)/g)
+              .map((part, idx) =>
+                part.startsWith('**') && part.endsWith('**') ? (
+                  <strong key={idx} className="font-bold text-slate-700">
+                    {part.slice(2, -2)}
+                  </strong>
+                ) : (
+                  <span key={idx}>{part}</span>
+                )
+              )}
+          </p>
         </div>
         {clients.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
@@ -199,23 +210,32 @@ function DutyFormFields({
                   key={client.id}
                   type="button"
                   onClick={() => toggleExcluded(client.id)}
-                  className={`flex flex-col items-center gap-1 rounded-2xl p-1 transition ${
+                  className={`flex flex-col items-center gap-1 rounded-2xl p-1.5 transition ${
                     excluded
                       ? 'bg-rose-100/80 opacity-85 ring-2 ring-rose-500'
-                      : 'hover:bg-white'
+                      : 'bg-emerald-50/70 ring-1 ring-emerald-200 hover:bg-emerald-50'
                   }`}
                 >
-                  <div className={excluded ? 'grayscale' : ''}>
+                  <div className={`relative ${excluded ? 'grayscale' : ''}`}>
                     <PersonAvatar person={client} size="sm" />
+                    {!excluded && (
+                      <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs ring-2 ring-white">
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    )}
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${
                       excluded
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-slate-200 text-slate-700'
+                        ? 'border-rose-600 bg-rose-600 text-white'
+                        : 'border-emerald-200 bg-emerald-100 text-emerald-800'
                     }`}
                   >
-                    {excluded && <Ban className="h-3 w-3" />}
+                    {excluded ? (
+                      <Ban className="h-3 w-3" />
+                    ) : (
+                      <Check className="h-3 w-3 stroke-[2.5]" />
+                    )}
                     {excluded ? t('duties.excludedBadge') : t('duties.eligibleBadge')}
                   </span>
                 </button>
@@ -231,6 +251,7 @@ function DutyFormFields({
 export function DutiesSetupPage() {
   const { t, i18n } = useTranslation();
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState<DutyFormState>(emptyDutyForm);
   const [creating, setCreating] = useState(false);
 
@@ -289,6 +310,7 @@ export function DutiesSetupPage() {
         excludedClientIds: createForm.excludedClientIds,
       });
       setCreateForm(emptyDutyForm());
+      setAddModalOpen(false);
       await load();
     } finally {
       setCreating(false);
@@ -388,31 +410,24 @@ export function DutiesSetupPage() {
       />
 
       <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-        {/* Create New Duty Card */}
-        <section className="rounded-3xl border-2 border-teal-200 bg-white p-6 shadow-xs">
-          <h2 className="mb-4 text-xl font-black text-slate-900">
-            {t('duties.createTitle')}
-          </h2>
-          <form onSubmit={(e) => void handleCreate(e)} className="space-y-5">
-            <DutyFormFields
-              value={createForm}
-              clients={eligibleClients}
-              symbolsById={symbolsById}
-              onChange={setCreateForm}
-              onOpenSymbolPicker={() => setPickerFor('create')}
-            />
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={creating || !createForm.name.trim()}
-                className="inline-flex items-center gap-2 rounded-2xl bg-teal-600 px-6 py-3 font-extrabold text-white shadow-xs transition hover:bg-teal-700 disabled:opacity-50"
-              >
-                <Plus className="h-5 w-5" />
-                <span>{t('duties.createButton')}</span>
-              </button>
+        {/* Big Popup Add Button */}
+        <button
+          type="button"
+          onClick={() => setAddModalOpen(true)}
+          className="group flex min-h-[100px] w-full items-center justify-center gap-4 rounded-3xl border-3 border-dashed border-teal-300 bg-teal-50/60 px-6 py-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500 hover:bg-teal-50 hover:shadow-md"
+        >
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm transition group-hover:scale-105">
+            <Plus className="h-7 w-7" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-lg font-black text-slate-900 sm:text-xl">
+              {t('duties.createTitle')}
             </div>
-          </form>
-        </section>
+            <div className="text-sm font-medium text-slate-600">
+              {t('duties.createTileDesc')}
+            </div>
+          </div>
+        </button>
 
         {/* Existing Duties List */}
         <section className="space-y-4">
@@ -644,6 +659,70 @@ export function DutiesSetupPage() {
           )}
         </section>
       </main>
+
+      {addModalOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!creating) setAddModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={(e) => void handleCreate(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
+                  <Plus className="h-5 w-5" />
+                </div>
+                <h3 className="text-lg font-black text-slate-900">
+                  {t('duties.createTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => setAddModalOpen(false)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                aria-label={t('common.cancel')}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <DutyFormFields
+                value={createForm}
+                clients={eligibleClients}
+                symbolsById={symbolsById}
+                onChange={setCreateForm}
+                onOpenSymbolPicker={() => setPickerFor('create')}
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => setAddModalOpen(false)}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={creating || !createForm.name.trim()}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs transition hover:bg-teal-700 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t('duties.createButton')}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {pickerFor && (
         <SymbolPickerModal
