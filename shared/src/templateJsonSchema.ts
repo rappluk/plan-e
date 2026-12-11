@@ -141,10 +141,6 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         endTime: {
           anyOf: [{ $ref: '#/definitions/TimeString' }, { type: 'null' }],
         },
-        timeLabel: {
-          type: ['string', 'null'],
-          maxLength: 40,
-        },
         type: {
           $ref: '#/definitions/SlotType',
         },

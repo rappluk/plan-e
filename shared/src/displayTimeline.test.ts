@@ -44,7 +44,6 @@ function makeSlot(
       sortOrder,
       startTime,
       endTime,
-      timeLabel: null,
       title,
       slotType: 'activity',
       fillMode: 'prompt_daily',
