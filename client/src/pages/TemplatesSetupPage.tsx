@@ -2,51 +2,76 @@ import {
   BUNDLED_DISPLAY_LANGUAGES,
   formatLocalizedDate,
   getDefaultViewConfig,
+  PortableTemplateFileSchema,
   type BootstrapPayload,
+  type ChronologyWindowMode,
   type Duty,
-  type Person,
+  type DutyResolutionAction,
+  type ImportTemplatePreviewResponse,
+  type MissingDutyIssue,
+  type MissingSymbolIssue,
+  type PortableSlot,
+  type PortableTemplateFile,
+  type SlotFillMode,
   type SlotSection,
   type SlotType,
   type SymbolItem,
+  type SymbolResolutionAction,
   type Template,
   type TemplateSlot,
-  type TemplateSlotSubStep,
   type TemplateView,
+  type ViewLayoutMode,
   type ViewType,
 } from '@plan-e/shared';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
+  Clock,
+  CloudRain,
+  Code2,
   Copy,
+  Download,
+  FileJson,
   ImagePlus,
+  Info,
   Languages,
-  ListChecks,
+  LayoutGrid,
+  Maximize2,
   Plus,
   RotateCcw,
   Save,
   Sparkles,
   StickyNote,
+  Tablet,
   Trash2,
+  Tv,
+  Upload,
   Users,
+  Utensils,
+  X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
-import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import {
+  commitTemplateImport,
   createTemplate,
   deleteTemplate,
   duplicateTemplate,
   fetchBootstrap,
+  getTemplateExportUrl,
+  previewTemplateImport,
+  resolveTemplateIssues,
+  TemplateExistsError,
   TemplateInUseError,
   updateTemplate,
 } from '../lib/api';
-
-type EditorTab = 'chronology' | 'plan_info' | 'sub_chronology' | 'special_views';
 
 interface DraftTemplateState {
   id: string;
@@ -57,7 +82,42 @@ interface DraftTemplateState {
   views: TemplateView[];
 }
 
+type DutyResolutionChoice =
+  | { action: 'create' }
+  | { action: 'map'; dutyId: string }
+  | { action: 'remove' };
+
+type ResolutionModalState =
+  | {
+      mode: 'import';
+      fileContent: unknown;
+      preview: ImportTemplatePreviewResponse;
+      targetId: string;
+      overwrite: boolean;
+      dutyChoices: Record<string, DutyResolutionChoice>;
+      symbolChoices: Record<string, string>;
+      error: string | null;
+      submitting: boolean;
+    }
+  | {
+      mode: 'resolve';
+      templateId: string;
+      templateName: string;
+      slotCount: number;
+      viewCount: number;
+      missingDuties: MissingDutyIssue[];
+      missingSymbols: MissingSymbolIssue[];
+      dutyChoices: Record<string, DutyResolutionChoice>;
+      symbolChoices: Record<string, string>;
+      error: string | null;
+      submitting: boolean;
+    };
+
 const FOREIGN_LANGS = BUNDLED_DISPLAY_LANGUAGES.filter((l) => l.code !== 'de');
+
+function makeTempId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTemplateState {
   return {
@@ -71,12 +131,7 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
       .map((s) => ({
         ...s,
         titleTranslations: { ...(s.titleTranslations ?? {}) },
-        targetClientIds: [...s.targetClientIds],
-        subSteps: (s.subSteps ?? []).map((st) => ({
-          ...st,
-          labelTranslations: { ...(st.labelTranslations ?? {}) },
-          targetClientIds: [...(st.targetClientIds ?? [])],
-        })),
+        allowAlternative: Boolean(s.allowAlternative),
         wizardHint: s.wizardHint ?? null,
       })),
     views: views
@@ -92,20 +147,16 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
   };
 }
 
-function makeTempId(prefix: string): string {
-  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function suggestNextTime(slots: TemplateSlot[], section: SlotSection): {
-  startTime: string | null;
-  endTime: string | null;
-} {
+function suggestNextTime(
+  slots: TemplateSlot[],
+  section: SlotSection
+): { startTime: string | null; endTime: string | null } {
   if (section === 'plan_info') return { startTime: null, endTime: null };
   const timed = slots
     .filter((s) => s.section === section && s.startTime)
     .map((s) => s.endTime || s.startTime!)
     .sort();
-  if (timed.length === 0) return { startTime: '10:00', endTime: '11:00' };
+  if (timed.length === 0) return { startTime: '09:00', endTime: '10:30' };
   const last = timed[timed.length - 1];
   const [h, m] = last.split(':').map(Number);
   const startTotal = Math.min(22 * 60, h * 60 + m);
@@ -115,32 +166,246 @@ function suggestNextTime(slots: TemplateSlot[], section: SlotSection): {
   return { startTime: fmt(startTotal), endTime: fmt(endTotal) };
 }
 
+function getSlotVisualMeta(slotType: SlotType) {
+  switch (slotType) {
+    case 'meal':
+      return {
+        Icon: Utensils,
+        bg: 'bg-amber-50',
+        border: 'border-amber-200',
+        badgeBg: 'bg-amber-100 text-amber-900',
+        iconColor: 'text-amber-700',
+        accentBorder: 'border-l-amber-400',
+      };
+    case 'activity':
+      return {
+        Icon: Users,
+        bg: 'bg-sky-50',
+        border: 'border-sky-200',
+        badgeBg: 'bg-sky-100 text-sky-900',
+        iconColor: 'text-sky-700',
+        accentBorder: 'border-l-sky-500',
+      };
+    case 'duty':
+      return {
+        Icon: ClipboardCheck,
+        bg: 'bg-teal-50',
+        border: 'border-teal-200',
+        badgeBg: 'bg-teal-100 text-teal-900',
+        iconColor: 'text-teal-700',
+        accentBorder: 'border-l-teal-500',
+      };
+    case 'info':
+      return {
+        Icon: Info,
+        bg: 'bg-violet-50',
+        border: 'border-violet-200',
+        badgeBg: 'bg-violet-100 text-violet-900',
+        iconColor: 'text-violet-700',
+        accentBorder: 'border-l-violet-500',
+      };
+  }
+}
+
+function getViewVisualMeta(viewType: ViewType) {
+  switch (viewType) {
+    case 'group_overview':
+      return {
+        Icon: Tv,
+        bg: 'bg-indigo-50',
+        border: 'border-indigo-200',
+        iconColor: 'text-indigo-700',
+      };
+    case 'single_client':
+      return {
+        Icon: Tablet,
+        bg: 'bg-sky-50',
+        border: 'border-sky-200',
+        iconColor: 'text-sky-700',
+      };
+    case 'current_item_focus':
+      return {
+        Icon: Maximize2,
+        bg: 'bg-amber-50',
+        border: 'border-amber-200',
+        iconColor: 'text-amber-700',
+      };
+    case 'custom_sections':
+      return {
+        Icon: LayoutGrid,
+        bg: 'bg-violet-50',
+        border: 'border-violet-200',
+        iconColor: 'text-violet-700',
+      };
+  }
+}
+
+function serializeDraftToPortableFile(
+  draft: DraftTemplateState,
+  symbolsById: Map<string, SymbolItem>,
+  dutiesById: Map<string, Duty>
+): PortableTemplateFile {
+  const serializeSlot = (slot: TemplateSlot): PortableSlot => {
+    const sym = slot.fixedSymbolId ? symbolsById.get(slot.fixedSymbolId) : undefined;
+    const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+    const dutySym = duty?.symbolId ? symbolsById.get(duty.symbolId) : undefined;
+
+    const cleanTranslations = Object.fromEntries(
+      Object.entries(slot.titleTranslations ?? {}).filter(([, val]) => val.trim().length > 0)
+    );
+
+    const out: PortableSlot = {
+      id: slot.id,
+      title: slot.title.trim() || 'Ohne Titel',
+      type: slot.slotType,
+      fillMode: slot.fillMode,
+    };
+    if (Object.keys(cleanTranslations).length > 0) {
+      out.titleTranslations = cleanTranslations;
+    }
+    if (slot.section === 'chronology') {
+      if (slot.startTime) out.startTime = slot.startTime;
+      if (slot.endTime) out.endTime = slot.endTime;
+      if (slot.timeLabel?.trim()) out.timeLabel = slot.timeLabel.trim();
+    }
+    if (slot.slotType === 'activity' && slot.allowAlternative) {
+      out.allowAlternative = true;
+    }
+    if (slot.slotType !== 'duty' && slot.fixedSymbolId) {
+      out.symbol = sym?.conceptKey ?? sym?.id ?? slot.fixedSymbolId;
+    }
+    if (slot.slotType === 'duty' && duty) {
+      out.duty = {
+        name: duty.name,
+        symbol: dutySym?.conceptKey ?? dutySym?.id ?? duty.symbolId ?? null,
+        assigneeCount: duty.assigneeCount,
+        ...(Object.keys(duty.nameTranslations ?? {}).length > 0
+          ? { nameTranslations: duty.nameTranslations }
+          : {}),
+        ...(duty.description ? { description: duty.description } : {}),
+      };
+    }
+    if (slot.wizardHint?.trim()) {
+      out.wizardHint = slot.wizardHint.trim();
+    }
+    return out;
+  };
+
+  return {
+    $schema: './plan-e-template-v2.schema.json',
+    format: 'plan-e-template-v2',
+    name: draft.name.trim() || 'Tagesablauf',
+    description: draft.description.trim(),
+    enableSpecialAppointments: draft.enableSpecialAppointments,
+    chronology: draft.slots
+      .filter((s) => s.section === 'chronology')
+      .map(serializeSlot),
+    planInfo: draft.slots
+      .filter((s) => s.section === 'plan_info')
+      .map(serializeSlot),
+    views: draft.views.map((v) => ({
+      id: v.id,
+      name: v.name.trim() || 'Ansicht',
+      viewType: v.viewType,
+      isDefault: v.isDefault,
+      config: {
+        ...v.config,
+        includedSections: [...v.config.includedSections],
+        includedSlotIds: [...(v.config.includedSlotIds ?? [])],
+      },
+    })),
+  };
+}
+
+function buildInitialDutyChoices(
+  missingDuties: MissingDutyIssue[],
+  duties: Duty[]
+): Record<string, DutyResolutionChoice> {
+  const choices: Record<string, DutyResolutionChoice> = {};
+  for (const issue of missingDuties) {
+    const exactMatch = duties.find(
+      (d) => d.name.trim().toLowerCase() === issue.dutySpec.name.trim().toLowerCase()
+    );
+    if (exactMatch) {
+      choices[issue.slotId] = { action: 'map', dutyId: exactMatch.id };
+    } else {
+      choices[issue.slotId] = { action: 'create' };
+    }
+  }
+  return choices;
+}
+
+function toDutyResolutionsPayload(
+  missingDuties: MissingDutyIssue[],
+  choices: Record<string, DutyResolutionChoice>
+): DutyResolutionAction[] {
+  return missingDuties.map((issue) => {
+    const choice = choices[issue.slotId] ?? { action: 'create' };
+    if (choice.action === 'map') {
+      return { slotId: issue.slotId, action: 'map', dutyId: choice.dutyId };
+    }
+    if (choice.action === 'remove') {
+      return { slotId: issue.slotId, action: 'remove' };
+    }
+    return { slotId: issue.slotId, action: 'create' };
+  });
+}
+
+function toSymbolResolutionsPayload(
+  missingSymbols: MissingSymbolIssue[],
+  choices: Record<string, string>
+): SymbolResolutionAction[] {
+  const result: SymbolResolutionAction[] = [];
+  for (const issue of missingSymbols) {
+    const picked = choices[issue.slotId];
+    if (picked) {
+      result.push({ slotId: issue.slotId, symbolId: picked });
+    }
+  }
+  return result;
+}
+
 export function TemplatesSetupPage() {
   const { t, i18n } = useTranslation();
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftTemplateState | null>(null);
   const [baselineJson, setBaselineJson] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<EditorTab>('chronology');
 
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [savedToast, setSavedToast] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [inUseDates, setInUseDates] = useState<string[] | null>(null);
 
-  const [expandedTransSlotIds, setExpandedTransSlotIds] = useState<Set<string>>(new Set());
-  const [expandedClientsSlotIds, setExpandedClientsSlotIds] = useState<Set<string>>(new Set());
-  const [expandedSubStepsSlotIds, setExpandedSubStepsSlotIds] = useState<Set<string>>(new Set());
-  const [expandedHintSlotIds, setExpandedHintSlotIds] = useState<Set<string>>(new Set());
+  // Modals
+  const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
+  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
+  const [slotAdvancedOpen, setSlotAdvancedOpen] = useState(false);
+  const [editingViewId, setEditingViewId] = useState<string | null>(null);
+  const [jsonModalOpen, setJsonModalOpen] = useState(false);
+  const [jsonEditorText, setJsonEditorText] = useState('');
+  const [jsonEditorError, setJsonEditorError] = useState<string | null>(null);
+  const [jsonCopied, setJsonCopied] = useState(false);
+  const [jsonApplying, setJsonApplying] = useState(false);
+  const [resolutionModal, setResolutionModal] = useState<ResolutionModalState | null>(null);
 
   const [pickerTarget, setPickerTarget] = useState<
     | { kind: 'slot_fixed'; slotId: string; slotType: SlotType }
-    | { kind: 'substep'; slotId: string; stepId: string; slotType: SlotType }
+    | { kind: 'resolution_symbol'; slotId: string }
     | null
   >(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  }, []);
 
   const load = useCallback(async (preferTemplateId?: string) => {
     const res = await fetchBootstrap();
@@ -148,10 +413,10 @@ export function TemplatesSetupPage() {
     const targetId =
       preferTemplateId && res.templates.some((tpl) => tpl.id === preferTemplateId)
         ? preferTemplateId
-        : (res.todayPlan?.templateId &&
+        : res.todayPlan?.templateId &&
             res.templates.some((tpl) => tpl.id === res.todayPlan?.templateId)
-            ? res.todayPlan.templateId
-            : res.templates[0]?.id ?? null);
+          ? res.todayPlan.templateId
+          : (res.templates[0]?.id ?? null);
 
     if (targetId) {
       const tpl = res.templates.find((item) => item.id === targetId);
@@ -177,11 +442,28 @@ export function TemplatesSetupPage() {
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
     [boot?.symbols]
   );
-  const clients: Person[] = useMemo(
-    () => (boot?.people ?? []).filter((p) => p.role === 'client'),
-    [boot?.people]
-  );
   const duties: Duty[] = boot?.duties ?? [];
+  const dutiesById = useMemo(() => new Map(duties.map((d) => [d.id, d])), [duties]);
+
+  const selectedTemplate = useMemo(
+    () => boot?.templates.find((tpl) => tpl.id === selectedId) ?? null,
+    [boot?.templates, selectedId]
+  );
+
+  const unresolvedIssues = selectedTemplate?.unresolvedIssues;
+  const unresolvedMissingDuties = unresolvedIssues?.missingDuties ?? [];
+  const unresolvedMissingSymbols = unresolvedIssues?.missingSymbols ?? [];
+  const hasUnresolvedIssues =
+    unresolvedMissingDuties.length > 0 || unresolvedMissingSymbols.length > 0;
+
+  const missingDutySlotIds = useMemo(
+    () => new Set(unresolvedMissingDuties.map((d) => d.slotId)),
+    [unresolvedMissingDuties]
+  );
+  const missingSymbolSlotIds = useMemo(
+    () => new Set(unresolvedMissingSymbols.map((s) => s.slotId)),
+    [unresolvedMissingSymbols]
+  );
 
   const selectTemplate = (tpl: Template) => {
     if (!boot) return;
@@ -192,6 +474,8 @@ export function TemplatesSetupPage() {
     setConfirmDelete(false);
     setInUseDates(null);
     setErrorMsg(null);
+    setEditingSlotId(null);
+    setEditingViewId(null);
   };
 
   const handleCreateTemplate = async () => {
@@ -206,23 +490,24 @@ export function TemplatesSetupPage() {
           {
             section: 'chronology',
             sortOrder: 1,
-            startTime: '10:00',
-            endTime: '12:00',
+            startTime: '09:30',
+            endTime: '11:30',
             timeLabel: 'Vormittag',
             title: 'Vormittags-Angebot',
-            slotType: 'activity_group',
+            slotType: 'activity',
             fillMode: 'prompt_daily',
+            allowAlternative: false,
           },
           {
             section: 'chronology',
             sortOrder: 2,
-            startTime: '12:30',
-            endTime: '13:30',
+            startTime: '12:00',
+            endTime: '13:00',
             timeLabel: 'Mittag',
             title: 'Mittagessen',
             slotType: 'meal',
             fillMode: 'prompt_daily',
-            fixedSymbolId: 'sym-lunch',
+            fixedSymbolId: symbolsById.has('sym-lunch') ? 'sym-lunch' : null,
           },
         ],
       });
@@ -252,12 +537,9 @@ export function TemplatesSetupPage() {
     if (!draft) return;
     setSaving(true);
     setErrorMsg(null);
-    setSavedToast(false);
     try {
-      // Re-index sortOrder sequentially per section
       const sectionCounters: Record<SlotSection, number> = {
         chronology: 0,
-        sub_chronology: 0,
         plan_info: 0,
       };
       const normalizedSlots = draft.slots.map((slot) => {
@@ -273,23 +555,17 @@ export function TemplatesSetupPage() {
           titleTranslations: slot.titleTranslations ?? {},
           slotType: slot.slotType,
           fillMode: slot.fillMode,
-          fixedSymbolId: slot.fixedSymbolId || null,
+          allowAlternative: slot.slotType === 'activity' ? Boolean(slot.allowAlternative) : false,
+          fixedSymbolId: slot.slotType === 'duty' ? null : slot.fixedSymbolId || null,
           dutyId: slot.slotType === 'duty' ? slot.dutyId || duties[0]?.id || null : null,
-          targetClientIds: slot.targetClientIds,
-          subSteps: (slot.subSteps ?? []).map((st) => ({
-            ...st,
-            targetClientIds: st.targetClientIds ?? [],
-            labelTranslations: st.labelTranslations ?? {},
-          })),
           wizardHint: slot.wizardHint?.trim() || null,
         };
       });
 
       const normalizedViews = draft.views.map((v) => ({
         ...(v.id.startsWith('tmp-') ? {} : { id: v.id }),
-        name: v.name.trim() || 'Spezial-Ansicht',
+        name: v.name.trim() || 'Ansicht',
         viewType: v.viewType,
-        targetClientId: v.targetClientId,
         isDefault: v.isDefault,
         config: v.config,
       }));
@@ -303,8 +579,7 @@ export function TemplatesSetupPage() {
       });
 
       await load(draft.id);
-      setSavedToast(true);
-      window.setTimeout(() => setSavedToast(false), 2500);
+      showToast(t('templates.savedToast'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -320,6 +595,8 @@ export function TemplatesSetupPage() {
       setDraft(nextDraft);
       setBaselineJson(JSON.stringify(nextDraft));
       setErrorMsg(null);
+      setEditingSlotId(null);
+      setEditingViewId(null);
     }
   };
 
@@ -343,6 +620,198 @@ export function TemplatesSetupPage() {
     }
   };
 
+  const handleFileImportSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusyAction(true);
+    setErrorMsg(null);
+    try {
+      const text = await file.text();
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(text);
+      } catch (parseErr) {
+        throw new Error(
+          t('templates.jsonParseError', {
+            message: parseErr instanceof Error ? parseErr.message : String(parseErr),
+          })
+        );
+      }
+
+      const preview = await previewTemplateImport({ fileContent: parsedJson });
+      setResolutionModal({
+        mode: 'import',
+        fileContent: parsedJson,
+        preview,
+        targetId: preview.suggestedId,
+        overwrite: false,
+        dutyChoices: buildInitialDutyChoices(preview.missingDuties, duties),
+        symbolChoices: {},
+        error: null,
+        submitting: false,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const openResolveModalForCurrentTemplate = () => {
+    if (!selectedTemplate || !draft) return;
+    setResolutionModal({
+      mode: 'resolve',
+      templateId: selectedTemplate.id,
+      templateName: selectedTemplate.name,
+      slotCount: selectedTemplate.slots.length,
+      viewCount: draft.views.length,
+      missingDuties: unresolvedMissingDuties,
+      missingSymbols: unresolvedMissingSymbols,
+      dutyChoices: buildInitialDutyChoices(unresolvedMissingDuties, duties),
+      symbolChoices: {},
+      error: null,
+      submitting: false,
+    });
+  };
+
+  const handleResolutionSubmit = async () => {
+    if (!resolutionModal) return;
+    setResolutionModal((prev) => (prev ? { ...prev, submitting: true, error: null } : prev));
+    try {
+      if (resolutionModal.mode === 'import') {
+        const dutyResolutions = toDutyResolutionsPayload(
+          resolutionModal.preview.missingDuties,
+          resolutionModal.dutyChoices
+        );
+        const symbolResolutions = toSymbolResolutionsPayload(
+          resolutionModal.preview.missingSymbols,
+          resolutionModal.symbolChoices
+        );
+        const res = await commitTemplateImport({
+          fileContent: resolutionModal.fileContent,
+          id: resolutionModal.targetId.trim() || undefined,
+          overwrite: resolutionModal.overwrite,
+          dutyResolutions,
+          symbolResolutions,
+        });
+        setResolutionModal(null);
+        await load(res.template.id);
+        showToast(t('templates.importSuccessToast'));
+      } else {
+        const dutyResolutions = toDutyResolutionsPayload(
+          resolutionModal.missingDuties,
+          resolutionModal.dutyChoices
+        );
+        const symbolResolutions = toSymbolResolutionsPayload(
+          resolutionModal.missingSymbols,
+          resolutionModal.symbolChoices
+        );
+        const res = await resolveTemplateIssues(resolutionModal.templateId, {
+          dutyResolutions,
+          symbolResolutions,
+        });
+        setResolutionModal(null);
+        await load(res.template.id);
+        showToast(t('templates.resolveSuccessToast'));
+      }
+    } catch (err) {
+      const msg =
+        err instanceof TemplateExistsError
+          ? t('templates.importExistsError')
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      setResolutionModal((prev) => (prev ? { ...prev, submitting: false, error: msg } : prev));
+    }
+  };
+
+  const openJsonModal = () => {
+    if (!draft) return;
+    const portable = serializeDraftToPortableFile(draft, symbolsById, dutiesById);
+    setJsonEditorText(JSON.stringify(portable, null, 2));
+    setJsonEditorError(null);
+    setJsonCopied(false);
+    setJsonModalOpen(true);
+  };
+
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(jsonEditorText);
+      setJsonCopied(true);
+      window.setTimeout(() => setJsonCopied(false), 2000);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  const handleApplyJson = async () => {
+    if (!draft) return;
+    setJsonEditorError(null);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(jsonEditorText);
+    } catch (err) {
+      setJsonEditorError(
+        t('templates.jsonParseError', {
+          message: err instanceof Error ? err.message : String(err),
+        })
+      );
+      return;
+    }
+
+    const schemaCheck = PortableTemplateFileSchema.safeParse(parsed);
+    if (!schemaCheck.success) {
+      setJsonEditorError(
+        `${t('templates.jsonSchemaError')} (${schemaCheck.error.issues[0]?.message ?? ''})`
+      );
+      return;
+    }
+
+    setJsonApplying(true);
+    try {
+      const preview = await previewTemplateImport({
+        fileContent: parsed,
+        suggestedId: draft.id,
+      });
+
+      if (!preview.valid) {
+        setJsonEditorError(preview.errors.join(' '));
+        return;
+      }
+
+      if (preview.missingDuties.length === 0 && preview.missingSymbols.length === 0) {
+        const res = await commitTemplateImport({
+          fileContent: parsed,
+          id: draft.id,
+          overwrite: true,
+          dutyResolutions: [],
+          symbolResolutions: [],
+        });
+        setJsonModalOpen(false);
+        await load(res.template.id);
+        showToast(t('templates.savedToast'));
+      } else {
+        setJsonModalOpen(false);
+        setResolutionModal({
+          mode: 'import',
+          fileContent: parsed,
+          preview,
+          targetId: draft.id,
+          overwrite: true,
+          dutyChoices: buildInitialDutyChoices(preview.missingDuties, duties),
+          symbolChoices: {},
+          error: null,
+          submitting: false,
+        });
+      }
+    } catch (err) {
+      setJsonEditorError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setJsonApplying(false);
+    }
+  };
+
   const updateSlot = (slotId: string, updater: (prev: TemplateSlot) => TemplateSlot) => {
     setDraft((prev) =>
       prev
@@ -354,10 +823,20 @@ export function TemplatesSetupPage() {
     );
   };
 
-  const addSlot = (section: SlotSection) => {
+  const createSlotOfType = (section: SlotSection, slotType: SlotType) => {
     if (!draft) return;
     const times = suggestNextTime(draft.slots, section);
     const defaultDuty = duties[0];
+    const defaultTitle =
+      slotType === 'duty' && defaultDuty
+        ? defaultDuty.name
+        : t(`templates.addTiles.${slotType}.defaultTitle`);
+
+    const defaultMealSym =
+      slotType === 'meal'
+        ? boot?.symbols.find((s) => s.category === 'meals')?.id ?? null
+        : null;
+
     const newSlot: TemplateSlot = {
       id: makeTempId('tmp-slot'),
       templateId: draft.id,
@@ -366,25 +845,21 @@ export function TemplatesSetupPage() {
       startTime: times.startTime,
       endTime: times.endTime,
       timeLabel: null,
-      title:
-        section === 'plan_info'
-          ? 'Neue Plan-Info'
-          : section === 'sub_chronology'
-            ? 'Sonder-Programmpunkt'
-            : 'Neuer Programmpunkt',
-      titleTranslations: {},
-      slotType: section === 'plan_info' ? 'simple_symbol' : 'activity_group',
+      title: defaultTitle,
+      titleTranslations:
+        slotType === 'duty' && defaultDuty ? { ...(defaultDuty.nameTranslations ?? {}) } : {},
+      slotType,
       fillMode: 'prompt_daily',
-      fixedSymbolId: null,
-      dutyId: defaultDuty?.id ?? null,
-      targetClientIds: [],
-      subSteps: [],
+      allowAlternative: false,
+      fixedSymbolId: defaultMealSym,
+      dutyId: slotType === 'duty' ? (defaultDuty?.id ?? null) : null,
       wizardHint: null,
     };
+
     setDraft({ ...draft, slots: [...draft.slots, newSlot] });
-    if (section === 'sub_chronology') {
-      setExpandedClientsSlotIds((prev) => new Set(prev).add(newSlot.id));
-    }
+    setAddModalSection(null);
+    setSlotAdvancedOpen(false);
+    setEditingSlotId(newSlot.id);
   };
 
   const removeSlot = (slotId: string) => {
@@ -404,6 +879,9 @@ export function TemplatesSetupPage() {
           }
         : prev
     );
+    if (editingSlotId === slotId) {
+      setEditingSlotId(null);
+    }
   };
 
   const moveSlotInSection = (section: SlotSection, slotId: string, dir: -1 | 1) => {
@@ -420,13 +898,29 @@ export function TemplatesSetupPage() {
     });
   };
 
-  const toggleSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) => {
-    setter((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const updateView = (viewId: string, updater: (prev: TemplateView) => TemplateView) => {
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            views: prev.views.map((v) => (v.id === viewId ? updater(v) : v)),
+          }
+        : prev
+    );
+  };
+
+  const addNewView = () => {
+    if (!draft) return;
+    const newView: TemplateView = {
+      id: makeTempId('tmp-view'),
+      templateId: draft.id,
+      name: t('templates.newViewDefaultName'),
+      viewType: 'custom_sections',
+      isDefault: draft.views.length === 0,
+      config: getDefaultViewConfig('custom_sections'),
+    };
+    setDraft({ ...draft, views: [...draft.views, newView] });
+    setEditingViewId(newView.id);
   };
 
   if (!boot || !draft) {
@@ -439,771 +933,17 @@ export function TemplatesSetupPage() {
 
   const chronologySlots = draft.slots.filter((s) => s.section === 'chronology');
   const planInfoSlots = draft.slots.filter((s) => s.section === 'plan_info');
-  const subChronologySlots = draft.slots.filter((s) => s.section === 'sub_chronology');
   const isUsedToday = boot.todayPlan?.templateId === draft.id;
   const canDeleteTemplate = boot.templates.length > 1;
-
-  const renderSlotList = (section: SlotSection, sectionSlots: TemplateSlot[]) => (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-black tracking-wider text-slate-500 uppercase">
-          {section === 'chronology'
-            ? t('wizard.sectionChronology')
-            : section === 'plan_info'
-              ? t('wizard.sectionPlanInfo')
-              : t('wizard.sectionSubChronology')}
-        </h3>
-        <button
-          type="button"
-          onClick={() => addSlot(section)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-sm font-extrabold text-white shadow-xs transition hover:bg-violet-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t('templates.addSlotBtn')}</span>
-        </button>
-      </div>
-
-      {sectionSlots.length === 0 ? (
-        <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-white p-10 text-center text-sm font-semibold text-slate-500">
-          {t('templates.emptySectionHint')}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {sectionSlots.map((slot, idx) => {
-            const fixedSym = slot.fixedSymbolId ? symbolsById.get(slot.fixedSymbolId) : undefined;
-            const subSteps = slot.subSteps ?? [];
-            const transOpen = expandedTransSlotIds.has(slot.id);
-            const clientsOpen =
-              expandedClientsSlotIds.has(slot.id) ||
-              (section === 'sub_chronology' && slot.targetClientIds.length > 0);
-            const subStepsOpen =
-              expandedSubStepsSlotIds.has(slot.id) || subSteps.length > 0;
-            const hintOpen =
-              expandedHintSlotIds.has(slot.id) || Boolean(slot.wizardHint?.trim());
-
-            return (
-              <div
-                key={slot.id}
-                className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-sm font-black text-white">
-                      {idx + 1}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveSlotInSection(section, slot.id, -1)}
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label="Nach oben"
-                    >
-                      <ArrowUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === sectionSlots.length - 1}
-                      onClick={() => moveSlotInSection(section, slot.id, 1)}
-                      className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label="Nach unten"
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => removeSlot(slot.id)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{t('common.delete')}</span>
-                  </button>
-                </div>
-
-                {/* Primary Slot Fields */}
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.slotTitleLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={slot.title}
-                      onChange={(e) =>
-                        updateSlot(slot.id, (prev) => ({ ...prev, title: e.target.value }))
-                      }
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-base font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
-                    />
-                  </div>
-
-                  {section !== 'plan_info' && (
-                    <>
-                      <div>
-                        <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                          {t('templates.slotStartLabel')}
-                        </label>
-                        <input
-                          type="time"
-                          value={slot.startTime ?? ''}
-                          onChange={(e) =>
-                            updateSlot(slot.id, (prev) => ({
-                              ...prev,
-                              startTime: e.target.value || null,
-                            }))
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                          {t('templates.slotEndLabel')}
-                        </label>
-                        <input
-                          type="time"
-                          value={slot.endTime ?? ''}
-                          onChange={(e) =>
-                            updateSlot(slot.id, (prev) => ({
-                              ...prev,
-                              endTime: e.target.value || null,
-                            }))
-                          }
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
-                        />
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.slotTypeLabel')}
-                    </label>
-                    <select
-                      value={slot.slotType}
-                      onChange={(e) => {
-                        const nextType = e.target.value as SlotType;
-                        updateSlot(slot.id, (prev) => {
-                          if (nextType === 'duty') {
-                            const duty = duties.find((d) => d.id === prev.dutyId) ?? duties[0];
-                            return {
-                              ...prev,
-                              slotType: nextType,
-                              dutyId: duty?.id ?? null,
-                              fixedSymbolId: duty?.symbolId ?? prev.fixedSymbolId,
-                            };
-                          }
-                          return {
-                            ...prev,
-                            slotType: nextType,
-                            dutyId: null,
-                          };
-                        });
-                      }}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-                    >
-                      <option value="meal">{t('templates.slotTypes.meal')}</option>
-                      <option value="activity_group">
-                        {t('templates.slotTypes.activity_group')}
-                      </option>
-                      <option value="activity_group_alt">
-                        {t('templates.slotTypes.activity_group_alt')}
-                      </option>
-                      <option value="duty">{t('templates.slotTypes.duty')}</option>
-                      <option value="simple_symbol">
-                        {t('templates.slotTypes.simple_symbol')}
-                      </option>
-                      {slot.slotType === 'symbol_person_assoc' && (
-                        <option value="symbol_person_assoc">
-                          {t('templates.slotTypes.symbol_person_assoc')}
-                        </option>
-                      )}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.fillModeLabel')}
-                    </label>
-                    <select
-                      value={slot.fillMode}
-                      onChange={(e) =>
-                        updateSlot(slot.id, (prev) => ({
-                          ...prev,
-                          fillMode: e.target.value as 'prompt_daily' | 'fixed',
-                        }))
-                      }
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-                    >
-                      <option value="prompt_daily">{t('templates.fillPromptDaily')}</option>
-                      <option value="fixed">{t('templates.fillFixed')}</option>
-                    </select>
-                  </div>
-
-                  {slot.slotType === 'duty' ? (
-                    <div>
-                      <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                        {t('templates.slotDutyLabel')}
-                      </label>
-                      <select
-                        value={slot.dutyId ?? ''}
-                        onChange={(e) => {
-                          const duty = duties.find((d) => d.id === e.target.value);
-                          updateSlot(slot.id, (prev) => ({
-                            ...prev,
-                            dutyId: e.target.value || null,
-                            title: duty ? duty.name : prev.title,
-                            titleTranslations: duty
-                              ? { ...(duty.nameTranslations ?? {}) }
-                              : prev.titleTranslations,
-                            fixedSymbolId: duty?.symbolId ?? prev.fixedSymbolId,
-                          }));
-                        }}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-                      >
-                        {duties.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (slot.slotType === 'meal' || slot.fillMode === 'fixed') ? (
-                    <div>
-                      <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                        {t('templates.slotSymbolLabel')}
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPickerTarget({
-                              kind: 'slot_fixed',
-                              slotId: slot.id,
-                              slotType: slot.slotType,
-                            })
-                          }
-                          className="inline-flex w-full items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-800 hover:bg-slate-100"
-                        >
-                          {fixedSym ? (
-                            <>
-                              <img
-                                src={fixedSym.imageUrl}
-                                alt={fixedSym.label}
-                                className="h-7 w-7 object-contain"
-                              />
-                              <span className="truncate">{fixedSym.label}</span>
-                            </>
-                          ) : (
-                            <>
-                              <ImagePlus className="h-5 w-5 text-slate-500" />
-                              <span>{t('templates.slotPickSymbol')}</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Expandable Row: Translations & Target Clients */}
-                <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleSet(setExpandedTransSlotIds, slot.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                  >
-                    <Languages className="h-3.5 w-3.5" />
-                    <span>{t('templates.slotTitleTranslations')}</span>
-                  </button>
-
-                  {section !== 'plan_info' && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSet(setExpandedClientsSlotIds, slot.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                        slot.targetClientIds.length > 0
-                          ? 'border-blue-300 bg-blue-50 text-blue-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Users className="h-3.5 w-3.5" />
-                      <span>
-                        {slot.targetClientIds.length > 0
-                          ? t('templates.slotTargetClients', {
-                              count: slot.targetClientIds.length,
-                            })
-                          : t('templates.slotTargetClientsAll')}
-                      </span>
-                    </button>
-                  )}
-
-                  {section !== 'plan_info' && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSet(setExpandedSubStepsSlotIds, slot.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                        subSteps.length > 0
-                          ? 'border-violet-300 bg-violet-50 text-violet-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <ListChecks className="h-3.5 w-3.5" />
-                      <span>
-                        {t('templates.subStepsSectionTitle', { count: subSteps.length })}
-                      </span>
-                      {subStepsOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  )}
-
-                  {slot.fillMode === 'prompt_daily' && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSet(setExpandedHintSlotIds, slot.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                        slot.wizardHint?.trim()
-                          ? 'border-amber-300 bg-amber-50 text-amber-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <StickyNote className="h-3.5 w-3.5" />
-                      <span>
-                        {slot.wizardHint?.trim()
-                          ? t('templates.slotWizardHintBtnActive')
-                          : t('templates.slotWizardHintBtn')}
-                      </span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Daily Planning Hint Drawer */}
-                {slot.fillMode === 'prompt_daily' && hintOpen && (
-                  <div className="space-y-1.5 rounded-2xl border border-amber-200 bg-amber-50/50 p-3">
-                    <label className="block text-xs font-extrabold tracking-wide text-amber-950 uppercase">
-                      {t('templates.slotWizardHintLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={240}
-                      placeholder={t('templates.slotWizardHintPlaceholder')}
-                      value={slot.wizardHint ?? ''}
-                      onChange={(e) =>
-                        updateSlot(slot.id, (prev) => ({
-                          ...prev,
-                          wizardHint: e.target.value,
-                        }))
-                      }
-                      className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
-                    />
-                    <p className="text-xs text-slate-600">
-                      {t('templates.slotWizardHintHelp')}
-                    </p>
-                  </div>
-                )}
-
-                {/* Title Translations Drawer */}
-                {transOpen && (
-                  <div className="grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {FOREIGN_LANGS.map((lang) => (
-                      <div key={lang.code} className="flex items-center gap-2">
-                        <span className="w-8 shrink-0 text-xs font-black text-slate-500 uppercase">
-                          {lang.code}
-                        </span>
-                        <input
-                          type="text"
-                          placeholder={lang.nativeName}
-                          value={slot.titleTranslations?.[lang.code] ?? ''}
-                          onChange={(e) =>
-                            updateSlot(slot.id, (prev) => ({
-                              ...prev,
-                              titleTranslations: {
-                                ...(prev.titleTranslations ?? {}),
-                                [lang.code]: e.target.value,
-                              },
-                            }))
-                          }
-                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Target Clients Picker */}
-                {clientsOpen && section !== 'plan_info' && (
-                  <div className="rounded-2xl border border-blue-200 bg-sky-50/50 p-3">
-                    <div className="mb-2 text-xs font-extrabold text-blue-900 uppercase">
-                      {t('templates.slotTargetClients', { count: slot.targetClientIds.length })}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {clients.map((client) => {
-                        const selected = slot.targetClientIds.includes(client.id);
-                        return (
-                          <button
-                            key={client.id}
-                            type="button"
-                            onClick={() =>
-                              updateSlot(slot.id, (prev) => ({
-                                ...prev,
-                                targetClientIds: selected
-                                  ? prev.targetClientIds.filter((id) => id !== client.id)
-                                  : [...prev.targetClientIds, client.id],
-                              }))
-                            }
-                            className={`flex items-center gap-2 rounded-2xl border-2 px-2.5 py-1 transition ${
-                              selected
-                                ? 'border-blue-600 bg-blue-100'
-                                : 'border-slate-200 bg-white opacity-70 hover:opacity-100'
-                            }`}
-                          >
-                            <PersonAvatar person={client} size="sm" />
-                            {selected && <Check className="h-4 w-4 text-blue-700" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Nested Sub-Steps Builder */}
-                {subStepsOpen && section !== 'plan_info' && (
-                  <div className="space-y-2.5 rounded-2xl border border-violet-200 bg-violet-50/40 p-3.5">
-                    {subSteps.map((step, sIdx) => {
-                      const stepSym = symbolsById.get(step.symbolId);
-                      return (
-                        <div
-                          key={step.id}
-                          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-violet-200 bg-white p-2.5"
-                        >
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-black text-white">
-                            {sIdx + 1}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPickerTarget({
-                                kind: 'substep',
-                                slotId: slot.id,
-                                stepId: step.id,
-                                slotType: slot.slotType,
-                              })
-                            }
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-50 p-1 hover:bg-slate-100"
-                          >
-                            {stepSym ? (
-                              <img
-                                src={stepSym.imageUrl}
-                                alt={stepSym.label}
-                                className="h-9 w-9 object-contain"
-                              />
-                            ) : (
-                              <ImagePlus className="h-5 w-5 text-slate-400" />
-                            )}
-                          </button>
-
-                          <input
-                            type="text"
-                            placeholder={t('templates.subStepLabelPlaceholder')}
-                            value={step.label ?? ''}
-                            onChange={(e) =>
-                              updateSlot(slot.id, (prev) => ({
-                                ...prev,
-                                subSteps: (prev.subSteps ?? []).map((st) =>
-                                  st.id === step.id ? { ...st, label: e.target.value } : st
-                                ),
-                              }))
-                            }
-                            className="min-w-[160px] flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-900"
-                          />
-
-                          <input
-                            type="text"
-                            placeholder={t('templates.subStepDurationPlaceholder')}
-                            value={step.durationLabel ?? ''}
-                            onChange={(e) =>
-                              updateSlot(slot.id, (prev) => ({
-                                ...prev,
-                                subSteps: (prev.subSteps ?? []).map((st) =>
-                                  st.id === step.id
-                                    ? { ...st, durationLabel: e.target.value }
-                                    : st
-                                ),
-                              }))
-                            }
-                            className="w-32 rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-800"
-                          />
-
-                          {slot.slotType === 'meal' && (
-                            <label className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-950">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(step.attachDailyFood)}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, (prev) => ({
-                                    ...prev,
-                                    subSteps: (prev.subSteps ?? []).map((st) =>
-                                      st.id === step.id
-                                        ? { ...st, attachDailyFood: e.target.checked }
-                                        : st
-                                    ),
-                                  }))
-                                }
-                              />
-                              <span>{t('templates.subStepAttachFood')}</span>
-                            </label>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSlot(slot.id, (prev) => ({
-                                ...prev,
-                                subSteps: (prev.subSteps ?? []).filter((st) => st.id !== step.id),
-                              }))
-                            }
-                            className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                            aria-label={t('common.delete')}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const fallbackSymId = boot.symbols[0]?.id ?? 'sym-walk';
-                        const newStep: TemplateSlotSubStep = {
-                          id: makeTempId('tmp-sub'),
-                          symbolId: fallbackSymId,
-                          label: boot.symbols[0]?.label ?? 'Schritt',
-                          labelTranslations: {},
-                          targetClientIds: [],
-                        };
-                        updateSlot(slot.id, (prev) => ({
-                          ...prev,
-                          subSteps: [...(prev.subSteps ?? []), newStep],
-                        }));
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-white px-3 py-1.5 text-xs font-extrabold text-violet-900 hover:bg-violet-100"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t('templates.addSubStepBtn')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-
-  const renderSpecialViewsTab = () => (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-600">{t('templates.specialViewsHint')}</p>
-        <button
-          type="button"
-          onClick={() => {
-            const newView: TemplateView = {
-              id: makeTempId('tmp-view'),
-              templateId: draft.id,
-              name: 'Neue Spezial-Ansicht',
-              viewType: 'custom_sections',
-              targetClientId: null,
-              isDefault: false,
-              config: getDefaultViewConfig('custom_sections'),
-            };
-            setDraft({ ...draft, views: [...draft.views, newView] });
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t('templates.addSpecialViewBtn')}</span>
-        </button>
-      </div>
-
-      <div className="space-y-4">
-        {draft.views.map((view) => (
-          <div
-            key={view.id}
-            className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="grid flex-1 gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  placeholder={t('templates.specialViewNamePlaceholder')}
-                  value={view.name}
-                  onChange={(e) =>
-                    setDraft((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            views: prev.views.map((v) =>
-                              v.id === view.id ? { ...v, name: e.target.value } : v
-                            ),
-                          }
-                        : prev
-                    )
-                  }
-                  className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900"
-                />
-                <select
-                  value={view.viewType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as ViewType;
-                    setDraft((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            views: prev.views.map((v) =>
-                              v.id === view.id
-                                ? {
-                                    ...v,
-                                    viewType: nextType,
-                                    config: getDefaultViewConfig(nextType),
-                                  }
-                                : v
-                            ),
-                          }
-                        : prev
-                    );
-                  }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-                >
-                  <option value="group_overview">{t('displaysPage.viewTypes.group_overview')}</option>
-                  <option value="single_client">{t('displaysPage.viewTypes.single_client')}</option>
-                  <option value="current_item_focus">
-                    {t('displaysPage.viewTypes.current_item_focus')}
-                  </option>
-                  <option value="custom_sections">
-                    {t('displaysPage.viewTypes.custom_sections')}
-                  </option>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setDraft((prev) =>
-                    prev
-                      ? { ...prev, views: prev.views.filter((v) => v.id !== view.id) }
-                      : prev
-                  )
-                }
-                className="rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-
-            {view.viewType === 'current_item_focus' && (
-              <div>
-                <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.specialViewFocusSlotLabel')}
-                </label>
-                <select
-                  value={view.config.focusSlotId ?? ''}
-                  onChange={(e) =>
-                    setDraft((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            views: prev.views.map((v) =>
-                              v.id === view.id
-                                ? {
-                                    ...v,
-                                    config: { ...v.config, focusSlotId: e.target.value || null },
-                                  }
-                                : v
-                            ),
-                          }
-                        : prev
-                    )
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
-                >
-                  <option value="">{t('templates.specialViewFocusAuto')}</option>
-                  {draft.slots
-                    .filter((s) => s.section !== 'plan_info')
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.startTime ? `${s.startTime} · ` : ''}
-                        {s.title}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            )}
-
-            {view.viewType === 'custom_sections' && (
-              <div>
-                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.specialViewIncludedSlotsLabel')}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {draft.slots.map((s) => {
-                    const checked = (view.config.includedSlotIds ?? []).includes(s.id);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  views: prev.views.map((v) =>
-                                    v.id === view.id
-                                      ? {
-                                          ...v,
-                                          config: {
-                                            ...v.config,
-                                            includedSlotIds: checked
-                                              ? (v.config.includedSlotIds ?? []).filter(
-                                                  (id) => id !== s.id
-                                                )
-                                              : [...(v.config.includedSlotIds ?? []), s.id],
-                                          },
-                                        }
-                                      : v
-                                  ),
-                                }
-                              : prev
-                          )
-                        }
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                          checked
-                            ? 'border-violet-600 bg-violet-100 text-violet-950'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {s.startTime ? `${s.startTime} ` : ''}
-                        {s.title}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  const editingSlot = editingSlotId
+    ? draft.slots.find((s) => s.id === editingSlotId) ?? null
+    : null;
+  const editingView = editingViewId
+    ? draft.views.find((v) => v.id === editingViewId) ?? null
+    : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-24">
       <AdminHeader
         backTo="/admin/system"
         backLabel={t('dashboard.backToAdminArea')}
@@ -1211,71 +951,249 @@ export function TemplatesSetupPage() {
         subtitle={t('templates.pageSubtitle')}
       />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        {/* Template Selector Strip */}
-        <section className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            {boot.templates.map((tpl) => {
-              const selected = tpl.id === draft.id;
-              const activeToday = boot.todayPlan?.templateId === tpl.id;
-              return (
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => void handleFileImportSelected(e)}
+      />
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Top Template Selector + File Actions Header */}
+        <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Template Tabs */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {boot.templates.map((tpl) => {
+                const selected = tpl.id === draft.id;
+                const activeToday = boot.todayPlan?.templateId === tpl.id;
+                const issueCount =
+                  (tpl.unresolvedIssues?.missingDuties.length ?? 0) +
+                  (tpl.unresolvedIssues?.missingSymbols.length ?? 0);
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => selectTemplate(tpl)}
+                    className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-2.5 text-left transition ${
+                      selected
+                        ? 'border-violet-600 bg-violet-50 shadow-xs'
+                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-base font-black text-slate-900">{tpl.name}</span>
+                        {activeToday && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                            {t('templates.activeTodayBadge')}
+                          </span>
+                        )}
+                        {issueCount > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                            <AlertTriangle className="h-3 w-3" />
+                            {issueCount}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-500">
+                        {t('templates.slotCount', { count: tpl.slots.length })}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleCreateTemplate()}
+                className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t('templates.newTemplateBtn')}</span>
+              </button>
+            </div>
+
+            {/* File & Template Actions */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Upload className="h-4 w-4" />
+                <span>{t('templates.importFileBtn')}</span>
+              </button>
+
+              <a
+                href={getTemplateExportUrl(draft.id)}
+                download={`${draft.id}.json`}
+                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+              >
+                <Download className="h-4 w-4" />
+                <span>{t('templates.exportFileBtn')}</span>
+              </a>
+
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleDuplicate()}
+                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Copy className="h-4 w-4" />
+                <span>{t('templates.duplicateBtn')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openJsonModal}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+              >
+                <Code2 className="h-4 w-4" />
+                <span>{t('templates.jsonCodeBtn')}</span>
+              </button>
+
+              {!canDeleteTemplate ? (
+                <span className="px-2 text-xs font-semibold text-slate-400">
+                  {t('templates.lastTemplateHint')}
+                </span>
+              ) : !confirmDelete && !inUseDates ? (
                 <button
-                  key={tpl.id}
                   type="button"
-                  onClick={() => selectTemplate(tpl)}
-                  className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
-                    selected
-                      ? 'border-violet-600 bg-violet-50 shadow-sm'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-black text-slate-900">{tpl.name}</span>
-                      {activeToday && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                          {t('templates.activeTodayBadge')}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-500">
-                      {t('templates.slotCount', { count: tpl.slots.length })}
-                    </div>
-                  </div>
+                  <Trash2 className="h-4 w-4" />
+                  <span>{t('templates.deleteBtn')}</span>
                 </button>
-              );
-            })}
+              ) : null}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busyAction}
-              onClick={() => void handleDuplicate()}
-              className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <Copy className="h-4 w-4" />
-              <span>{t('templates.duplicateBtn')}</span>
-            </button>
-            <button
-              type="button"
-              disabled={busyAction}
-              onClick={() => void handleCreateTemplate()}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              <span>{t('templates.newTemplateBtn')}</span>
-            </button>
+          {/* Delete Confirmations */}
+          {(confirmDelete || inUseDates) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm">
+              {inUseDates ? (
+                <>
+                  <span className="font-bold text-rose-900">
+                    {t('templates.deleteInUseWarning')}{' '}
+                    {inUseDates.map((d) => formatLocalizedDate(d, i18n.language)).join(', ')}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => void handleDelete(true)}
+                      className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      {t('templates.deleteForceConfirm')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInUseDates(null);
+                        setConfirmDelete(false);
+                      }}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="font-bold text-rose-900">{t('templates.deleteConfirm')}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => void handleDelete(false)}
+                      className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      {t('common.delete')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Template Name & Description Inline Bar */}
+          <div className="grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+            <div>
+              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                {t('templates.metaNameLabel')}
+              </label>
+              <input
+                type="text"
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                {t('templates.metaDescLabel')}
+              </label>
+              <input
+                type="text"
+                value={draft.description}
+                placeholder={t('templates.metaDescPlaceholder')}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
           </div>
         </section>
 
-        {/* Sticky Dirty Save Bar */}
-        {(isDirty || savedToast || errorMsg) && (
+        {/* Unresolved Issues Amber Banner */}
+        {hasUnresolvedIssues && (
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-amber-400 bg-amber-50 px-5 py-4 shadow-xs">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-200 text-amber-900">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-amber-950">
+                  {t('templates.unresolvedBannerTitle')}
+                </h2>
+                <p className="text-sm font-semibold text-amber-900">
+                  {t('templates.unresolvedBannerDesc', {
+                    duties: unresolvedMissingDuties.length,
+                    symbols: unresolvedMissingSymbols.length,
+                  })}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={openResolveModalForCurrentTemplate}
+              className="inline-flex items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{t('templates.resolveNowBtn')}</span>
+            </button>
+          </section>
+        )}
+
+        {/* Sticky Dirty Save / Status Bar */}
+        {(isDirty || toastMsg || errorMsg) && (
           <div
             className={`sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-md ${
               errorMsg
                 ? 'border-rose-300 bg-rose-50'
-                : savedToast && !isDirty
+                : toastMsg && !isDirty
                   ? 'border-emerald-300 bg-emerald-50'
                   : 'border-amber-400 bg-amber-50'
             }`}
@@ -1283,10 +1201,10 @@ export function TemplatesSetupPage() {
             <div className="space-y-0.5">
               {errorMsg ? (
                 <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
-              ) : savedToast && !isDirty ? (
+              ) : toastMsg && !isDirty ? (
                 <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
                   <Check className="h-4 w-4" />
-                  <span>{t('templates.savedToast')}</span>
+                  <span>{toastMsg}</span>
                 </p>
               ) : (
                 <>
@@ -1321,174 +1239,1855 @@ export function TemplatesSetupPage() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" />
-                  <span>
-                    {saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}
-                  </span>
+                  <span>{saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}</span>
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Template Metadata Card */}
-        <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xs">
-          <div className="grid gap-4 md:grid-cols-2">
+        {/* Visual 2-Column Day Board (WYSIWYG) */}
+        <section className="grid gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)] lg:items-start">
+          {/* Left Main Column: Tagesverlauf / Zeitstrahl */}
+          <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
             <div>
-              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t('templates.metaNameLabel')}
-              </label>
-              <input
-                type="text"
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900"
-              />
+              <h2 className="text-xl font-black text-slate-900">
+                {t('templates.boardChronologyTitle')}
+              </h2>
+              <p className="text-sm font-medium text-slate-500">
+                {t('templates.boardChronologySubtitle')}
+              </p>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t('templates.metaDescLabel')}
-              </label>
-              <input
-                type="text"
-                value={draft.description}
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800"
-              />
-            </div>
+
+            {chronologySlots.length === 0 ? (
+              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                {t('templates.emptyChronologyHint')}
+              </div>
+            ) : (
+              <div className="relative space-y-3 pl-5 before:absolute before:top-4 before:bottom-4 before:left-1.5 before:w-0.5 before:bg-slate-200">
+                {chronologySlots.map((slot, idx) => {
+                  const meta = getSlotVisualMeta(slot.slotType);
+                  const TypeIcon = meta.Icon;
+                  const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                  const resolvedSymId =
+                    slot.slotType === 'duty'
+                      ? (duty?.symbolId ?? slot.fixedSymbolId)
+                      : slot.fixedSymbolId;
+                  const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
+                  const hasTime = Boolean(slot.startTime || slot.endTime);
+                  const timeText = slot.startTime
+                    ? slot.endTime
+                      ? `${slot.startTime} – ${slot.endTime}`
+                      : slot.startTime
+                    : slot.timeLabel || null;
+                  const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                  const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+                  const typeLabelKey =
+                    slot.slotType === 'activity' && slot.allowAlternative
+                      ? 'templates.slotTypes.activityAlt'
+                      : `templates.slotTypes.${slot.slotType}`;
+
+                  return (
+                    <div key={slot.id} className="relative">
+                      <span
+                        className={`absolute top-8 -left-[19px] h-3.5 w-3.5 rounded-full border-2 border-white shadow-xs ${
+                          slot.slotType === 'meal'
+                            ? 'bg-amber-500'
+                            : slot.slotType === 'activity'
+                              ? 'bg-sky-500'
+                              : slot.slotType === 'duty'
+                                ? 'bg-teal-500'
+                                : 'bg-violet-500'
+                        }`}
+                      />
+
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSlotAdvancedOpen(false);
+                          setEditingSlotId(slot.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSlotAdvancedOpen(false);
+                            setEditingSlotId(slot.id);
+                          }
+                        }}
+                        className={`group flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-4">
+                          {/* Large Pictogram */}
+                          <div
+                            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg} p-2`}
+                          >
+                            {sym ? (
+                              <img
+                                src={sym.imageUrl}
+                                alt={sym.label}
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <TypeIcon className={`h-8 w-8 ${meta.iconColor}`} />
+                            )}
+                          </div>
+
+                          {/* Card Info */}
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {timeText && (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white tabular-nums">
+                                  <Clock className="h-3 w-3" />
+                                  {timeText}
+                                </span>
+                              )}
+                              {hasTime && slot.timeLabel?.trim() && (
+                                <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
+                                  {slot.timeLabel}
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
+                              >
+                                {t(typeLabelKey)}
+                              </span>
+                            </div>
+
+                            <div className="truncate text-lg font-black text-slate-900">
+                              {slot.title}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                  slot.fillMode === 'prompt_daily'
+                                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                }`}
+                              >
+                                {slot.fillMode === 'prompt_daily'
+                                  ? t('templates.fillPromptDailyShort')
+                                  : t('templates.fillFixedShort')}
+                              </span>
+
+                              {slot.slotType === 'activity' && slot.allowAlternative && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200">
+                                  <CloudRain className="h-3.5 w-3.5" />
+                                  {t('templates.allowAltBadge')}
+                                </span>
+                              )}
+
+                              {hasMissingDuty && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  {t('templates.unresolvedDutyBadge')}
+                                </span>
+                              )}
+
+                              {hasMissingSymbol && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  {t('templates.unresolvedSymbolBadge')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Reorder & Delete */}
+                        <div
+                          className="flex shrink-0 items-center gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveSlotInSection('chronology', slot.id, -1)}
+                            aria-label={t('templates.moveUp')}
+                            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === chronologySlots.length - 1}
+                            onClick={() => moveSlotInSection('chronology', slot.id, 1)}
+                            aria-label={t('templates.moveDown')}
+                            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeSlot(slot.id)}
+                            aria-label={t('common.delete')}
+                            className="rounded-xl border border-rose-200 bg-white p-2 text-rose-600 transition hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAddModalSection('chronology')}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
+            >
+              <Plus className="h-5 w-5" />
+              <span>{t('templates.addChronologySlotBtn')}</span>
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-bold text-slate-800">
-              <input
-                type="checkbox"
-                checked={draft.enableSpecialAppointments}
-                onChange={(e) =>
-                  setDraft({ ...draft, enableSpecialAppointments: e.target.checked })
-                }
-                className="h-4 w-4 rounded accent-violet-600"
-              />
-              <span>{t('templates.metaSpecialAppts')}</span>
-            </label>
+          {/* Right Sidebar: Ganztags-Infos & Dienste + Besondere Termine Switch */}
+          <div className="space-y-5">
+            <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">
+                  {t('templates.boardPlanInfoTitle')}
+                </h2>
+                <p className="text-sm font-medium text-slate-500">
+                  {t('templates.boardPlanInfoSubtitle')}
+                </p>
+              </div>
 
-            <div>
-              {!canDeleteTemplate ? (
-                <span className="text-xs font-semibold text-slate-400">
-                  {t('templates.lastTemplateHint')}
-                </span>
-              ) : inUseDates ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs">
-                  <span className="font-bold text-rose-900">
-                    {t('templates.deleteInUseWarning')}{' '}
-                    {inUseDates
-                      .map((d) => formatLocalizedDate(d, i18n.language))
-                      .join(', ')}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => void handleDelete(true)}
-                    className="rounded-lg bg-rose-600 px-3 py-1 font-bold text-white hover:bg-rose-700"
-                  >
-                    {t('templates.deleteForceConfirm')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInUseDates(null);
-                      setConfirmDelete(false);
-                    }}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-bold text-slate-700"
-                  >
-                    {t('common.cancel')}
-                  </button>
+              {planInfoSlots.length === 0 ? (
+                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm font-semibold text-slate-500">
+                  {t('templates.emptyPlanInfoHint')}
                 </div>
-              ) : !confirmDelete ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{t('templates.deleteBtn')}</span>
-                </button>
               ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-rose-800">
-                    {t('templates.deleteConfirm')}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => void handleDelete(false)}
-                    className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-bold text-white hover:bg-rose-700"
-                  >
-                    {t('common.delete')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700"
-                  >
-                    {t('common.cancel')}
-                  </button>
+                <div className="space-y-3">
+                  {planInfoSlots.map((slot, idx) => {
+                    const meta = getSlotVisualMeta(slot.slotType);
+                    const TypeIcon = meta.Icon;
+                    const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                    const resolvedSymId =
+                      slot.slotType === 'duty'
+                        ? (duty?.symbolId ?? slot.fixedSymbolId)
+                        : slot.fixedSymbolId;
+                    const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
+                    const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                    const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+
+                    return (
+                      <div
+                        key={slot.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setSlotAdvancedOpen(false);
+                          setEditingSlotId(slot.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSlotAdvancedOpen(false);
+                            setEditingSlotId(slot.id);
+                          }
+                        }}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3.5 transition hover:border-violet-400 hover:shadow-md"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div
+                            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg} p-1.5`}
+                          >
+                            {sym ? (
+                              <img
+                                src={sym.imageUrl}
+                                alt={sym.label}
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <TypeIcon className={`h-7 w-7 ${meta.iconColor}`} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="truncate text-base font-black text-slate-900">
+                              {slot.title}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                              >
+                                {t(`templates.slotTypes.${slot.slotType}`)}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                  slot.fillMode === 'prompt_daily'
+                                    ? 'bg-emerald-50 text-emerald-800'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {slot.fillMode === 'prompt_daily'
+                                  ? t('templates.fillPromptDailyShort')
+                                  : t('templates.fillFixedShort')}
+                              </span>
+                              {hasMissingDuty && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  {t('templates.unresolvedDutyBadge')}
+                                </span>
+                              )}
+                              {hasMissingSymbol && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  {t('templates.unresolvedSymbolBadge')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex shrink-0 flex-col gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
+                              aria-label={t('templates.moveUp')}
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === planInfoSlots.length - 1}
+                              onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
+                              aria-label={t('templates.moveDown')}
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeSlot(slot.id)}
+                              aria-label={t('common.delete')}
+                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={() => setAddModalSection('plan_info')}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-4 py-3.5 text-sm font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t('templates.addPlanInfoSlotBtn')}</span>
+              </button>
+            </div>
+
+            {/* Prominent Toggle Switch: Besondere Termine */}
+            <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-base font-black text-slate-900">
+                    {t('templates.metaSpecialAppts')}
+                  </div>
+                  <p className="text-xs font-medium text-slate-500">
+                    {t('templates.metaSpecialApptsDesc')}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draft.enableSpecialAppointments}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      enableSpecialAppointments: !draft.enableSpecialAppointments,
+                    })
+                  }
+                  className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 transition ${
+                    draft.enableSpecialAppointments
+                      ? 'border-violet-600 bg-violet-600'
+                      : 'border-slate-300 bg-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition ${
+                      draft.enableSpecialAppointments ? 'translate-x-6' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Section Tabs */}
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              {
-                key: 'chronology',
-                label: t('templates.tabChronology', { count: chronologySlots.length }),
-              },
-              {
-                key: 'plan_info',
-                label: t('templates.tabPlanInfo', { count: planInfoSlots.length }),
-              },
-              {
-                key: 'sub_chronology',
-                label: t('templates.tabSubChronology', {
-                  count: subChronologySlots.length,
-                }),
-              },
-              {
-                key: 'special_views',
-                label: t('templates.tabSpecialViews', { count: draft.views.length }),
-              },
-            ] as Array<{ key: EditorTab; label: string }>
-          ).map((tab) => (
+        {/* Visual "Ansichten (Displays)" Strip */}
+        <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black text-slate-900">
+                {t('templates.viewsSectionTitle')}
+              </h2>
+              <p className="text-sm font-medium text-slate-500">
+                {t('templates.viewsSectionSubtitle')}
+              </p>
+            </div>
             <button
-              key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`rounded-2xl px-4 py-2.5 text-sm font-extrabold transition ${
-                activeTab === tab.key
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-              }`}
+              onClick={addNewView}
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
             >
-              {tab.label}
+              <Plus className="h-4 w-4" />
+              <span>{t('templates.addViewBtn')}</span>
             </button>
-          ))}
-        </div>
+          </div>
 
-        {/* Active Tab Content */}
-        {activeTab === 'chronology' && renderSlotList('chronology', chronologySlots)}
-        {activeTab === 'plan_info' && renderSlotList('plan_info', planInfoSlots)}
-        {activeTab === 'sub_chronology' &&
-          renderSlotList('sub_chronology', subChronologySlots)}
-        {activeTab === 'special_views' && renderSpecialViewsTab()}
+          {draft.views.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm font-semibold text-slate-500">
+              {t('templates.emptyViewsHint')}
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {draft.views.map((view) => {
+                const meta = getViewVisualMeta(view.viewType);
+                const DeviceIcon = meta.Icon;
+                const focusSlot = view.config.focusSlotId
+                  ? draft.slots.find((s) => s.id === view.config.focusSlotId)
+                  : null;
+                const customSlotCount = view.config.includedSlotIds?.length ?? 0;
+
+                return (
+                  <div
+                    key={view.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setEditingViewId(view.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setEditingViewId(view.id);
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-4 transition hover:border-violet-400 hover:bg-white hover:shadow-md"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
+                        >
+                          <DeviceIcon className={`h-6 w-6 ${meta.iconColor}`} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-base font-black text-slate-900">
+                              {view.name}
+                            </span>
+                            {view.isDefault && (
+                              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-extrabold text-violet-800">
+                                {t('templates.defaultViewBadge')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-slate-500">
+                            {t(`displaysPage.viewTypes.${view.viewType}`)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDraft((prev) =>
+                            prev
+                              ? { ...prev, views: prev.views.filter((v) => v.id !== view.id) }
+                              : prev
+                          );
+                          if (editingViewId === view.id) setEditingViewId(null);
+                        }}
+                        aria-label={t('templates.viewDeleteBtn')}
+                        className="rounded-xl border border-rose-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {/* Miniature Layout / Window Badges */}
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
+                        {t(`displaysPage.layouts.${view.config.layoutMode}`)}
+                      </span>
+                      <span className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
+                        {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
+                      </span>
+                      {focusSlot && (
+                        <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                          {focusSlot.title}
+                        </span>
+                      )}
+                      {customSlotCount > 0 && (
+                        <span className="rounded-lg bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-900">
+                          {t('templates.slotCount', { count: customSlotCount })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
+      {/* 4-Tile Big Visual "Add Slot" Modal */}
+      {addModalSection && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setAddModalSection(null)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">
+                  {t('templates.addModalTitle')}
+                </h2>
+                <p className="text-sm font-medium text-slate-500">
+                  {t('templates.addModalSubtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddModalSection(null)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid gap-4 overflow-y-auto p-6 sm:grid-cols-2">
+              {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((slotType) => {
+                const meta = getSlotVisualMeta(slotType);
+                const TileIcon = meta.Icon;
+                const recommended =
+                  addModalSection === 'plan_info' &&
+                  (slotType === 'duty' || slotType === 'info');
+
+                return (
+                  <button
+                    key={slotType}
+                    type="button"
+                    onClick={() => createSlotOfType(addModalSection, slotType)}
+                    className={`flex flex-col items-start gap-3 rounded-3xl border-2 ${meta.border} ${meta.bg} p-6 text-left transition hover:scale-[1.01] hover:shadow-lg`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs">
+                        <TileIcon className={`h-8 w-8 ${meta.iconColor}`} />
+                      </div>
+                      {recommended && (
+                        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-extrabold text-slate-700 shadow-xs">
+                          {t('templates.recommendedForSidebar')}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-lg font-black text-slate-900">
+                        {t(`templates.addTiles.${slotType}.title`)}
+                      </div>
+                      <p className="mt-1 text-sm font-medium text-slate-600">
+                        {t(`templates.addTiles.${slotType}.desc`)}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Calm Slot Edit Modal */}
+      {editingSlot && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setEditingSlotId(null)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <h2 className="text-xl font-black text-slate-900">
+                {t('templates.editModalTitle')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingSlotId(null)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5 overflow-y-auto p-6">
+              {/* Slot Type Pills */}
+              <div>
+                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                  {t('templates.slotTypeLabel')}
+                </label>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
+                    const meta = getSlotVisualMeta(typeOption);
+                    const TypeIcon = meta.Icon;
+                    const active = editingSlot.slotType === typeOption;
+                    return (
+                      <button
+                        key={typeOption}
+                        type="button"
+                        onClick={() =>
+                          updateSlot(editingSlot.id, (prev) => {
+                            if (typeOption === 'duty') {
+                              const duty =
+                                duties.find((d) => d.id === prev.dutyId) ?? duties[0];
+                              return {
+                                ...prev,
+                                slotType: 'duty',
+                                dutyId: duty?.id ?? null,
+                                fixedSymbolId: null,
+                                allowAlternative: false,
+                                title: duty ? duty.name : prev.title,
+                              };
+                            }
+                            return {
+                              ...prev,
+                              slotType: typeOption,
+                              dutyId: null,
+                              allowAlternative:
+                                typeOption === 'activity' ? prev.allowAlternative : false,
+                            };
+                          })
+                        }
+                        className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-xs font-extrabold transition ${
+                          active
+                            ? 'border-violet-600 bg-violet-50 text-violet-950'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <TypeIcon className={`h-4 w-4 shrink-0 ${meta.iconColor}`} />
+                        <span className="truncate">{t(`templates.slotTypes.${typeOption}`)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Title */}
+              <div>
+                <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                  {t('templates.slotTitleLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={editingSlot.title}
+                  onChange={(e) =>
+                    updateSlot(editingSlot.id, (prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Time Inputs (Chronology only) */}
+              {editingSlot.section === 'chronology' && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                      {t('templates.slotStartLabel')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="time"
+                        value={editingSlot.startTime ?? ''}
+                        onChange={(e) =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            startTime: e.target.value || null,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
+                      />
+                      {editingSlot.startTime && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSlot(editingSlot.id, (prev) => ({ ...prev, startTime: null }))
+                          }
+                          title={t('templates.clearTimeBtn')}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                      {t('templates.slotEndLabel')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="time"
+                        value={editingSlot.endTime ?? ''}
+                        onChange={(e) =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            endTime: e.target.value || null,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
+                      />
+                      {editingSlot.endTime && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSlot(editingSlot.id, (prev) => ({ ...prev, endTime: null }))
+                          }
+                          title={t('templates.clearTimeBtn')}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                      {t('templates.slotTimeLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={t('templates.slotTimeLabelPlaceholder')}
+                      value={editingSlot.timeLabel ?? ''}
+                      onChange={(e) =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          timeLabel: e.target.value || null,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Daily Planning Toggle */}
+              <div>
+                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                  {t('templates.fillModeQuestion')}
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        mode: 'prompt_daily' as SlotFillMode,
+                        title: t('templates.fillPromptDaily'),
+                        desc: t('templates.fillPromptDailyDesc'),
+                      },
+                      {
+                        mode: 'fixed' as SlotFillMode,
+                        title: t('templates.fillFixed'),
+                        desc: t('templates.fillFixedDesc'),
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = editingSlot.fillMode === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        onClick={() =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            fillMode: opt.mode,
+                          }))
+                        }
+                        className={`rounded-2xl border-2 p-3.5 text-left transition ${
+                          selected
+                            ? 'border-violet-600 bg-violet-50'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-black text-slate-900">{opt.title}</span>
+                          {selected && <Check className="h-4 w-4 text-violet-700" />}
+                        </div>
+                        <p className="mt-1 text-xs font-medium text-slate-600">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Rain / Alternative Switch (when activity) */}
+              {editingSlot.slotType === 'activity' && (
+                <div className="flex items-center justify-between gap-4 rounded-2xl border-2 border-sky-200 bg-sky-50/70 p-4">
+                  <div className="flex items-start gap-3">
+                    <CloudRain className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+                    <div>
+                      <div className="text-sm font-black text-slate-900">
+                        {t('templates.allowAlternativeLabel')}
+                      </div>
+                      <p className="text-xs font-medium text-slate-600">
+                        {t('templates.allowAlternativeDesc')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editingSlot.allowAlternative}
+                    onClick={() =>
+                      updateSlot(editingSlot.id, (prev) => ({
+                        ...prev,
+                        allowAlternative: !prev.allowAlternative,
+                      }))
+                    }
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 transition ${
+                      editingSlot.allowAlternative
+                        ? 'border-sky-600 bg-sky-600'
+                        : 'border-slate-300 bg-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition ${
+                        editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              {/* Duty Selector (when duty) */}
+              {editingSlot.slotType === 'duty' && (
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.slotDutyLabel')}
+                  </label>
+                  {duties.length === 0 ? (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                      {t('templates.noDutiesHint')}
+                    </div>
+                  ) : (
+                    <select
+                      value={editingSlot.dutyId ?? ''}
+                      onChange={(e) => {
+                        const duty = duties.find((d) => d.id === e.target.value);
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          dutyId: e.target.value || null,
+                          title: duty ? duty.name : prev.title,
+                          titleTranslations: duty
+                            ? { ...(duty.nameTranslations ?? {}) }
+                            : prev.titleTranslations,
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"
+                    >
+                      {duties.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* Symbol Picker (for meal or fixed/optional info) */}
+              {(editingSlot.slotType === 'meal' || editingSlot.slotType === 'info') && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {editingSlot.fillMode === 'fixed' || editingSlot.slotType === 'meal'
+                      ? t('templates.slotSymbolLabel')
+                      : t('templates.slotSymbolOptionalLabel')}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPickerTarget({
+                          kind: 'slot_fixed',
+                          slotId: editingSlot.id,
+                          slotType: editingSlot.slotType,
+                        })
+                      }
+                      className="inline-flex items-center gap-3 rounded-2xl border-2 border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-900 transition hover:border-violet-400 hover:bg-white"
+                    >
+                      {editingSlot.fixedSymbolId && symbolsById.get(editingSlot.fixedSymbolId) ? (
+                        <>
+                          <img
+                            src={symbolsById.get(editingSlot.fixedSymbolId)!.imageUrl}
+                            alt={symbolsById.get(editingSlot.fixedSymbolId)!.label}
+                            className="h-10 w-10 object-contain"
+                          />
+                          <span>{symbolsById.get(editingSlot.fixedSymbolId)!.label}</span>
+                          <span className="text-xs font-semibold text-violet-700">
+                            ({t('templates.slotChangeSymbol')})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <ImagePlus className="h-6 w-6 text-slate-500" />
+                          <span>{t('templates.slotPickSymbol')}</span>
+                        </>
+                      )}
+                    </button>
+
+                    {editingSlot.fixedSymbolId && editingSlot.slotType === 'info' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            fixedSymbolId: null,
+                          }))
+                        }
+                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                      >
+                        {t('templates.slotClearSymbol')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Collapsed "Erweitert (Übersetzungen & Planungs-Hinweis)" Accordion */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() => setSlotAdvancedOpen((v) => !v)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-extrabold text-slate-700"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Languages className="h-4 w-4 text-slate-500" />
+                    {t('templates.advancedAccordionTitle')}
+                  </span>
+                  {slotAdvancedOpen ? (
+                    <ChevronDown className="h-4 w-4 text-slate-500" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-slate-500" />
+                  )}
+                </button>
+
+                {slotAdvancedOpen && (
+                  <div className="space-y-4 border-t border-slate-200 p-4">
+                    <div>
+                      <div className="mb-2 text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                        {t('templates.slotTitleTranslations')}
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {FOREIGN_LANGS.map((lang) => (
+                          <div key={lang.code} className="flex items-center gap-2">
+                            <span className="w-8 shrink-0 text-xs font-black text-slate-500 uppercase">
+                              {lang.code}
+                            </span>
+                            <input
+                              type="text"
+                              placeholder={lang.nativeName}
+                              value={editingSlot.titleTranslations?.[lang.code] ?? ''}
+                              onChange={(e) =>
+                                updateSlot(editingSlot.id, (prev) => ({
+                                  ...prev,
+                                  titleTranslations: {
+                                    ...(prev.titleTranslations ?? {}),
+                                    [lang.code]: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {editingSlot.fillMode === 'prompt_daily' && (
+                      <div className="space-y-1.5">
+                        <label className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-950 uppercase">
+                          <StickyNote className="h-3.5 w-3.5 text-amber-700" />
+                          <span>{t('templates.slotWizardHintLabel')}</span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={240}
+                          placeholder={t('templates.slotWizardHintPlaceholder')}
+                          value={editingSlot.wizardHint ?? ''}
+                          onChange={(e) =>
+                            updateSlot(editingSlot.id, (prev) => ({
+                              ...prev,
+                              wizardHint: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
+                        />
+                        <p className="text-xs text-slate-500">{t('templates.slotWizardHintHelp')}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => removeSlot(editingSlot.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>{t('common.delete')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingSlotId(null)}
+                className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
+              >
+                {t('templates.doneEditingBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Edit Modal (NO targetClientId, NO showSubSteps) */}
+      {editingView && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setEditingViewId(null)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <h2 className="text-xl font-black text-slate-900">
+                {t('templates.viewEditModalTitle')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingViewId(null)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-5 overflow-y-auto p-6">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewNameLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={editingView.name}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewTypeLabel')}
+                  </label>
+                  <select
+                    value={editingView.viewType}
+                    onChange={(e) => {
+                      const nextType = e.target.value as ViewType;
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        viewType: nextType,
+                        config: getDefaultViewConfig(nextType),
+                      }));
+                    }}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
+                  >
+                    <option value="group_overview">
+                      {t('displaysPage.viewTypes.group_overview')}
+                    </option>
+                    <option value="single_client">
+                      {t('displaysPage.viewTypes.single_client')}
+                    </option>
+                    <option value="current_item_focus">
+                      {t('displaysPage.viewTypes.current_item_focus')}
+                    </option>
+                    <option value="custom_sections">
+                      {t('displaysPage.viewTypes.custom_sections')}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewLayoutLabel')}
+                  </label>
+                  <select
+                    value={editingView.config.layoutMode}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: {
+                          ...prev.config,
+                          layoutMode: e.target.value as ViewLayoutMode,
+                        },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                  >
+                    <option value="standard">{t('displaysPage.layouts.standard')}</option>
+                    <option value="tv_landscape">{t('displaysPage.layouts.tv_landscape')}</option>
+                    <option value="tablet_portrait">
+                      {t('displaysPage.layouts.tablet_portrait')}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewWindowLabel')}
+                  </label>
+                  <select
+                    value={editingView.config.chronologyWindowMode}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: {
+                          ...prev.config,
+                          chronologyWindowMode: e.target.value as ChronologyWindowMode,
+                        },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                  >
+                    <option value="full">{t('displaysPage.windows.full')}</option>
+                    <option value="current_and_next">
+                      {t('displaysPage.windows.current_and_next')}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewColorModeLabel')}
+                  </label>
+                  <select
+                    value={editingView.config.colorMode}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: {
+                          ...prev.config,
+                          colorMode: e.target.value as 'weekday' | 'client' | 'none',
+                        },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                  >
+                    <option value="weekday">{t('templates.viewColorModes.weekday')}</option>
+                    <option value="client">{t('templates.viewColorModes.client')}</option>
+                    <option value="none">{t('templates.viewColorModes.none')}</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Included Sections */}
+              <div>
+                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                  {t('templates.viewSectionsLabel')}
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  {(
+                    [
+                      { id: 'chronology' as SlotSection, label: t('wizard.sectionChronology') },
+                      { id: 'plan_info' as SlotSection, label: t('wizard.sectionPlanInfo') },
+                    ] as const
+                  ).map((sec) => {
+                    const checked = editingView.config.includedSections.includes(sec.id);
+                    return (
+                      <label
+                        key={sec.id}
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold ${
+                          checked
+                            ? 'border-violet-600 bg-violet-50 text-violet-950'
+                            : 'border-slate-200 bg-white text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            updateView(editingView.id, (prev) => ({
+                              ...prev,
+                              config: {
+                                ...prev.config,
+                                includedSections: e.target.checked
+                                  ? [...prev.config.includedSections, sec.id]
+                                  : prev.config.includedSections.filter((s) => s !== sec.id),
+                              },
+                            }))
+                          }
+                          className="accent-violet-600"
+                        />
+                        <span>{sec.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Focus Slot Selector (for current_item_focus) */}
+              {editingView.viewType === 'current_item_focus' && (
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewFocusSlotLabel')}
+                  </label>
+                  <select
+                    value={editingView.config.focusSlotId ?? ''}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: { ...prev.config, focusSlotId: e.target.value || null },
+                      }))
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
+                  >
+                    <option value="">{t('templates.viewFocusAuto')}</option>
+                    {chronologySlots.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.startTime ? `${s.startTime} · ` : ''}
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Included Slots (for custom_sections) */}
+              {editingView.viewType === 'custom_sections' && (
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.viewIncludedSlotsLabel')}
+                  </label>
+                  <p className="mb-2 text-xs text-slate-500">
+                    {t('templates.viewIncludedSlotsHint')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {draft.slots.map((s) => {
+                      const checked = (editingView.config.includedSlotIds ?? []).includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() =>
+                            updateView(editingView.id, (prev) => ({
+                              ...prev,
+                              config: {
+                                ...prev.config,
+                                includedSlotIds: checked
+                                  ? (prev.config.includedSlotIds ?? []).filter((id) => id !== s.id)
+                                  : [...(prev.config.includedSlotIds ?? []), s.id],
+                              },
+                            }))
+                          }
+                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            checked
+                              ? 'border-violet-600 bg-violet-100 text-violet-950'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {s.startTime ? `${s.startTime} ` : ''}
+                          {s.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Checkboxes: showNowIndicator & isDefault */}
+              <div className="flex flex-wrap gap-4 border-t border-slate-100 pt-4">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={editingView.config.showNowIndicator}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: { ...prev.config, showNowIndicator: e.target.checked },
+                      }))
+                    }
+                    className="h-4 w-4 accent-violet-600"
+                  />
+                  <span>{t('templates.viewShowNowLabel')}</span>
+                </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={editingView.isDefault}
+                    onChange={(e) => {
+                      const nextDefault = e.target.checked;
+                      setDraft((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              views: prev.views.map((v) =>
+                                v.id === editingView.id
+                                  ? { ...v, isDefault: nextDefault }
+                                  : nextDefault
+                                    ? { ...v, isDefault: false }
+                                    : v
+                              ),
+                            }
+                          : prev
+                      );
+                    }}
+                    className="h-4 w-4 accent-violet-600"
+                  />
+                  <span>{t('templates.viewIsDefaultLabel')}</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setEditingViewId(null)}
+                className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
+              >
+                {t('templates.doneEditingBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Raw JSON Inspect / Edit Modal */}
+      {jsonModalOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setJsonModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-[90vw] max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <FileJson className="h-6 w-6 text-violet-600" />
+                <div>
+                  <h2 className="text-xl font-black text-slate-900">
+                    {t('templates.jsonModalTitle')}
+                  </h2>
+                  <p className="text-xs font-medium text-slate-500">
+                    {t('templates.jsonModalSubtitle')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJsonModalOpen(false)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-6">
+              {jsonEditorError && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800">
+                  {jsonEditorError}
+                </div>
+              )}
+              <textarea
+                value={jsonEditorText}
+                onChange={(e) => setJsonEditorText(e.target.value)}
+                spellCheck={false}
+                className="h-[55dvh] w-full rounded-2xl border border-slate-300 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-100 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => void handleCopyJson()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <Copy className="h-4 w-4" />
+                <span>{jsonCopied ? t('templates.jsonCopiedBtn') : t('templates.jsonCopyBtn')}</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setJsonModalOpen(false)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={jsonApplying}
+                  onClick={() => void handleApplyJson()}
+                  className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
+                >
+                  {jsonApplying ? t('templates.jsonApplyingBtn') : t('templates.jsonApplyBtn')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transparent Import & Resolution Modal */}
+      {resolutionModal && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => !resolutionModal.submitting && setResolutionModal(null)}
+        >
+          <div
+            className="flex max-h-[90dvh] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <h2 className="text-xl font-black text-slate-900">
+                {resolutionModal.mode === 'import'
+                  ? t('templates.importModalTitle')
+                  : t('templates.resolveModalTitle')}
+              </h2>
+              <button
+                type="button"
+                disabled={resolutionModal.submitting}
+                onClick={() => setResolutionModal(null)}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-6">
+              {/* Summary Card */}
+              <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 p-4">
+                <div className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                  {t('templates.importSummaryTitle')}
+                </div>
+                <div className="mt-1 text-lg font-black text-slate-900">
+                  {resolutionModal.mode === 'import'
+                    ? resolutionModal.preview.name
+                    : resolutionModal.templateName}
+                </div>
+                {resolutionModal.mode === 'import' && resolutionModal.preview.description && (
+                  <p className="mt-0.5 text-sm text-slate-600">
+                    {resolutionModal.preview.description}
+                  </p>
+                )}
+                <div className="mt-2 text-xs font-bold text-slate-600">
+                  {t('templates.importSummaryCounts', {
+                    slots:
+                      resolutionModal.mode === 'import'
+                        ? resolutionModal.preview.slotCount
+                        : resolutionModal.slotCount,
+                    views:
+                      resolutionModal.mode === 'import'
+                        ? resolutionModal.preview.viewCount
+                        : resolutionModal.viewCount,
+                  })}
+                </div>
+              </div>
+
+              {/* Validation Errors (import mode) */}
+              {resolutionModal.mode === 'import' && !resolutionModal.preview.valid && (
+                <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4">
+                  <div className="text-sm font-black text-rose-900">
+                    {t('templates.importErrorsTitle')}
+                  </div>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs font-semibold text-rose-800">
+                    {resolutionModal.preview.errors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Slug / Overwrite Options (import mode) */}
+              {resolutionModal.mode === 'import' && resolutionModal.preview.valid && (
+                <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                      {t('templates.importSlugLabel')}
+                    </label>
+                    <input
+                      type="text"
+                      value={resolutionModal.targetId}
+                      onChange={(e) =>
+                        setResolutionModal((prev) =>
+                          prev && prev.mode === 'import'
+                            ? { ...prev, targetId: e.target.value, error: null }
+                            : prev
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm font-bold text-slate-900"
+                    />
+                    <p className="mt-1 text-xs text-slate-500">{t('templates.importSlugHint')}</p>
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={resolutionModal.overwrite}
+                      onChange={(e) =>
+                        setResolutionModal((prev) =>
+                          prev && prev.mode === 'import'
+                            ? { ...prev, overwrite: e.target.checked, error: null }
+                            : prev
+                        )
+                      }
+                      className="h-4 w-4 accent-violet-600"
+                    />
+                    <span>{t('templates.importOverwriteLabel')}</span>
+                  </label>
+                </div>
+              )}
+
+              {/* Missing Duties List */}
+              {(() => {
+                const missingDutiesList =
+                  resolutionModal.mode === 'import'
+                    ? resolutionModal.preview.missingDuties
+                    : resolutionModal.missingDuties;
+                const missingSymbolsList =
+                  resolutionModal.mode === 'import'
+                    ? resolutionModal.preview.missingSymbols
+                    : resolutionModal.missingSymbols;
+
+                return (
+                  <>
+                    {resolutionModal.mode === 'import' &&
+                      resolutionModal.preview.valid &&
+                      missingDutiesList.length === 0 &&
+                      missingSymbolsList.length === 0 && (
+                        <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
+                          <Check className="h-5 w-5 shrink-0" />
+                          <span>{t('templates.importAllGoodHint')}</span>
+                        </div>
+                      )}
+
+                    {missingDutiesList.length > 0 && (
+                      <div className="space-y-3">
+                        <div>
+                          <h3 className="text-base font-black text-slate-900">
+                            {t('templates.missingDutiesTitle', {
+                              count: missingDutiesList.length,
+                            })}
+                          </h3>
+                          <p className="text-xs font-medium text-slate-600">
+                            {t('templates.missingDutiesHint')}
+                          </p>
+                        </div>
+
+                        {missingDutiesList.map((issue) => {
+                          const choice =
+                            resolutionModal.dutyChoices[issue.slotId] ?? { action: 'create' };
+                          return (
+                            <div
+                              key={issue.slotId}
+                              className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/40 p-4"
+                            >
+                              <div className="text-sm font-black text-slate-900">
+                                {t('templates.missingDutySlotInfo', {
+                                  slot: issue.slotTitle,
+                                  duty: issue.dutySpec.name,
+                                  count: issue.dutySpec.assigneeCount ?? 1,
+                                })}
+                              </div>
+
+                              <div className="space-y-2">
+                                {/* Choice 1: Create */}
+                                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                                  <input
+                                    type="radio"
+                                    name={`duty-res-${issue.slotId}`}
+                                    checked={choice.action === 'create'}
+                                    onChange={() =>
+                                      setResolutionModal((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              dutyChoices: {
+                                                ...prev.dutyChoices,
+                                                [issue.slotId]: { action: 'create' },
+                                              },
+                                            }
+                                          : prev
+                                      )
+                                    }
+                                    className="mt-1 accent-violet-600"
+                                  />
+                                  <div>
+                                    <div className="text-sm font-extrabold text-slate-900">
+                                      {t('templates.dutyActionCreate', {
+                                        name: issue.dutySpec.name,
+                                      })}
+                                    </div>
+                                    <div className="text-xs text-slate-500">
+                                      {t('templates.dutyActionCreateHint')}
+                                    </div>
+                                  </div>
+                                </label>
+
+                                {/* Choice 2: Map to existing */}
+                                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                  <label className="flex cursor-pointer items-center gap-2.5">
+                                    <input
+                                      type="radio"
+                                      name={`duty-res-${issue.slotId}`}
+                                      disabled={duties.length === 0}
+                                      checked={choice.action === 'map'}
+                                      onChange={() => {
+                                        if (duties.length === 0) return;
+                                        setResolutionModal((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                dutyChoices: {
+                                                  ...prev.dutyChoices,
+                                                  [issue.slotId]: {
+                                                    action: 'map',
+                                                    dutyId: duties[0].id,
+                                                  },
+                                                },
+                                              }
+                                            : prev
+                                        );
+                                      }}
+                                      className="accent-violet-600"
+                                    />
+                                    <span className="text-sm font-extrabold text-slate-900">
+                                      {duties.length === 0
+                                        ? t('templates.dutyActionMapNoDuties')
+                                        : t('templates.dutyActionMap')}
+                                    </span>
+                                  </label>
+
+                                  {choice.action === 'map' && duties.length > 0 && (
+                                    <select
+                                      value={choice.dutyId}
+                                      onChange={(e) =>
+                                        setResolutionModal((prev) =>
+                                          prev
+                                            ? {
+                                                ...prev,
+                                                dutyChoices: {
+                                                  ...prev.dutyChoices,
+                                                  [issue.slotId]: {
+                                                    action: 'map',
+                                                    dutyId: e.target.value,
+                                                  },
+                                                },
+                                              }
+                                            : prev
+                                        )
+                                      }
+                                      className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-900"
+                                    >
+                                      {duties.map((d) => (
+                                        <option key={d.id} value={d.id}>
+                                          {d.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+
+                                {/* Choice 3: Remove */}
+                                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                                  <input
+                                    type="radio"
+                                    name={`duty-res-${issue.slotId}`}
+                                    checked={choice.action === 'remove'}
+                                    onChange={() =>
+                                      setResolutionModal((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              dutyChoices: {
+                                                ...prev.dutyChoices,
+                                                [issue.slotId]: { action: 'remove' },
+                                              },
+                                            }
+                                          : prev
+                                      )
+                                    }
+                                    className="mt-1 accent-rose-600"
+                                  />
+                                  <div>
+                                    <div className="text-sm font-extrabold text-rose-800">
+                                      {t('templates.dutyActionRemove')}
+                                    </div>
+                                    <div className="text-xs text-slate-500">
+                                      {t('templates.dutyActionRemoveHint')}
+                                    </div>
+                                  </div>
+                                </label>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Missing Symbols List */}
+                    {missingSymbolsList.length > 0 && (
+                      <div className="space-y-3">
+                        <div>
+                          <h3 className="text-base font-black text-slate-900">
+                            {t('templates.missingSymbolsTitle', {
+                              count: missingSymbolsList.length,
+                            })}
+                          </h3>
+                          <p className="text-xs font-medium text-slate-600">
+                            {t('templates.missingSymbolsHint')}
+                          </p>
+                        </div>
+
+                        {missingSymbolsList.map((issue) => {
+                          const chosenId = resolutionModal.symbolChoices[issue.slotId];
+                          const chosenSym = chosenId ? symbolsById.get(chosenId) : undefined;
+                          return (
+                            <div
+                              key={issue.slotId}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50/40 p-4"
+                            >
+                              <div className="space-y-1">
+                                <div className="text-sm font-black text-slate-900">
+                                  {t('templates.missingSymbolSlotInfo', {
+                                    slot: issue.slotTitle,
+                                  })}
+                                </div>
+                                <div className="text-xs font-semibold text-slate-600">
+                                  {t('templates.missingSymbolRefLabel', {
+                                    ref: issue.symbolRef,
+                                  })}
+                                </div>
+                                {!chosenSym && (
+                                  <div className="text-xs font-medium text-amber-800">
+                                    {t('templates.missingSymbolPendingHint')}
+                                  </div>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPickerTarget({
+                                    kind: 'resolution_symbol',
+                                    slotId: issue.slotId,
+                                  })
+                                }
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:border-violet-400"
+                              >
+                                {chosenSym ? (
+                                  <>
+                                    <img
+                                      src={chosenSym.imageUrl}
+                                      alt={chosenSym.label}
+                                      className="h-7 w-7 object-contain"
+                                    />
+                                    <span>
+                                      {t('templates.missingSymbolChosen', {
+                                        label: chosenSym.label,
+                                      })}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ImagePlus className="h-4 w-4 text-violet-600" />
+                                    <span>{t('templates.missingSymbolPickBtn')}</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+
+              {resolutionModal.error && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">
+                  {resolutionModal.error}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                disabled={resolutionModal.submitting}
+                onClick={() => setResolutionModal(null)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {t('common.cancel')}
+              </button>
+              {!(resolutionModal.mode === 'import' && !resolutionModal.preview.valid) && (
+                <button
+                  type="button"
+                  disabled={resolutionModal.submitting}
+                  onClick={() => void handleResolutionSubmit()}
+                  className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
+                >
+                  {resolutionModal.submitting
+                    ? t('templates.importCommitSaving')
+                    : resolutionModal.mode === 'import'
+                      ? t('templates.importCommitBtn')
+                      : t('templates.resolveCommitBtn')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Symbol Picker Modal (z-50 sits above all z-40 setup modals) */}
       {pickerTarget && (
         <SymbolPickerModal
           symbols={boot.symbols}
           usageStats={boot.symbolUsage}
-          slotType={pickerTarget.slotType}
+          slotType={pickerTarget.kind === 'slot_fixed' ? pickerTarget.slotType : undefined}
+          initialCategory={
+            pickerTarget.kind === 'slot_fixed' && pickerTarget.slotType === 'meal'
+              ? 'meals'
+              : undefined
+          }
           onSymbolCreated={(sym: SymbolItem) =>
             setBoot((prev) =>
               prev ? { ...prev, symbols: [...prev.symbols, sym] } : prev
@@ -1501,14 +3100,17 @@ export function TemplatesSetupPage() {
                 fixedSymbolId: sym.id,
               }));
             } else {
-              updateSlot(pickerTarget.slotId, (prev) => ({
-                ...prev,
-                subSteps: (prev.subSteps ?? []).map((st) =>
-                  st.id === pickerTarget.stepId
-                    ? { ...st, symbolId: sym.id, label: sym.label }
-                    : st
-                ),
-              }));
+              setResolutionModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      symbolChoices: {
+                        ...prev.symbolChoices,
+                        [pickerTarget.slotId]: sym.id,
+                      },
+                    }
+                  : prev
+              );
             }
             setPickerTarget(null);
           }}

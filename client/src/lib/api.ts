@@ -15,10 +15,14 @@ import type {
   DutyAutoAssignInput,
   DutyAutoAssignResult,
   DutyHistoryResponse,
+  ImportTemplateCommitInput,
+  ImportTemplatePreviewInput,
+  ImportTemplatePreviewResponse,
   Person,
   PreviewDisplayPlanInput,
   RecordSymbolUsageInput,
   RecurringAppointment,
+  ResolveTemplateIssuesInput,
   SaveDailyPlanInput,
   SymbolItem,
   SymbolLibrary,
@@ -53,6 +57,15 @@ export class TemplateInUseError extends Error {
   }
 }
 
+export class TemplateExistsError extends Error {
+  constructor(
+    public readonly code: string,
+    message?: string
+  ) {
+    super(message || code);
+  }
+}
+
 async function checkJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
@@ -77,6 +90,9 @@ async function checkJson<T>(res: Response): Promise<T> {
     }
     if (res.status === 409 && parsed?.code && Array.isArray(parsed.affectedDates)) {
       throw new TemplateInUseError(parsed.code, parsed.affectedDates);
+    }
+    if (res.status === 409 && parsed?.code === 'TEMPLATE_EXISTS') {
+      throw new TemplateExistsError(parsed.code, parsed.error);
     }
     throw new Error(parsed?.error || text || `HTTP ${res.status}`);
   }
@@ -466,6 +482,44 @@ export async function deleteTemplate(id: string, force = false): Promise<void> {
   if (!res.ok) {
     await checkJson<never>(res);
   }
+}
+
+export function getTemplateExportUrl(id: string): string {
+  return `/api/templates/${encodeURIComponent(id)}/export`;
+}
+
+export async function previewTemplateImport(
+  input: ImportTemplatePreviewInput
+): Promise<ImportTemplatePreviewResponse> {
+  const res = await fetch('/api/templates/import/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<ImportTemplatePreviewResponse>(res);
+}
+
+export async function commitTemplateImport(
+  input: ImportTemplateCommitInput
+): Promise<TemplateSaveResponse> {
+  const res = await fetch('/api/templates/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<TemplateSaveResponse>(res);
+}
+
+export async function resolveTemplateIssues(
+  id: string,
+  input: ResolveTemplateIssuesInput
+): Promise<TemplateSaveResponse> {
+  const res = await fetch(`/api/templates/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<TemplateSaveResponse>(res);
 }
 
 // Duties
