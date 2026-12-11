@@ -117,9 +117,9 @@ const BASIC_TEMPLATE: Template = {
       title: 'Frühstück',
       slotType: 'meal',
       fillMode: 'fixed',
+      allowAlternative: false,
       fixedSymbolId: 'sym-breakfast',
       dutyId: null,
-      targetClientIds: [],
     },
     {
       id: 'slot-forenoon',
@@ -130,11 +130,11 @@ const BASIC_TEMPLATE: Template = {
       endTime: '12:00',
       timeLabel: 'Vormittag',
       title: 'Vormittags-Angebot',
-      slotType: 'activity_group',
+      slotType: 'activity',
       fillMode: 'prompt_daily',
+      allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
-      targetClientIds: [],
     },
     {
       id: 'slot-lunch',
@@ -147,9 +147,9 @@ const BASIC_TEMPLATE: Template = {
       title: 'Mittagessen',
       slotType: 'meal',
       fillMode: 'prompt_daily',
+      allowAlternative: false,
       fixedSymbolId: 'sym-lunch',
       dutyId: null,
-      targetClientIds: [],
     },
     {
       id: 'slot-afternoon',
@@ -160,11 +160,11 @@ const BASIC_TEMPLATE: Template = {
       endTime: '16:00',
       timeLabel: 'Nachmittag',
       title: 'Nachmittags-Angebot',
-      slotType: 'activity_group_alt',
+      slotType: 'activity',
       fillMode: 'prompt_daily',
+      allowAlternative: true,
       fixedSymbolId: null,
       dutyId: null,
-      targetClientIds: [],
     },
     {
       id: 'slot-teatime',
@@ -177,9 +177,9 @@ const BASIC_TEMPLATE: Template = {
       title: 'Tee-Zeit',
       slotType: 'meal',
       fillMode: 'fixed',
+      allowAlternative: false,
       fixedSymbolId: 'sym-coffee-break',
       dutyId: null,
-      targetClientIds: [],
     },
     {
       id: 'slot-duty-kitchen',
@@ -192,9 +192,9 @@ const BASIC_TEMPLATE: Template = {
       title: 'Küchendienst',
       slotType: 'duty',
       fillMode: 'prompt_daily',
+      allowAlternative: false,
       fixedSymbolId: 'sym-kitchen-duty',
       dutyId: 'duty-kitchen',
-      targetClientIds: [],
     },
     {
       id: 'slot-day-info',
@@ -205,11 +205,11 @@ const BASIC_TEMPLATE: Template = {
       endTime: null,
       timeLabel: null,
       title: 'Tagesinfo',
-      slotType: 'simple_symbol',
+      slotType: 'info',
       fillMode: 'prompt_daily',
+      allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
-      targetClientIds: [],
     },
   ],
 };
@@ -249,7 +249,14 @@ describe('buildRandomizedDailyPlan', () => {
     expect(lunchCards[0].staffIds).toEqual([]);
     expect(lunchCards[0].clientIds).toEqual([]);
 
-    // activity_group_alt cards have both primary and distinct alternative symbols
+    // activity cards with allowAlternative: false have primary only; allowAlternative: true has both primary and distinct alternative symbols
+    const forenoonCards = parsed.slotEntries['slot-forenoon'];
+    expect(forenoonCards.length).toBeGreaterThanOrEqual(1);
+    for (const card of forenoonCards) {
+      expect(card.symbols.find((s) => s.role === 'primary')).toBeDefined();
+      expect(card.symbols.find((s) => s.role === 'alternative')).toBeUndefined();
+    }
+
     const afternoonCards = parsed.slotEntries['slot-afternoon'];
     expect(afternoonCards.length).toBeGreaterThanOrEqual(1);
     for (const card of afternoonCards) {
@@ -260,7 +267,7 @@ describe('buildRandomizedDailyPlan', () => {
       expect(alt?.symbolId).not.toBe(primary?.symbolId);
     }
 
-    // simple_symbol slot has 1 primary symbol and no people
+    // info slot has 1 primary symbol and no people
     const dayInfoCards = parsed.slotEntries['slot-day-info'];
     expect(dayInfoCards).toHaveLength(1);
     expect(dayInfoCards[0].symbols).toHaveLength(1);
@@ -306,7 +313,7 @@ describe('buildRandomizedDailyPlan', () => {
 
   it('never assigns clients with endsDay or full-slot overlap to affected activity slots', () => {
     const activitySlots = BASIC_TEMPLATE.slots.filter(
-      (s) => s.slotType === 'activity_group' || s.slotType === 'activity_group_alt'
+      (s) => s.slotType === 'activity'
     );
 
     for (let seed = 1; seed <= 40; seed++) {

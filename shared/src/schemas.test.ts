@@ -3,16 +3,36 @@ import {
   AssociationCardSchema,
   CreateDutyInputSchema,
   CreatePersonInputSchema,
+  DutyResolutionActionSchema,
   DutySchema,
+  ImportTemplateCommitInputSchema,
+  ImportTemplatePreviewInputSchema,
+  ImportTemplatePreviewResponseSchema,
   LibraryZipManifestSchema,
+  MissingDutyIssueSchema,
+  MissingSymbolIssueSchema,
+  PortableDutySpecSchema,
+  PortableSlotSchema,
+  PortableTemplateFileSchema,
+  PortableTemplateViewSchema,
   ROLE_COLORS,
+  ResolveTemplateIssuesInputSchema,
   SaveDailyPlanInputSchema,
+  SlotSectionSchema,
+  SlotTypeSchema,
+  SymbolResolutionActionSchema,
+  TemplateResolutionIssuesSchema,
+  TemplateSchema,
   TemplateSlotInputSchema,
   TemplateSlotSchema,
+  TemplateViewConfigSchema,
+  TemplateViewInputSchema,
+  TemplateViewSchema,
   TimeStringSchema,
   UpdateDutyInputSchema,
   type SymbolItem,
 } from './schemas.js';
+import { TEMPLATE_V2_JSON_SCHEMA } from './templateJsonSchema.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
   buildChronologyTimeline,
@@ -30,6 +50,7 @@ import {
   cleanSpecialAppointmentsForPublish,
   ensureSlotEntriesForTemplate,
   getInitialWizardStepIndex,
+  isActivityPlanningSlot,
   isCardConfiguredForSlot,
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
@@ -37,7 +58,6 @@ import {
   resolveSlotWizardHint,
   setCardSymbolByRole,
   slotAcceptsPeople,
-  slotPrefillsStaffGroups,
   sortClientsForDutyPool,
   splitDutyPoolClients,
   syncSlotEntriesForStaffToggle,
@@ -202,7 +222,7 @@ describe('@plan-e/shared schemas', () => {
         },
       ],
       slotId: 'slot-afternoon',
-      slotType: 'symbol_person_assoc',
+      slotType: 'activity',
       activeCategory: 'all',
     });
 
@@ -229,12 +249,12 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     startTime: '10:00',
     endTime: '11:00',
     timeLabel: null,
+    allowAlternative: false,
     fixedSymbolId: null,
     dutyId: null,
-    targetClientIds: [],
   };
 
-  it('orders daily-prompted chronology, sub-chronology, and plan-info slots step by step and skips fixed slots', () => {
+  it('orders daily-prompted chronology and plan-info slots step by step and skips fixed slots', () => {
     const template = {
       id: 'tpl-1',
       name: 'Standard',
@@ -258,7 +278,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 1,
           title: 'Morgenkreis (fest)',
-          slotType: 'simple_symbol' as const,
+          slotType: 'info' as const,
           fillMode: 'fixed' as const,
           fixedSymbolId: 'sym-walk',
         },
@@ -321,7 +341,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 1,
           title: 'Angebot',
-          slotType: 'activity_group' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
         },
       ],
@@ -341,20 +361,16 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
 
   it('distinguishes symbol-only slots from person-assigning slots', () => {
     expect(slotAcceptsPeople('meal')).toBe(false);
-    expect(slotAcceptsPeople('simple_symbol')).toBe(false);
-    expect(slotAcceptsPeople('symbol_person_assoc')).toBe(true);
-    expect(slotAcceptsPeople('activity_group')).toBe(true);
-    expect(slotAcceptsPeople('activity_group_alt')).toBe(true);
+    expect(slotAcceptsPeople('info')).toBe(false);
+    expect(slotAcceptsPeople('activity')).toBe(true);
     expect(slotAcceptsPeople('duty')).toBe(true);
   });
 
   it('identifies activity slots that prefill staff groups', () => {
-    expect(slotPrefillsStaffGroups('symbol_person_assoc')).toBe(true);
-    expect(slotPrefillsStaffGroups('activity_group')).toBe(true);
-    expect(slotPrefillsStaffGroups('activity_group_alt')).toBe(true);
-    expect(slotPrefillsStaffGroups('meal')).toBe(false);
-    expect(slotPrefillsStaffGroups('simple_symbol')).toBe(false);
-    expect(slotPrefillsStaffGroups('duty')).toBe(false);
+    expect(isActivityPlanningSlot('activity')).toBe(true);
+    expect(isActivityPlanningSlot('meal')).toBe(false);
+    expect(isActivityPlanningSlot('info')).toBe(false);
+    expect(isActivityPlanningSlot('duty')).toBe(false);
   });
 
   it('prefills n groups for present staff on daily activity slots while keeping non-activity slots single', () => {
@@ -382,7 +398,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 2,
           title: 'Vormittags-Angebot',
-          slotType: 'symbol_person_assoc' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
         },
         {
@@ -391,7 +407,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 3,
           title: 'Nachmittags-Angebot',
-          slotType: 'activity_group' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
         },
         {
@@ -400,8 +416,9 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 4,
           title: 'Ausflug',
-          slotType: 'activity_group_alt' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
+          allowAlternative: true,
         },
         {
           ...baseSlot,
@@ -418,7 +435,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 6,
           title: 'Fest',
-          slotType: 'symbol_person_assoc' as const,
+          slotType: 'activity' as const,
           fillMode: 'fixed' as const,
           fixedSymbolId: 'sym-walk',
         },
@@ -473,7 +490,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
     };
     const template = {
@@ -553,7 +570,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
     };
     const template = {
@@ -627,7 +644,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
     };
     const template = {
@@ -736,7 +753,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
           section: 'chronology' as const,
           sortOrder: 1,
           title: 'Angebot',
-          slotType: 'symbol_person_assoc' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
         },
       ],
@@ -757,7 +774,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
     };
 
@@ -827,7 +844,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
     };
 
@@ -878,7 +895,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       section: 'chronology' as const,
       sortOrder: 1,
       title: 'Angebot',
-      slotType: 'symbol_person_assoc' as const,
+      slotType: 'activity' as const,
       fillMode: 'prompt_daily' as const,
       fixedSymbolId: 'sym-walk',
     };
@@ -1041,11 +1058,11 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
         endTime,
         timeLabel: null,
         title: id,
-        slotType: 'activity_group' as const,
+        slotType: 'activity' as const,
         fillMode: 'prompt_daily' as const,
+        allowAlternative: false,
         fixedSymbolId: null,
         dutyId: null,
-        targetClientIds: [],
       },
       cards: [],
     });
@@ -1133,7 +1150,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     expect(clearedAlt.symbols).toEqual([{ symbolId: 'sym-sports', role: 'primary' }]);
   });
 
-  it('evaluates duty and simple_symbol configuration and cleans publish payloads', () => {
+  it('evaluates duty and info configuration and cleans publish payloads including allowAlternative stripping', () => {
     const dutySlot = {
       id: 'slot-duty',
       templateId: 'tpl-1',
@@ -1145,24 +1162,40 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       title: 'Küchendienst',
       slotType: 'duty' as const,
       fillMode: 'prompt_daily' as const,
+      allowAlternative: false,
       fixedSymbolId: 'sym-kitchen-duty',
       dutyId: 'duty-kitchen',
-      targetClientIds: [],
     };
-    const simpleSlot = {
+    const infoSlot = {
       ...dutySlot,
       id: 'slot-info',
       title: 'Tagesinfo',
-      slotType: 'simple_symbol' as const,
+      slotType: 'info' as const,
       fixedSymbolId: null,
       dutyId: null,
+    };
+    const activityNoAltSlot = {
+      ...dutySlot,
+      id: 'slot-act-no-alt',
+      section: 'chronology' as const,
+      title: 'Vormittag',
+      slotType: 'activity' as const,
+      allowAlternative: false,
+      fixedSymbolId: null,
+      dutyId: null,
+    };
+    const activityWithAltSlot = {
+      ...activityNoAltSlot,
+      id: 'slot-act-alt',
+      title: 'Nachmittag',
+      allowAlternative: true,
     };
     const tpl = {
       id: 'tpl-1',
       name: 'Basis',
       description: '',
       enableSpecialAppointments: true,
-      slots: [dutySlot, simpleSlot],
+      slots: [dutySlot, infoSlot, activityNoAltSlot, activityWithAltSlot],
     };
 
     expect(
@@ -1183,7 +1216,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     ).toBe(true);
 
     expect(
-      isCardConfiguredForSlot(simpleSlot, {
+      isCardConfiguredForSlot(infoSlot, {
         id: 'i1',
         symbols: [],
         staffIds: [],
@@ -1191,7 +1224,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       })
     ).toBe(false);
     expect(
-      isCardConfiguredForSlot(simpleSlot, {
+      isCardConfiguredForSlot(infoSlot, {
         id: 'i1',
         symbols: [],
         staffIds: [],
@@ -1219,6 +1252,28 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
             clientIds: ['c1'],
           },
         ],
+        'slot-act-no-alt': [
+          {
+            id: 'a1',
+            symbols: [
+              { symbolId: 'sym-walk', role: 'primary' },
+              { symbolId: 'sym-games', role: 'alternative' },
+            ],
+            staffIds: ['s1'],
+            clientIds: ['c1'],
+          },
+        ],
+        'slot-act-alt': [
+          {
+            id: 'a2',
+            symbols: [
+              { symbolId: 'sym-walk', role: 'primary' },
+              { symbolId: 'sym-games', role: 'alternative' },
+            ],
+            staffIds: ['s1'],
+            clientIds: ['c1'],
+          },
+        ],
       },
       ['s1'],
       ['c1']
@@ -1227,6 +1282,13 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
     expect(cleanedSlots['slot-duty'][0].clientIds).toEqual(['c1']);
     expect(cleanedSlots['slot-info'][0].staffIds).toEqual([]);
     expect(cleanedSlots['slot-info'][0].clientIds).toEqual([]);
+    expect(cleanedSlots['slot-act-no-alt'][0].symbols).toEqual([
+      { symbolId: 'sym-walk', role: 'primary' },
+    ]);
+    expect(cleanedSlots['slot-act-alt'][0].symbols).toEqual([
+      { symbolId: 'sym-walk', role: 'primary' },
+      { symbolId: 'sym-games', role: 'alternative' },
+    ]);
 
     const cleanedAppts = cleanSpecialAppointmentsForPublish(
       [
@@ -1304,11 +1366,11 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           endTime: '12:00',
           timeLabel: null,
           title: 'Vormittag',
-          slotType: 'activity_group' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
+          allowAlternative: false,
           fixedSymbolId: null,
           dutyId: null,
-          targetClientIds: [],
         },
         {
           id: 'slot-afternoon',
@@ -1319,11 +1381,11 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           endTime: '16:00',
           timeLabel: null,
           title: 'Nachmittag',
-          slotType: 'activity_group_alt' as const,
+          slotType: 'activity' as const,
           fillMode: 'prompt_daily' as const,
+          allowAlternative: true,
           fixedSymbolId: null,
           dutyId: null,
-          targetClientIds: [],
         },
       ],
     };
@@ -1502,23 +1564,24 @@ describe('wizardHint & Duty.description schemas and resolveSlotWizardHint', () =
       endTime: '11:00',
       timeLabel: null,
       title: 'Angebot',
-      slotType: 'activity_group',
+      slotType: 'activity',
       fillMode: 'prompt_daily',
       fixedSymbolId: null,
       dutyId: null,
-      targetClientIds: [],
       wizardHint: 'Bitte heute Wetter prüfen',
     });
     expect(slot.wizardHint).toBe('Bitte heute Wetter prüfen');
+    expect(slot.allowAlternative).toBe(false);
 
     const slotInput = TemplateSlotInputSchema.parse({
       section: 'plan_info',
       sortOrder: 1,
       title: 'Tagesinfo',
-      slotType: 'simple_symbol',
+      slotType: 'info',
       wizardHint: '  Wetter oder Ausflug eintragen  ',
     });
     expect(slotInput.wizardHint).toBe('Wetter oder Ausflug eintragen');
+    expect(slotInput.allowAlternative).toBe(false);
   });
 
   it('resolves slot wizardHint > duty description > null precedence', () => {
@@ -1538,7 +1601,7 @@ describe('wizardHint & Duty.description schemas and resolveSlotWizardHint', () =
 
     expect(
       resolveSlotWizardHint(
-        { slotType: 'activity_group', wizardHint: null },
+        { slotType: 'activity', wizardHint: null },
         { description: 'Sollte ignoriert werden' }
       )
     ).toBeNull();
@@ -1549,5 +1612,204 @@ describe('wizardHint & Duty.description schemas and resolveSlotWizardHint', () =
         { description: '   ' }
       )
     ).toBeNull();
+  });
+});
+
+describe('Portable Template File v2 & Resolution schemas', () => {
+  it('enforces v2 SlotSection and SlotType enums and allowAlternative defaults', () => {
+    expect(SlotSectionSchema.safeParse('chronology').success).toBe(true);
+    expect(SlotSectionSchema.safeParse('plan_info').success).toBe(true);
+    expect(SlotSectionSchema.safeParse('sub_chronology').success).toBe(false);
+
+    for (const valid of ['meal', 'activity', 'duty', 'info']) {
+      expect(SlotTypeSchema.safeParse(valid).success).toBe(true);
+    }
+    for (const legacy of [
+      'symbol_person_assoc',
+      'simple_symbol',
+      'activity_group',
+      'activity_group_alt',
+    ]) {
+      expect(SlotTypeSchema.safeParse(legacy).success).toBe(false);
+    }
+
+    const withAlt = TemplateSlotInputSchema.parse({
+      section: 'chronology',
+      sortOrder: 1,
+      title: 'Nachmittag',
+      slotType: 'activity',
+      allowAlternative: true,
+    });
+    expect(withAlt.allowAlternative).toBe(true);
+
+    const viewConfig = TemplateViewConfigSchema.parse({});
+    expect('showSubSteps' in viewConfig).toBe(false);
+
+    const templateView = TemplateViewSchema.parse({
+      id: 'v1',
+      templateId: 'tpl-1',
+      name: 'Speisesaal',
+      viewType: 'group_overview',
+      isDefault: true,
+      config: viewConfig,
+    });
+    expect('targetClientId' in templateView).toBe(false);
+
+    const viewInput = TemplateViewInputSchema.parse({
+      name: 'Einzelansicht',
+      viewType: 'single_client',
+      config: viewConfig,
+    });
+    expect(viewInput.isDefault).toBe(false);
+  });
+
+  it('validates PortableTemplateFileSchema and sub-schemas', () => {
+    const dutySpec = PortableDutySpecSchema.parse({
+      name: 'Küchendienst',
+      symbol: 'duty:kitchen',
+      assigneeCount: 2,
+      nameTranslations: { en: 'Kitchen Duty' },
+      description: 'Tisch decken und abräumen',
+    });
+    expect(dutySpec.assigneeCount).toBe(2);
+
+    const slot = PortableSlotSchema.parse({
+      id: 'slot-afternoon',
+      title: 'Nachmittags-Angebot',
+      startTime: '14:00',
+      endTime: '16:00',
+      type: 'activity',
+      allowAlternative: true,
+    });
+    expect(slot.fillMode).toBe('prompt_daily');
+    expect(slot.allowAlternative).toBe(true);
+
+    const view = PortableTemplateViewSchema.parse({
+      id: 'view-tv',
+      name: 'Speisesaal TV',
+      viewType: 'group_overview',
+      isDefault: true,
+      config: {
+        chronologyWindowMode: 'current_and_next',
+        layoutMode: 'tv_landscape',
+      },
+    });
+    expect(view.config.includedSections).toEqual(['chronology', 'plan_info']);
+
+    const file = PortableTemplateFileSchema.parse({
+      $schema: './plan-e-template-v2.schema.json',
+      format: 'plan-e-template-v2',
+      name: 'Basis-Tagesplan',
+      chronology: [slot],
+      planInfo: [
+        {
+          id: 'slot-kitchen',
+          title: 'Küchendienst',
+          type: 'duty',
+          duty: dutySpec,
+        },
+      ],
+      views: [view],
+    });
+    expect(file.description).toBe('');
+    expect(file.enableSpecialAppointments).toBe(true);
+    expect(file.chronology).toHaveLength(1);
+    expect(file.planInfo).toHaveLength(1);
+    expect(file.views).toHaveLength(1);
+
+    expect(
+      PortableTemplateFileSchema.safeParse({
+        format: 'plan-e-template-v1',
+        name: 'Alt',
+      }).success
+    ).toBe(false);
+  });
+
+  it('validates resolution issues, import preview/commit, and TEMPLATE_V2_JSON_SCHEMA', () => {
+    const missingDuty = MissingDutyIssueSchema.parse({
+      slotId: 'slot-duty-1',
+      slotTitle: 'Gartendienst',
+      dutySpec: { name: 'Gartendienst', assigneeCount: 1 },
+    });
+    const missingSymbol = MissingSymbolIssueSchema.parse({
+      slotId: 'slot-info-1',
+      slotTitle: 'Tagesinfo',
+      symbolRef: 'custom:unknown',
+    });
+    const issues = TemplateResolutionIssuesSchema.parse({
+      missingDuties: [missingDuty],
+      missingSymbols: [missingSymbol],
+    });
+
+    const template = TemplateSchema.parse({
+      id: 'tpl-imported',
+      name: 'Importiert',
+      description: '',
+      enableSpecialAppointments: true,
+      slots: [],
+      unresolvedIssues: issues,
+      filePath: 'data/templates/imported.json',
+    });
+    expect(template.unresolvedIssues?.missingDuties).toHaveLength(1);
+    expect(template.filePath).toBe('data/templates/imported.json');
+
+    expect(
+      DutyResolutionActionSchema.parse({ slotId: 's1', action: 'create' })
+    ).toEqual({ slotId: 's1', action: 'create' });
+    expect(
+      DutyResolutionActionSchema.parse({ slotId: 's1', action: 'map', dutyId: 'd1' })
+    ).toEqual({ slotId: 's1', action: 'map', dutyId: 'd1' });
+    expect(
+      DutyResolutionActionSchema.parse({ slotId: 's1', action: 'remove' })
+    ).toEqual({ slotId: 's1', action: 'remove' });
+    expect(
+      DutyResolutionActionSchema.safeParse({ slotId: 's1', action: 'map' }).success
+    ).toBe(false);
+
+    expect(
+      SymbolResolutionActionSchema.parse({ slotId: 's2', symbolId: 'sym-1' })
+    ).toEqual({ slotId: 's2', symbolId: 'sym-1' });
+
+    const previewInput = ImportTemplatePreviewInputSchema.parse({
+      fileContent: { format: 'plan-e-template-v2', name: 'Test' },
+      suggestedId: 'tpl-test',
+    });
+    expect(previewInput.suggestedId).toBe('tpl-test');
+
+    const previewResponse = ImportTemplatePreviewResponseSchema.parse({
+      valid: true,
+      suggestedId: 'tpl-test',
+      name: 'Test',
+      description: '',
+      slotCount: 0,
+      viewCount: 0,
+      missingDuties: [],
+      missingSymbols: [],
+    });
+    expect(previewResponse.errors).toEqual([]);
+
+    const commitInput = ImportTemplateCommitInputSchema.parse({
+      fileContent: {},
+    });
+    expect(commitInput.overwrite).toBe(false);
+    expect(commitInput.dutyResolutions).toEqual([]);
+    expect(commitInput.symbolResolutions).toEqual([]);
+
+    const resolveInput = ResolveTemplateIssuesInputSchema.parse({});
+    expect(resolveInput.dutyResolutions).toEqual([]);
+    expect(resolveInput.symbolResolutions).toEqual([]);
+
+    expect(TEMPLATE_V2_JSON_SCHEMA.$schema).toBe(
+      'http://json-schema.org/draft-07/schema#'
+    );
+    expect(TEMPLATE_V2_JSON_SCHEMA.properties.format.const).toBe(
+      'plan-e-template-v2'
+    );
+    expect(TEMPLATE_V2_JSON_SCHEMA.definitions.SlotType.enum).toEqual([
+      'meal',
+      'activity',
+      'duty',
+      'info',
+    ]);
   });
 });

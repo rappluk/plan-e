@@ -25,28 +25,30 @@ export type WizardStep =
 
 const SECTION_ORDER: Record<SlotSection, number> = {
   chronology: 0,
-  sub_chronology: 1,
-  plan_info: 2,
+  plan_info: 1,
 };
 
 /**
  * Returns true when a slot type assigns staff/clients to cards,
- * so the wizard should show the Staff & Client drag pools.
+ * so the wizard should show the Client drag pool.
  */
 export function slotAcceptsPeople(slotType: SlotType): boolean {
-  return slotType !== 'meal' && slotType !== 'simple_symbol';
+  return slotType === 'activity' || slotType === 'duty';
 }
 
 /**
  * Returns true for activity-planning slot types that should be prefilled with
  * one group card per present employee.
  */
+export function isActivityPlanningSlot(slotType: SlotType): boolean {
+  return slotType === 'activity';
+}
+
+/**
+ * @deprecated Use `isActivityPlanningSlot` instead.
+ */
 export function slotPrefillsStaffGroups(slotType: SlotType): boolean {
-  return (
-    slotType === 'symbol_person_assoc' ||
-    slotType === 'activity_group' ||
-    slotType === 'activity_group_alt'
-  );
+  return isActivityPlanningSlot(slotType);
 }
 
 /**
@@ -124,10 +126,10 @@ export function isCardConfiguredForSlot(
   if (slot.slotType === 'duty') {
     return card.clientIds.length > 0;
   }
-  if (slot.slotType === 'simple_symbol') {
+  if (slot.slotType === 'info') {
     return hasNonDefaultSymbols(slot, card) || Boolean(card.label?.trim());
   }
-  if (slotPrefillsStaffGroups(slot.slotType)) {
+  if (isActivityPlanningSlot(slot.slotType)) {
     return (
       hasNonDefaultSymbols(slot, card) ||
       card.clientIds.length > 0 ||
@@ -182,7 +184,7 @@ export function ensureSlotEntriesForTemplate(
     if (!next[slot.id] || next[slot.id].length === 0) {
       if (
         slot.fillMode === 'prompt_daily' &&
-        slotPrefillsStaffGroups(slot.slotType) &&
+        isActivityPlanningSlot(slot.slotType) &&
         presentStaffIds.length > 0
       ) {
         next[slot.id] = presentStaffIds.map((staffId) =>
@@ -209,7 +211,7 @@ export function syncSlotEntriesForStaffToggle(
 ): Record<string, AssociationCard[]> {
   const next = { ...prev };
   for (const slot of template.slots) {
-    if (slot.fillMode !== 'prompt_daily' || !slotPrefillsStaffGroups(slot.slotType)) {
+    if (slot.fillMode !== 'prompt_daily' || !isActivityPlanningSlot(slot.slotType)) {
       continue;
     }
 
@@ -466,22 +468,29 @@ export function cleanSlotEntriesForPublish(
     const checkEndsDay =
       Boolean(slot?.startTime) && slot?.section !== 'plan_info';
     const mapped = cards.map((card) => {
+      const symbols =
+        slot && !slot.allowAlternative
+          ? card.symbols.filter((s) => s.role !== 'alternative')
+          : card.symbols;
       if (slot?.slotType === 'duty') {
         return {
           ...card,
+          symbols,
           staffIds: [],
           clientIds: card.clientIds.filter((id) => presentClientSet.has(id)),
         };
       }
-      if (slot?.slotType === 'simple_symbol' || slot?.slotType === 'meal') {
+      if (slot?.slotType === 'info' || slot?.slotType === 'meal') {
         return {
           ...card,
+          symbols,
           staffIds: [],
           clientIds: [],
         };
       }
       return {
         ...card,
+        symbols,
         staffIds: card.staffIds.filter((id) => presentStaffSet.has(id)),
         clientIds: card.clientIds.filter(
           (id) =>
@@ -495,7 +504,7 @@ export function cleanSlotEntriesForPublish(
     if (
       slot &&
       slot.fillMode === 'prompt_daily' &&
-      slotPrefillsStaffGroups(slot.slotType)
+      isActivityPlanningSlot(slot.slotType)
     ) {
       cleaned[slotId] = mapped.filter((card) => isCardConfiguredForSlot(slot, card));
     } else {
@@ -535,7 +544,7 @@ export function cleanSpecialAppointmentsForPublish(
  * 2. Client attendance (`attendance_clients`)
  * 3. Template selection (when multiple templates exist)
  * 4. Special appointments (when enabled on template)
- * 5. One focused step per daily-prompted chronology, sub-chronology, or plan-info slot
+ * 5. One focused step per daily-prompted chronology or plan-info slot
  * 6. Review & publish
  */
 export function buildWizardSteps(

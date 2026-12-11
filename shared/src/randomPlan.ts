@@ -16,7 +16,7 @@ import type {
 import {
   cleanSlotEntriesForPublish,
   cleanSpecialAppointmentsForPublish,
-  slotPrefillsStaffGroups,
+  isActivityPlanningSlot,
 } from './wizardSteps.js';
 
 export interface BuildRandomizedPlanParams {
@@ -69,7 +69,7 @@ function buildRandomSpecialAppointments(
 
   const activitySlots = timedChronologySlots.filter(
     (s) =>
-      slotPrefillsStaffGroups(s.slotType) &&
+      isActivityPlanningSlot(s.slotType) &&
       timeToMinutes(s.endTime) - timeToMinutes(s.startTime) >= 60
   );
 
@@ -309,7 +309,7 @@ export function buildRandomizedDailyPlan(
       continue;
     }
 
-    if (slot.slotType === 'simple_symbol') {
+    if (slot.slotType === 'info') {
       const symbolId = slot.fixedSymbolId ?? pickRandom(infoSymbols, rng)?.id;
       rawSlotEntries[slot.id] = [
         {
@@ -326,11 +326,9 @@ export function buildRandomizedDailyPlan(
       const duty = slot.dutyId
         ? duties.find((d) => d.id === slot.dutyId)
         : undefined;
-      const targetSet =
-        slot.targetClientIds.length > 0 ? new Set(slot.targetClientIds) : null;
       const excludedSet = new Set(duty?.excludedClientIds ?? []);
       const eligibleClients = presentClientIds.filter(
-        (cid) => !excludedSet.has(cid) && (!targetSet || targetSet.has(cid))
+        (cid) => !excludedSet.has(cid)
       );
       const count = Math.min(duty?.assigneeCount ?? 1, eligibleClients.length);
       const chosenClients = shuffle(eligibleClients, rng).slice(0, count);
@@ -350,11 +348,8 @@ export function buildRandomizedDailyPlan(
       continue;
     }
 
-    // Activity / Symbol-Person Assoc slots
-    const targetSet =
-      slot.targetClientIds.length > 0 ? new Set(slot.targetClientIds) : null;
+    // Activity slots
     const eligibleClients = presentClientIds.filter((cid) => {
-      if (targetSet && !targetSet.has(cid)) return false;
       if (hasClientEndedDayBeforeSlot(slot, cid, specialAppointments)) return false;
       if (getClientSlotAppointmentState(slot, cid, specialAppointments).isFullOverlap) {
         return false;
@@ -363,9 +358,7 @@ export function buildRandomizedDailyPlan(
     });
 
     let groupCount: number;
-    if (slot.section === 'sub_chronology') {
-      groupCount = 1;
-    } else if (presentStaffIds.length === 0 && eligibleClients.length === 0) {
+    if (presentStaffIds.length === 0 && eligibleClients.length === 0) {
       groupCount = 1;
     } else {
       const maxGroups = Math.min(
@@ -385,15 +378,9 @@ export function buildRandomizedDailyPlan(
     }));
 
     const shuffledStaff = shuffle(presentStaffIds, rng);
-    if (slot.section === 'sub_chronology') {
-      if (shuffledStaff.length > 0) {
-        groups[0].staffIds.push(shuffledStaff[0]);
-      }
-    } else {
-      shuffledStaff.forEach((staffId, idx) => {
-        groups[idx % groupCount].staffIds.push(staffId);
-      });
-    }
+    shuffledStaff.forEach((staffId, idx) => {
+      groups[idx % groupCount].staffIds.push(staffId);
+    });
 
     const shuffledClients = shuffle(eligibleClients, rng);
     shuffledClients.forEach((clientId, idx) => {
@@ -412,7 +399,7 @@ export function buildRandomizedDailyPlan(
         group.symbols.push({ symbolId: slot.fixedSymbolId, role: 'primary' });
       }
 
-      if (slot.slotType === 'activity_group_alt' && activitySymbols.length > 0) {
+      if (slot.allowAlternative && activitySymbols.length > 0) {
         const primaryId = group.symbols[0]?.symbolId;
         const altCandidates = activitySymbols.filter((s) => s.id !== primaryId);
         const altSymbol =
@@ -443,7 +430,6 @@ export function buildRandomizedDailyPlan(
     presentStaffIds,
     slotEntries,
     specialAppointments,
-    slotSubStepOverrides: {},
     confirmResetOverrides: true,
   };
 }

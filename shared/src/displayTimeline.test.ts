@@ -7,7 +7,6 @@ import {
 import {
   buildSingleClientTimeline,
   classifySingleClientPartialOverlap,
-  mergeSingleClientSubChronology,
   minutesToTime,
   selectFocusSlot,
   selectLunchRoomWindow,
@@ -47,15 +46,13 @@ function makeSlot(
       endTime,
       timeLabel: null,
       title,
-      slotType: 'activity_group',
+      slotType: 'activity',
       fillMode: 'prompt_daily',
+      allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
-      targetClientIds: [],
-      subSteps: [],
     },
     cards: [],
-    subSteps: [],
   };
 }
 
@@ -269,30 +266,6 @@ describe('displayTimeline helpers', () => {
       expect(pinned.timeState).toBe('upcoming');
       expect(pinned.minutesUntilStart).toBe(175);
       expect(pinned.calloutAppointments.map((a) => a.id)).toEqual(['a1']);
-    });
-  });
-
-  describe('mergeSingleClientSubChronology', () => {
-    it('displaces overlapping generic chronology slots and sorts chronologically while keeping plan_info after', () => {
-      const generic1 = makeSlot('s-morning', 'Frühstück', '08:30', '09:30', 1);
-      const generic2 = makeSlot('s-forenoon', 'Vormittag', '10:00', '12:00', 2);
-      const subSlot: ProjectedSlot = {
-        ...makeSlot('sub-1', 'Sonder-Werkstatt', '10:30', '11:30', 1),
-        slot: {
-          ...makeSlot('sub-1', 'Sonder-Werkstatt', '10:30', '11:30', 1).slot,
-          section: 'sub_chronology',
-        },
-      };
-      const planInfo: ProjectedSlot = {
-        ...makeSlot('info-1', 'Tagesinfo', null, null, 1),
-        slot: {
-          ...makeSlot('info-1', 'Tagesinfo', null, null, 1).slot,
-          section: 'plan_info',
-        },
-      };
-
-      const merged = mergeSingleClientSubChronology([generic1, generic2, subSlot, planInfo]);
-      expect(merged.map((s) => s.slot.id)).toEqual(['s-morning', 'sub-1', 'info-1']);
     });
   });
 

@@ -22,9 +22,7 @@ export function inferPreferredCategory(
       return 'food';
     case 'duty':
       return 'duties';
-    case 'symbol_person_assoc':
-    case 'activity_group':
-    case 'activity_group_alt':
+    case 'activity':
       return 'activities';
     default:
       return undefined;

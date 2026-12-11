@@ -329,12 +329,11 @@ export type CardSymbolRef = z.infer<typeof CardSymbolRefSchema>;
 
 /**
  * Unified AssociationCard primitive shared across all slot types:
- * - Symbol-Person Association (Phase 1)
  * - Meal Card (locked meal symbol + 0..N optional food symbols, no people)
- * - Simple Symbol Slot
- * - Activity Group (+ Alternative)
- * - Duty Assignment
- * - Special Appointment
+ * - Activity Group (primary + optional alternative symbol when allowAlternative is enabled)
+ * - Duty Assignment (duty symbol + assigned clients)
+ * - Info Slot (1 primary symbol + optional label, no people)
+ * - Special Appointment (1 primary symbol + target clients + time)
  */
 export const AssociationCardSchema = z.object({
   id: z.string().min(1),
@@ -349,37 +348,59 @@ export const AssociationCardSchema = z.object({
 });
 export type AssociationCard = z.infer<typeof AssociationCardSchema>;
 
-export const SlotSectionSchema = z.enum(['chronology', 'plan_info', 'sub_chronology']);
+export const SlotSectionSchema = z.enum(['chronology', 'plan_info']);
 export type SlotSection = z.infer<typeof SlotSectionSchema>;
 
-export const SlotTypeSchema = z.enum([
-  'symbol_person_assoc',
-  'meal',
-  'simple_symbol',
-  'activity_group',
-  'activity_group_alt',
-  'duty',
-]);
+export const SlotTypeSchema = z.enum(['meal', 'activity', 'duty', 'info']);
 export type SlotType = z.infer<typeof SlotTypeSchema>;
 
 export const SlotFillModeSchema = z.enum(['fixed', 'prompt_daily']);
 export type SlotFillMode = z.infer<typeof SlotFillModeSchema>;
 
-export const TemplateSlotSubStepSchema = z.object({
-  id: z.string().min(1),
-  symbolId: z.string().min(1),
-  label: z.string().max(80).optional(),
-  labelTranslations: z.record(z.string(), z.string()).optional(),
-  durationLabel: z.string().max(40).optional(),
-  attachDailyFood: z.boolean().optional(),
-  targetClientIds: z.array(z.string()).default([]),
+export const PortableDutySpecSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  symbol: z.string().trim().min(1).nullable().optional(),
+  assigneeCount: z.number().int().min(1).max(20).optional(),
+  nameTranslations: z.record(z.string(), z.string()).optional(),
+  description: z.string().trim().max(240).nullable().optional(),
 });
-export type TemplateSlotSubStep = z.infer<typeof TemplateSlotSubStepSchema>;
+export type PortableDutySpec = z.infer<typeof PortableDutySpecSchema>;
 
-export const DailySubStepItemSchema = TemplateSlotSubStepSchema.extend({
-  enabled: z.boolean().default(true),
+export const PortableSlotSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(80),
+  titleTranslations: z.record(z.string(), z.string()).optional(),
+  startTime: TimeStringSchema.nullable().optional(),
+  endTime: TimeStringSchema.nullable().optional(),
+  timeLabel: z.string().max(40).nullable().optional(),
+  type: SlotTypeSchema,
+  fillMode: SlotFillModeSchema.default('prompt_daily'),
+  allowAlternative: z.boolean().optional(),
+  symbol: z.string().trim().min(1).nullable().optional(),
+  duty: PortableDutySpecSchema.nullable().optional(),
+  wizardHint: z.string().trim().max(240).nullable().optional(),
 });
-export type DailySubStepItem = z.infer<typeof DailySubStepItemSchema>;
+export type PortableSlot = z.infer<typeof PortableSlotSchema>;
+
+export const MissingDutyIssueSchema = z.object({
+  slotId: z.string().min(1),
+  slotTitle: z.string().min(1),
+  dutySpec: PortableDutySpecSchema,
+});
+export type MissingDutyIssue = z.infer<typeof MissingDutyIssueSchema>;
+
+export const MissingSymbolIssueSchema = z.object({
+  slotId: z.string().min(1),
+  slotTitle: z.string().min(1),
+  symbolRef: z.string().min(1),
+});
+export type MissingSymbolIssue = z.infer<typeof MissingSymbolIssueSchema>;
+
+export const TemplateResolutionIssuesSchema = z.object({
+  missingDuties: z.array(MissingDutyIssueSchema).default([]),
+  missingSymbols: z.array(MissingSymbolIssueSchema).default([]),
+});
+export type TemplateResolutionIssues = z.infer<typeof TemplateResolutionIssuesSchema>;
 
 export const TemplateSlotSchema = z.object({
   id: z.string().min(1),
@@ -393,10 +414,9 @@ export const TemplateSlotSchema = z.object({
   titleTranslations: z.record(z.string(), z.string()).optional(),
   slotType: SlotTypeSchema,
   fillMode: SlotFillModeSchema,
+  allowAlternative: z.boolean().default(false),
   fixedSymbolId: z.string().nullable(),
   dutyId: z.string().nullable(),
-  targetClientIds: z.array(z.string()),
-  subSteps: z.array(TemplateSlotSubStepSchema).optional(),
   wizardHint: z.string().nullable().optional(),
 });
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
@@ -407,6 +427,8 @@ export const TemplateSchema = z.object({
   description: z.string(),
   enableSpecialAppointments: z.boolean(),
   slots: z.array(TemplateSlotSchema),
+  unresolvedIssues: TemplateResolutionIssuesSchema.optional(),
+  filePath: z.string().optional(),
 });
 export type Template = z.infer<typeof TemplateSchema>;
 
@@ -431,10 +453,77 @@ export const TemplateViewConfigSchema = z.object({
   showNowIndicator: z.boolean().default(true),
   colorMode: z.enum(['weekday', 'client', 'none']).default('weekday'),
   chronologyWindowMode: ChronologyWindowModeSchema.default('full'),
-  showSubSteps: z.boolean().default(false),
   layoutMode: ViewLayoutModeSchema.default('standard'),
 });
 export type TemplateViewConfig = z.infer<typeof TemplateViewConfigSchema>;
+
+export const PortableTemplateViewSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
+  viewType: ViewTypeSchema,
+  isDefault: z.boolean().optional(),
+  config: TemplateViewConfigSchema,
+});
+export type PortableTemplateView = z.infer<typeof PortableTemplateViewSchema>;
+
+export const PortableTemplateFileSchema = z.object({
+  $schema: z.string().optional(),
+  format: z.literal('plan-e-template-v2'),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+  enableSpecialAppointments: z.boolean().default(true),
+  chronology: z.array(PortableSlotSchema).default([]),
+  planInfo: z.array(PortableSlotSchema).default([]),
+  views: z.array(PortableTemplateViewSchema).default([]),
+});
+export type PortableTemplateFile = z.infer<typeof PortableTemplateFileSchema>;
+
+export const DutyResolutionActionSchema = z.discriminatedUnion('action', [
+  z.object({ slotId: z.string().min(1), action: z.literal('create') }),
+  z.object({ slotId: z.string().min(1), action: z.literal('map'), dutyId: z.string().min(1) }),
+  z.object({ slotId: z.string().min(1), action: z.literal('remove') }),
+]);
+export type DutyResolutionAction = z.infer<typeof DutyResolutionActionSchema>;
+
+export const SymbolResolutionActionSchema = z.object({
+  slotId: z.string().min(1),
+  symbolId: z.string().min(1),
+});
+export type SymbolResolutionAction = z.infer<typeof SymbolResolutionActionSchema>;
+
+export const ImportTemplatePreviewInputSchema = z.object({
+  fileContent: z.unknown(),
+  suggestedId: z.string().trim().min(1).max(80).optional(),
+});
+export type ImportTemplatePreviewInput = z.infer<typeof ImportTemplatePreviewInputSchema>;
+
+export const ImportTemplatePreviewResponseSchema = z.object({
+  valid: z.boolean(),
+  suggestedId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  slotCount: z.number().int(),
+  viewCount: z.number().int(),
+  missingDuties: z.array(MissingDutyIssueSchema),
+  missingSymbols: z.array(MissingSymbolIssueSchema),
+  errors: z.array(z.string()).default([]),
+});
+export type ImportTemplatePreviewResponse = z.infer<typeof ImportTemplatePreviewResponseSchema>;
+
+export const ImportTemplateCommitInputSchema = z.object({
+  fileContent: z.unknown(),
+  id: z.string().trim().min(1).max(80).optional(),
+  overwrite: z.boolean().default(false),
+  dutyResolutions: z.array(DutyResolutionActionSchema).default([]),
+  symbolResolutions: z.array(SymbolResolutionActionSchema).default([]),
+});
+export type ImportTemplateCommitInput = z.input<typeof ImportTemplateCommitInputSchema>;
+
+export const ResolveTemplateIssuesInputSchema = z.object({
+  dutyResolutions: z.array(DutyResolutionActionSchema).default([]),
+  symbolResolutions: z.array(SymbolResolutionActionSchema).default([]),
+});
+export type ResolveTemplateIssuesInput = z.input<typeof ResolveTemplateIssuesInputSchema>;
 
 export const DEFAULT_VIEW_CONFIG_BY_TYPE: Record<ViewType, TemplateViewConfig> = {
   group_overview: {
@@ -444,27 +533,24 @@ export const DEFAULT_VIEW_CONFIG_BY_TYPE: Record<ViewType, TemplateViewConfig> =
     showNowIndicator: true,
     colorMode: 'weekday',
     chronologyWindowMode: 'current_and_next',
-    showSubSteps: false,
     layoutMode: 'tv_landscape',
   },
   single_client: {
-    includedSections: ['chronology', 'sub_chronology', 'plan_info'],
+    includedSections: ['chronology', 'plan_info'],
     includedSlotIds: [],
     focusSlotId: null,
     showNowIndicator: true,
     colorMode: 'weekday',
     chronologyWindowMode: 'full',
-    showSubSteps: true,
     layoutMode: 'tablet_portrait',
   },
   current_item_focus: {
-    includedSections: ['chronology', 'sub_chronology'],
+    includedSections: ['chronology'],
     includedSlotIds: [],
     focusSlotId: null,
     showNowIndicator: true,
     colorMode: 'weekday',
     chronologyWindowMode: 'current_and_next',
-    showSubSteps: true,
     layoutMode: 'standard',
   },
   custom_sections: {
@@ -474,7 +560,6 @@ export const DEFAULT_VIEW_CONFIG_BY_TYPE: Record<ViewType, TemplateViewConfig> =
     showNowIndicator: true,
     colorMode: 'weekday',
     chronologyWindowMode: 'full',
-    showSubSteps: false,
     layoutMode: 'standard',
   },
 };
@@ -493,7 +578,6 @@ export const TemplateViewSchema = z.object({
   templateId: z.string().min(1),
   name: z.string().min(1),
   viewType: ViewTypeSchema,
-  targetClientId: z.string().nullable(),
   isDefault: z.boolean(),
   config: TemplateViewConfigSchema,
 });
@@ -506,7 +590,6 @@ export const DisplaySchema = z.object({
   viewType: ViewTypeSchema.default('group_overview'),
   viewConfig: TemplateViewConfigSchema.default(DEFAULT_VIEW_CONFIG_BY_TYPE.group_overview),
   targetClientId: z.string().nullable().default(null),
-  showSubStepsOverride: z.boolean().nullable().default(null),
   activeOverrideViewId: z.string().nullable(),
   onlineCount: z.number().int().nonnegative().optional(),
 });
@@ -518,7 +601,6 @@ export const CreateDisplayInputSchema = z.object({
   viewType: ViewTypeSchema.default('group_overview'),
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   targetClientId: z.string().min(1).nullable().default(null),
-  showSubStepsOverride: z.boolean().nullable().default(null),
 });
 export type CreateDisplayInput = z.input<typeof CreateDisplayInputSchema>;
 
@@ -528,7 +610,6 @@ export const UpdateDisplayInputSchema = z.object({
   viewType: ViewTypeSchema.optional(),
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   targetClientId: z.string().min(1).nullable().optional(),
-  showSubStepsOverride: z.boolean().nullable().optional(),
 });
 export type UpdateDisplayInput = z.infer<typeof UpdateDisplayInputSchema>;
 
@@ -543,10 +624,9 @@ export const TemplateSlotInputSchema = z.object({
   titleTranslations: z.record(z.string(), z.string()).default({}),
   slotType: SlotTypeSchema,
   fillMode: SlotFillModeSchema.default('prompt_daily'),
+  allowAlternative: z.boolean().default(false),
   fixedSymbolId: z.string().min(1).nullable().default(null),
   dutyId: z.string().min(1).nullable().default(null),
-  targetClientIds: z.array(z.string()).default([]),
-  subSteps: z.array(TemplateSlotSubStepSchema).default([]),
   wizardHint: z.string().trim().max(240).nullable().optional(),
 });
 export type TemplateSlotInput = z.input<typeof TemplateSlotInputSchema>;
@@ -555,7 +635,6 @@ export const TemplateViewInputSchema = z.object({
   id: z.string().min(1).optional(),
   name: z.string().trim().min(1).max(80),
   viewType: ViewTypeSchema,
-  targetClientId: z.string().min(1).nullable().default(null),
   isDefault: z.boolean().default(false),
   config: TemplateViewConfigSchema,
 });
@@ -590,7 +669,6 @@ export const DisplayViewAssignmentSchema = z.object({
   templateId: z.string().min(1),
   viewId: z.string().min(1),
   targetClientId: z.string().nullable().default(null),
-  showSubStepsOverride: z.boolean().nullable().default(null),
 });
 export type DisplayViewAssignment = z.infer<typeof DisplayViewAssignmentSchema>;
 
@@ -598,7 +676,6 @@ export const UpdateDisplayAssignmentInputSchema = z.object({
   templateId: z.string().min(1).optional(),
   viewId: z.string().min(1).optional(),
   targetClientId: z.string().min(1).nullable().optional(),
-  showSubStepsOverride: z.boolean().nullable().optional(),
 });
 export type UpdateDisplayAssignmentInput = z.infer<typeof UpdateDisplayAssignmentInputSchema>;
 
@@ -613,7 +690,6 @@ export const DailyPlanSchema = z.object({
   presentStaffIds: z.array(z.string()),
   slotEntries: z.record(z.string(), z.array(AssociationCardSchema)),
   specialAppointments: z.array(AssociationCardSchema),
-  slotSubStepOverrides: z.record(z.string(), z.array(DailySubStepItemSchema)).optional(),
   updatedAt: z.string(),
 });
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;
@@ -625,7 +701,6 @@ export const SaveDailyPlanInputSchema = z.object({
   presentStaffIds: z.array(z.string()),
   slotEntries: z.record(z.string(), z.array(AssociationCardSchema)),
   specialAppointments: z.array(AssociationCardSchema).default([]),
-  slotSubStepOverrides: z.record(z.string(), z.array(DailySubStepItemSchema)).optional(),
   confirmResetOverrides: z.boolean().optional(),
 });
 export type SaveDailyPlanInput = z.infer<typeof SaveDailyPlanInputSchema>;
@@ -642,15 +717,6 @@ export const ProjectedSymbolSchema = z.object({
   customLabel: z.string().optional(),
 });
 export type ProjectedSymbol = z.infer<typeof ProjectedSymbolSchema>;
-
-export const ProjectedSubStepSchema = z.object({
-  id: z.string().min(1),
-  symbol: SymbolItemSchema,
-  label: z.string().min(1),
-  durationLabel: z.string().optional(),
-  attachDailyFood: z.boolean().optional(),
-});
-export type ProjectedSubStep = z.infer<typeof ProjectedSubStepSchema>;
 
 export const EmbeddedAppointmentSchema = z.object({
   id: z.string(),
@@ -684,7 +750,6 @@ export type ProjectedCard = z.infer<typeof ProjectedCardSchema>;
 export const ProjectedSlotSchema = z.object({
   slot: TemplateSlotSchema,
   cards: z.array(ProjectedCardSchema),
-  subSteps: z.array(ProjectedSubStepSchema).optional(),
   isFreeTime: z.boolean().optional(),
 });
 export type ProjectedSlot = z.infer<typeof ProjectedSlotSchema>;
@@ -724,7 +789,6 @@ export const DisplayRenderPayloadSchema = z.discriminatedUnion('mode', [
     targetClient: ResolvedPersonSchema.nullable().optional(),
     targetClientMissing: z.boolean().optional(),
     targetClientAbsent: z.boolean().optional(),
-    effectiveShowSubSteps: z.boolean().optional(),
     updatedAt: z.string(),
     serverTimeIso: z.string(),
   }),
