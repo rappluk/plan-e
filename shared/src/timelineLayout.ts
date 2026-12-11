@@ -4,6 +4,7 @@ export interface TimelineRange {
   startMinutes: number;
   endMinutes: number;
   hours: number[];
+  ticks: number[];
 }
 
 export interface OverlapColumnEntry<T> {
@@ -54,49 +55,105 @@ export function snapMinutes(minutes: number, step = 15): number {
   return snapped === 0 ? 0 : snapped;
 }
 
-/**
- * Computes the visible whole-hour timeline range `[startMinutes, endMinutes]`
- * and hour labels `hours` (inclusive). Defaults to `07:00–20:00` and expands
- * to whole hours within `[0, 1440]` if any slot extends earlier or later.
- */
-export function computeTimelineRange(
-  slots: Array<{ startTime: string | null; endTime: string | null }>,
-  defaultStartHour = 7,
-  defaultEndHour = 20
-): TimelineRange {
-  let startMinutes = Math.max(0, Math.min(24, Math.floor(defaultStartHour)) * 60);
-  let endMinutes = Math.max(
-    startMinutes + 60,
-    Math.min(24, Math.ceil(defaultEndHour)) * 60
-  );
+function buildTimelineRange(startMinutes: number, endMinutes: number): TimelineRange {
+  const clampedStart = Math.max(0, Math.min(1440, startMinutes));
+  const clampedEnd = Math.max(clampedStart, Math.min(1440, endMinutes));
 
-  for (const slot of slots) {
-    const startMin = parseTimeToMinutes(slot.startTime);
-    const endMin = parseTimeToMinutes(slot.endTime);
-
-    if (startMin !== null) {
-      startMinutes = Math.min(startMinutes, Math.floor(startMin / 60) * 60);
-      const effectiveEnd =
-        endMin !== null && endMin > startMin
-          ? endMin
-          : Math.min(1440, startMin + 60);
-      endMinutes = Math.max(endMinutes, Math.ceil(effectiveEnd / 60) * 60);
-    } else if (endMin !== null) {
-      endMinutes = Math.max(endMinutes, Math.ceil(endMin / 60) * 60);
-    }
-  }
-
-  startMinutes = Math.max(0, startMinutes);
-  endMinutes = Math.min(1440, endMinutes);
-
-  const startHour = Math.floor(startMinutes / 60);
-  const endHour = Math.ceil(endMinutes / 60);
+  const startHour = Math.ceil(clampedStart / 60);
+  const endHour = Math.floor(clampedEnd / 60);
   const hours: number[] = [];
   for (let h = startHour; h <= endHour; h++) {
     hours.push(h);
   }
 
-  return { startMinutes, endMinutes, hours };
+  const ticks: number[] = [];
+  for (let t = clampedStart; t <= clampedEnd; t += 15) {
+    ticks.push(t);
+  }
+
+  return {
+    startMinutes: clampedStart,
+    endMinutes: clampedEnd,
+    hours,
+    ticks,
+  };
+}
+
+/**
+ * Computes the visible timeline range `[startMinutes, endMinutes]`, whole hours `hours`,
+ * and 15-minute `ticks` (inclusive). When no timed slots exist, centers ±`bufferMinutes`
+ * around `emptyCenterMinutes` (default `12:00` → `10:30–13:30`). Otherwise wraps
+ * `[minStart - bufferMinutes, maxEnd + bufferMinutes]` aligned to 15-minute increments
+ * within `[0, 1440]`.
+ */
+export function computeTimelineRange(
+  slots: Array<{ startTime: string | null; endTime: string | null }>,
+  bufferMinutes = 90,
+  emptyCenterMinutes = 720
+): TimelineRange {
+  let minStart: number | null = null;
+  let maxEnd: number | null = null;
+
+  for (const slot of slots) {
+    const startMin = parseTimeToMinutes(slot.startTime);
+    if (startMin === null) continue;
+    const rawEnd = parseTimeToMinutes(slot.endTime);
+    const endMin =
+      rawEnd !== null && rawEnd > startMin
+        ? rawEnd
+        : Math.min(1440, startMin + 60);
+
+    minStart = minStart === null ? startMin : Math.min(minStart, startMin);
+    maxEnd = maxEnd === null ? endMin : Math.max(maxEnd, endMin);
+  }
+
+  if (minStart === null || maxEnd === null) {
+    const startMinutes = Math.max(
+      0,
+      Math.floor((emptyCenterMinutes - bufferMinutes) / 15) * 15
+    );
+    const endMinutes = Math.min(
+      1440,
+      Math.ceil((emptyCenterMinutes + bufferMinutes) / 15) * 15
+    );
+    return buildTimelineRange(startMinutes, endMinutes);
+  }
+
+  const startMinutes = Math.max(
+    0,
+    Math.floor((minStart - bufferMinutes) / 15) * 15
+  );
+  const endMinutes = Math.min(
+    1440,
+    Math.ceil((maxEnd + bufferMinutes) / 15) * 15
+  );
+  return buildTimelineRange(startMinutes, endMinutes);
+}
+
+/**
+ * Expands an existing `TimelineRange` during active drag/resize so the ±`bufferMinutes`
+ * cushion stays available at top/bottom without ever shrinking mid-gesture.
+ */
+export function expandTimelineRangeForDrag(
+  range: TimelineRange,
+  activeStartMin: number,
+  activeEndMin: number,
+  bufferMinutes = 90
+): TimelineRange {
+  const newStart = Math.min(
+    range.startMinutes,
+    Math.max(0, Math.floor((activeStartMin - bufferMinutes) / 15) * 15)
+  );
+  const newEnd = Math.max(
+    range.endMinutes,
+    Math.min(1440, Math.ceil((activeEndMin + bufferMinutes) / 15) * 15)
+  );
+
+  if (newStart === range.startMinutes && newEnd === range.endMinutes) {
+    return range;
+  }
+
+  return buildTimelineRange(newStart, newEnd);
 }
 
 /**

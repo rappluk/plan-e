@@ -3,6 +3,7 @@ import { TimeStringSchema } from './schemas.js';
 import {
   computeOverlapColumns,
   computeTimelineRange,
+  expandTimelineRangeForDrag,
   formatMinutesToTime,
   parseTimeToMinutes,
   snapMinutes,
@@ -51,38 +52,77 @@ describe('timelineLayout helpers', () => {
   });
 
   describe('computeTimelineRange', () => {
-    it('defaults to 07:00–20:00 when empty or inside default bounds', () => {
-      const empty = computeTimelineRange([]);
-      expect(empty.startMinutes).toBe(420);
-      expect(empty.endMinutes).toBe(1200);
-      expect(empty.hours).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
-
-      const inside = computeTimelineRange([
-        { startTime: '08:30', endTime: '09:30' },
-        { startTime: '14:00', endTime: '19:45' },
+    it('returns 12:00-centered ±1.5h range (10:30–13:30) with 15-min ticks when no timed slots exist', () => {
+      const empty = computeTimelineRange([{ startTime: null, endTime: null }]);
+      expect(empty.startMinutes).toBe(630);
+      expect(empty.endMinutes).toBe(810);
+      expect(empty.hours).toEqual([11, 12, 13]);
+      expect(empty.ticks).toEqual([
+        630, 645, 660, 675, 690, 705, 720, 735, 750, 765, 780, 795, 810,
       ]);
-      expect(inside.startMinutes).toBe(420);
-      expect(inside.endMinutes).toBe(1200);
     });
 
-    it('expands to whole hours when slots start earlier or end later, clamped to 00:00..24:00', () => {
-      const expanded = computeTimelineRange([
-        { startTime: '06:15', endTime: '07:30' },
-        { startTime: '20:15', endTime: '21:10' },
+    it('computes minimum-necessary ±1.5h buffered range aligned to 15-min ticks', () => {
+      const range = computeTimelineRange([
+        { startTime: '08:35', endTime: '09:30' },
+        { startTime: '14:00', endTime: '16:10' },
       ]);
-      expect(expanded.startMinutes).toBe(360);
-      expect(expanded.endMinutes).toBe(1320);
-      expect(expanded.hours[0]).toBe(6);
-      expect(expanded.hours[expanded.hours.length - 1]).toBe(22);
+      // 08:35 (515) - 90 = 425 -> floor/15 = 420 (07:00)
+      // 16:10 (970) + 90 = 1060 -> ceil/15 = 1065 (17:45)
+      expect(range.startMinutes).toBe(420);
+      expect(range.endMinutes).toBe(1065);
+      expect(range.hours).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+      expect(range.ticks[0]).toBe(420);
+      expect(range.ticks[range.ticks.length - 1]).toBe(1065);
+      expect(range.ticks.every((t, idx) => idx === 0 || t - range.ticks[idx - 1] === 15)).toBe(
+        true
+      );
+    });
 
-      const extreme = computeTimelineRange([
-        { startTime: '00:10', endTime: '01:00' },
-        { startTime: '23:15', endTime: null },
+    it('defaults missing or non-increasing endTime to +60m and clamps bounds to 00:00..24:00', () => {
+      const earlyLate = computeTimelineRange([
+        { startTime: '00:30', endTime: '01:00' },
+        { startTime: '22:45', endTime: null },
       ]);
-      expect(extreme.startMinutes).toBe(0);
-      expect(extreme.endMinutes).toBe(1440);
-      expect(extreme.hours[0]).toBe(0);
-      expect(extreme.hours[extreme.hours.length - 1]).toBe(24);
+      expect(earlyLate.startMinutes).toBe(0);
+      expect(earlyLate.endMinutes).toBe(1440);
+      expect(earlyLate.hours[0]).toBe(0);
+      expect(earlyLate.hours[earlyLate.hours.length - 1]).toBe(24);
+      expect(earlyLate.ticks[0]).toBe(0);
+      expect(earlyLate.ticks[earlyLate.ticks.length - 1]).toBe(1440);
+    });
+  });
+
+  describe('expandTimelineRangeForDrag', () => {
+    it('expands top or bottom when dragging into the 1.5h buffer and never shrinks inward', () => {
+      const initial = computeTimelineRange([
+        { startTime: '10:00', endTime: '12:00' },
+      ]);
+      // 10:00 (600) - 90 = 510 (08:30); 12:00 (720) + 90 = 810 (13:30)
+      expect(initial.startMinutes).toBe(510);
+      expect(initial.endMinutes).toBe(810);
+
+      // Moving within inner bounds keeps the exact same range reference
+      const unchanged = expandTimelineRangeForDrag(initial, 615, 705);
+      expect(unchanged).toBe(initial);
+
+      // Dragging up toward 09:00 (540) pushes start buffer to 450 (07:30) without shrinking end
+      const expandedTop = expandTimelineRangeForDrag(initial, 540, 660);
+      expect(expandedTop.startMinutes).toBe(450);
+      expect(expandedTop.endMinutes).toBe(810);
+      expect(expandedTop.hours).toEqual([8, 9, 10, 11, 12, 13]);
+      expect(expandedTop.ticks[0]).toBe(450);
+
+      // Dragging back inward never shrinks the expanded range
+      const afterInwardMove = expandTimelineRangeForDrag(expandedTop, 600, 720);
+      expect(afterInwardMove).toBe(expandedTop);
+
+      // Dragging down past 12:30 (750) -> 13:30 (810) pushes end buffer to 900 (15:00)
+      const expandedBottom = expandTimelineRangeForDrag(expandedTop, 750, 810);
+      expect(expandedBottom.startMinutes).toBe(450);
+      expect(expandedBottom.endMinutes).toBe(900);
+      expect(expandedBottom.hours).toEqual([8, 9, 10, 11, 12, 13, 14, 15]);
+      expect(expandedBottom.ticks[expandedBottom.ticks.length - 1]).toBe(900);
     });
   });
 
