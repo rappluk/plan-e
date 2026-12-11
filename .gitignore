@@ -5,5 +5,6 @@ data/*.db-shm
 data/*.db-wal
 data/uploads/
 data/libraries/
+data/templates/
 *.tsbuildinfo
 .DS_Store
