@@ -19,7 +19,6 @@ import {
   Copy,
   ExternalLink,
   Globe,
-  ListChecks,
   Monitor,
   Pencil,
   Plus,
@@ -422,8 +421,6 @@ export function DisplaysOverviewPage() {
           {displays.map((disp) => {
             const isOnline = (disp.onlineCount ?? 0) > 0;
             const displayHref = buildDisplayHref(disp.id);
-            const effectiveShowSubSteps =
-              disp.showSubStepsOverride ?? disp.viewConfig.showSubSteps;
             const isBundledLang = BUNDLED_CODES.has(disp.language);
             const customLangDraft =
               customLangInputByDisplay[disp.id] ?? (isBundledLang ? '' : disp.language);
@@ -688,81 +685,56 @@ export function DisplaysOverviewPage() {
                     </div>
                   )}
 
-                  {/* Sub-steps toggle + contextual Layout/Window/Sections */}
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      disabled={savingDisplayId === disp.id}
-                      onClick={() =>
-                        void applyDisplayUpdate(disp.id, {
-                          showSubStepsOverride: null,
-                          viewConfig: { showSubSteps: !effectiveShowSubSteps },
-                        })
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition ${
-                        effectiveShowSubSteps
-                          ? 'border-violet-400 bg-violet-100 text-violet-950'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <ListChecks className="h-3.5 w-3.5" />
-                      <span>
-                        {effectiveShowSubSteps
-                          ? t('displaysPage.subStepsOn')
-                          : t('displaysPage.subStepsOff')}
-                      </span>
-                    </button>
+                  {/* Contextual Layout/Window */}
+                  {(disp.viewType === 'group_overview' ||
+                    disp.viewType === 'custom_sections') && (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <select
+                        aria-label={t('displaysPage.layoutLabel')}
+                        value={disp.viewConfig.layoutMode}
+                        onChange={(e) =>
+                          void applyDisplayUpdate(disp.id, {
+                            viewConfig: {
+                              layoutMode: e.target.value as ViewLayoutMode,
+                            },
+                          })
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                      >
+                        <option value="tv_landscape">
+                          {t('displaysPage.layouts.tv_landscape')}
+                        </option>
+                        <option value="standard">
+                          {t('displaysPage.layouts.standard')}
+                        </option>
+                        <option value="tablet_portrait">
+                          {t('displaysPage.layouts.tablet_portrait')}
+                        </option>
+                      </select>
 
-                    {(disp.viewType === 'group_overview' ||
-                      disp.viewType === 'custom_sections') && (
-                      <>
-                        <select
-                          aria-label={t('displaysPage.layoutLabel')}
-                          value={disp.viewConfig.layoutMode}
-                          onChange={(e) =>
-                            void applyDisplayUpdate(disp.id, {
-                              viewConfig: {
-                                layoutMode: e.target.value as ViewLayoutMode,
-                              },
-                            })
-                          }
-                          className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                        >
-                          <option value="tv_landscape">
-                            {t('displaysPage.layouts.tv_landscape')}
-                          </option>
-                          <option value="standard">
-                            {t('displaysPage.layouts.standard')}
-                          </option>
-                          <option value="tablet_portrait">
-                            {t('displaysPage.layouts.tablet_portrait')}
-                          </option>
-                        </select>
-
-                        <select
-                          aria-label={t('displaysPage.windowLabel')}
-                          value={disp.viewConfig.chronologyWindowMode}
-                          onChange={(e) =>
-                            void applyDisplayUpdate(disp.id, {
-                              viewConfig: {
-                                chronologyWindowMode: e.target.value as
-                                  | 'full'
-                                  | 'current_and_next',
-                              },
-                            })
-                          }
-                          className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                        >
-                          <option value="current_and_next">
-                            {t('displaysPage.windows.current_and_next')}
-                          </option>
-                          <option value="full">
-                            {t('displaysPage.windows.full')}
-                          </option>
-                        </select>
-                      </>
-                    )}
-                  </div>
+                      <select
+                        aria-label={t('displaysPage.windowLabel')}
+                        value={disp.viewConfig.chronologyWindowMode}
+                        onChange={(e) =>
+                          void applyDisplayUpdate(disp.id, {
+                            viewConfig: {
+                              chronologyWindowMode: e.target.value as
+                                | 'full'
+                                | 'current_and_next',
+                            },
+                          })
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                      >
+                        <option value="current_and_next">
+                          {t('displaysPage.windows.current_and_next')}
+                        </option>
+                        <option value="full">
+                          {t('displaysPage.windows.full')}
+                        </option>
+                      </select>
+                    </div>
+                  )}
 
                   {disp.viewType === 'custom_sections' && (
                     <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
@@ -773,7 +745,6 @@ export function DisplaysOverviewPage() {
                         [
                           { id: 'chronology', label: t('wizard.sectionChronology') },
                           { id: 'plan_info', label: t('wizard.sectionPlanInfo') },
-                          { id: 'sub_chronology', label: t('wizard.sectionSubChronology') },
                         ] as Array<{ id: SlotSection; label: string }>
                       ).map((sec) => {
                         const checked = disp.viewConfig.includedSections.includes(sec.id);

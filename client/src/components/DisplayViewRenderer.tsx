@@ -194,7 +194,7 @@ export function DisplayViewRenderer({
     );
 
   const isCompactTvSlot = (projSlot: ProjectedSlot) =>
-    (projSlot.slot.slotType === 'meal' || projSlot.slot.slotType === 'simple_symbol') &&
+    (projSlot.slot.slotType === 'meal' || projSlot.slot.slotType === 'info') &&
     !projSlot.cards.some((c) => c.isSpecialAppointment);
 
   const renderActivityOrAppointmentCard = (
@@ -754,146 +754,6 @@ export function DisplayViewRenderer({
     );
   };
 
-  /**
-   * Renders nested sub-steps replacing the parent slot's primary symbol card completely.
-   * For meal slots, daily food icons attach onto the eating step (or beside the strip).
-   */
-  const renderSubStepsStrip = (
-    projSlot: ProjectedSlot,
-    focusLayout = false,
-    tvLayout = false
-  ) => {
-    const subSteps = projSlot.subSteps ?? [];
-    const foodRefs: ProjectedSymbol[] =
-      projSlot.slot.slotType === 'meal'
-        ? (projSlot.cards[0]?.symbols.filter((s) => s.role === 'food') ?? [])
-        : [];
-    const extraApptCards = projSlot.cards.filter((c) => c.isSpecialAppointment);
-    const anyAttachStep = subSteps.some((s) => s.attachDailyFood);
-
-    return (
-      <div className="min-w-0 max-w-full space-y-4">
-        <div
-          className={`flex flex-wrap items-stretch gap-3 ${
-            focusLayout ? 'justify-center gap-4' : tvLayout ? 'justify-center' : ''
-          }`}
-        >
-          {subSteps.map((step, idx) => {
-            const attachedFoods = step.attachDailyFood ? foodRefs : [];
-            const stepTopRow = (
-              <>
-                <span
-                  className={`inline-flex items-center justify-center rounded-full bg-slate-900 px-2 font-black text-white ${
-                    focusLayout ? 'h-7 min-w-7 text-sm' : 'h-6 min-w-6 text-xs'
-                  }`}
-                >
-                  {idx + 1}
-                </span>
-                {step.durationLabel && (
-                  <span
-                    className={`truncate rounded-full bg-amber-100 px-2 py-0.5 font-black text-amber-950 ${
-                      focusLayout ? 'text-xs' : 'text-[11px]'
-                    }`}
-                  >
-                    {step.durationLabel}
-                  </span>
-                )}
-              </>
-            );
-            return (
-              <div key={step.id} className="flex items-center gap-2.5">
-                <div
-                  className={
-                    attachedFoods.length > 0
-                      ? 'flex flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-amber-200 bg-amber-50/70 p-2'
-                      : 'flex items-center'
-                  }
-                >
-                  <SquareSymbolCard
-                    imageUrl={step.symbol.imageUrl}
-                    label={step.label}
-                    lang={displayLang}
-                    cardClass={
-                      focusLayout
-                        ? 'w-52 rounded-3xl p-3.5 gap-1.5'
-                        : 'w-36 rounded-3xl p-2.5 gap-1'
-                    }
-                    baseFontPx={focusLayout ? 19 : 15}
-                    minFontPx={focusLayout ? 11.5 : 10}
-                    labelHeightPx={focusLayout ? 38 : 30}
-                    borderClass="border-slate-300 bg-slate-50"
-                    labelClass="font-black text-slate-900"
-                    imageFrameClass="rounded-xl bg-white p-1"
-                    topRow={stepTopRow}
-                  />
-
-                  {attachedFoods.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      {attachedFoods.map((foodRef, fIdx) => (
-                        <SquareSymbolCard
-                          key={`${foodRef.symbol.id}-${fIdx}`}
-                          imageUrl={foodRef.symbol.imageUrl}
-                          label={symLabel(foodRef)}
-                          lang={displayLang}
-                          cardClass={
-                            focusLayout
-                              ? 'w-32 rounded-2xl p-2 gap-1'
-                              : 'w-24 rounded-2xl p-1.5 gap-0.5'
-                          }
-                          baseFontPx={focusLayout ? 14 : 12}
-                          minFontPx={focusLayout ? 9.5 : 8.5}
-                          labelHeightPx={focusLayout ? 28 : 22}
-                          borderClass="border-amber-300 bg-white"
-                          labelClass="font-extrabold text-slate-800"
-                          imageFrameClass="rounded-lg bg-white"
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {idx < subSteps.length - 1 && (
-                  <ArrowRight
-                    className={`hidden shrink-0 text-slate-400 sm:block ${
-                      focusLayout ? 'h-7 w-7' : 'h-5 w-5'
-                    }`}
-                  />
-                )}
-              </div>
-            );
-          })}
-
-          {!anyAttachStep && foodRefs.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2.5 rounded-3xl border-2 border-amber-200 bg-amber-50/60 p-3">
-              {foodRefs.map((foodRef, idx) => (
-                <SquareSymbolCard
-                  key={`${foodRef.symbol.id}-${idx}`}
-                  imageUrl={foodRef.symbol.imageUrl}
-                  label={symLabel(foodRef)}
-                  lang={displayLang}
-                  cardClass="w-28 rounded-2xl p-2 gap-1"
-                  baseFontPx={12.5}
-                  minFontPx={9}
-                  labelHeightPx={24}
-                  borderClass="border-amber-300 bg-white"
-                  labelClass="font-extrabold text-slate-900"
-                  imageFrameClass="rounded-lg bg-white"
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {extraApptCards.length > 0 &&
-          renderCardCollection(extraApptCards, {
-            compact: !focusLayout,
-            tvLayout,
-            focusLayout,
-          })}
-      </div>
-    );
-  };
-
   const renderPlanInfoSlot = ({ slot, cards }: ProjectedSlot, compact = false) => (
     <section
       key={slot.id}
@@ -978,7 +838,7 @@ export function DisplayViewRenderer({
       focusLayout?: boolean;
     } = {}
   ) => {
-    const { slot, cards, subSteps, isFreeTime } = projSlot;
+    const { slot, cards, isFreeTime } = projSlot;
 
     if (isFreeTime) {
       return (
@@ -997,14 +857,6 @@ export function DisplayViewRenderer({
             </div>
           </div>
         </div>
-      );
-    }
-
-    if ((subSteps?.length ?? 0) > 0) {
-      return renderSubStepsStrip(
-        projSlot,
-        Boolean(options.focusLayout),
-        Boolean(options.tvLayout)
       );
     }
 
@@ -1280,11 +1132,6 @@ export function DisplayViewRenderer({
                     <h2 className="text-3xl font-black text-slate-900 sm:text-4xl">
                       {focalSlot.slot.title}
                     </h2>
-                    {focalSlot.slot.section === 'sub_chronology' && (
-                      <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-black text-purple-900 uppercase">
-                        {dt('subChronologyBadge')}
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1674,7 +1521,7 @@ export function DisplayViewRenderer({
                     );
                   }
 
-                  const { slot, cards, subSteps, isFreeTime } = item.slot;
+                  const { slot, cards, isFreeTime } = item.slot;
                   const displayStart = item.displayStartTime;
                   const displayEnd = item.displayEndTime;
                   const timeState = payload.view.config.showNowIndicator
@@ -1682,8 +1529,7 @@ export function DisplayViewRenderer({
                     : 'upcoming';
 
                   if (timeState === 'past') {
-                    const previewSym =
-                      subSteps?.[0]?.symbol ?? cards[0]?.symbols[0]?.symbol ?? null;
+                    const previewSym = cards[0]?.symbols[0]?.symbol ?? null;
                     return (
                       <section
                         key={slot.id}

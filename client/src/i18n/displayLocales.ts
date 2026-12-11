@@ -24,13 +24,11 @@ export interface DisplayMessages {
   clientMissingSubtitle: string;
   clientAbsentTitle: string;
   clientAbsentSubtitle: string;
-  stepNumber: string;
   betweenAppointmentCallout: string;
   simulatedTimeBadge: string;
   focusPinnedBadge: string;
   focusStartsInMinutes: string;
   focusNextUp: string;
-  subChronologyBadge: string;
   customSectionsEmpty: string;
 }
 
@@ -58,13 +56,11 @@ const DE_MESSAGES: DisplayMessages = {
   clientMissingSubtitle: 'Bitte wähle in den Plan-Displays einen Klienten für dieses Tablet aus.',
   clientAbsentTitle: 'Heute nicht da',
   clientAbsentSubtitle: '{{name}} ist heute als abwesend eingetragen.',
-  stepNumber: 'Schritt {{number}}',
   betweenAppointmentCallout: 'Zwischentermin',
   simulatedTimeBadge: 'Testzeit {{time}}',
   focusPinnedBadge: 'Fester Programmpunkt',
   focusStartsInMinutes: 'Startet in {{minutes}} Min.',
   focusNextUp: 'Danach',
-  subChronologyBadge: 'Sonderablauf',
   customSectionsEmpty: 'Keine Einträge für diese Ansicht',
 };
 
@@ -94,13 +90,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Please select a client for this tablet in Plan Displays.',
     clientAbsentTitle: 'Not Here Today',
     clientAbsentSubtitle: '{{name}} is marked absent today.',
-    stepNumber: 'Step {{number}}',
     betweenAppointmentCallout: 'Appointment',
     simulatedTimeBadge: 'Test time {{time}}',
     focusPinnedBadge: 'Pinned Activity',
     focusStartsInMinutes: 'Starts in {{minutes}} min',
     focusNextUp: 'Up next',
-    subChronologyBadge: 'Custom Schedule',
     customSectionsEmpty: 'No items configured for this view',
   },
   tr: {
@@ -127,13 +121,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Lütfen Plan Ekranları bölümünden bu tablet için bir kişi seçin.',
     clientAbsentTitle: 'Bugün Yok',
     clientAbsentSubtitle: '{{name}} bugün izinli / yok olarak işaretlendi.',
-    stepNumber: 'Adım {{number}}',
     betweenAppointmentCallout: 'Ara Randevu',
     simulatedTimeBadge: 'Test saati {{time}}',
     focusPinnedBadge: 'Sabit Program',
     focusStartsInMinutes: '{{minutes}} dk içinde başlıyor',
     focusNextUp: 'Sonraki',
-    subChronologyBadge: 'Özel Akış',
     customSectionsEmpty: 'Bu görünüm için öğe yok',
   },
   uk: {
@@ -160,13 +152,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Будь ласка, виберіть учасника для цього планшета в налаштуваннях екранів.',
     clientAbsentTitle: 'Сьогодні відсутній',
     clientAbsentSubtitle: '{{name}} сьогодні відсутній у закладі.',
-    stepNumber: 'Крок {{number}}',
     betweenAppointmentCallout: 'Подія',
     simulatedTimeBadge: 'Тестовий час {{time}}',
     focusPinnedBadge: 'Закріплений пункт',
     focusStartsInMinutes: 'Почнеться через {{minutes}} хв',
     focusNextUp: 'Далі',
-    subChronologyBadge: 'Окремий графік',
     customSectionsEmpty: 'Немає записів для цього вигляду',
   },
   ru: {
@@ -193,13 +183,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Пожалуйста, выберите участника для этого планшета в настройках экранов.',
     clientAbsentTitle: 'Сегодня отсутствует',
     clientAbsentSubtitle: '{{name}} сегодня отмечен как отсутствующий.',
-    stepNumber: 'Шаг {{number}}',
     betweenAppointmentCallout: 'Встреча',
     simulatedTimeBadge: 'Тест. время {{time}}',
     focusPinnedBadge: 'Закреплённый пункт',
     focusStartsInMinutes: 'Начнётся через {{minutes}} мин.',
     focusNextUp: 'Далее',
-    subChronologyBadge: 'Особый график',
     customSectionsEmpty: 'Нет элементов для этого вида',
   },
   pl: {
@@ -226,13 +214,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Wybierz osobę dla tego tabletu w ustawieniach ekranów.',
     clientAbsentTitle: 'Dzisiaj nieobecny',
     clientAbsentSubtitle: '{{name}} jest dzisiaj oznaczony jako nieobecny.',
-    stepNumber: 'Krok {{number}}',
     betweenAppointmentCallout: 'Termin',
     simulatedTimeBadge: 'Czas testowy {{time}}',
     focusPinnedBadge: 'Przypięty punkt',
     focusStartsInMinutes: 'Start za {{minutes}} min',
     focusNextUp: 'Następnie',
-    subChronologyBadge: 'Harmonogram indywidualny',
     customSectionsEmpty: 'Brak wpisów dla tego widoku',
   },
   fr: {
@@ -259,13 +245,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientMissingSubtitle: 'Veuillez sélectionner un résident pour cette tablette dans Écrans.',
     clientAbsentTitle: "Absent aujourd'hui",
     clientAbsentSubtitle: "{{name}} est indiqué comme absent aujourd'hui.",
-    stepNumber: 'Étape {{number}}',
     betweenAppointmentCallout: 'Rendez-vous',
     simulatedTimeBadge: 'Heure test {{time}}',
     focusPinnedBadge: 'Activité épinglée',
     focusStartsInMinutes: 'Commence dans {{minutes}} min',
     focusNextUp: 'Ensuite',
-    subChronologyBadge: 'Programme adapté',
     customSectionsEmpty: 'Aucun élément pour cette vue',
   },
 };
