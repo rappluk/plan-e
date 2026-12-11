@@ -188,7 +188,6 @@ export function resolvePortableTemplate(
         sortOrder: idx * 10,
         startTime: pSlot.startTime ?? null,
         endTime: pSlot.endTime ?? null,
-        timeLabel: pSlot.timeLabel ?? null,
         title: pSlot.title,
         titleTranslations: pSlot.titleTranslations ?? {},
         slotType: pSlot.type,
@@ -295,7 +294,6 @@ export function serializeTemplateToPortableFile(
         : {}),
       ...(slot.section === 'chronology' && slot.startTime ? { startTime: slot.startTime } : {}),
       ...(slot.section === 'chronology' && slot.endTime ? { endTime: slot.endTime } : {}),
-      ...(slot.section === 'chronology' && slot.timeLabel ? { timeLabel: slot.timeLabel } : {}),
       type: slot.slotType,
       fillMode: slot.fillMode,
       ...(slot.slotType === 'activity' && slot.allowAlternative
