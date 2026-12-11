@@ -5120,11 +5120,6 @@ export function PlanningWizardPage() {
                       {currentStep.slot.endTime ? ` – ${currentStep.slot.endTime}` : ''}
                     </span>
                   )}
-                  {currentStep.slot.timeLabel && (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                      {currentStep.slot.timeLabel}
-                    </span>
-                  )}
                 </div>
               )}
             </div>

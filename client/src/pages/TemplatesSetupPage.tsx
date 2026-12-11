@@ -27,11 +27,11 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
-  Clock,
   CloudRain,
   Code2,
   Copy,
@@ -72,6 +72,8 @@ import {
   TemplateInUseError,
   updateTemplate,
 } from '../lib/api';
+
+type SetupTab = 'chronology' | 'plan_info' | 'views';
 
 interface DraftTemplateState {
   id: string;
@@ -175,6 +177,7 @@ function getSlotVisualMeta(slotType: SlotType) {
         border: 'border-amber-200',
         badgeBg: 'bg-amber-100 text-amber-900',
         iconColor: 'text-amber-700',
+        dotColor: 'bg-amber-500',
         accentBorder: 'border-l-amber-400',
       };
     case 'activity':
@@ -184,6 +187,7 @@ function getSlotVisualMeta(slotType: SlotType) {
         border: 'border-sky-200',
         badgeBg: 'bg-sky-100 text-sky-900',
         iconColor: 'text-sky-700',
+        dotColor: 'bg-sky-500',
         accentBorder: 'border-l-sky-500',
       };
     case 'duty':
@@ -193,6 +197,7 @@ function getSlotVisualMeta(slotType: SlotType) {
         border: 'border-teal-200',
         badgeBg: 'bg-teal-100 text-teal-900',
         iconColor: 'text-teal-700',
+        dotColor: 'bg-teal-500',
         accentBorder: 'border-l-teal-500',
       };
     case 'info':
@@ -202,6 +207,7 @@ function getSlotVisualMeta(slotType: SlotType) {
         border: 'border-violet-200',
         badgeBg: 'bg-violet-100 text-violet-900',
         iconColor: 'text-violet-700',
+        dotColor: 'bg-violet-500',
         accentBorder: 'border-l-violet-500',
       };
   }
@@ -266,7 +272,6 @@ function serializeDraftToPortableFile(
     if (slot.section === 'chronology') {
       if (slot.startTime) out.startTime = slot.startTime;
       if (slot.endTime) out.endTime = slot.endTime;
-      if (slot.timeLabel?.trim()) out.timeLabel = slot.timeLabel.trim();
     }
     if (slot.slotType === 'activity' && slot.allowAlternative) {
       out.allowAlternative = true;
@@ -371,6 +376,7 @@ export function TemplatesSetupPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftTemplateState | null>(null);
   const [baselineJson, setBaselineJson] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<SetupTab>('chronology');
 
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -492,7 +498,6 @@ export function TemplatesSetupPage() {
             sortOrder: 1,
             startTime: '09:30',
             endTime: '11:30',
-            timeLabel: 'Vormittag',
             title: 'Vormittags-Angebot',
             slotType: 'activity',
             fillMode: 'prompt_daily',
@@ -503,7 +508,6 @@ export function TemplatesSetupPage() {
             sortOrder: 2,
             startTime: '12:00',
             endTime: '13:00',
-            timeLabel: 'Mittag',
             title: 'Mittagessen',
             slotType: 'meal',
             fillMode: 'prompt_daily',
@@ -550,7 +554,6 @@ export function TemplatesSetupPage() {
           sortOrder: sectionCounters[slot.section],
           startTime: slot.section === 'plan_info' ? null : slot.startTime || null,
           endTime: slot.section === 'plan_info' ? null : slot.endTime || null,
-          timeLabel: slot.section === 'plan_info' ? null : slot.timeLabel?.trim() || null,
           title: slot.title.trim() || 'Ohne Titel',
           titleTranslations: slot.titleTranslations ?? {},
           slotType: slot.slotType,
@@ -834,7 +837,7 @@ export function TemplatesSetupPage() {
 
     const defaultMealSym =
       slotType === 'meal'
-        ? boot?.symbols.find((s) => s.category === 'meals')?.id ?? null
+        ? (boot?.symbols.find((s) => s.category === 'meals')?.id ?? null)
         : null;
 
     const newSlot: TemplateSlot = {
@@ -844,7 +847,6 @@ export function TemplatesSetupPage() {
       sortOrder: draft.slots.filter((s) => s.section === section).length + 1,
       startTime: times.startTime,
       endTime: times.endTime,
-      timeLabel: null,
       title: defaultTitle,
       titleTranslations:
         slotType === 'duty' && defaultDuty ? { ...(defaultDuty.nameTranslations ?? {}) } : {},
@@ -936,10 +938,10 @@ export function TemplatesSetupPage() {
   const isUsedToday = boot.todayPlan?.templateId === draft.id;
   const canDeleteTemplate = boot.templates.length > 1;
   const editingSlot = editingSlotId
-    ? draft.slots.find((s) => s.id === editingSlotId) ?? null
+    ? (draft.slots.find((s) => s.id === editingSlotId) ?? null)
     : null;
   const editingView = editingViewId
-    ? draft.views.find((v) => v.id === editingViewId) ?? null
+    ? (draft.views.find((v) => v.id === editingViewId) ?? null)
     : null;
 
   return (
@@ -959,11 +961,11 @@ export function TemplatesSetupPage() {
         onChange={(e) => void handleFileImportSelected(e)}
       />
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
         {/* Top Template Selector + File Actions Header */}
         <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Template Tabs */}
+            {/* Template Selector Pills */}
             <div className="flex flex-wrap items-center gap-2.5">
               {boot.templates.map((tpl) => {
                 const selected = tpl.id === draft.id;
@@ -976,7 +978,7 @@ export function TemplatesSetupPage() {
                     key={tpl.id}
                     type="button"
                     onClick={() => selectTemplate(tpl)}
-                    className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-2.5 text-left transition ${
+                    className={`flex min-h-[48px] items-center gap-3 rounded-2xl border-2 px-4 py-2 text-left transition ${
                       selected
                         ? 'border-violet-600 bg-violet-50 shadow-xs'
                         : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
@@ -1009,7 +1011,7 @@ export function TemplatesSetupPage() {
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleCreateTemplate()}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
                 <span>{t('templates.newTemplateBtn')}</span>
@@ -1022,7 +1024,7 @@ export function TemplatesSetupPage() {
                 type="button"
                 disabled={busyAction}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 <span>{t('templates.importFileBtn')}</span>
@@ -1031,7 +1033,7 @@ export function TemplatesSetupPage() {
               <a
                 href={getTemplateExportUrl(draft.id)}
                 download={`${draft.id}.json`}
-                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
               >
                 <Download className="h-4 w-4" />
                 <span>{t('templates.exportFileBtn')}</span>
@@ -1041,7 +1043,7 @@ export function TemplatesSetupPage() {
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleDuplicate()}
-                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Copy className="h-4 w-4" />
                 <span>{t('templates.duplicateBtn')}</span>
@@ -1050,7 +1052,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={openJsonModal}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
               >
                 <Code2 className="h-4 w-4" />
                 <span>{t('templates.jsonCodeBtn')}</span>
@@ -1064,7 +1066,7 @@ export function TemplatesSetupPage() {
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
                 >
                   <Trash2 className="h-4 w-4" />
                   <span>{t('templates.deleteBtn')}</span>
@@ -1087,7 +1089,7 @@ export function TemplatesSetupPage() {
                       type="button"
                       disabled={busyAction}
                       onClick={() => void handleDelete(true)}
-                      className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                      className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
                     >
                       {t('templates.deleteForceConfirm')}
                     </button>
@@ -1097,7 +1099,7 @@ export function TemplatesSetupPage() {
                         setInUseDates(null);
                         setConfirmDelete(false);
                       }}
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700"
                     >
                       {t('common.cancel')}
                     </button>
@@ -1111,14 +1113,14 @@ export function TemplatesSetupPage() {
                       type="button"
                       disabled={busyAction}
                       onClick={() => void handleDelete(false)}
-                      className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                      className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
                     >
                       {t('common.delete')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700"
                     >
                       {t('common.cancel')}
                     </button>
@@ -1128,7 +1130,7 @@ export function TemplatesSetupPage() {
             </div>
           )}
 
-          {/* Template Name & Description Inline Bar */}
+          {/* Template Name & Description */}
           <div className="grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
             <div>
               <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
@@ -1138,7 +1140,7 @@ export function TemplatesSetupPage() {
                 type="text"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
               />
             </div>
             <div>
@@ -1150,7 +1152,7 @@ export function TemplatesSetupPage() {
                 value={draft.description}
                 placeholder={t('templates.metaDescPlaceholder')}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
               />
             </div>
           </div>
@@ -1179,7 +1181,7 @@ export function TemplatesSetupPage() {
             <button
               type="button"
               onClick={openResolveModalForCurrentTemplate}
-              className="inline-flex items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
             >
               <Sparkles className="h-4 w-4" />
               <span>{t('templates.resolveNowBtn')}</span>
@@ -1227,7 +1229,7 @@ export function TemplatesSetupPage() {
                   type="button"
                   disabled={saving}
                   onClick={handleDiscard}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
                 >
                   <RotateCcw className="h-4 w-4" />
                   <span>{t('templates.discardBtn')}</span>
@@ -1236,7 +1238,7 @@ export function TemplatesSetupPage() {
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSaveDraft()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" />
                   <span>{saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}</span>
@@ -1246,10 +1248,65 @@ export function TemplatesSetupPage() {
           </div>
         )}
 
-        {/* Visual 2-Column Day Board (WYSIWYG) */}
-        <section className="grid gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)] lg:items-start">
-          {/* Left Main Column: Tagesverlauf / Zeitstrahl */}
-          <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        {/* 3 Large, Tablet-Friendly Category Tabs */}
+        <nav
+          aria-label={t('templates.pageTitle')}
+          className="grid gap-2.5 sm:grid-cols-3"
+        >
+          {(
+            [
+              {
+                key: 'chronology' as SetupTab,
+                label: t('templates.tabTimeline'),
+                count: chronologySlots.length,
+                Icon: CalendarClock,
+              },
+              {
+                key: 'plan_info' as SetupTab,
+                label: t('templates.tabPlanInfo'),
+                count: planInfoSlots.length,
+                Icon: ClipboardCheck,
+              },
+              {
+                key: 'views' as SetupTab,
+                label: t('templates.tabViews'),
+                count: draft.views.length,
+                Icon: Tv,
+              },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.key;
+            const TabIcon = tab.Icon;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 text-left transition ${
+                  active
+                    ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 text-base font-black">
+                  <TabIcon className="h-5 w-5 shrink-0" />
+                  <span>{tab.label}</span>
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Tab 1: Tagesverlauf (Proper Vertical Timeline with Left Time + Rail + Bottom Arrow) */}
+        {activeTab === 'chronology' && (
+          <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
             <div>
               <h2 className="text-xl font-black text-slate-900">
                 {t('templates.boardChronologyTitle')}
@@ -1264,7 +1321,7 @@ export function TemplatesSetupPage() {
                 {t('templates.emptyChronologyHint')}
               </div>
             ) : (
-              <div className="relative space-y-3 pl-5 before:absolute before:top-4 before:bottom-4 before:left-1.5 before:w-0.5 before:bg-slate-200">
+              <div>
                 {chronologySlots.map((slot, idx) => {
                   const meta = getSlotVisualMeta(slot.slotType);
                   const TypeIcon = meta.Icon;
@@ -1274,12 +1331,6 @@ export function TemplatesSetupPage() {
                       ? (duty?.symbolId ?? slot.fixedSymbolId)
                       : slot.fixedSymbolId;
                   const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
-                  const hasTime = Boolean(slot.startTime || slot.endTime);
-                  const timeText = slot.startTime
-                    ? slot.endTime
-                      ? `${slot.startTime} – ${slot.endTime}`
-                      : slot.startTime
-                    : slot.timeLabel || null;
                   const hasMissingDuty = missingDutySlotIds.has(slot.id);
                   const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
                   const typeLabelKey =
@@ -1288,165 +1339,234 @@ export function TemplatesSetupPage() {
                       : `templates.slotTypes.${slot.slotType}`;
 
                   return (
-                    <div key={slot.id} className="relative">
-                      <span
-                        className={`absolute top-8 -left-[19px] h-3.5 w-3.5 rounded-full border-2 border-white shadow-xs ${
-                          slot.slotType === 'meal'
-                            ? 'bg-amber-500'
-                            : slot.slotType === 'activity'
-                              ? 'bg-sky-500'
-                              : slot.slotType === 'duty'
-                                ? 'bg-teal-500'
-                                : 'bg-violet-500'
-                        }`}
-                      />
+                    <div key={slot.id} className="flex items-stretch gap-3 sm:gap-5">
+                      {/* Left Time Column */}
+                      <div className="flex w-20 shrink-0 flex-col items-end justify-center pb-4 text-right sm:w-28">
+                        {slot.startTime ? (
+                          <>
+                            <span className="text-base font-black text-slate-900 tabular-nums sm:text-xl">
+                              {slot.startTime}
+                            </span>
+                            {slot.endTime && (
+                              <span className="text-xs font-bold text-slate-500 tabular-nums sm:text-sm">
+                                {t('templates.timelineUntil', { time: slot.endTime })}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-slate-400">
+                            {t('templates.timelineUntimed')}
+                          </span>
+                        )}
+                      </div>
 
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => {
-                          setSlotAdvancedOpen(false);
-                          setEditingSlotId(slot.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
+                      {/* Vertical Timeline Rail & Node Dot */}
+                      <div className="relative flex w-6 shrink-0 flex-col items-center">
+                        <div
+                          className={`w-1 flex-1 ${idx === 0 ? 'bg-transparent' : 'bg-slate-300'}`}
+                        />
+                        <span
+                          className={`z-10 h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm ${meta.dotColor}`}
+                        />
+                        <div className="w-1 flex-1 bg-slate-300" />
+                      </div>
+
+                      {/* Right Slot Card (Uncluttered Header, Large Pictogram, Touch Targets) */}
+                      <div className="min-w-0 flex-1 pb-4">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
                             setSlotAdvancedOpen(false);
                             setEditingSlotId(slot.id);
-                          }
-                        }}
-                        className={`group flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-4">
-                          {/* Large Pictogram */}
-                          <div
-                            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg} p-2`}
-                          >
-                            {sym ? (
-                              <img
-                                src={sym.imageUrl}
-                                alt={sym.label}
-                                className="h-full w-full object-contain"
-                              />
-                            ) : (
-                              <TypeIcon className={`h-8 w-8 ${meta.iconColor}`} />
-                            )}
-                          </div>
-
-                          {/* Card Info */}
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {timeText && (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-white tabular-nums">
-                                  <Clock className="h-3 w-3" />
-                                  {timeText}
-                                </span>
-                              )}
-                              {hasTime && slot.timeLabel?.trim() && (
-                                <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
-                                  {slot.timeLabel}
-                                </span>
-                              )}
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
-                              >
-                                {t(typeLabelKey)}
-                              </span>
-                            </div>
-
-                            <div className="truncate text-lg font-black text-slate-900">
-                              {slot.title}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                  slot.fillMode === 'prompt_daily'
-                                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                    : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-                                }`}
-                              >
-                                {slot.fillMode === 'prompt_daily'
-                                  ? t('templates.fillPromptDailyShort')
-                                  : t('templates.fillFixedShort')}
-                              </span>
-
-                              {slot.slotType === 'activity' && slot.allowAlternative && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200">
-                                  <CloudRain className="h-3.5 w-3.5" />
-                                  {t('templates.allowAltBadge')}
-                                </span>
-                              )}
-
-                              {hasMissingDuty && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  {t('templates.unresolvedDutyBadge')}
-                                </span>
-                              )}
-
-                              {hasMissingSymbol && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  {t('templates.unresolvedSymbolBadge')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Reorder & Delete */}
-                        <div
-                          className="flex shrink-0 items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSlotAdvancedOpen(false);
+                              setEditingSlotId(slot.id);
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
                         >
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveSlotInSection('chronology', slot.id, -1)}
-                            aria-label={t('templates.moveUp')}
-                            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                          <div className="flex min-w-0 flex-1 items-center gap-4">
+                            <div
+                              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
+                            >
+                              {sym ? (
+                                <img
+                                  src={sym.imageUrl}
+                                  alt={sym.label}
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <TypeIcon className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`} />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
+                                {slot.title}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
+                                >
+                                  {t(typeLabelKey)}
+                                </span>
+
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                    slot.fillMode === 'prompt_daily'
+                                      ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                      : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                  }`}
+                                >
+                                  {slot.fillMode === 'prompt_daily'
+                                    ? t('templates.fillPromptDailyShort')
+                                    : t('templates.fillFixedShort')}
+                                </span>
+
+                                {slot.slotType === 'activity' && slot.allowAlternative && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200">
+                                    <CloudRain className="h-3.5 w-3.5" />
+                                    {t('templates.allowAltBadge')}
+                                  </span>
+                                )}
+
+                                {hasMissingDuty && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    {t('templates.unresolvedDutyBadge')}
+                                  </span>
+                                )}
+
+                                {hasMissingSymbol && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    {t('templates.unresolvedSymbolBadge')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Touch-Friendly Reorder & Delete Controls */}
+                          <div
+                            className="flex shrink-0 items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <ArrowUp className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === chronologySlots.length - 1}
-                            onClick={() => moveSlotInSection('chronology', slot.id, 1)}
-                            aria-label={t('templates.moveDown')}
-                            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                          >
-                            <ArrowDown className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeSlot(slot.id)}
-                            aria-label={t('common.delete')}
-                            className="rounded-xl border border-rose-200 bg-white p-2 text-rose-600 transition hover:bg-rose-50"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveSlotInSection('chronology', slot.id, -1)}
+                              aria-label={t('templates.moveUp')}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-5 w-5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === chronologySlots.length - 1}
+                              onClick={() => moveSlotInSection('chronology', slot.id, 1)}
+                              aria-label={t('templates.moveDown')}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-5 w-5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeSlot(slot.id)}
+                              aria-label={t('common.delete')}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-5 w-5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
                   );
                 })}
+
+                {/* Terminating Downward Arrowhead on Timeline Rail */}
+                <div className="flex items-start gap-3 sm:gap-5">
+                  <div className="w-20 shrink-0 sm:w-28" />
+                  <div className="flex w-6 shrink-0 flex-col items-center">
+                    <div className="h-4 w-1 bg-slate-300" />
+                    <svg
+                      viewBox="0 0 24 16"
+                      className="-mt-0.5 h-4 w-6 text-slate-400"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 16L2 2h20L12 16z" />
+                    </svg>
+                  </div>
+                  <div className="flex-1" />
+                </div>
               </div>
             )}
 
             <button
               type="button"
               onClick={() => setAddModalSection('chronology')}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
+              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
             >
               <Plus className="h-5 w-5" />
               <span>{t('templates.addChronologySlotBtn')}</span>
             </button>
-          </div>
+          </section>
+        )}
 
-          {/* Right Sidebar: Ganztags-Infos & Dienste + Besondere Termine Switch */}
-          <div className="space-y-5">
-            <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
+        {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout) */}
+        {activeTab === 'plan_info' && (
+          <section className="space-y-5">
+            {/* Prominent Besondere Termine Toggle Switch Card */}
+            <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
+                    <CalendarClock className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-base font-black text-slate-900 sm:text-lg">
+                      {t('templates.metaSpecialAppts')}
+                    </div>
+                    <p className="text-sm font-medium text-slate-500">
+                      {t('templates.metaSpecialApptsDesc')}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draft.enableSpecialAppointments}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      enableSpecialAppointments: !draft.enableSpecialAppointments,
+                    })
+                  }
+                  className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
+                    draft.enableSpecialAppointments
+                      ? 'border-violet-600 bg-violet-600'
+                      : 'border-slate-300 bg-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
+                      draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Plan-Info Slots Vertical List */}
+            <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
               <div>
                 <h2 className="text-xl font-black text-slate-900">
                   {t('templates.boardPlanInfoTitle')}
@@ -1457,7 +1577,7 @@ export function TemplatesSetupPage() {
               </div>
 
               {planInfoSlots.length === 0 ? (
-                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm font-semibold text-slate-500">
+                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
                   {t('templates.emptyPlanInfoHint')}
                 </div>
               ) : (
@@ -1490,11 +1610,11 @@ export function TemplatesSetupPage() {
                             setEditingSlotId(slot.id);
                           }
                         }}
-                        className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3.5 transition hover:border-violet-400 hover:shadow-md"
+                        className={`flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-4">
                           <div
-                            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg} p-1.5`}
+                            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
                           >
                             {sym ? (
                               <img
@@ -1503,24 +1623,25 @@ export function TemplatesSetupPage() {
                                 className="h-full w-full object-contain"
                               />
                             ) : (
-                              <TypeIcon className={`h-7 w-7 ${meta.iconColor}`} />
+                              <TypeIcon className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`} />
                             )}
                           </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="truncate text-base font-black text-slate-900">
+
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
                               {slot.title}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
                               >
                                 {t(`templates.slotTypes.${slot.slotType}`)}
                               </span>
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                   slot.fillMode === 'prompt_daily'
-                                    ? 'bg-emerald-50 text-emerald-800'
-                                    : 'bg-slate-100 text-slate-600'
+                                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
                                 }`}
                               >
                                 {slot.fillMode === 'prompt_daily'
@@ -1528,13 +1649,13 @@ export function TemplatesSetupPage() {
                                   : t('templates.fillFixedShort')}
                               </span>
                               {hasMissingDuty && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
                                   <AlertTriangle className="h-3 w-3" />
                                   {t('templates.unresolvedDutyBadge')}
                                 </span>
                               )}
                               {hasMissingSymbol && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
                                   <AlertTriangle className="h-3 w-3" />
                                   {t('templates.unresolvedSymbolBadge')}
                                 </span>
@@ -1544,37 +1665,35 @@ export function TemplatesSetupPage() {
                         </div>
 
                         <div
-                          className="flex shrink-0 flex-col gap-1"
+                          className="flex shrink-0 items-center gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
-                              aria-label={t('templates.moveUp')}
-                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === planInfoSlots.length - 1}
-                              onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
-                              aria-label={t('templates.moveDown')}
-                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeSlot(slot.id)}
-                              aria-label={t('common.delete')}
-                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
+                            aria-label={t('templates.moveUp')}
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-5 w-5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === planInfoSlots.length - 1}
+                            onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
+                            aria-label={t('templates.moveDown')}
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-5 w-5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeSlot(slot.id)}
+                            aria-label={t('common.delete')}
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-5 w-5" />
+                          </button>
                         </div>
                       </div>
                     );
@@ -1585,168 +1704,133 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setAddModalSection('plan_info')}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-4 py-3.5 text-sm font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
+                className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-5 w-5" />
                 <span>{t('templates.addPlanInfoSlotBtn')}</span>
               </button>
             </div>
+          </section>
+        )}
 
-            {/* Prominent Toggle Switch: Besondere Termine */}
-            <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-base font-black text-slate-900">
-                    {t('templates.metaSpecialAppts')}
-                  </div>
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('templates.metaSpecialApptsDesc')}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={draft.enableSpecialAppointments}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      enableSpecialAppointments: !draft.enableSpecialAppointments,
-                    })
-                  }
-                  className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 transition ${
-                    draft.enableSpecialAppointments
-                      ? 'border-violet-600 bg-violet-600'
-                      : 'border-slate-300 bg-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition ${
-                      draft.enableSpecialAppointments ? 'translate-x-6' : 'translate-x-0.5'
-                    }`}
-                  />
-                </button>
+        {/* Tab 3: Ansichten (Displays) */}
+        {activeTab === 'views' && (
+          <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">
+                  {t('templates.viewsSectionTitle')}
+                </h2>
+                <p className="text-sm font-medium text-slate-500">
+                  {t('templates.viewsSectionSubtitle')}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={addNewView}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t('templates.addViewBtn')}</span>
+              </button>
             </div>
-          </div>
-        </section>
 
-        {/* Visual "Ansichten (Displays)" Strip */}
-        <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-black text-slate-900">
-                {t('templates.viewsSectionTitle')}
-              </h2>
-              <p className="text-sm font-medium text-slate-500">
-                {t('templates.viewsSectionSubtitle')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addNewView}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
-            >
-              <Plus className="h-4 w-4" />
-              <span>{t('templates.addViewBtn')}</span>
-            </button>
-          </div>
+            {draft.views.length === 0 ? (
+              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                {t('templates.emptyViewsHint')}
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {draft.views.map((view) => {
+                  const meta = getViewVisualMeta(view.viewType);
+                  const DeviceIcon = meta.Icon;
+                  const focusSlot = view.config.focusSlotId
+                    ? draft.slots.find((s) => s.id === view.config.focusSlotId)
+                    : null;
+                  const customSlotCount = view.config.includedSlotIds?.length ?? 0;
 
-          {draft.views.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm font-semibold text-slate-500">
-              {t('templates.emptyViewsHint')}
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {draft.views.map((view) => {
-                const meta = getViewVisualMeta(view.viewType);
-                const DeviceIcon = meta.Icon;
-                const focusSlot = view.config.focusSlotId
-                  ? draft.slots.find((s) => s.id === view.config.focusSlotId)
-                  : null;
-                const customSlotCount = view.config.includedSlotIds?.length ?? 0;
-
-                return (
-                  <div
-                    key={view.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setEditingViewId(view.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setEditingViewId(view.id);
-                      }
-                    }}
-                    className="flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-4 transition hover:border-violet-400 hover:bg-white hover:shadow-md"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div
-                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
-                        >
-                          <DeviceIcon className={`h-6 w-6 ${meta.iconColor}`} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-base font-black text-slate-900">
-                              {view.name}
-                            </span>
-                            {view.isDefault && (
-                              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-extrabold text-violet-800">
-                                {t('templates.defaultViewBadge')}
+                  return (
+                    <div
+                      key={view.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setEditingViewId(view.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setEditingViewId(view.id);
+                        }
+                      }}
+                      className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-5 transition hover:border-violet-400 hover:bg-white hover:shadow-md"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div
+                            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
+                          >
+                            <DeviceIcon className={`h-7 w-7 ${meta.iconColor}`} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate text-lg font-black text-slate-900">
+                                {view.name}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-xs font-bold text-slate-500">
-                            {t(`displaysPage.viewTypes.${view.viewType}`)}
+                              {view.isDefault && (
+                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-extrabold text-violet-800">
+                                  {t('templates.defaultViewBadge')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-slate-500">
+                              {t(`displaysPage.viewTypes.${view.viewType}`)}
+                            </div>
                           </div>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDraft((prev) =>
+                              prev
+                                ? { ...prev, views: prev.views.filter((v) => v.id !== view.id) }
+                                : prev
+                            );
+                            if (editingViewId === view.id) setEditingViewId(null);
+                          }}
+                          aria-label={t('templates.viewDeleteBtn')}
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDraft((prev) =>
-                            prev
-                              ? { ...prev, views: prev.views.filter((v) => v.id !== view.id) }
-                              : prev
-                          );
-                          if (editingViewId === view.id) setEditingViewId(null);
-                        }}
-                        aria-label={t('templates.viewDeleteBtn')}
-                        className="rounded-xl border border-rose-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    {/* Miniature Layout / Window Badges */}
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
-                        {t(`displaysPage.layouts.${view.config.layoutMode}`)}
-                      </span>
-                      <span className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
-                        {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
-                      </span>
-                      {focusSlot && (
-                        <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                          {focusSlot.title}
+                      {/* Miniature Layout / Window Badges */}
+                      <div className="flex flex-wrap gap-2">
+                        <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                          {t(`displaysPage.layouts.${view.config.layoutMode}`)}
                         </span>
-                      )}
-                      {customSlotCount > 0 && (
-                        <span className="rounded-lg bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-900">
-                          {t('templates.slotCount', { count: customSlotCount })}
+                        <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                          {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
                         </span>
-                      )}
+                        {focusSlot && (
+                          <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+                            {focusSlot.title}
+                          </span>
+                        )}
+                        {customSlotCount > 0 && (
+                          <span className="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900">
+                            {t('templates.slotCount', { count: customSlotCount })}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </main>
 
       {/* 4-Tile Big Visual "Add Slot" Modal */}
@@ -1771,7 +1855,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setAddModalSection(null)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1835,7 +1919,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setEditingSlotId(null)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1879,7 +1963,7 @@ export function TemplatesSetupPage() {
                             };
                           })
                         }
-                        className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-xs font-extrabold transition ${
+                        className={`flex min-h-[44px] items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-xs font-extrabold transition ${
                           active
                             ? 'border-violet-600 bg-violet-50 text-violet-950'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1904,18 +1988,18 @@ export function TemplatesSetupPage() {
                   onChange={(e) =>
                     updateSlot(editingSlot.id, (prev) => ({ ...prev, title: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
                 />
               </div>
 
-              {/* Time Inputs (Chronology only) */}
+              {/* Time Inputs (Chronology only — Start & End) */}
               {editingSlot.section === 'chronology' && (
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
                       {t('templates.slotStartLabel')}
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <input
                         type="time"
                         value={editingSlot.startTime ?? ''}
@@ -1925,7 +2009,7 @@ export function TemplatesSetupPage() {
                             startTime: e.target.value || null,
                           }))
                         }
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
+                        className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
                       />
                       {editingSlot.startTime && (
                         <button
@@ -1934,7 +2018,7 @@ export function TemplatesSetupPage() {
                             updateSlot(editingSlot.id, (prev) => ({ ...prev, startTime: null }))
                           }
                           title={t('templates.clearTimeBtn')}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -1946,7 +2030,7 @@ export function TemplatesSetupPage() {
                     <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
                       {t('templates.slotEndLabel')}
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <input
                         type="time"
                         value={editingSlot.endTime ?? ''}
@@ -1956,7 +2040,7 @@ export function TemplatesSetupPage() {
                             endTime: e.target.value || null,
                           }))
                         }
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
+                        className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
                       />
                       {editingSlot.endTime && (
                         <button
@@ -1965,30 +2049,12 @@ export function TemplatesSetupPage() {
                             updateSlot(editingSlot.id, (prev) => ({ ...prev, endTime: null }))
                           }
                           title={t('templates.clearTimeBtn')}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
                         >
                           <X className="h-4 w-4" />
                         </button>
                       )}
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.slotTimeLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={t('templates.slotTimeLabelPlaceholder')}
-                      value={editingSlot.timeLabel ?? ''}
-                      onChange={(e) =>
-                        updateSlot(editingSlot.id, (prev) => ({
-                          ...prev,
-                          timeLabel: e.target.value || null,
-                        }))
-                      }
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-900"
-                    />
                   </div>
                 </div>
               )}
@@ -2024,7 +2090,7 @@ export function TemplatesSetupPage() {
                             fillMode: opt.mode,
                           }))
                         }
-                        className={`rounded-2xl border-2 p-3.5 text-left transition ${
+                        className={`min-h-[44px] rounded-2xl border-2 p-3.5 text-left transition ${
                           selected
                             ? 'border-violet-600 bg-violet-50'
                             : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -2065,15 +2131,15 @@ export function TemplatesSetupPage() {
                         allowAlternative: !prev.allowAlternative,
                       }))
                     }
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 transition ${
+                    className={`relative inline-flex min-h-[44px] w-14 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
                       editingSlot.allowAlternative
                         ? 'border-sky-600 bg-sky-600'
                         : 'border-slate-300 bg-slate-200'
                     }`}
                   >
                     <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition ${
-                        editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0.5'
+                      className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition ${
+                        editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
                   </button>
@@ -2104,7 +2170,7 @@ export function TemplatesSetupPage() {
                             : prev.titleTranslations,
                         }));
                       }}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"
                     >
                       {duties.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -2116,7 +2182,7 @@ export function TemplatesSetupPage() {
                 </div>
               )}
 
-              {/* Symbol Picker (for meal or fixed/optional info) */}
+              {/* Symbol Picker (for meal or info) */}
               {(editingSlot.slotType === 'meal' || editingSlot.slotType === 'info') && (
                 <div>
                   <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
@@ -2134,7 +2200,7 @@ export function TemplatesSetupPage() {
                           slotType: editingSlot.slotType,
                         })
                       }
-                      className="inline-flex items-center gap-3 rounded-2xl border-2 border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-900 transition hover:border-violet-400 hover:bg-white"
+                      className="inline-flex min-h-[48px] items-center gap-3 rounded-2xl border-2 border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-900 transition hover:border-violet-400 hover:bg-white"
                     >
                       {editingSlot.fixedSymbolId && symbolsById.get(editingSlot.fixedSymbolId) ? (
                         <>
@@ -2165,7 +2231,7 @@ export function TemplatesSetupPage() {
                             fixedSymbolId: null,
                           }))
                         }
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                        className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
                       >
                         {t('templates.slotClearSymbol')}
                       </button>
@@ -2179,7 +2245,7 @@ export function TemplatesSetupPage() {
                 <button
                   type="button"
                   onClick={() => setSlotAdvancedOpen((v) => !v)}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-extrabold text-slate-700"
+                  className="flex min-h-[48px] w-full items-center justify-between px-4 py-3 text-left text-sm font-extrabold text-slate-700"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Languages className="h-4 w-4 text-slate-500" />
@@ -2217,7 +2283,7 @@ export function TemplatesSetupPage() {
                                   },
                                 }))
                               }
-                              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
+                              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
                             />
                           </div>
                         ))}
@@ -2241,7 +2307,7 @@ export function TemplatesSetupPage() {
                               wizardHint: e.target.value,
                             }))
                           }
-                          className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
+                          className="min-h-[44px] w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
                         />
                         <p className="text-xs text-slate-500">{t('templates.slotWizardHintHelp')}</p>
                       </div>
@@ -2255,7 +2321,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => removeSlot(editingSlot.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>{t('common.delete')}</span>
@@ -2263,7 +2329,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setEditingSlotId(null)}
-                className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
+                className="min-h-[44px] rounded-xl bg-slate-900 px-6 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
               >
                 {t('templates.doneEditingBtn')}
               </button>
@@ -2289,7 +2355,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setEditingViewId(null)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2307,7 +2373,7 @@ export function TemplatesSetupPage() {
                     onChange={(e) =>
                       updateView(editingView.id, (prev) => ({ ...prev, name: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900"
                   />
                 </div>
 
@@ -2325,7 +2391,7 @@ export function TemplatesSetupPage() {
                         config: getDefaultViewConfig(nextType),
                       }));
                     }}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
                   >
                     <option value="group_overview">
                       {t('displaysPage.viewTypes.group_overview')}
@@ -2359,7 +2425,7 @@ export function TemplatesSetupPage() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     <option value="standard">{t('displaysPage.layouts.standard')}</option>
                     <option value="tv_landscape">{t('displaysPage.layouts.tv_landscape')}</option>
@@ -2384,7 +2450,7 @@ export function TemplatesSetupPage() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     <option value="full">{t('displaysPage.windows.full')}</option>
                     <option value="current_and_next">
@@ -2408,7 +2474,7 @@ export function TemplatesSetupPage() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     <option value="weekday">{t('templates.viewColorModes.weekday')}</option>
                     <option value="client">{t('templates.viewColorModes.client')}</option>
@@ -2433,7 +2499,7 @@ export function TemplatesSetupPage() {
                     return (
                       <label
                         key={sec.id}
-                        className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold ${
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border-2 px-4 py-2 text-xs font-extrabold ${
                           checked
                             ? 'border-violet-600 bg-violet-50 text-violet-950'
                             : 'border-slate-200 bg-white text-slate-700'
@@ -2476,7 +2542,7 @@ export function TemplatesSetupPage() {
                         config: { ...prev.config, focusSlotId: e.target.value || null },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
                   >
                     <option value="">{t('templates.viewFocusAuto')}</option>
                     {chronologySlots.map((s) => (
@@ -2516,7 +2582,7 @@ export function TemplatesSetupPage() {
                               },
                             }))
                           }
-                          className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                             checked
                               ? 'border-violet-600 bg-violet-100 text-violet-950'
                               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -2533,7 +2599,7 @@ export function TemplatesSetupPage() {
 
               {/* Checkboxes: showNowIndicator & isDefault */}
               <div className="flex flex-wrap gap-4 border-t border-slate-100 pt-4">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
                   <input
                     type="checkbox"
                     checked={editingView.config.showNowIndicator}
@@ -2543,12 +2609,12 @@ export function TemplatesSetupPage() {
                         config: { ...prev.config, showNowIndicator: e.target.checked },
                       }))
                     }
-                    className="h-4 w-4 accent-violet-600"
+                    className="h-5 w-5 accent-violet-600"
                   />
                   <span>{t('templates.viewShowNowLabel')}</span>
                 </label>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
                   <input
                     type="checkbox"
                     checked={editingView.isDefault}
@@ -2569,7 +2635,7 @@ export function TemplatesSetupPage() {
                           : prev
                       );
                     }}
-                    className="h-4 w-4 accent-violet-600"
+                    className="h-5 w-5 accent-violet-600"
                   />
                   <span>{t('templates.viewIsDefaultLabel')}</span>
                 </label>
@@ -2580,7 +2646,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setEditingViewId(null)}
-                className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
+                className="min-h-[44px] rounded-xl bg-slate-900 px-6 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
               >
                 {t('templates.doneEditingBtn')}
               </button>
@@ -2614,7 +2680,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => setJsonModalOpen(false)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2638,7 +2704,7 @@ export function TemplatesSetupPage() {
               <button
                 type="button"
                 onClick={() => void handleCopyJson()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 <Copy className="h-4 w-4" />
                 <span>{jsonCopied ? t('templates.jsonCopiedBtn') : t('templates.jsonCopyBtn')}</span>
@@ -2648,7 +2714,7 @@ export function TemplatesSetupPage() {
                 <button
                   type="button"
                   onClick={() => setJsonModalOpen(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
                 >
                   {t('common.cancel')}
                 </button>
@@ -2656,7 +2722,7 @@ export function TemplatesSetupPage() {
                   type="button"
                   disabled={jsonApplying}
                   onClick={() => void handleApplyJson()}
-                  className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
+                  className="min-h-[44px] rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
                 >
                   {jsonApplying ? t('templates.jsonApplyingBtn') : t('templates.jsonApplyBtn')}
                 </button>
@@ -2686,7 +2752,7 @@ export function TemplatesSetupPage() {
                 type="button"
                 disabled={resolutionModal.submitting}
                 onClick={() => setResolutionModal(null)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2753,12 +2819,12 @@ export function TemplatesSetupPage() {
                             : prev
                         )
                       }
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm font-bold text-slate-900"
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm font-bold text-slate-900"
                     />
                     <p className="mt-1 text-xs text-slate-500">{t('templates.importSlugHint')}</p>
                   </div>
 
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
                     <input
                       type="checkbox"
                       checked={resolutionModal.overwrite}
@@ -2769,14 +2835,14 @@ export function TemplatesSetupPage() {
                             : prev
                         )
                       }
-                      className="h-4 w-4 accent-violet-600"
+                      className="h-5 w-5 accent-violet-600"
                     />
                     <span>{t('templates.importOverwriteLabel')}</span>
                   </label>
                 </div>
               )}
 
-              {/* Missing Duties List */}
+              {/* Missing Duties & Symbols Lists */}
               {(() => {
                 const missingDutiesList =
                   resolutionModal.mode === 'import'
@@ -2829,8 +2895,7 @@ export function TemplatesSetupPage() {
                               </div>
 
                               <div className="space-y-2">
-                                {/* Choice 1: Create */}
-                                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                                <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
                                   <input
                                     type="radio"
                                     name={`duty-res-${issue.slotId}`}
@@ -2862,9 +2927,8 @@ export function TemplatesSetupPage() {
                                   </div>
                                 </label>
 
-                                {/* Choice 2: Map to existing */}
                                 <div className="rounded-xl border border-slate-200 bg-white p-3">
-                                  <label className="flex cursor-pointer items-center gap-2.5">
+                                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5">
                                     <input
                                       type="radio"
                                       name={`duty-res-${issue.slotId}`}
@@ -2915,7 +2979,7 @@ export function TemplatesSetupPage() {
                                             : prev
                                         )
                                       }
-                                      className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-900"
+                                      className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-900"
                                     >
                                       {duties.map((d) => (
                                         <option key={d.id} value={d.id}>
@@ -2926,8 +2990,7 @@ export function TemplatesSetupPage() {
                                   )}
                                 </div>
 
-                                {/* Choice 3: Remove */}
-                                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                                <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
                                   <input
                                     type="radio"
                                     name={`duty-res-${issue.slotId}`}
@@ -2963,7 +3026,6 @@ export function TemplatesSetupPage() {
                       </div>
                     )}
 
-                    {/* Missing Symbols List */}
                     {missingSymbolsList.length > 0 && (
                       <div className="space-y-3">
                         <div>
@@ -3011,7 +3073,7 @@ export function TemplatesSetupPage() {
                                     slotId: issue.slotId,
                                   })
                                 }
-                                className="inline-flex items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:border-violet-400"
+                                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:border-violet-400"
                               >
                                 {chosenSym ? (
                                   <>
@@ -3054,7 +3116,7 @@ export function TemplatesSetupPage() {
                 type="button"
                 disabled={resolutionModal.submitting}
                 onClick={() => setResolutionModal(null)}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 {t('common.cancel')}
               </button>
@@ -3063,7 +3125,7 @@ export function TemplatesSetupPage() {
                   type="button"
                   disabled={resolutionModal.submitting}
                   onClick={() => void handleResolutionSubmit()}
-                  className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
+                  className="min-h-[44px] rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
                 >
                   {resolutionModal.submitting
                     ? t('templates.importCommitSaving')
