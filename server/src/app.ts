@@ -5,6 +5,7 @@ import { DateStringSchema, SaveDailyPlanInputSchema } from '@plan-e/shared';
 import { eq } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
@@ -33,10 +34,9 @@ import {
   listPeople,
   listRecurringAppointments,
   listSymbolUsageStats,
-  listTemplates,
-  listViews,
   purgeExpiredOneDayPeople,
 } from './services/repository.js';
+import { TemplateFileStore } from './services/templateFileStore.js';
 import { DisplayHub } from './ws/displayHub.js';
 
 function escapeHtml(value: string): string {
@@ -51,6 +51,8 @@ function escapeHtml(value: string): string {
 export interface BuildAppOptions {
   dbPath?: string;
   uploadsDir?: string;
+  templatesDir?: string;
+  watchTemplates?: boolean;
   clientDistDir?: string;
   logger?: boolean;
 }
@@ -59,17 +61,39 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   app: FastifyInstance;
   dbCtx: DatabaseContext;
   hub: DisplayHub;
+  templateFileStore: TemplateFileStore;
 }> {
   const repoRoot = path.resolve(import.meta.dirname, '../..');
   const dbPath = options.dbPath ?? path.join(repoRoot, 'data/plan_e.db');
   const uploadsDir = options.uploadsDir ?? path.join(repoRoot, 'data/uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
 
+  let autoTempTemplatesDir: string | null = null;
+  let templatesDir: string;
+  if (options.templatesDir) {
+    templatesDir = options.templatesDir;
+  } else if (dbPath === ':memory:') {
+    autoTempTemplatesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-e-templates-'));
+    templatesDir = autoTempTemplatesDir;
+  } else {
+    templatesDir = process.env.TEMPLATES_DIR ?? path.join(repoRoot, 'data/templates');
+  }
+
   const dbCtx = createDatabase(dbPath);
-  ensureBootstrapData(dbCtx.db);
+  const templateFileStore = new TemplateFileStore({
+    templatesDir,
+    db: dbCtx.db,
+  });
+
+  ensureBootstrapData(dbCtx.db, templateFileStore);
   purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, getLocalTodayDate());
 
-  const hub = new DisplayHub(dbCtx.db);
+  const hub = new DisplayHub(dbCtx.db, templateFileStore);
+  templateFileStore.setOnChange(() => hub.broadcastAllDisplays());
+  if (options.watchTemplates !== false) {
+    templateFileStore.startWatching();
+  }
+
   const app = Fastify({ logger: options.logger ?? true });
 
   await app.register(fastifyMultipart, {
@@ -109,8 +133,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       symbols: listEnabledSymbols(dbCtx.db, symbolDate),
       symbolUsage: listSymbolUsageStats(dbCtx.db),
       duties: listDuties(dbCtx.db),
-      templates: listTemplates(dbCtx.db),
-      views: listViews(dbCtx.db),
+      templates: templateFileStore.listTemplates(),
+      views: templateFileStore.listViews(),
       displays: listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id)),
       displayAssignments: listDisplayAssignments(dbCtx.db),
       todayDate,
@@ -120,10 +144,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
 
   registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
   registerRecurringAppointmentRoutes(app, dbCtx);
-  registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir);
-  registerDutyRoutes(app, dbCtx, hub);
-  registerDisplayRoutes(app, dbCtx, hub);
-  registerTemplateRoutes(app, dbCtx, hub);
+  registerLibraryAndSymbolRoutes(app, dbCtx, hub, uploadsDir, templateFileStore);
+  registerDutyRoutes(app, dbCtx, hub, templateFileStore);
+  registerDisplayRoutes(app, dbCtx, hub, templateFileStore);
+  registerTemplateRoutes(app, dbCtx, hub, templateFileStore);
 
   // Daily Plan endpoints
   app.get<{ Params: { date: string } }>('/api/plans/:date', async (req, reply) => {
@@ -175,7 +199,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
           presentStaffIdsJson: JSON.stringify(input.presentStaffIds),
           slotEntriesJson: JSON.stringify(input.slotEntries),
           specialAppointmentsJson: JSON.stringify(input.specialAppointments),
-          slotSubStepOverridesJson: JSON.stringify(input.slotSubStepOverrides ?? {}),
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -187,7 +210,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
             presentStaffIdsJson: JSON.stringify(input.presentStaffIds),
             slotEntriesJson: JSON.stringify(input.slotEntries),
             specialAppointmentsJson: JSON.stringify(input.specialAppointments),
-            slotSubStepOverridesJson: JSON.stringify(input.slotSubStepOverrides ?? {}),
             updatedAt,
           },
         })
@@ -197,6 +219,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       if (input.status === 'published') {
         syncDutyAssignmentsForPlan(
           dbCtx.db,
+          templateFileStore,
           date,
           input.templateId,
           input.slotEntries
@@ -244,7 +267,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     '/api/displays/:displayId/render',
     async (req, reply) => {
       const date = req.query.date ?? getLocalTodayDate();
-      const payload = buildDisplayPayload(dbCtx.db, req.params.displayId, date);
+      const payload = buildDisplayPayload(
+        dbCtx.db,
+        templateFileStore,
+        req.params.displayId,
+        date
+      );
       if (!payload) {
         return reply.code(404).send({ error: 'Display not found' });
       }
@@ -311,8 +339,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   }
 
   app.addHook('onClose', async () => {
+    templateFileStore.close();
     dbCtx.sqlite.close();
+    if (autoTempTemplatesDir && fs.existsSync(autoTempTemplatesDir)) {
+      fs.rmSync(autoTempTemplatesDir, { recursive: true, force: true });
+    }
   });
 
-  return { app, dbCtx, hub };
+  return { app, dbCtx, hub, templateFileStore };
 }

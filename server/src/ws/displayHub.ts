@@ -3,11 +3,15 @@ import type { WebSocket } from 'ws';
 import type { AppDb } from '../db/index.js';
 import { displaysTable } from '../db/schema.js';
 import { buildDisplayPayload } from '../services/projectionService.js';
+import type { TemplateFileStore } from '../services/templateFileStore.js';
 
 export class DisplayHub {
   private readonly connections = new Map<string, Set<WebSocket>>();
 
-  constructor(private readonly db: AppDb) {}
+  constructor(
+    private readonly db: AppDb,
+    private readonly templateFileStore: TemplateFileStore
+  ) {}
 
   register(displayId: string, socket: WebSocket, date?: string): void {
     let set = this.connections.get(displayId);
@@ -55,7 +59,7 @@ export class DisplayHub {
   }
 
   sendSnapshot(displayId: string, socket: WebSocket, date?: string): void {
-    const payload = buildDisplayPayload(this.db, displayId, date);
+    const payload = buildDisplayPayload(this.db, this.templateFileStore, displayId, date);
     if (!payload || socket.readyState !== 1) return;
     const message: WsDisplayMessage = {
       type: 'display_snapshot',
@@ -67,7 +71,7 @@ export class DisplayHub {
   broadcastDisplay(displayId: string, date?: string): void {
     const set = this.connections.get(displayId);
     if (!set || set.size === 0) return;
-    const payload = buildDisplayPayload(this.db, displayId, date);
+    const payload = buildDisplayPayload(this.db, this.templateFileStore, displayId, date);
     if (!payload) return;
     const raw = JSON.stringify({
       type: 'display_snapshot',

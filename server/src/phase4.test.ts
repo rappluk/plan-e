@@ -32,8 +32,8 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     return res;
   }
 
-  it('bootstraps 3 displays, 2 templates (Basis & Wochenende), translated symbols, and app_meta one-time guards', async () => {
-    const { app, dbCtx } = await createTestApp();
+  it('bootstraps 3 displays, 2 templates (Basis & Wochenende), translated symbols, and one-time guards', async () => {
+    const { app, dbCtx, templateFileStore } = await createTestApp();
 
     const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
     expect(boot.displays.map((d) => d.id)).toEqual([
@@ -50,7 +50,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     expect(focusDisp.viewType).toBe('current_item_focus');
     expect(focusDisp.language).toBe('de');
 
-    // All 26 built-in symbols have 6 foreign translations
+    // All built-in symbols have 6 foreign translations
     const lunchSym = boot.symbols.find((s) => s.id === 'sym-lunch')!;
     expect(lunchSym.translations).toMatchObject({
       en: 'Lunch',
@@ -61,10 +61,10 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       fr: 'Déjeuner',
     });
 
-    // Deleting disp-3 and tpl-weekend keeps them deleted when ensureBootstrapData runs again
+    // Deleting disp-3 and wochenende keeps them deleted when ensureBootstrapData runs again
     await app.inject({ method: 'DELETE', url: `/api/displays/${DEFAULT_FOCUS_DISPLAY_ID}` });
     await app.inject({ method: 'DELETE', url: `/api/templates/${WEEKEND_TEMPLATE_ID}` });
-    ensureBootstrapData(dbCtx.db);
+    ensureBootstrapData(dbCtx.db, templateFileStore);
 
     const bootAfterDelete = (
       await app.inject({ method: 'GET', url: '/api/bootstrap' })
@@ -92,15 +92,16 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
             startTime: '10:00',
             endTime: '12:00',
             title: 'Ausflug',
-            slotType: 'activity_group',
+            slotType: 'activity',
             fillMode: 'prompt_daily',
+            allowAlternative: true,
           },
           {
             id: 'tmp-s2',
             section: 'plan_info',
             sortOrder: 1,
             title: 'Tagesinfo',
-            slotType: 'simple_symbol',
+            slotType: 'info',
             fillMode: 'prompt_daily',
           },
         ],
@@ -115,7 +116,6 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
               showNowIndicator: true,
               colorMode: 'weekday',
               chronologyWindowMode: 'current_and_next',
-              showSubSteps: true,
               layoutMode: 'standard',
             },
           },
@@ -124,8 +124,10 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     });
     expect(createRes.statusCode).toBe(201);
     const created = createRes.json();
+    expect(created.template.id).toBe('ferientag');
     const realSlot1Id = created.template.slots[0].id;
     expect(realSlot1Id).not.toBe('tmp-s1');
+    expect(created.template.slots[0].allowAlternative).toBe(true);
     expect(created.views[0].config.focusSlotId).toBe(realSlot1Id);
     expect(created.views[0].config.includedSlotIds).toEqual([realSlot1Id]);
 
@@ -141,7 +143,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     expect(dupSlot1Id).not.toBe(realSlot1Id);
     expect(duplicated.views[0].config.focusSlotId).toBe(dupSlot1Id);
 
-    // Save a plan on tpl-basic, then atomically update tpl-basic (preserve slot-forenoon, drop slot-afternoon)
+    // Save a plan on basis-tagesplan, then atomically update basis-tagesplan (preserve slot-forenoon, drop slot-afternoon)
     const staff1 = (
       await app.inject({
         method: 'POST',
@@ -210,7 +212,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     expect(foreSlot.cards[0].symbols[0].symbol.id).toBe('sym-walk');
     expect(tvPayload.slots.some((s) => s.slot.id === 'slot-afternoon')).toBe(false);
 
-    // Guarded delete on tpl-basic (in use on 2099-05-01) -> 409 TEMPLATE_IN_USE -> ?force=true removes plan & template
+    // Guarded delete on basis-tagesplan (in use on 2099-05-01) -> 409 TEMPLATE_IN_USE -> ?force=true removes plan & template
     const blockedDel = await app.inject({
       method: 'DELETE',
       url: `/api/templates/${DEFAULT_TEMPLATE_ID}`,
@@ -235,7 +237,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     expect(lastDel.json().code).toBe('LAST_TEMPLATE');
   });
 
-  it('supports Display CRUD, Model A cross-template routing, sub-chronology merging, 7-language localization, and draft preview', async () => {
+  it('supports Display CRUD, Model A cross-template routing, 7-language localization, and draft preview', async () => {
     const { app } = await createTestApp();
 
     const staff = (
@@ -264,7 +266,6 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
         viewConfig: {
           includedSections: ['chronology', 'plan_info'],
           includedSlotIds: ['slot-wk-lunch', 'slot-wk-duty'],
-          showSubSteps: true,
         },
       },
     });
@@ -280,38 +281,6 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     });
     expect(updateTvRes.statusCode).toBe(200);
 
-    // Add a sub_chronology slot for Anna on tpl-basic
-    const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
-    const basicTpl = boot.templates.find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
-    await app.inject({
-      method: 'PUT',
-      url: `/api/templates/${DEFAULT_TEMPLATE_ID}`,
-      payload: {
-        name: basicTpl.name,
-        description: basicTpl.description,
-        enableSpecialAppointments: true,
-        slots: [
-          ...basicTpl.slots,
-          {
-            section: 'sub_chronology',
-            sortOrder: 1,
-            startTime: '10:00',
-            endTime: '12:00',
-            title: 'Einzel-Therapie',
-            titleTranslations: { en: 'Individual Therapy' },
-            slotType: 'activity_group',
-            fillMode: 'prompt_daily',
-            targetClientIds: [anna.id],
-          },
-        ],
-      },
-    });
-
-    const updatedBasic = (
-      (await app.inject({ method: 'GET', url: '/api/templates' })).json() as BootstrapPayload['templates']
-    ).find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
-    const subSlot = updatedBasic.slots.find((s) => s.section === 'sub_chronology')!;
-
     // Switch disp-2 to English for Anna
     await app.inject({
       method: 'PUT',
@@ -322,7 +291,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       },
     });
 
-    // Save today's plan using Weekend template first to test Model A across templates + Turkish localization
+    // Save today's plan using Weekend template to test Model A across templates + Turkish localization
     await app.inject({
       method: 'PUT',
       url: '/api/plans/2026-11-29',
@@ -354,7 +323,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       },
     });
 
-    // disp-3 (no display_view_assignments row!) works seamlessly with Weekend template
+    // disp-3 works seamlessly with Weekend template via Model A base config
     const disp3Wk = (
       await app.inject({
         method: 'GET',
@@ -376,17 +345,10 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       'slot-wk-duty',
     ]);
     expect(kitchenRender.slots[0].slot.title).toBe('Öğle yemeği');
-    expect(kitchenRender.slots[0].subSteps?.map((st) => st.label)).toEqual([
-      'Elleri yıkama',
-      'Masa kurma',
-      'Dua / şükür',
-      'Yemek yeme',
-    ]);
     expect(kitchenRender.slots[0].cards[0].symbols[1].symbol.translations.tr).toBe('Makarna');
     expect(kitchenRender.slots[1].slot.title).toBe('Mutfak nöbeti');
 
-    // disp-1 switched to current_item_focus works immediately on tpl-basic (assignment shadow cleared)
-    // Test POST /api/displays/:id/preview with unsaved draft plan on tpl-basic
+    // Test POST /api/displays/:id/preview with unsaved draft plan on basis-tagesplan (English)
     const previewRes = await app.inject({
       method: 'POST',
       url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/preview`,
@@ -397,14 +359,6 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
           presentClientIds: [anna.id],
           presentStaffIds: [staff.id],
           slotEntries: {
-            [subSlot.id]: [
-              {
-                id: 'c-sub-1',
-                symbols: [{ symbolId: 'sym-physio', role: 'primary' }],
-                staffIds: [staff.id],
-                clientIds: [anna.id],
-              },
-            ],
             'slot-forenoon': [
               {
                 id: 'c-fore-1',
@@ -422,13 +376,8 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       DisplayRenderPayload,
       { mode: 'structured' }
     >;
-    // Sub-chronology displaced generic slot-forenoon for Anna and localized title to English!
-    const previewSlotIds = previewPayload.slots.map((s) => s.slot.id);
-    expect(previewSlotIds).toContain(subSlot.id);
-    expect(previewSlotIds).not.toContain('slot-forenoon');
-    expect(previewPayload.slots.find((s) => s.slot.id === subSlot.id)?.slot.title).toBe(
-      'Individual Therapy'
-    );
+    const forenoon = previewPayload.slots.find((s) => s.slot.id === 'slot-forenoon');
+    expect(forenoon?.slot.title).toBe('Morning activity');
 
     // Preview must NOT persist a DailyPlan for 2026-11-30
     const checkNoPlan = await app.inject({
@@ -489,7 +438,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
             startTime: '10:00',
             endTime: '11:30',
             title: 'Ausflug',
-            slotType: 'activity_group',
+            slotType: 'activity',
             fillMode: 'prompt_daily',
             wizardHint: '  Bitte Wetterlage berücksichtigen  ',
           },
@@ -497,7 +446,11 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       },
     });
     expect(createTplRes.statusCode).toBe(201);
-    const createdTpl = (createTplRes.json() as { template: { id: string; slots: Array<{ id: string; wizardHint?: string | null }> } }).template;
+    const createdTpl = (
+      createTplRes.json() as {
+        template: { id: string; slots: Array<{ id: string; wizardHint?: string | null }> };
+      }
+    ).template;
     expect(createdTpl.slots[0].wizardHint).toBe('Bitte Wetterlage berücksichtigen');
 
     // 3. Duplicate preserves wizardHint
@@ -507,7 +460,11 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       payload: { name: 'Hinweis-Test Kopie' },
     });
     expect(dupRes.statusCode).toBe(201);
-    const dupTpl = (dupRes.json() as { template: { id: string; slots: Array<{ wizardHint?: string | null }> } }).template;
+    const dupTpl = (
+      dupRes.json() as {
+        template: { id: string; slots: Array<{ wizardHint?: string | null }> };
+      }
+    ).template;
     expect(dupTpl.slots[0].wizardHint).toBe('Bitte Wetterlage berücksichtigen');
 
     // 4. Update clears wizardHint when set to null / whitespace
@@ -526,7 +483,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
             startTime: '10:00',
             endTime: '11:30',
             title: 'Ausflug',
-            slotType: 'activity_group',
+            slotType: 'activity',
             fillMode: 'prompt_daily',
             wizardHint: '   ',
           },
@@ -534,7 +491,11 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       },
     });
     expect(updateTplRes.statusCode).toBe(200);
-    const updatedTpl = (updateTplRes.json() as { template: { slots: Array<{ wizardHint?: string | null }> } }).template;
+    const updatedTpl = (
+      updateTplRes.json() as {
+        template: { slots: Array<{ wizardHint?: string | null }> };
+      }
+    ).template;
     expect(updatedTpl.slots[0].wizardHint).toBeNull();
   });
 });

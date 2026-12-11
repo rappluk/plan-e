@@ -164,7 +164,7 @@ describe('Phase 3.6 People Redux', () => {
 
     // Publish today's plan with the one-day guest and verify display renders their name
     const tpl = bootToday.templates.find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
-    const activitySlot = tpl.slots.find((s) => s.slotType === 'activity_group')!;
+    const activitySlot = tpl.slots.find((s) => s.slotType === 'activity')!;
     const planRes = await app.inject({
       method: 'PUT',
       url: `/api/plans/${today}`,

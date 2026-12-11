@@ -1,4 +1,4 @@
-import type { PersonPresenceMode, PersonRole, TemplateSlotSubStep } from '@plan-e/shared';
+import type { PersonPresenceMode, PersonRole } from '@plan-e/shared';
 import {
   CreatePersonInputSchema,
   DateStringSchema,
@@ -16,7 +16,6 @@ import {
   displayViewAssignmentsTable,
   dutyAssignmentsTable,
   peopleTable,
-  templateSlotsTable,
 } from '../db/schema.js';
 import {
   parseMultipartRequest,
@@ -24,7 +23,7 @@ import {
   validateImageExtension,
 } from '../lib/multipart.js';
 import { removeClientFromDutyExclusions } from '../services/dutyService.js';
-import { listPeople, mapPersonRow, safeJsonParse } from '../services/repository.js';
+import { listPeople, mapPersonRow } from '../services/repository.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 function isValidPresenceModeForRole(role: PersonRole, mode: PersonPresenceMode): boolean {
@@ -239,7 +238,7 @@ export function registerPeopleRoutes(
       return reply.code(404).send({ error: 'Person not found' });
     }
 
-    // DSGVO: remove local photo file + duty history + duty exclusions + display client bindings + template targeting + person row immediately
+    // DSGVO: remove local photo file + duty history + duty exclusions + display client bindings + person row immediately
     unlinkUploadIfOwned(uploadsDir, existing.photoUrl);
     removeClientFromDutyExclusions(dbCtx.db, req.params.id);
     dbCtx.db
@@ -252,35 +251,6 @@ export function registerPeopleRoutes(
       .set({ targetClientId: null })
       .where(eq(displayViewAssignmentsTable.targetClientId, req.params.id))
       .run();
-
-    const slots = dbCtx.db.select().from(templateSlotsTable).all();
-    for (const s of slots) {
-      const slotTargets = safeJsonParse<string[]>(s.targetClientIdsJson, []);
-      const subSteps = safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []);
-      const targetsChanged = slotTargets.includes(req.params.id);
-      const subStepsChanged = subSteps.some((st) =>
-        (st.targetClientIds ?? []).includes(req.params.id)
-      );
-      if (targetsChanged || subStepsChanged) {
-        dbCtx.db
-          .update(templateSlotsTable)
-          .set({
-            targetClientIdsJson: JSON.stringify(
-              slotTargets.filter((cid) => cid !== req.params.id)
-            ),
-            subStepsJson: JSON.stringify(
-              subSteps.map((st) => ({
-                ...st,
-                targetClientIds: (st.targetClientIds ?? []).filter(
-                  (cid) => cid !== req.params.id
-                ),
-              }))
-            ),
-          })
-          .where(eq(templateSlotsTable.id, s.id))
-          .run();
-      }
-    }
 
     dbCtx.db
       .delete(dutyAssignmentsTable)

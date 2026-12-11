@@ -1,5 +1,4 @@
 import { buildWizardSteps, type BootstrapPayload } from '@plan-e/shared';
-import { eq } from 'drizzle-orm';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,14 +8,14 @@ import {
   DEFAULT_CLIENT_VIEW_ID,
   DEFAULT_DISPLAY_ID,
   DEFAULT_FOCUS_DISPLAY_ID,
+  DEFAULT_FOCUS_VIEW_ID,
   DEFAULT_TEMPLATE_ID,
   DEFAULT_VIEW_ID,
 } from './db/bootstrap.js';
-import { templateSlotsTable } from './db/schema.js';
 import { seedRandomPeople } from './scripts/seedPeople.js';
 import { findSymbolReferences } from './services/symbolService.js';
 
-describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
+describe('Phase 3.5 Parameterized Views & Display Routing', () => {
   const appsToClose: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
@@ -36,7 +35,7 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     return res;
   }
 
-  it('bootstraps 3 displays, 2 views, fixed breakfast/teatime, lunch sub-steps, and new SVG icons', async () => {
+  it('bootstraps 3 displays, 3 client-agnostic views, and fixed breakfast/teatime', async () => {
     const { app } = await createTestApp();
 
     const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
@@ -45,38 +44,29 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
       DEFAULT_CLIENT_DISPLAY_ID,
       DEFAULT_FOCUS_DISPLAY_ID,
     ]);
-    expect(boot.views.map((v) => v.id)).toEqual([
+    const tplViews = boot.views.filter((v) => v.templateId === DEFAULT_TEMPLATE_ID);
+    expect(tplViews.map((v) => v.id)).toEqual([
       DEFAULT_VIEW_ID,
       DEFAULT_CLIENT_VIEW_ID,
+      DEFAULT_FOCUS_VIEW_ID,
     ]);
 
-    const groupView = boot.views.find((v) => v.id === DEFAULT_VIEW_ID)!;
+    const groupView = tplViews.find((v) => v.id === DEFAULT_VIEW_ID)!;
     expect(groupView.config.chronologyWindowMode).toBe('current_and_next');
-    expect(groupView.config.showSubSteps).toBe(false);
     expect(groupView.config.layoutMode).toBe('tv_landscape');
 
-    const clientView = boot.views.find((v) => v.id === DEFAULT_CLIENT_VIEW_ID)!;
+    const clientView = tplViews.find((v) => v.id === DEFAULT_CLIENT_VIEW_ID)!;
     expect(clientView.viewType).toBe('single_client');
     expect(clientView.config.chronologyWindowMode).toBe('full');
-    expect(clientView.config.showSubSteps).toBe(true);
     expect(clientView.config.layoutMode).toBe('tablet_portrait');
 
-    expect(boot.displayAssignments).toHaveLength(2);
+    expect(boot.displayAssignments).toHaveLength(3);
     const tpl = boot.templates.find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
     const morning = tpl.slots.find((s) => s.id === 'slot-morning')!;
     const teatime = tpl.slots.find((s) => s.id === 'slot-teatime')!;
-    const lunch = tpl.slots.find((s) => s.id === 'slot-lunch')!;
 
     expect(morning.fillMode).toBe('fixed');
     expect(teatime.fillMode).toBe('fixed');
-    expect(lunch.subSteps).toHaveLength(4);
-    expect(lunch.subSteps?.map((s) => s.label)).toEqual([
-      'Hände waschen',
-      'Tisch decken',
-      'Beten',
-      'Essen',
-    ]);
-    expect(lunch.subSteps?.[3]?.attachDailyFood).toBe(true);
 
     // Wizard skips fixed breakfast & teatime
     const wizardSteps = buildWizardSteps(boot.templates, tpl);
@@ -86,16 +76,9 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     expect(slotStepIds).not.toContain('slot-morning');
     expect(slotStepIds).not.toContain('slot-teatime');
     expect(slotStepIds).toContain('slot-lunch');
-
-    // Built-in SVG icons serve cleanly
-    for (const slug of ['wash-hands', 'set-table', 'pray', 'eat-meal']) {
-      const svgRes = await app.inject({ method: 'GET', url: `/media/builtin/${slug}.svg` });
-      expect(svgRes.statusCode).toBe(200);
-      expect(svgRes.headers['content-type']).toContain('image/svg+xml');
-    }
   });
 
-  it('assigns target client & showSubStepsOverride on disp-2, enforces validation & DSGVO cleanup, and auto-binds in seedRandomPeople', async () => {
+  it('assigns target client on disp-2, enforces validation & DSGVO cleanup, and auto-binds in seedRandomPeople', async () => {
     const { app, dbCtx } = await createTestApp();
 
     const staff = (
@@ -131,11 +114,10 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     const assigned = await app.inject({
       method: 'PUT',
       url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/assignment`,
-      payload: { targetClientId: client.id, showSubStepsOverride: false },
+      payload: { targetClientId: client.id },
     });
     expect(assigned.statusCode).toBe(200);
     expect(assigned.json().targetClientId).toBe(client.id);
-    expect(assigned.json().showSubStepsOverride).toBe(false);
 
     // DSGVO delete clears targetClientId back to null
     const delRes = await app.inject({
@@ -163,7 +145,7 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     expect(seededAssign?.targetClientId).toBe(seeded.createdClients[0].id);
   });
 
-  it('projects single_client view with missing/absent states, other-clients-only, Dein Dienst, Freie Zeit, endsDay, and daily subStep overrides', async () => {
+  it('projects single_client view with missing/absent states, other-clients-only, Dein Dienst, Freie Zeit, and endsDay', async () => {
     const { app } = await createTestApp();
 
     const makePerson = async (name: string, role: 'staff' | 'client') =>
@@ -245,14 +227,6 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
             endsDay: true,
           },
         ],
-        slotSubStepOverrides: {
-          'slot-lunch': [
-            { id: 'sub-lunch-wash', symbolId: 'sym-wash-hands', label: 'Hände waschen', targetClientIds: [], enabled: false },
-            { id: 'sub-lunch-table', symbolId: 'sym-set-table', label: 'Tisch decken', targetClientIds: [ben.id], enabled: true },
-            { id: 'sub-lunch-pray', symbolId: 'sym-pray', label: 'Beten', targetClientIds: [], enabled: true },
-            { id: 'sub-lunch-eat', symbolId: 'sym-eat-meal', label: 'Ruhig essen', durationLabel: '15 Min.', attachDailyFood: true, targetClientIds: [], enabled: true },
-          ],
-        },
       },
     });
 
@@ -295,7 +269,6 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
 
     expect(annaRender.targetClientMissing).toBe(false);
     expect(annaRender.targetClientAbsent).toBe(false);
-    expect(annaRender.effectiveShowSubSteps).toBe(true);
 
     const slotIds = annaRender.slots.map((s: { slot: { id: string } }) => s.slot.id);
     // Breakfast (fixed) & Forenoon & Lunch & Afternoon (Freie Zeit) & Day Info are present;
@@ -323,31 +296,7 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     expect(afternoon.isFreeTime).toBe(true);
     expect(afternoon.cards).toHaveLength(0);
 
-    // Lunch sub-steps reflect daily override + targetClientIds filter (wash disabled, table Ben-only -> Anna sees pray + eat)
-    const lunch = annaRender.slots.find(
-      (s: { slot: { id: string } }) => s.slot.id === 'slot-lunch'
-    );
-    expect(lunch.subSteps.map((st: { label: string }) => st.label)).toEqual([
-      'Beten',
-      'Ruhig essen',
-    ]);
-    expect(lunch.subSteps[1].durationLabel).toBe('15 Min.');
-    expect(lunch.subSteps[1].attachDailyFood).toBe(true);
-
-    // Lunch Room TV view (disp-1) keeps showSubSteps: false
-    const tvRender = (
-      await app.inject({
-        method: 'GET',
-        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-29`,
-      })
-    ).json();
-    expect(tvRender.effectiveShowSubSteps).toBe(false);
-    const tvLunch = tvRender.slots.find(
-      (s: { slot: { id: string } }) => s.slot.id === 'slot-lunch'
-    );
-    expect(tvLunch.subSteps).toEqual([]);
-
-    // Empty simple_symbol cards (unconfigured Tagesinfo) project cards: [] instead of ghost boxes
+    // Empty info cards (unconfigured Tagesinfo) project cards: [] instead of ghost boxes
     await app.inject({
       method: 'PUT',
       url: '/api/plans/2026-11-30',
@@ -374,28 +323,41 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
     expect(emptyTvInfoSlot.cards).toEqual([]);
   });
 
-  it('guards sub-step symbol deletion with 409 Conflict when referenced by a template or active plan override', async () => {
-    const { app, dbCtx } = await createTestApp();
+  it('guards symbol deletion with 409 Conflict when referenced by a template slot or active plan', async () => {
+    const { app, dbCtx, templateFileStore } = await createTestApp();
 
-    // findSymbolReferences detects built-in sub-step reference on template slot
-    const builtinRefs = findSymbolReferences(dbCtx, 'sym-wash-hands', '2026-11-29');
+    const builtinRefs = findSymbolReferences(
+      dbCtx,
+      templateFileStore,
+      'sym-breakfast',
+      '2026-11-29'
+    );
     expect(builtinRefs.some((r) => r.kind === 'template_slot')).toBe(true);
 
-    // Create a custom symbol and reference it in today's slotSubStepOverrides
     const libRes = await app.inject({
       method: 'POST',
       url: '/api/libraries',
-      payload: { name: 'Custom SubSteps', description: '' },
+      payload: { name: 'Custom Slots', description: '' },
     });
     const lib = libRes.json();
 
     const boundary = '----PlanEBoundary35';
-    const svgBody = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
+    const svgBody = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+    );
     const multipartPayload = Buffer.concat([
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="label"\r\n\r\nExtra Schritt\r\n`),
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="category"\r\n\r\nhygiene\r\n`),
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="libraryId"\r\n\r\n${lib.id}\r\n`),
-      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="step.svg"\r\nContent-Type: image/svg+xml\r\n\r\n`),
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="label"\r\n\r\nExtra Info\r\n`
+      ),
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="category"\r\n\r\nactivities\r\n`
+      ),
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="libraryId"\r\n\r\n${lib.id}\r\n`
+      ),
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="step.svg"\r\nContent-Type: image/svg+xml\r\n\r\n`
+      ),
       svgBody,
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
@@ -416,10 +378,14 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
         templateId: DEFAULT_TEMPLATE_ID,
         presentClientIds: [],
         presentStaffIds: [],
-        slotEntries: {},
-        slotSubStepOverrides: {
-          'slot-lunch': [
-            { id: 'sub-custom', symbolId: customSym.id, label: 'Extra', targetClientIds: [], enabled: true },
+        slotEntries: {
+          'slot-day-info': [
+            {
+              id: 'c-custom',
+              symbols: [{ symbolId: customSym.id, role: 'primary' }],
+              staffIds: [],
+              clientIds: [],
+            },
           ],
         },
       },
@@ -435,24 +401,29 @@ describe('Phase 3.5 Parameterized Views, Sub-Steps & Display Routing', () => {
       true
     );
 
-    // Also attach customSym to slot-lunch subStepsJson and verify template_slot 409 guard
-    dbCtx.db
-      .update(templateSlotsTable)
-      .set({
-        subStepsJson: JSON.stringify([
-          { id: 'sub-tpl-custom', symbolId: customSym.id, label: 'Extra', targetClientIds: [] },
-        ]),
-      })
-      .where(eq(templateSlotsTable.id, 'slot-lunch'))
-      .run();
+    // Attach customSym directly to a template slot -> template_slot 409 guard triggers too
+    const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
+    const basicTpl = boot.templates.find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
+    await app.inject({
+      method: 'PUT',
+      url: `/api/templates/${DEFAULT_TEMPLATE_ID}`,
+      payload: {
+        name: basicTpl.name,
+        description: basicTpl.description,
+        enableSpecialAppointments: basicTpl.enableSpecialAppointments,
+        slots: basicTpl.slots.map((s) =>
+          s.id === 'slot-day-info' ? { ...s, fixedSymbolId: customSym.id } : s
+        ),
+      },
+    });
 
     const refBoth = await app.inject({
       method: 'DELETE',
       url: `/api/symbols/${customSym.id}`,
     });
     expect(refBoth.statusCode).toBe(409);
-    expect(refBoth.json().references.some((r: { kind: string }) => r.kind === 'template_slot')).toBe(
-      true
-    );
+    expect(
+      refBoth.json().references.some((r: { kind: string }) => r.kind === 'template_slot')
+    ).toBe(true);
   });
 });

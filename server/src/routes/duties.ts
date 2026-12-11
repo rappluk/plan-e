@@ -16,12 +16,14 @@ import {
   getDutyHistory,
   listDuties,
 } from '../services/dutyService.js';
+import type { TemplateFileStore } from '../services/templateFileStore.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 export function registerDutyRoutes(
   app: FastifyInstance,
   dbCtx: DatabaseContext,
-  hub: DisplayHub
+  hub: DisplayHub,
+  templateFileStore: TemplateFileStore
 ): void {
   app.get('/api/duties', async () => listDuties(dbCtx.db));
 
@@ -93,7 +95,7 @@ export function registerDutyRoutes(
       return reply.code(404).send({ error: 'Duty not found' });
     }
 
-    const references = findDutySlotReferences(dbCtx.db, req.params.id);
+    const references = findDutySlotReferences(templateFileStore, req.params.id);
     if (references.length > 0) {
       return reply.code(409).send({
         code: 'DUTY_IN_USE',

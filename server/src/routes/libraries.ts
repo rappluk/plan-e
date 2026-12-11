@@ -36,6 +36,7 @@ import {
   importLibraryZip,
   recordSymbolUsage,
 } from '../services/symbolService.js';
+import type { TemplateFileStore } from '../services/templateFileStore.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 function parseStringListField(raw: string | undefined): string[] {
@@ -54,7 +55,8 @@ export function registerLibraryAndSymbolRoutes(
   app: FastifyInstance,
   dbCtx: DatabaseContext,
   hub: DisplayHub,
-  uploadsDir: string
+  uploadsDir: string,
+  templateFileStore: TemplateFileStore
 ): void {
   // Libraries
   app.get('/api/libraries', async () => listLibraries(dbCtx.db));
@@ -150,7 +152,7 @@ export function registerLibraryAndSymbolRoutes(
     const today = getLocalTodayDate();
     const allRefs: SymbolReference[] = [];
     for (const sym of libSymbols) {
-      allRefs.push(...findSymbolReferences(dbCtx, sym.id, today));
+      allRefs.push(...findSymbolReferences(dbCtx, templateFileStore, sym.id, today));
     }
 
     if (allRefs.length > 0) {
@@ -409,7 +411,12 @@ export function registerLibraryAndSymbolRoutes(
       });
     }
 
-    const references = findSymbolReferences(dbCtx, existing.id, getLocalTodayDate());
+    const references = findSymbolReferences(
+      dbCtx,
+      templateFileStore,
+      existing.id,
+      getLocalTodayDate()
+    );
     if (references.length > 0) {
       return reply.code(409).send({
         code: 'SYMBOL_IN_USE',

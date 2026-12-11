@@ -1,8 +1,17 @@
 import {
   CreateTemplateInputSchema,
   DuplicateTemplateInputSchema,
+  ImportTemplateCommitInputSchema,
+  ImportTemplatePreviewInputSchema,
+  PortableTemplateFileSchema,
+  ResolveTemplateIssuesInputSchema,
   UpdateTemplateInputSchema,
-  type TemplateSlotSubStep,
+  type DutyResolutionAction,
+  type PortableDutySpec,
+  type PortableSlot,
+  type PortableTemplateFile,
+  type SymbolResolutionAction,
+  type TemplateSlot,
   type TemplateView,
 } from '@plan-e/shared';
 import { and, eq, gte, inArray } from 'drizzle-orm';
@@ -12,16 +21,24 @@ import type { DatabaseContext } from '../db/index.js';
 import {
   dailyPlansTable,
   displayOverridesTable,
+  displayViewAssignmentsTable,
+  dutiesTable,
   dutyAssignmentsTable,
-  templateSlotsTable,
-  templatesTable,
-  templateViewsTable,
+  symbolsTable,
 } from '../db/schema.js';
+import { mapDutyRow } from '../services/dutyService.js';
+import { getLocalTodayDate, mapSymbolRow } from '../services/repository.js';
 import {
-  getLocalTodayDate,
-  listTemplates,
-  listViews,
-} from '../services/repository.js';
+  resolveDutyRef,
+  resolvePortableTemplate,
+  resolveSymbolRef,
+  sanitizeTemplateId,
+  serializeTemplateToPortableFile,
+  slugifyTemplateBase,
+  symbolIdToPortableRef,
+  TEMPLATE_SCHEMA_REF,
+  type TemplateFileStore,
+} from '../services/templateFileStore.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 function remapViewConfigSlotIds(
@@ -35,21 +52,176 @@ function remapViewConfigSlotIds(
   };
 }
 
-function normalizeSubStepsForSave(subSteps: TemplateSlotSubStep[] | undefined) {
-  return (subSteps ?? []).map((step) => ({
-    ...step,
-    id: step.id.startsWith('tmp-') ? `sub-${crypto.randomUUID().slice(0, 8)}` : step.id,
-    labelTranslations: step.labelTranslations ?? {},
-    targetClientIds: step.targetClientIds ?? [],
+class ResolutionError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+function applyTemplateResolutions(
+  dbCtx: DatabaseContext,
+  file: PortableTemplateFile,
+  dutyResolutions: DutyResolutionAction[],
+  symbolResolutions: SymbolResolutionAction[]
+): PortableTemplateFile {
+  const dutyBySlot = new Map(dutyResolutions.map((r) => [r.slotId, r]));
+  const symbolBySlot = new Map(symbolResolutions.map((r) => [r.slotId, r]));
+
+  const nextChronology = file.chronology.map((s) => ({ ...s }));
+  const nextPlanInfo = file.planInfo.map((s) => ({ ...s }));
+  const nextViews = file.views.map((v) => ({
+    ...v,
+    config: {
+      ...v.config,
+      includedSections: [...v.config.includedSections],
+      includedSlotIds: [...v.config.includedSlotIds],
+    },
   }));
+  const removedSlotIds = new Set<string>();
+
+  const runTx = dbCtx.sqlite.transaction(() => {
+    const symbolsById = new Map(
+      dbCtx.db.select().from(symbolsTable).all().map(mapSymbolRow).map((s) => [s.id, s])
+    );
+
+    const processSlots = (slots: PortableSlot[]): PortableSlot[] => {
+      const kept: PortableSlot[] = [];
+      for (const slot of slots) {
+        const dutyAction = dutyBySlot.get(slot.id);
+        if (dutyAction) {
+          if (dutyAction.action === 'remove') {
+            removedSlotIds.add(slot.id);
+            continue;
+          }
+
+          if (dutyAction.action === 'map') {
+            const dutyRow = dbCtx.db
+              .select()
+              .from(dutiesTable)
+              .where(eq(dutiesTable.id, dutyAction.dutyId))
+              .get();
+            if (!dutyRow) {
+              throw new ResolutionError(400, `Target duty "${dutyAction.dutyId}" not found`);
+            }
+            const mapped = mapDutyRow(dutyRow);
+            const symRef = symbolIdToPortableRef(mapped.symbolId, symbolsById);
+            slot.duty = {
+              name: mapped.name,
+              ...(symRef ? { symbol: symRef } : {}),
+              assigneeCount: mapped.assigneeCount,
+              ...(Object.keys(mapped.nameTranslations).length > 0
+                ? { nameTranslations: mapped.nameTranslations }
+                : {}),
+              ...(mapped.description ? { description: mapped.description } : {}),
+            };
+            delete slot.symbol;
+          } else if (dutyAction.action === 'create') {
+            const spec: PortableDutySpec = slot.duty ?? { name: slot.title };
+            let existing = resolveDutyRef(spec.name, dbCtx.db);
+            if (!existing) {
+              const symResAction = symbolBySlot.get(slot.id);
+              let dutySymbolId: string | null = null;
+              if (spec.symbol) {
+                dutySymbolId = resolveSymbolRef(spec.symbol, dbCtx.db)?.id ?? null;
+              }
+              if (!dutySymbolId && symResAction) {
+                const chosen = symbolsById.get(symResAction.symbolId);
+                if (!chosen) {
+                  throw new ResolutionError(
+                    400,
+                    `Target symbol "${symResAction.symbolId}" not found`
+                  );
+                }
+                dutySymbolId = chosen.id;
+              }
+
+              const newDutyId = `duty-${crypto.randomUUID().slice(0, 8)}`;
+              dbCtx.db
+                .insert(dutiesTable)
+                .values({
+                  id: newDutyId,
+                  name: spec.name,
+                  nameTranslationsJson: JSON.stringify(spec.nameTranslations ?? {}),
+                  description: spec.description?.trim() || null,
+                  symbolId: dutySymbolId,
+                  assigneeCount: spec.assigneeCount ?? 1,
+                  excludedClientIdsJson: '[]',
+                })
+                .run();
+              existing = mapDutyRow(
+                dbCtx.db
+                  .select()
+                  .from(dutiesTable)
+                  .where(eq(dutiesTable.id, newDutyId))
+                  .get()!
+              );
+            }
+            const symRef = symbolIdToPortableRef(existing.symbolId, symbolsById);
+            slot.duty = {
+              name: existing.name,
+              ...(symRef ? { symbol: symRef } : {}),
+              assigneeCount: existing.assigneeCount,
+              ...(Object.keys(existing.nameTranslations).length > 0
+                ? { nameTranslations: existing.nameTranslations }
+                : {}),
+              ...(existing.description ? { description: existing.description } : {}),
+            };
+            if (slot.symbol && !resolveSymbolRef(slot.symbol, dbCtx.db)) {
+              delete slot.symbol;
+            }
+          }
+        }
+
+        const symAction = symbolBySlot.get(slot.id);
+        if (symAction && dutyAction?.action !== 'create' && dutyAction?.action !== 'map') {
+          const chosen = symbolsById.get(symAction.symbolId);
+          if (!chosen) {
+            throw new ResolutionError(400, `Target symbol "${symAction.symbolId}" not found`);
+          }
+          slot.symbol = chosen.conceptKey?.trim() || chosen.id;
+        }
+
+        kept.push(slot);
+      }
+      return kept;
+    };
+
+    const finalChronology = processSlots(nextChronology);
+    const finalPlanInfo = processSlots(nextPlanInfo);
+
+    for (const view of nextViews) {
+      if (removedSlotIds.size > 0) {
+        view.config.includedSlotIds = view.config.includedSlotIds.filter(
+          (id) => !removedSlotIds.has(id)
+        );
+        if (view.config.focusSlotId && removedSlotIds.has(view.config.focusSlotId)) {
+          view.config.focusSlotId = null;
+        }
+      }
+    }
+
+    return {
+      ...file,
+      $schema: file.$schema ?? TEMPLATE_SCHEMA_REF,
+      chronology: finalChronology,
+      planInfo: finalPlanInfo,
+      views: nextViews,
+    };
+  });
+
+  return runTx();
 }
 
 export function registerTemplateRoutes(
   app: FastifyInstance,
   dbCtx: DatabaseContext,
-  hub: DisplayHub
+  hub: DisplayHub,
+  templateFileStore: TemplateFileStore
 ): void {
-  app.get('/api/templates', async () => listTemplates(dbCtx.db));
+  app.get('/api/templates', async () => templateFileStore.listTemplates());
 
   app.post('/api/templates', async (req, reply) => {
     const parsed = CreateTemplateInputSchema.safeParse(req.body);
@@ -57,77 +229,227 @@ export function registerTemplateRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
-    const templateId = `tpl-${crypto.randomUUID().slice(0, 8)}`;
+    const templateId = templateFileStore.allocateTemplateId(parsed.data.name);
     const slotIdMap = new Map<string, string>();
 
-    const tx = dbCtx.sqlite.transaction(() => {
-      dbCtx.db
-        .insert(templatesTable)
-        .values({
-          id: templateId,
-          name: parsed.data.name,
-          description: parsed.data.description,
-          enableSpecialAppointments: parsed.data.enableSpecialAppointments,
-        })
-        .run();
-
-      for (const slot of parsed.data.slots) {
-        const newSlotId = `slot-${crypto.randomUUID().slice(0, 8)}`;
-        if (slot.id) {
-          slotIdMap.set(slot.id, newSlotId);
-        }
-        dbCtx.db
-          .insert(templateSlotsTable)
-          .values({
-            id: newSlotId,
-            templateId,
-            section: slot.section,
-            sortOrder: slot.sortOrder,
-            startTime: slot.startTime,
-            endTime: slot.endTime,
-            timeLabel: slot.timeLabel,
-            title: slot.title,
-            titleTranslationsJson: JSON.stringify(slot.titleTranslations ?? {}),
-            slotType: slot.slotType,
-            fillMode: slot.fillMode,
-            fixedSymbolId: slot.fixedSymbolId,
-            dutyId: slot.dutyId,
-            targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
-            subStepsJson: JSON.stringify(normalizeSubStepsForSave(slot.subSteps)),
-            wizardHint: slot.wizardHint?.trim() || null,
-          })
-          .run();
+    const runtimeSlots: TemplateSlot[] = parsed.data.slots.map((slot) => {
+      const newSlotId =
+        slot.id && !slot.id.startsWith('tmp-')
+          ? slot.id
+          : `slot-${crypto.randomUUID().slice(0, 8)}`;
+      if (slot.id) {
+        slotIdMap.set(slot.id, newSlotId);
       }
-
-      for (const view of parsed.data.views) {
-        const viewId = `view-${crypto.randomUUID().slice(0, 8)}`;
-        dbCtx.db
-          .insert(templateViewsTable)
-          .values({
-            id: viewId,
-            templateId,
-            name: view.name,
-            viewType: view.viewType,
-            targetClientId: view.targetClientId,
-            isDefault: view.isDefault,
-            configJson: JSON.stringify(remapViewConfigSlotIds(view.config, slotIdMap)),
-          })
-          .run();
-      }
+      return {
+        id: newSlotId,
+        templateId,
+        section: slot.section,
+        sortOrder: slot.sortOrder,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        timeLabel: slot.timeLabel,
+        title: slot.title,
+        titleTranslations: slot.titleTranslations ?? {},
+        slotType: slot.slotType,
+        fillMode: slot.fillMode,
+        allowAlternative: slot.slotType === 'activity' ? Boolean(slot.allowAlternative) : false,
+        fixedSymbolId: slot.fixedSymbolId,
+        dutyId: slot.dutyId,
+        wizardHint: slot.wizardHint?.trim() || null,
+      };
     });
 
-    tx();
+    const runtimeViews: TemplateView[] = parsed.data.views.map((view) => {
+      const viewId =
+        view.id && !view.id.startsWith('tmp-')
+          ? view.id
+          : `view-${crypto.randomUUID().slice(0, 8)}`;
+      return {
+        id: viewId,
+        templateId,
+        name: view.name,
+        viewType: view.viewType,
+        isDefault: view.isDefault,
+        config: remapViewConfigSlotIds(view.config, slotIdMap),
+      };
+    });
 
-    const template = listTemplates(dbCtx.db).find((t) => t.id === templateId)!;
-    const views = listViews(dbCtx.db).filter((v) => v.templateId === templateId);
-    return reply.code(201).send({ template, views });
+    const portableFile = serializeTemplateToPortableFile(
+      {
+        name: parsed.data.name,
+        description: parsed.data.description,
+        enableSpecialAppointments: parsed.data.enableSpecialAppointments,
+        slots: runtimeSlots,
+      },
+      runtimeViews,
+      dbCtx.db
+    );
+
+    templateFileStore.writeRawTemplateFile(templateId, portableFile);
+    const saved = templateFileStore.getTemplateWithViews(templateId)!;
+    return reply.code(201).send(saved);
+  });
+
+  app.post('/api/templates/import/preview', async (req, reply) => {
+    const inputParsed = ImportTemplatePreviewInputSchema.safeParse(req.body);
+    if (!inputParsed.success) {
+      return reply.code(400).send({ error: inputParsed.error.flatten() });
+    }
+
+    const fileParsed = PortableTemplateFileSchema.safeParse(inputParsed.data.fileContent);
+    if (!fileParsed.success) {
+      const errors = fileParsed.error.issues.map((issue) => {
+        const pathStr = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+        return `${pathStr}${issue.message}`;
+      });
+      return {
+        valid: false,
+        suggestedId: '',
+        name: '',
+        description: '',
+        slotCount: 0,
+        viewCount: 0,
+        missingDuties: [],
+        missingSymbols: [],
+        errors,
+      };
+    }
+
+    const file = fileParsed.data;
+    const suggestedId = inputParsed.data.suggestedId
+      ? (sanitizeTemplateId(inputParsed.data.suggestedId) ??
+        slugifyTemplateBase(inputParsed.data.suggestedId))
+      : templateFileStore.allocateTemplateId(file.name);
+
+    const { template, views } = resolvePortableTemplate(suggestedId, file, dbCtx.db);
+    return {
+      valid: true,
+      suggestedId,
+      name: file.name,
+      description: file.description ?? '',
+      slotCount: template.slots.length,
+      viewCount: views.length,
+      missingDuties: template.unresolvedIssues?.missingDuties ?? [],
+      missingSymbols: template.unresolvedIssues?.missingSymbols ?? [],
+      errors: [],
+    };
+  });
+
+  app.post('/api/templates/import', async (req, reply) => {
+    const inputParsed = ImportTemplateCommitInputSchema.safeParse(req.body);
+    if (!inputParsed.success) {
+      return reply.code(400).send({ error: inputParsed.error.flatten() });
+    }
+
+    const fileParsed = PortableTemplateFileSchema.safeParse(inputParsed.data.fileContent);
+    if (!fileParsed.success) {
+      return reply.code(400).send({ error: fileParsed.error.flatten() });
+    }
+
+    let targetId: string;
+    if (inputParsed.data.id) {
+      const sanitized = sanitizeTemplateId(inputParsed.data.id);
+      if (!sanitized) {
+        return reply
+          .code(400)
+          .send({ error: 'Invalid template id (expected lowercase [a-z0-9-])' });
+      }
+      if (templateFileStore.hasTemplate(sanitized) && !inputParsed.data.overwrite) {
+        return reply.code(409).send({
+          code: 'TEMPLATE_EXISTS',
+          error: 'Template ID already exists',
+          id: sanitized,
+        });
+      }
+      targetId = sanitized;
+    } else {
+      targetId = templateFileStore.allocateTemplateId(fileParsed.data.name);
+    }
+
+    let resolvedFile: PortableTemplateFile;
+    try {
+      resolvedFile = applyTemplateResolutions(
+        dbCtx,
+        fileParsed.data,
+        inputParsed.data.dutyResolutions,
+        inputParsed.data.symbolResolutions
+      );
+    } catch (err) {
+      if (err instanceof ResolutionError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      throw err;
+    }
+
+    templateFileStore.writeRawTemplateFile(targetId, resolvedFile);
+    hub.broadcastAllDisplays();
+    const saved = templateFileStore.getTemplateWithViews(targetId)!;
+    return reply.code(201).send(saved);
+  });
+
+  app.get<{ Params: { id: string } }>('/api/templates/:id/export', async (req, reply) => {
+    const safeId = sanitizeTemplateId(req.params.id);
+    if (!safeId) {
+      return reply.code(404).send({ error: 'Template not found' });
+    }
+    const existing = templateFileStore.getTemplateWithViews(safeId);
+    const rawFile = templateFileStore.getRawTemplateFile(safeId);
+    if (!existing || !rawFile) {
+      return reply.code(404).send({ error: 'Template not found' });
+    }
+
+    const portable = serializeTemplateToPortableFile(
+      existing.template,
+      existing.views,
+      dbCtx.db,
+      rawFile
+    );
+
+    return reply
+      .header('Content-Type', 'application/json; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="${safeId}.json"`)
+      .send(JSON.stringify(portable, null, 2) + '\n');
+  });
+
+  app.post<{ Params: { id: string } }>('/api/templates/:id/resolve', async (req, reply) => {
+    const safeId = sanitizeTemplateId(req.params.id);
+    const rawFile = safeId ? templateFileStore.getRawTemplateFile(safeId) : null;
+    if (!safeId || !rawFile) {
+      return reply.code(404).send({ error: 'Template not found' });
+    }
+
+    const parsed = ResolveTemplateIssuesInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.flatten() });
+    }
+
+    let updatedFile: PortableTemplateFile;
+    try {
+      updatedFile = applyTemplateResolutions(
+        dbCtx,
+        rawFile,
+        parsed.data.dutyResolutions,
+        parsed.data.symbolResolutions
+      );
+    } catch (err) {
+      if (err instanceof ResolutionError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      throw err;
+    }
+
+    templateFileStore.writeRawTemplateFile(safeId, updatedFile);
+    hub.broadcastAllDisplays();
+    return templateFileStore.getTemplateWithViews(safeId)!;
   });
 
   app.post<{ Params: { id: string } }>(
     '/api/templates/:id/duplicate',
     async (req, reply) => {
-      const source = listTemplates(dbCtx.db).find((t) => t.id === req.params.id);
-      if (!source) {
+      const safeId = sanitizeTemplateId(req.params.id);
+      const sourceRaw = safeId ? templateFileStore.getRawTemplateFile(safeId) : null;
+      const source = safeId ? templateFileStore.getTemplateWithViews(safeId) : null;
+      if (!safeId || !sourceRaw || !source) {
         return reply.code(404).send({ error: 'Template not found' });
       }
 
@@ -136,84 +458,42 @@ export function registerTemplateRoutes(
         return reply.code(400).send({ error: parsed.error.flatten() });
       }
 
-      const newTemplateId = `tpl-${crypto.randomUUID().slice(0, 8)}`;
-      const newName = parsed.data.name || `${source.name} (Kopie)`;
-      const sourceViews = listViews(dbCtx.db).filter((v) => v.templateId === source.id);
+      const newName = parsed.data.name || `${source.template.name} (Kopie)`;
+      const newTemplateId = templateFileStore.allocateTemplateId(newName);
       const slotIdMap = new Map<string, string>();
 
-      const tx = dbCtx.sqlite.transaction(() => {
-        dbCtx.db
-          .insert(templatesTable)
-          .values({
-            id: newTemplateId,
-            name: newName,
-            description: source.description,
-            enableSpecialAppointments: source.enableSpecialAppointments,
-          })
-          .run();
+      const remapSlot = (slot: PortableSlot): PortableSlot => {
+        const newSlotId = `slot-${crypto.randomUUID().slice(0, 8)}`;
+        slotIdMap.set(slot.id, newSlotId);
+        return { ...slot, id: newSlotId };
+      };
 
-        for (const slot of source.slots) {
-          const newSlotId = `slot-${crypto.randomUUID().slice(0, 8)}`;
-          slotIdMap.set(slot.id, newSlotId);
-          const clonedSubSteps = (slot.subSteps ?? []).map((st) => ({
-            ...st,
-            id: `sub-${crypto.randomUUID().slice(0, 8)}`,
-          }));
-          dbCtx.db
-            .insert(templateSlotsTable)
-            .values({
-              id: newSlotId,
-              templateId: newTemplateId,
-              section: slot.section,
-              sortOrder: slot.sortOrder,
-              startTime: slot.startTime,
-              endTime: slot.endTime,
-              timeLabel: slot.timeLabel,
-              title: slot.title,
-              titleTranslationsJson: JSON.stringify(slot.titleTranslations ?? {}),
-              slotType: slot.slotType,
-              fillMode: slot.fillMode,
-              fixedSymbolId: slot.fixedSymbolId,
-              dutyId: slot.dutyId,
-              targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
-              subStepsJson: JSON.stringify(clonedSubSteps),
-              wizardHint: slot.wizardHint ?? null,
-            })
-            .run();
-        }
+      const clonedChronology = sourceRaw.chronology.map(remapSlot);
+      const clonedPlanInfo = sourceRaw.planInfo.map(remapSlot);
+      const clonedViews = sourceRaw.views.map((view) => ({
+        ...view,
+        id: `view-${crypto.randomUUID().slice(0, 8)}`,
+        config: remapViewConfigSlotIds(view.config, slotIdMap),
+      }));
 
-        for (const view of sourceViews) {
-          const newViewId = `view-${crypto.randomUUID().slice(0, 8)}`;
-          dbCtx.db
-            .insert(templateViewsTable)
-            .values({
-              id: newViewId,
-              templateId: newTemplateId,
-              name: view.name,
-              viewType: view.viewType,
-              targetClientId: view.targetClientId,
-              isDefault: view.isDefault,
-              configJson: JSON.stringify(remapViewConfigSlotIds(view.config, slotIdMap)),
-            })
-            .run();
-        }
+      templateFileStore.writeRawTemplateFile(newTemplateId, {
+        ...sourceRaw,
+        $schema: TEMPLATE_SCHEMA_REF,
+        name: newName,
+        chronology: clonedChronology,
+        planInfo: clonedPlanInfo,
+        views: clonedViews,
       });
 
-      tx();
-
-      const template = listTemplates(dbCtx.db).find((t) => t.id === newTemplateId)!;
-      const views = listViews(dbCtx.db).filter((v) => v.templateId === newTemplateId);
-      return reply.code(201).send({ template, views });
+      const duplicated = templateFileStore.getTemplateWithViews(newTemplateId)!;
+      return reply.code(201).send(duplicated);
     }
   );
 
   app.put<{ Params: { id: string } }>('/api/templates/:id', async (req, reply) => {
-    const existing = dbCtx.db
-      .select()
-      .from(templatesTable)
-      .where(eq(templatesTable.id, req.params.id))
-      .get();
-    if (!existing) {
+    const templateId = sanitizeTemplateId(req.params.id);
+    const prevRaw = templateId ? templateFileStore.getRawTemplateFile(templateId) : null;
+    if (!templateId || !prevRaw) {
       return reply.code(404).send({ error: 'Template not found' });
     }
 
@@ -222,166 +502,93 @@ export function registerTemplateRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
-    const templateId = existing.id;
-    const existingSlots = dbCtx.db
-      .select()
-      .from(templateSlotsTable)
-      .where(eq(templateSlotsTable.templateId, templateId))
-      .all();
-    const existingSlotIds = new Set(existingSlots.map((s) => s.id));
+    const existingSlotIds = new Set([
+      ...prevRaw.chronology.map((s) => s.id),
+      ...prevRaw.planInfo.map((s) => s.id),
+    ]);
     const slotIdMap = new Map<string, string>();
-    const keptSlotIds = new Set<string>();
 
-    const tx = dbCtx.sqlite.transaction(() => {
-      dbCtx.db
-        .update(templatesTable)
-        .set({
-          name: parsed.data.name,
-          description: parsed.data.description,
-          enableSpecialAppointments: parsed.data.enableSpecialAppointments,
-        })
-        .where(eq(templatesTable.id, templateId))
-        .run();
-
-      for (const slot of parsed.data.slots) {
-        const isExisting = Boolean(slot.id && existingSlotIds.has(slot.id));
-        const finalSlotId = isExisting ? slot.id! : `slot-${crypto.randomUUID().slice(0, 8)}`;
-        if (slot.id) {
-          slotIdMap.set(slot.id, finalSlotId);
-        }
-        keptSlotIds.add(finalSlotId);
-
-        const rowValues = {
-          section: slot.section,
-          sortOrder: slot.sortOrder,
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          timeLabel: slot.timeLabel,
-          title: slot.title,
-          titleTranslationsJson: JSON.stringify(slot.titleTranslations ?? {}),
-          slotType: slot.slotType,
-          fillMode: slot.fillMode,
-          fixedSymbolId: slot.fixedSymbolId,
-          dutyId: slot.dutyId,
-          targetClientIdsJson: JSON.stringify(slot.targetClientIds ?? []),
-          subStepsJson: JSON.stringify(normalizeSubStepsForSave(slot.subSteps)),
-          wizardHint: slot.wizardHint?.trim() || null,
-        };
-
-        if (isExisting) {
-          dbCtx.db
-            .update(templateSlotsTable)
-            .set(rowValues)
-            .where(eq(templateSlotsTable.id, finalSlotId))
-            .run();
-        } else {
-          dbCtx.db
-            .insert(templateSlotsTable)
-            .values({
-              id: finalSlotId,
-              templateId,
-              ...rowValues,
-            })
-            .run();
-        }
+    const runtimeSlots: TemplateSlot[] = parsed.data.slots.map((slot) => {
+      const isExisting = Boolean(slot.id && existingSlotIds.has(slot.id));
+      const finalSlotId = isExisting
+        ? slot.id!
+        : slot.id && !slot.id.startsWith('tmp-')
+          ? slot.id
+          : `slot-${crypto.randomUUID().slice(0, 8)}`;
+      if (slot.id) {
+        slotIdMap.set(slot.id, finalSlotId);
       }
-
-      const removedSlotIds = existingSlots
-        .map((s) => s.id)
-        .filter((id) => !keptSlotIds.has(id));
-      if (removedSlotIds.length > 0) {
-        dbCtx.db
-          .delete(templateSlotsTable)
-          .where(
-            and(
-              eq(templateSlotsTable.templateId, templateId),
-              inArray(templateSlotsTable.id, removedSlotIds)
-            )
-          )
-          .run();
-      }
-
-      if (parsed.data.views !== undefined) {
-        const existingViews = dbCtx.db
-          .select()
-          .from(templateViewsTable)
-          .where(eq(templateViewsTable.templateId, templateId))
-          .all();
-        const existingViewIds = new Set(existingViews.map((v) => v.id));
-        const keptViewIds = new Set<string>();
-
-        for (const view of parsed.data.views) {
-          const isExistingView = Boolean(view.id && existingViewIds.has(view.id));
-          const finalViewId = isExistingView
-            ? view.id!
-            : `view-${crypto.randomUUID().slice(0, 8)}`;
-          keptViewIds.add(finalViewId);
-
-          const viewValues = {
-            name: view.name,
-            viewType: view.viewType,
-            targetClientId: view.targetClientId,
-            isDefault: view.isDefault,
-            configJson: JSON.stringify(remapViewConfigSlotIds(view.config, slotIdMap)),
-          };
-
-          if (isExistingView) {
-            dbCtx.db
-              .update(templateViewsTable)
-              .set(viewValues)
-              .where(eq(templateViewsTable.id, finalViewId))
-              .run();
-          } else {
-            dbCtx.db
-              .insert(templateViewsTable)
-              .values({
-                id: finalViewId,
-                templateId,
-                ...viewValues,
-              })
-              .run();
-          }
-        }
-
-        const removedViewIds = existingViews
-          .map((v) => v.id)
-          .filter((id) => !keptViewIds.has(id));
-        if (removedViewIds.length > 0) {
-          dbCtx.db
-            .delete(templateViewsTable)
-            .where(
-              and(
-                eq(templateViewsTable.templateId, templateId),
-                inArray(templateViewsTable.id, removedViewIds)
-              )
-            )
-            .run();
-        }
-      }
+      return {
+        id: finalSlotId,
+        templateId,
+        section: slot.section,
+        sortOrder: slot.sortOrder,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        timeLabel: slot.timeLabel,
+        title: slot.title,
+        titleTranslations: slot.titleTranslations ?? {},
+        slotType: slot.slotType,
+        fillMode: slot.fillMode,
+        allowAlternative: slot.slotType === 'activity' ? Boolean(slot.allowAlternative) : false,
+        fixedSymbolId: slot.fixedSymbolId,
+        dutyId: slot.dutyId,
+        wizardHint: slot.wizardHint?.trim() || null,
+      };
     });
 
-    tx();
-    hub.broadcastAllDisplays();
+    let runtimeViews: TemplateView[];
+    if (parsed.data.views !== undefined) {
+      const existingViewIds = new Set(prevRaw.views.map((v) => v.id));
+      runtimeViews = parsed.data.views.map((view) => {
+        const isExistingView = Boolean(view.id && existingViewIds.has(view.id));
+        const finalViewId = isExistingView
+          ? view.id!
+          : view.id && !view.id.startsWith('tmp-')
+            ? view.id
+            : `view-${crypto.randomUUID().slice(0, 8)}`;
+        return {
+          id: finalViewId,
+          templateId,
+          name: view.name,
+          viewType: view.viewType,
+          isDefault: view.isDefault,
+          config: remapViewConfigSlotIds(view.config, slotIdMap),
+        };
+      });
+    } else {
+      runtimeViews = templateFileStore.getViewsForTemplate(templateId).map((view) => ({
+        ...view,
+        config: remapViewConfigSlotIds(view.config, slotIdMap),
+      }));
+    }
 
-    const template = listTemplates(dbCtx.db).find((t) => t.id === templateId)!;
-    const views = listViews(dbCtx.db).filter((v) => v.templateId === templateId);
-    return { template, views };
+    const portableFile = serializeTemplateToPortableFile(
+      {
+        name: parsed.data.name,
+        description: parsed.data.description,
+        enableSpecialAppointments: parsed.data.enableSpecialAppointments,
+        slots: runtimeSlots,
+      },
+      runtimeViews,
+      dbCtx.db,
+      prevRaw
+    );
+
+    templateFileStore.writeRawTemplateFile(templateId, portableFile);
+    hub.broadcastAllDisplays();
+    return templateFileStore.getTemplateWithViews(templateId)!;
   });
 
   app.delete<{ Params: { id: string }; Querystring: { force?: string } }>(
     '/api/templates/:id',
     async (req, reply) => {
-      const existing = dbCtx.db
-        .select()
-        .from(templatesTable)
-        .where(eq(templatesTable.id, req.params.id))
-        .get();
-      if (!existing) {
+      const templateId = sanitizeTemplateId(req.params.id);
+      if (!templateId || !templateFileStore.hasTemplate(templateId)) {
         return reply.code(404).send({ error: 'Template not found' });
       }
 
-      const allTemplates = dbCtx.db.select().from(templatesTable).all();
-      if (allTemplates.length <= 1) {
+      if (templateFileStore.listTemplateIds().length <= 1) {
         return reply.code(400).send({
           code: 'LAST_TEMPLATE',
           error: 'At least one template must remain',
@@ -394,7 +601,7 @@ export function registerTemplateRoutes(
         .from(dailyPlansTable)
         .where(
           and(
-            eq(dailyPlansTable.templateId, existing.id),
+            eq(dailyPlansTable.templateId, templateId),
             gte(dailyPlansTable.date, todayDate)
           )
         )
@@ -424,10 +631,14 @@ export function registerTemplateRoutes(
             .where(inArray(dutyAssignmentsTable.date, affectedDates))
             .run();
         }
-        dbCtx.db.delete(templatesTable).where(eq(templatesTable.id, existing.id)).run();
+        dbCtx.db
+          .delete(displayViewAssignmentsTable)
+          .where(eq(displayViewAssignmentsTable.templateId, templateId))
+          .run();
       });
 
       tx();
+      templateFileStore.deleteTemplateFile(templateId);
       hub.broadcastAllDisplays();
       return reply.code(204).send();
     }

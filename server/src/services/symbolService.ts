@@ -1,11 +1,9 @@
 import {
   LibraryZipManifestSchema,
   type AssociationCard,
-  type DailySubStepItem,
   type LibraryZipManifest,
   type SymbolItem,
   type SymbolReference,
-  type TemplateSlotSubStep,
 } from '@plan-e/shared';
 import { and, eq, gte } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -22,10 +20,10 @@ import {
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageStatsTable,
-  templateSlotsTable,
 } from '../db/schema.js';
 import { unlinkUploadIfOwned, validateImageExtension } from '../lib/multipart.js';
 import { listAllSymbols, listLibraries, safeJsonParse } from './repository.js';
+import type { TemplateFileStore } from './templateFileStore.js';
 
 export const CUSTOM_DEFAULT_LIBRARY_ID = 'lib-custom-default';
 
@@ -59,16 +57,17 @@ export function ensureCustomDefaultLibrary(dbCtx: DatabaseContext): string {
 
 export function findSymbolReferences(
   dbCtx: DatabaseContext,
+  templateFileStore: TemplateFileStore,
   symbolId: string,
   todayDate: string
 ): SymbolReference[] {
   const refs: SymbolReference[] = [];
 
-  const allSlots = dbCtx.db.select().from(templateSlotsTable).all();
-  for (const s of allSlots) {
-    const subSteps = safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []);
-    if (s.fixedSymbolId === symbolId || subSteps.some((step) => step.symbolId === symbolId)) {
-      refs.push({ kind: 'template_slot', label: s.title });
+  for (const tpl of templateFileStore.listTemplates()) {
+    for (const slot of tpl.slots) {
+      if (slot.fixedSymbolId === symbolId) {
+        refs.push({ kind: 'template_slot', label: slot.title });
+      }
     }
   }
 
@@ -105,15 +104,8 @@ export function findSymbolReferences(
       plan.specialAppointmentsJson,
       []
     );
-    const subStepOverrides = safeJsonParse<Record<string, DailySubStepItem[]>>(
-      plan.slotSubStepOverridesJson,
-      {}
-    );
     const cards = [...Object.values(slotEntries).flat(), ...specialAppts];
-    const usedInSubSteps = Object.values(subStepOverrides)
-      .flat()
-      .some((step) => step.symbolId === symbolId);
-    if (cards.some((c) => c.symbols.some((s) => s.symbolId === symbolId)) || usedInSubSteps) {
+    if (cards.some((c) => c.symbols.some((s) => s.symbolId === symbolId))) {
       refs.push({ kind: 'daily_plan', label: plan.date });
     }
   }

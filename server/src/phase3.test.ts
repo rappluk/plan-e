@@ -40,14 +40,24 @@ describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Dut
 
     const tpl = boot.templates.find((t: { id: string }) => t.id === DEFAULT_TEMPLATE_ID);
     expect(tpl.enableSpecialAppointments).toBe(true);
-    const byId = new Map<string, { slotType: string; dutyId: string | null }>(
-      tpl.slots.map((s: { id: string; slotType: string; dutyId: string | null }) => [s.id, s])
+    const byId = new Map<
+      string,
+      { slotType: string; dutyId: string | null; allowAlternative: boolean }
+    >(
+      tpl.slots.map(
+        (s: { id: string; slotType: string; dutyId: string | null; allowAlternative: boolean }) => [
+          s.id,
+          s,
+        ]
+      )
     );
-    expect(byId.get('slot-forenoon')?.slotType).toBe('activity_group');
-    expect(byId.get('slot-afternoon')?.slotType).toBe('activity_group_alt');
+    expect(byId.get('slot-forenoon')?.slotType).toBe('activity');
+    expect(byId.get('slot-forenoon')?.allowAlternative).toBe(false);
+    expect(byId.get('slot-afternoon')?.slotType).toBe('activity');
+    expect(byId.get('slot-afternoon')?.allowAlternative).toBe(true);
     expect(byId.get('slot-duty-kitchen')?.slotType).toBe('duty');
     expect(byId.get('slot-duty-kitchen')?.dutyId).toBe(DEFAULT_DUTY_ID);
-    expect(byId.get('slot-day-info')?.slotType).toBe('simple_symbol');
+    expect(byId.get('slot-day-info')?.slotType).toBe('info');
 
     // Deleting referenced default duty returns 409 DUTY_IN_USE
     const delDefault = await app.inject({
@@ -250,7 +260,7 @@ describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Dut
     expect(duties[0].excludedClientIds).toEqual([]);
   });
 
-  it('projects activity_group_alt, partial/full/between-slot appointments, duties, and simple_symbol slots', async () => {
+  it('projects activity with allowAlternative, partial/full/between-slot appointments, duties, and info slots', async () => {
     const { app } = await createTestApp();
 
     const makePerson = async (name: string, role: 'client' | 'staff') =>

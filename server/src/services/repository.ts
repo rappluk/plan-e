@@ -2,7 +2,6 @@ import {
   getDefaultViewConfig,
   type AssociationCard,
   type DailyPlan,
-  type DailySubStepItem,
   type Display,
   type DisplayViewAssignment,
   type IsoWeekday,
@@ -10,16 +9,13 @@ import {
   type PersonPresenceMode,
   type PlannedAbsence,
   type RecurringAppointment,
+  type SlotSection,
   type SymbolItem,
   type SymbolLibrary,
   type SymbolUsageStat,
-  type Template,
-  type TemplateSlot,
-  type TemplateSlotSubStep,
-  type TemplateView,
   type ViewType,
 } from '@plan-e/shared';
-import { asc, desc, eq, isNotNull, and, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -30,9 +26,6 @@ import {
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageStatsTable,
-  templateSlotsTable,
-  templatesTable,
-  templateViewsTable,
 } from '../db/schema.js';
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
 
@@ -246,83 +239,6 @@ export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
   };
 }
 
-export function listTemplates(db: AppDb): Template[] {
-  const tpls = db.select().from(templatesTable).all();
-  const allSlots = db
-    .select()
-    .from(templateSlotsTable)
-    .orderBy(asc(templateSlotsTable.sortOrder))
-    .all();
-
-  return tpls.map((t) => ({
-    id: t.id,
-    name: t.name,
-    description: t.description,
-    enableSpecialAppointments: t.enableSpecialAppointments,
-    slots: allSlots
-      .filter((s) => s.templateId === t.id)
-      .map(mapSlotRow),
-  }));
-}
-
-export function mapSlotRow(s: typeof templateSlotsTable.$inferSelect): TemplateSlot {
-  const subSteps = safeJsonParse<TemplateSlotSubStep[]>(s.subStepsJson, []).map((step) => ({
-    ...step,
-    labelTranslations: step.labelTranslations ?? {},
-    targetClientIds: step.targetClientIds ?? [],
-  }));
-  return {
-    id: s.id,
-    templateId: s.templateId,
-    section: s.section as TemplateSlot['section'],
-    sortOrder: s.sortOrder,
-    startTime: s.startTime,
-    endTime: s.endTime,
-    timeLabel: s.timeLabel,
-    title: s.title,
-    titleTranslations: safeJsonParse<Record<string, string>>(s.titleTranslationsJson, {}),
-    slotType: s.slotType as TemplateSlot['slotType'],
-    fillMode: s.fillMode as TemplateSlot['fillMode'],
-    fixedSymbolId: s.fixedSymbolId,
-    dutyId: s.dutyId,
-    targetClientIds: safeJsonParse<string[]>(s.targetClientIdsJson, []),
-    subSteps,
-    wizardHint: s.wizardHint ?? null,
-  };
-}
-
-export function listViews(db: AppDb): TemplateView[] {
-  return db
-    .select()
-    .from(templateViewsTable)
-    .all()
-    .map(mapViewRow);
-}
-
-export function mapViewRow(v: typeof templateViewsTable.$inferSelect): TemplateView {
-  const viewType = v.viewType as ViewType;
-  const defaults = getDefaultViewConfig(viewType);
-  const parsedCfg = safeJsonParse<Partial<TemplateView['config']>>(v.configJson, {});
-  return {
-    id: v.id,
-    templateId: v.templateId,
-    name: v.name,
-    viewType,
-    targetClientId: v.targetClientId,
-    isDefault: v.isDefault,
-    config: {
-      includedSections: parsedCfg.includedSections ?? defaults.includedSections,
-      includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
-      focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
-      showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
-      colorMode: parsedCfg.colorMode ?? defaults.colorMode,
-      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
-      showSubSteps: parsedCfg.showSubSteps ?? defaults.showSubSteps,
-      layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
-    },
-  };
-}
-
 export function mapDisplayRow(
   d: typeof displaysTable.$inferSelect,
   getOnlineCount?: (id: string) => number
@@ -330,23 +246,26 @@ export function mapDisplayRow(
   const viewType = (d.viewType || 'group_overview') as ViewType;
   const defaults = getDefaultViewConfig(viewType);
   const parsedCfg = safeJsonParse<Partial<Display['viewConfig']>>(d.viewConfigJson, {});
+  const rawSections = parsedCfg.includedSections ?? defaults.includedSections;
+  const includedSections = rawSections.filter(
+    (s): s is SlotSection => s === 'chronology' || s === 'plan_info'
+  );
   return {
     id: d.id,
     name: d.name,
     language: d.language || 'de',
     viewType,
     viewConfig: {
-      includedSections: parsedCfg.includedSections ?? defaults.includedSections,
+      includedSections:
+        includedSections.length > 0 ? includedSections : defaults.includedSections,
       includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
       focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
       showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
       colorMode: parsedCfg.colorMode ?? defaults.colorMode,
       chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
-      showSubSteps: parsedCfg.showSubSteps ?? defaults.showSubSteps,
       layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
     },
     targetClientId: d.targetClientId ?? null,
-    showSubStepsOverride: d.showSubStepsOverride ?? null,
     activeOverrideViewId: d.activeOverrideViewId,
     onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
   };
@@ -371,7 +290,6 @@ export function listDisplayAssignments(db: AppDb): DisplayViewAssignment[] {
       templateId: a.templateId,
       viewId: a.viewId,
       targetClientId: a.targetClientId ?? null,
-      showSubStepsOverride: a.showSubStepsOverride ?? null,
     }));
 }
 
@@ -391,10 +309,6 @@ export function getDailyPlan(db: AppDb, date: string): DailyPlan | null {
     presentStaffIds: safeJsonParse<string[]>(row.presentStaffIdsJson, []),
     slotEntries: safeJsonParse<Record<string, AssociationCard[]>>(row.slotEntriesJson, {}),
     specialAppointments: safeJsonParse<AssociationCard[]>(row.specialAppointmentsJson, []),
-    slotSubStepOverrides: safeJsonParse<Record<string, DailySubStepItem[]>>(
-      row.slotSubStepOverridesJson,
-      {}
-    ),
     updatedAt: row.updatedAt,
   };
 }

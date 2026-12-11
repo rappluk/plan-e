@@ -13,9 +13,9 @@ import {
   dutiesTable,
   dutyAssignmentsTable,
   peopleTable,
-  templateSlotsTable,
 } from '../db/schema.js';
 import { safeJsonParse } from './repository.js';
+import type { TemplateFileStore } from './templateFileStore.js';
 
 export function mapDutyRow(row: typeof dutiesTable.$inferSelect): Duty {
   return {
@@ -48,15 +48,18 @@ export function getDutyById(db: AppDb, dutyId: string): Duty | null {
 }
 
 export function findDutySlotReferences(
-  db: AppDb,
+  templateFileStore: TemplateFileStore,
   dutyId: string
 ): Array<{ kind: 'template_slot'; label: string }> {
-  return db
-    .select()
-    .from(templateSlotsTable)
-    .where(eq(templateSlotsTable.dutyId, dutyId))
-    .all()
-    .map((s) => ({ kind: 'template_slot' as const, label: s.title }));
+  const refs: Array<{ kind: 'template_slot'; label: string }> = [];
+  for (const tpl of templateFileStore.listTemplates()) {
+    for (const slot of tpl.slots) {
+      if (slot.dutyId === dutyId) {
+        refs.push({ kind: 'template_slot', label: slot.title });
+      }
+    }
+  }
+  return refs;
 }
 
 export function getDutyHistory(
@@ -202,18 +205,17 @@ export function computeAutoAssignment(
  */
 export function syncDutyAssignmentsForPlan(
   db: AppDb,
+  templateFileStore: TemplateFileStore,
   date: string,
   templateId: string,
   slotEntries: Record<string, AssociationCard[]>
 ): void {
   db.delete(dutyAssignmentsTable).where(eq(dutyAssignmentsTable.date, date)).run();
 
-  const dutySlots = db
-    .select()
-    .from(templateSlotsTable)
-    .where(eq(templateSlotsTable.templateId, templateId))
-    .all()
-    .filter((s) => s.slotType === 'duty' && Boolean(s.dutyId));
+  const template = templateFileStore.getTemplate(templateId);
+  const dutySlots = (template?.slots ?? []).filter(
+    (s) => s.slotType === 'duty' && Boolean(s.dutyId)
+  );
 
   if (dutySlots.length === 0) return;
 

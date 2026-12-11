@@ -15,8 +15,6 @@ import {
   displaysTable,
   displayViewAssignmentsTable,
   peopleTable,
-  templatesTable,
-  templateViewsTable,
 } from '../db/schema.js';
 import { buildDisplayPayloadForPlan } from '../services/projectionService.js';
 import {
@@ -24,12 +22,14 @@ import {
   listDisplays,
   mapDisplayRow,
 } from '../services/repository.js';
+import type { TemplateFileStore } from '../services/templateFileStore.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 export function registerDisplayRoutes(
   app: FastifyInstance,
   dbCtx: DatabaseContext,
-  hub: DisplayHub
+  hub: DisplayHub,
+  templateFileStore: TemplateFileStore
 ): void {
   app.get('/api/displays', async () =>
     listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id))
@@ -126,7 +126,6 @@ export function registerDisplayRoutes(
         viewType: parsed.data.viewType,
         viewConfigJson: JSON.stringify(viewConfig),
         targetClientId: parsed.data.targetClientId,
-        showSubStepsOverride: parsed.data.showSubStepsOverride,
         activeOverrideViewId: null,
       })
       .run();
@@ -186,10 +185,6 @@ export function registerDisplayRoutes(
         parsed.data.targetClientId !== undefined
           ? parsed.data.targetClientId
           : currentDisplay.targetClientId;
-      const nextShowSubStepsOverride =
-        parsed.data.showSubStepsOverride !== undefined
-          ? parsed.data.showSubStepsOverride
-          : currentDisplay.showSubStepsOverride;
 
       dbCtx.db
         .update(displaysTable)
@@ -199,33 +194,22 @@ export function registerDisplayRoutes(
           viewType: nextViewType,
           viewConfigJson: JSON.stringify(nextViewConfig),
           targetClientId: nextTargetClientId,
-          showSubStepsOverride: nextShowSubStepsOverride,
           activeOverrideViewId: null,
         })
         .where(eq(displaysTable.id, existingRow.id))
         .run();
 
       // Changing base viewType or viewConfig clears old per-template overrides so Model A takes effect immediately;
-      // otherwise keep optional per-template assignments aligned on client & subStep settings.
+      // otherwise keep optional per-template assignments aligned on targetClientId.
       if (parsed.data.viewType !== undefined || parsed.data.viewConfig !== undefined) {
         dbCtx.db
           .delete(displayViewAssignmentsTable)
           .where(eq(displayViewAssignmentsTable.displayId, existingRow.id))
           .run();
-      } else if (
-        parsed.data.targetClientId !== undefined ||
-        parsed.data.showSubStepsOverride !== undefined
-      ) {
-        const assignUpdates: Partial<typeof displayViewAssignmentsTable.$inferInsert> = {};
-        if (parsed.data.targetClientId !== undefined) {
-          assignUpdates.targetClientId = parsed.data.targetClientId;
-        }
-        if (parsed.data.showSubStepsOverride !== undefined) {
-          assignUpdates.showSubStepsOverride = parsed.data.showSubStepsOverride;
-        }
+      } else if (parsed.data.targetClientId !== undefined) {
         dbCtx.db
           .update(displayViewAssignmentsTable)
-          .set(assignUpdates)
+          .set({ targetClientId: parsed.data.targetClientId })
           .where(eq(displayViewAssignmentsTable.displayId, existingRow.id))
           .run();
       }
@@ -275,12 +259,8 @@ export function registerDisplayRoutes(
       }
 
       const templateId = parsed.data.templateId ?? DEFAULT_TEMPLATE_ID;
-      const template = dbCtx.db
-        .select()
-        .from(templatesTable)
-        .where(eq(templatesTable.id, templateId))
-        .get();
-      if (!template) {
+      const templateWithViews = templateFileStore.getTemplateWithViews(templateId);
+      if (!templateWithViews) {
         return reply.code(404).send({ error: 'Template not found' });
       }
 
@@ -295,11 +275,7 @@ export function registerDisplayRoutes(
         )
         .get();
 
-      const views = dbCtx.db
-        .select()
-        .from(templateViewsTable)
-        .where(eq(templateViewsTable.templateId, templateId))
-        .all();
+      const views = templateWithViews.views;
 
       const nextViewId =
         parsed.data.viewId ??
@@ -327,18 +303,12 @@ export function registerDisplayRoutes(
         }
       }
 
-      const nextShowSubStepsOverride =
-        parsed.data.showSubStepsOverride !== undefined
-          ? parsed.data.showSubStepsOverride
-          : (existing?.showSubStepsOverride ?? null);
-
       if (existing) {
         dbCtx.db
           .update(displayViewAssignmentsTable)
           .set({
             viewId: nextViewId,
             targetClientId: nextTargetClientId,
-            showSubStepsOverride: nextShowSubStepsOverride,
           })
           .where(eq(displayViewAssignmentsTable.id, existing.id))
           .run();
@@ -351,23 +321,14 @@ export function registerDisplayRoutes(
             templateId,
             viewId: nextViewId,
             targetClientId: nextTargetClientId,
-            showSubStepsOverride: nextShowSubStepsOverride,
           })
           .run();
       }
 
-      // Sync targetClientId & showSubStepsOverride onto Display for Model A consistency
-      const displayUpdates: Partial<typeof displaysTable.$inferInsert> = {};
       if (parsed.data.targetClientId !== undefined) {
-        displayUpdates.targetClientId = nextTargetClientId;
-      }
-      if (parsed.data.showSubStepsOverride !== undefined) {
-        displayUpdates.showSubStepsOverride = nextShowSubStepsOverride;
-      }
-      if (Object.keys(displayUpdates).length > 0) {
         dbCtx.db
           .update(displaysTable)
-          .set(displayUpdates)
+          .set({ targetClientId: nextTargetClientId })
           .where(eq(displaysTable.id, display.id))
           .run();
       }
@@ -432,12 +393,18 @@ export function registerDisplayRoutes(
         presentStaffIds: plan.presentStaffIds,
         slotEntries: plan.slotEntries,
         specialAppointments: plan.specialAppointments ?? [],
-        slotSubStepOverrides: plan.slotSubStepOverrides ?? {},
         updatedAt: new Date().toISOString(),
       };
 
       const display = mapDisplayRow(displayRow);
-      return buildDisplayPayloadForPlan(dbCtx.db, display, draftPlan, date, new Date());
+      return buildDisplayPayloadForPlan(
+        dbCtx.db,
+        templateFileStore,
+        display,
+        draftPlan,
+        date,
+        new Date()
+      );
     }
   );
 }

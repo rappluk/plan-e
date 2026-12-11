@@ -1,9 +1,7 @@
 import {
   classifyAppointmentOverlap,
   hasClientEndedDayBeforeSlot,
-  mergeSingleClientSubChronology,
   normalizeLanguageCode,
-  resolveLocalizedSymbolLabel,
   resolveLocalizedText,
   type AssociationCard,
   type DailyPlan,
@@ -15,7 +13,6 @@ import {
   type PersonRole,
   type ProjectedCard,
   type ProjectedSlot,
-  type ProjectedSubStep,
   type ProjectedSymbol,
   type ResolvedPerson,
   type SymbolItem,
@@ -29,7 +26,6 @@ import {
   displaysTable,
   displayViewAssignmentsTable,
   symbolsTable,
-  templateViewsTable,
 } from '../db/schema.js';
 import { listDuties } from './dutyService.js';
 import {
@@ -37,12 +33,11 @@ import {
   getLocalTodayDate,
   listLibraries,
   listPeople,
-  listTemplates,
   mapDisplayRow,
   mapSymbolRow,
-  mapViewRow,
   safeJsonParse,
 } from './repository.js';
+import type { TemplateFileStore } from './templateFileStore.js';
 
 export { classifyAppointmentOverlap };
 
@@ -58,11 +53,16 @@ const UNKNOWN_PERSON_BY_LANG: Record<string, string> = {
 
 function resolveUnknownPersonLabel(lang: string): string {
   const norm = normalizeLanguageCode(lang);
-  return UNKNOWN_PERSON_BY_LANG[norm] ?? UNKNOWN_PERSON_BY_LANG[norm.split('-')[0]] ?? UNKNOWN_PERSON_BY_LANG.de;
+  return (
+    UNKNOWN_PERSON_BY_LANG[norm] ??
+    UNKNOWN_PERSON_BY_LANG[norm.split('-')[0]] ??
+    UNKNOWN_PERSON_BY_LANG.de
+  );
 }
 
 export function buildDisplayPayload(
   db: AppDb,
+  templateFileStore: TemplateFileStore,
   displayId: string,
   date = getLocalTodayDate(),
   now = new Date()
@@ -114,11 +114,12 @@ export function buildDisplayPayload(
     };
   }
 
-  return buildDisplayPayloadForPlan(db, display, plan, date, now);
+  return buildDisplayPayloadForPlan(db, templateFileStore, display, plan, date, now);
 }
 
 export function buildDisplayPayloadForPlan(
   db: AppDb,
+  templateFileStore: TemplateFileStore,
   display: Display,
   plan: DailyPlan,
   date = plan.date,
@@ -128,9 +129,8 @@ export function buildDisplayPayloadForPlan(
   const lang = normalizeLanguageCode(display.language);
   const unknownPersonLabel = resolveUnknownPersonLabel(lang);
 
-  const templates = listTemplates(db);
-  const template = templates.find((t) => t.id === plan.templateId);
-  if (!template) {
+  const templateWithViews = templateFileStore.getTemplateWithViews(plan.templateId);
+  if (!templateWithViews) {
     return {
       mode: 'unplanned',
       display,
@@ -139,14 +139,9 @@ export function buildDisplayPayloadForPlan(
     };
   }
 
-  // 3. Resolve assigned TemplateView (optional per-template special view) or Model A Display base view
-  const templateViews = db
-    .select()
-    .from(templateViewsTable)
-    .where(eq(templateViewsTable.templateId, template.id))
-    .all()
-    .map(mapViewRow);
+  const { template, views: templateViews } = templateWithViews;
 
+  // 3. Resolve assigned TemplateView (optional per-template special view) or Model A Display base view
   let selectedView: TemplateView | undefined = display.activeOverrideViewId
     ? templateViews.find((v) => v.id === display.activeOverrideViewId)
     : undefined;
@@ -173,19 +168,14 @@ export function buildDisplayPayloadForPlan(
       templateId: template.id,
       name: display.name,
       viewType: display.viewType,
-      targetClientId: display.targetClientId,
       isDefault: false,
       config: display.viewConfig,
     };
   }
 
   const effectiveTargetClientId = usingTemplateAssignmentView
-    ? (assignment?.targetClientId ?? display.targetClientId ?? selectedView.targetClientId ?? null)
+    ? (assignment?.targetClientId ?? display.targetClientId ?? null)
     : (display.targetClientId ?? null);
-
-  const effectiveShowSubSteps = usingTemplateAssignmentView
-    ? (assignment?.showSubStepsOverride ?? display.showSubStepsOverride ?? selectedView.config.showSubSteps)
-    : (display.showSubStepsOverride ?? selectedView.config.showSubSteps);
 
   // 4. Build lookup maps (DSGVO Unknown Person, Duties, & conceptKey priority swap)
   const peopleById = new Map(
@@ -260,6 +250,14 @@ export function buildDisplayPayloadForPlan(
       })
       .filter((x): x is ProjectedSymbol => x !== null);
 
+  const filterCardSymbolsForSlot = (
+    slot: TemplateSlot,
+    refs: AssociationCard['symbols']
+  ): AssociationCard['symbols'] =>
+    slot.slotType === 'activity' && !slot.allowAlternative
+      ? refs.filter((s) => s.role !== 'alternative')
+      : refs;
+
   const localizeSlot = (slot: TemplateSlot, duty?: Duty): TemplateSlot => ({
     ...slot,
     title: duty
@@ -273,43 +271,47 @@ export function buildDisplayPayloadForPlan(
 
   const projectCard = (
     card: AssociationCard,
-    slotStart?: string | null,
-    slotEnd?: string | null,
+    slot?: TemplateSlot,
     embeddedPairs?: Set<string>
-  ): ProjectedCard => ({
-    id: card.id,
-    symbols: resolveSymbols(card.symbols),
-    staff: card.staffIds.map((id) => resolvePerson(id, 'staff')),
-    clients: card.clientIds.map((clientId) => {
-      const embeddedAppointments: EmbeddedAppointment[] = sortedSpecialAppointments
-        .filter(
-          (appt) =>
-            appt.clientIds.includes(clientId) &&
-            classifyAppointmentOverlap(slotStart, slotEnd, appt.startTime, appt.endTime) ===
-              'partial'
-        )
-        .map((appt) => {
-          embeddedPairs?.add(`${appt.id}:${clientId}`);
-          return {
-            id: appt.id,
-            startTime: appt.startTime,
-            endTime: appt.endTime,
-            label: appt.label,
-            endsDay: appt.endsDay,
-            symbols: resolveSymbols(appt.symbols),
-          };
-        });
+  ): ProjectedCard => {
+    const refs = slot ? filterCardSymbolsForSlot(slot, card.symbols) : card.symbols;
+    const slotStart = slot?.startTime;
+    const slotEnd = slot?.endTime;
+    return {
+      id: card.id,
+      symbols: resolveSymbols(refs),
+      staff: card.staffIds.map((id) => resolvePerson(id, 'staff')),
+      clients: card.clientIds.map((clientId) => {
+        const embeddedAppointments: EmbeddedAppointment[] = sortedSpecialAppointments
+          .filter(
+            (appt) =>
+              appt.clientIds.includes(clientId) &&
+              classifyAppointmentOverlap(slotStart, slotEnd, appt.startTime, appt.endTime) ===
+                'partial'
+          )
+          .map((appt) => {
+            embeddedPairs?.add(`${appt.id}:${clientId}`);
+            return {
+              id: appt.id,
+              startTime: appt.startTime,
+              endTime: appt.endTime,
+              label: appt.label,
+              endsDay: appt.endsDay,
+              symbols: resolveSymbols(appt.symbols),
+            };
+          });
 
-      return {
-        person: resolvePerson(clientId, 'client'),
-        embeddedAppointments,
-      };
-    }),
-    startTime: card.startTime,
-    endTime: card.endTime,
-    label: card.label,
-    endsDay: card.endsDay,
-  });
+        return {
+          person: resolvePerson(clientId, 'client'),
+          embeddedAppointments,
+        };
+      }),
+      startTime: card.startTime,
+      endTime: card.endTime,
+      label: card.label,
+      endsDay: card.endsDay,
+    };
+  };
 
   const buildOverlappingAppointmentCards = (
     slotId: string,
@@ -368,59 +370,15 @@ export function buildDisplayPayloadForPlan(
     return extras;
   };
 
-  const resolveSlotSubSteps = (
-    slot: TemplateSlot,
-    targetClientId: string | null
-  ): ProjectedSubStep[] => {
-    if (!effectiveShowSubSteps) return [];
-    const overrides = plan.slotSubStepOverrides;
-    const hasOverride =
-      Boolean(overrides) && Object.prototype.hasOwnProperty.call(overrides, slot.id);
-    const rawSteps = hasOverride
-      ? (overrides![slot.id] ?? []).filter((s) => s.enabled !== false)
-      : (slot.subSteps ?? []);
-
-    const steps: ProjectedSubStep[] = [];
-    for (const step of rawSteps) {
-      const targets = step.targetClientIds ?? [];
-      if (targets.length > 0 && (!targetClientId || !targets.includes(targetClientId))) {
-        continue;
-      }
-      const rawSym = symbolsById.get(step.symbolId);
-      const sym = resolveSymbolById(step.symbolId);
-      if (!sym) continue;
-
-      const trimmedLabel = step.label?.trim();
-      const explicitTranslation =
-        lang !== 'de' && step.labelTranslations
-          ? resolveLocalizedText('', step.labelTranslations, lang)
-          : '';
-      let resolvedLabel: string;
-      if (explicitTranslation) {
-        resolvedLabel = explicitTranslation;
-      } else if (!trimmedLabel || (rawSym && trimmedLabel === rawSym.label)) {
-        resolvedLabel = resolveLocalizedSymbolLabel(sym, lang);
-      } else {
-        resolvedLabel = trimmedLabel;
-      }
-
-      steps.push({
-        id: step.id,
-        symbol: sym,
-        label: resolvedLabel,
-        ...(step.durationLabel?.trim() ? { durationLabel: step.durationLabel.trim() } : {}),
-        ...(step.attachDailyFood ? { attachDailyFood: true } : {}),
-      });
-    }
-    return steps;
-  };
-
   const includedSlotIds = selectedView.config.includedSlotIds ?? [];
   const focusSlotId = selectedView.config.focusSlotId ?? null;
 
   const isSlotIncludedByView = (slot: TemplateSlot): boolean => {
     if (selectedView!.viewType === 'current_item_focus' && focusSlotId) {
-      return slot.id === focusSlotId || selectedView!.config.includedSections.includes(slot.section);
+      return (
+        slot.id === focusSlotId ||
+        selectedView!.config.includedSections.includes(slot.section)
+      );
     }
     if (includedSlotIds.length > 0) {
       return includedSlotIds.includes(slot.id);
@@ -453,7 +411,6 @@ export function buildDisplayPayloadForPlan(
         targetClient: null,
         targetClientMissing: true,
         targetClientAbsent: false,
-        effectiveShowSubSteps,
         updatedAt: plan.updatedAt,
         serverTimeIso,
       };
@@ -473,7 +430,6 @@ export function buildDisplayPayloadForPlan(
         targetClient: targetPerson,
         targetClientMissing: false,
         targetClientAbsent: true,
-        effectiveShowSubSteps,
         updatedAt: plan.updatedAt,
         serverTimeIso,
       };
@@ -485,34 +441,32 @@ export function buildDisplayPayloadForPlan(
 
     const projectCardWithoutTargetClient = (
       card: AssociationCard,
+      slot?: TemplateSlot,
       isSpecial = false
-    ): ProjectedCard => ({
-      id: card.id,
-      symbols: resolveSymbols(card.symbols),
-      staff: isSpecial ? [] : card.staffIds.map((id) => resolvePerson(id, 'staff')),
-      clients: card.clientIds
-        .filter((cid) => cid !== effectiveTargetClientId)
-        .map((cid) => ({
-          person: resolvePerson(cid, 'client'),
-          embeddedAppointments: [],
-        })),
-      startTime: card.startTime,
-      endTime: card.endTime,
-      label: card.label,
-      endsDay: card.endsDay,
-      ...(isSpecial ? { isSpecialAppointment: true } : {}),
-    });
+    ): ProjectedCard => {
+      const refs = slot ? filterCardSymbolsForSlot(slot, card.symbols) : card.symbols;
+      return {
+        id: card.id,
+        symbols: resolveSymbols(refs),
+        staff: isSpecial ? [] : card.staffIds.map((id) => resolvePerson(id, 'staff')),
+        clients: card.clientIds
+          .filter((cid) => cid !== effectiveTargetClientId)
+          .map((cid) => ({
+            person: resolvePerson(cid, 'client'),
+            embeddedAppointments: [],
+          })),
+        startTime: card.startTime,
+        endTime: card.endTime,
+        label: card.label,
+        endsDay: card.endsDay,
+        ...(isSpecial ? { isSpecialAppointment: true } : {}),
+      };
+    };
 
     const singleClientSlots: ProjectedSlot[] = [];
 
     for (const slot of template.slots) {
       if (!isSlotIncludedByView(slot)) continue;
-      if (
-        slot.targetClientIds.length > 0 &&
-        !slot.targetClientIds.includes(effectiveTargetClientId)
-      ) {
-        continue;
-      }
 
       const isTimedChronology = slot.section !== 'plan_info' && Boolean(slot.startTime);
       if (
@@ -523,7 +477,6 @@ export function buildDisplayPayloadForPlan(
       }
 
       const rawCards = plan.slotEntries[slot.id] ?? [];
-      const subSteps = resolveSlotSubSteps(slot, effectiveTargetClientId);
 
       const fullApptCards: ProjectedCard[] = isTimedChronology
         ? clientAppointments
@@ -537,7 +490,7 @@ export function buildDisplayPayloadForPlan(
                 ) === 'full'
             )
             .map((appt) => ({
-              ...projectCardWithoutTargetClient(appt, true),
+              ...projectCardWithoutTargetClient(appt, undefined, true),
               id: `appt-full:${slot.id}:${appt.id}`,
             }))
         : [];
@@ -577,7 +530,6 @@ export function buildDisplayPayloadForPlan(
         singleClientSlots.push({
           slot: effectiveSlot,
           cards: dutyCards,
-          subSteps,
         });
         continue;
       }
@@ -590,7 +542,9 @@ export function buildDisplayPayloadForPlan(
           rawCards[0]?.symbols.find((s) => s.role === 'primary')?.symbolId ??
           null;
         const anchorSym = anchorId ? resolveSymbolById(anchorId) : undefined;
-        const foodRefs = rawCards.flatMap((c) => c.symbols.filter((s) => s.role === 'food'));
+        const foodRefs = rawCards.flatMap((c) =>
+          c.symbols.filter((s) => s.role === 'food')
+        );
         const mealSymbols: ProjectedSymbol[] = [
           ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
           ...resolveSymbols(foodRefs),
@@ -605,14 +559,17 @@ export function buildDisplayPayloadForPlan(
         singleClientSlots.push({
           slot: localizedSlot,
           cards: [mealCard, ...fullApptCards],
-          subSteps,
         });
         continue;
       }
 
-      if (slot.slotType === 'simple_symbol') {
+      if (slot.slotType === 'info') {
         let effectiveCards = rawCards;
-        if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+        if (
+          effectiveCards.length === 0 &&
+          slot.fillMode === 'fixed' &&
+          slot.fixedSymbolId
+        ) {
           effectiveCards = [
             {
               id: `fixed:${slot.id}`,
@@ -622,7 +579,7 @@ export function buildDisplayPayloadForPlan(
             },
           ];
         }
-        const simpleCards = effectiveCards
+        const infoCards = effectiveCards
           .map((c) => ({
             id: c.id,
             symbols: resolveSymbols(c.symbols),
@@ -633,14 +590,18 @@ export function buildDisplayPayloadForPlan(
           .filter((c) => c.symbols.length > 0 || Boolean(c.label?.trim()));
         singleClientSlots.push({
           slot: localizedSlot,
-          cards: [...simpleCards, ...fullApptCards],
-          subSteps,
+          cards: [...infoCards, ...fullApptCards],
         });
         continue;
       }
 
+      // 'activity' slot
       let effectiveCards = rawCards;
-      if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+      if (
+        effectiveCards.length === 0 &&
+        slot.fillMode === 'fixed' &&
+        slot.fixedSymbolId
+      ) {
         effectiveCards = [
           {
             id: `fixed:${slot.id}`,
@@ -653,18 +614,15 @@ export function buildDisplayPayloadForPlan(
 
       const clientGroupCards = effectiveCards
         .filter((c) => c.clientIds.includes(effectiveTargetClientId))
-        .map((c) => projectCardWithoutTargetClient(c, false));
+        .map((c) => projectCardWithoutTargetClient(c, slot, false));
 
       const combinedCards = [...clientGroupCards, ...fullApptCards];
       singleClientSlots.push({
         slot: localizedSlot,
         cards: combinedCards,
-        subSteps,
         ...(combinedCards.length === 0 ? { isFreeTime: true } : {}),
       });
     }
-
-    const mergedClientSlots = mergeSingleClientSubChronology(singleClientSlots);
 
     return {
       mode: 'structured',
@@ -674,14 +632,13 @@ export function buildDisplayPayloadForPlan(
       templateName: template.name,
       presentClients,
       presentStaff,
-      slots: mergedClientSlots,
+      slots: singleClientSlots,
       specialAppointments: clientAppointments.map((a) =>
-        projectCardWithoutTargetClient(a, true)
+        projectCardWithoutTargetClient(a, undefined, true)
       ),
       targetClient: targetPerson,
       targetClientMissing: false,
       targetClientAbsent: false,
-      effectiveShowSubSteps,
       updatedAt: plan.updatedAt,
       serverTimeIso,
     };
@@ -694,7 +651,6 @@ export function buildDisplayPayloadForPlan(
       const embeddedPairs = new Set<string>();
       const allowOverlappingAppointments =
         slot.section !== 'plan_info' && Boolean(slot.startTime);
-      const subSteps = resolveSlotSubSteps(slot, null);
 
       if (slot.slotType === 'meal') {
         const anchorId =
@@ -727,7 +683,6 @@ export function buildDisplayPayloadForPlan(
         return {
           slot: localizeSlot(slot),
           cards: [mealCard, ...apptExtras],
-          subSteps,
         };
       }
 
@@ -757,13 +712,16 @@ export function buildDisplayPayloadForPlan(
         return {
           slot: effectiveSlot,
           cards: dutyCards,
-          subSteps,
         };
       }
 
-      if (slot.slotType === 'simple_symbol') {
+      if (slot.slotType === 'info') {
         let effectiveCards = rawCards;
-        if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+        if (
+          effectiveCards.length === 0 &&
+          slot.fillMode === 'fixed' &&
+          slot.fixedSymbolId
+        ) {
           effectiveCards = [
             {
               id: `fixed:${slot.id}`,
@@ -774,7 +732,7 @@ export function buildDisplayPayloadForPlan(
           ];
         }
 
-        const simpleCards = effectiveCards
+        const infoCards = effectiveCards
           .map((c) => ({
             id: c.id,
             symbols: resolveSymbols(c.symbols),
@@ -794,14 +752,17 @@ export function buildDisplayPayloadForPlan(
 
         return {
           slot: localizeSlot(slot),
-          cards: [...simpleCards, ...apptExtras],
-          subSteps,
+          cards: [...infoCards, ...apptExtras],
         };
       }
 
+      // 'activity' slot
       let effectiveCards = rawCards;
-
-      if (effectiveCards.length === 0 && slot.fillMode === 'fixed' && slot.fixedSymbolId) {
+      if (
+        effectiveCards.length === 0 &&
+        slot.fillMode === 'fixed' &&
+        slot.fixedSymbolId
+      ) {
         effectiveCards = [
           {
             id: `fixed:${slot.id}`,
@@ -823,7 +784,7 @@ export function buildDisplayPayloadForPlan(
         : effectiveCards;
 
       const projectedRegular = visibleRegularCards.map((c) =>
-        projectCard(c, slot.startTime, slot.endTime, embeddedPairs)
+        projectCard(c, slot, embeddedPairs)
       );
       const apptExtras = allowOverlappingAppointments
         ? buildOverlappingAppointmentCards(
@@ -837,13 +798,11 @@ export function buildDisplayPayloadForPlan(
       return {
         slot: localizeSlot(slot),
         cards: [...projectedRegular, ...apptExtras],
-        subSteps,
       };
     });
 
-  // Sort chronology & sub_chronology together chronologically when sub_chronology is included
   const chronoGroup = rawProjectedSlots
-    .filter((s) => s.slot.section !== 'plan_info')
+    .filter((s) => s.slot.section === 'chronology')
     .sort((a, b) => {
       if (a.slot.startTime && b.slot.startTime) {
         const diff = a.slot.startTime.localeCompare(b.slot.startTime);
@@ -866,7 +825,6 @@ export function buildDisplayPayloadForPlan(
     presentStaff: plan.presentStaffIds.map((id) => resolvePerson(id, 'staff')),
     slots: projectedSlots,
     specialAppointments: sortedSpecialAppointments.map((a) => projectCard(a)),
-    effectiveShowSubSteps,
     updatedAt: plan.updatedAt,
     serverTimeIso,
   };

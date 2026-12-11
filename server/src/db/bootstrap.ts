@@ -1,9 +1,27 @@
-import { getDefaultViewConfig, type TemplateSlotSubStep } from '@plan-e/shared';
-import { eq } from 'drizzle-orm';
+import {
+  getDefaultViewConfig,
+  type PortableDutySpec,
+  type PortableSlot,
+  type PortableTemplateFile,
+  type PortableTemplateView,
+  type SlotSection,
+  type SlotType,
+  type TemplateViewConfig,
+} from '@plan-e/shared';
+import { asc, eq } from 'drizzle-orm';
 import { BUILTIN_LIBRARY_ID, BUILTIN_SYMBOLS } from '../assets/builtinSymbols.js';
+import { mapDutyRow } from '../services/dutyService.js';
+import { mapSymbolRow, safeJsonParse } from '../services/repository.js';
+import {
+  slugifyTemplateId,
+  symbolIdToPortableRef,
+  TEMPLATE_SCHEMA_REF,
+  type TemplateFileStore,
+} from '../services/templateFileStore.js';
 import type { AppDb } from './index.js';
 import {
   appMetaTable,
+  dailyPlansTable,
   displaysTable,
   displayViewAssignmentsTable,
   dutiesTable,
@@ -17,10 +35,11 @@ import {
 export const DEFAULT_DISPLAY_ID = 'disp-1';
 export const DEFAULT_CLIENT_DISPLAY_ID = 'disp-2';
 export const DEFAULT_FOCUS_DISPLAY_ID = 'disp-3';
-export const DEFAULT_TEMPLATE_ID = 'tpl-basic';
-export const WEEKEND_TEMPLATE_ID = 'tpl-weekend';
+export const DEFAULT_TEMPLATE_ID = 'basis-tagesplan';
+export const WEEKEND_TEMPLATE_ID = 'wochenende';
 export const DEFAULT_VIEW_ID = 'view-basic-group';
 export const DEFAULT_CLIENT_VIEW_ID = 'view-basic-client';
+export const DEFAULT_FOCUS_VIEW_ID = 'view-basic-focus';
 export const DEFAULT_DUTY_ID = 'duty-kitchen';
 
 const KITCHEN_DUTY_TRANSLATIONS: Record<string, string> = {
@@ -133,67 +152,6 @@ const SLOT_TITLE_TRANSLATIONS: Record<string, Record<string, string>> = {
   },
 };
 
-export const DEFAULT_LUNCH_SUB_STEPS: TemplateSlotSubStep[] = [
-  {
-    id: 'sub-lunch-wash',
-    symbolId: 'sym-wash-hands',
-    label: 'Hände waschen',
-    labelTranslations: {
-      en: 'Wash hands',
-      tr: 'Elleri yıkama',
-      uk: 'Мити руки',
-      ru: 'Мыть руки',
-      pl: 'Mycie rąk',
-      fr: 'Se laver les mains',
-    },
-    targetClientIds: [],
-  },
-  {
-    id: 'sub-lunch-table',
-    symbolId: 'sym-set-table',
-    label: 'Tisch decken',
-    labelTranslations: {
-      en: 'Set the table',
-      tr: 'Masa kurma',
-      uk: 'Накрити на стіл',
-      ru: 'Накрыть на стол',
-      pl: 'Nakryć do stołu',
-      fr: 'Mettre la table',
-    },
-    targetClientIds: [],
-  },
-  {
-    id: 'sub-lunch-pray',
-    symbolId: 'sym-pray',
-    label: 'Beten',
-    labelTranslations: {
-      en: 'Say grace',
-      tr: 'Dua / şükür',
-      uk: 'Молитва',
-      ru: 'Молитва',
-      pl: 'Modlitwa',
-      fr: 'Prière',
-    },
-    targetClientIds: [],
-  },
-  {
-    id: 'sub-lunch-eat',
-    symbolId: 'sym-eat-meal',
-    label: 'Essen',
-    labelTranslations: {
-      en: 'Eat',
-      tr: 'Yemek yeme',
-      uk: 'Їсти',
-      ru: 'Кушать',
-      pl: 'Jedzenie',
-      fr: 'Manger',
-    },
-    durationLabel: '10 Min.',
-    attachDailyFood: true,
-    targetClientIds: [],
-  },
-];
-
 const DEFAULT_GROUP_VIEW_CONFIG = getDefaultViewConfig('group_overview');
 const DEFAULT_CLIENT_VIEW_CONFIG = getDefaultViewConfig('single_client');
 const DEFAULT_FOCUS_VIEW_CONFIG = getDefaultViewConfig('current_item_focus');
@@ -209,7 +167,382 @@ function setMeta(db: AppDb, key: string, value: string): void {
     .run();
 }
 
-export function ensureBootstrapData(db: AppDb): void {
+function buildStarterViews(prefix: string): PortableTemplateView[] {
+  return [
+    {
+      id: prefix === 'basic' ? DEFAULT_VIEW_ID : `view-${prefix}-group`,
+      name: 'Speisesaal-TV',
+      viewType: 'group_overview',
+      isDefault: true,
+      config: DEFAULT_GROUP_VIEW_CONFIG,
+    },
+    {
+      id: prefix === 'basic' ? DEFAULT_CLIENT_VIEW_ID : `view-${prefix}-client`,
+      name: 'Klienten-Tablet',
+      viewType: 'single_client',
+      config: DEFAULT_CLIENT_VIEW_CONFIG,
+    },
+    {
+      id: prefix === 'basic' ? DEFAULT_FOCUS_VIEW_ID : `view-${prefix}-focus`,
+      name: 'Aktivitätsraum-Fokus',
+      viewType: 'current_item_focus',
+      config: DEFAULT_FOCUS_VIEW_CONFIG,
+    },
+  ];
+}
+
+function buildStarterBasicTemplateFile(): PortableTemplateFile {
+  return {
+    $schema: TEMPLATE_SCHEMA_REF,
+    format: 'plan-e-template-v2',
+    name: 'Basis-Tagesplan',
+    description:
+      'Standard-Tagesablauf mit Mahlzeiten, Angeboten (inkl. Alternative), Diensten und Besonderen Terminen',
+    enableSpecialAppointments: true,
+    chronology: [
+      {
+        id: 'slot-morning',
+        title: 'Frühstück',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-morning'],
+        startTime: '08:30',
+        endTime: '09:30',
+        timeLabel: 'Morgen',
+        type: 'meal',
+        fillMode: 'fixed',
+        symbol: 'meal:breakfast',
+      },
+      {
+        id: 'slot-forenoon',
+        title: 'Vormittags-Angebot',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-forenoon'],
+        startTime: '10:00',
+        endTime: '12:00',
+        timeLabel: 'Vormittag',
+        type: 'activity',
+        fillMode: 'prompt_daily',
+        allowAlternative: false,
+      },
+      {
+        id: 'slot-lunch',
+        title: 'Mittagessen',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-lunch'],
+        startTime: '12:30',
+        endTime: '13:30',
+        timeLabel: 'Mittag',
+        type: 'meal',
+        fillMode: 'prompt_daily',
+        symbol: 'meal:lunch',
+      },
+      {
+        id: 'slot-afternoon',
+        title: 'Nachmittags-Angebot',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-afternoon'],
+        startTime: '14:00',
+        endTime: '16:00',
+        timeLabel: 'Nachmittag',
+        type: 'activity',
+        fillMode: 'prompt_daily',
+        allowAlternative: true,
+      },
+      {
+        id: 'slot-teatime',
+        title: 'Tee-Zeit',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-teatime'],
+        startTime: '16:00',
+        endTime: '16:30',
+        timeLabel: 'Nachmittag',
+        type: 'meal',
+        fillMode: 'fixed',
+        symbol: 'meal:teatime',
+      },
+    ],
+    planInfo: [
+      {
+        id: 'slot-duty-kitchen',
+        title: 'Küchendienst',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-duty-kitchen'],
+        type: 'duty',
+        fillMode: 'prompt_daily',
+        duty: {
+          name: 'Küchendienst',
+          symbol: 'duty:kitchen',
+          assigneeCount: 1,
+          nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
+        },
+      },
+      {
+        id: 'slot-day-info',
+        title: 'Tagesinfo',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-day-info'],
+        type: 'info',
+        fillMode: 'prompt_daily',
+      },
+    ],
+    views: buildStarterViews('basic'),
+  };
+}
+
+function buildStarterWeekendTemplateFile(): PortableTemplateFile {
+  return {
+    $schema: TEMPLATE_SCHEMA_REF,
+    format: 'plan-e-template-v2',
+    name: 'Wochenende',
+    description:
+      'Entspannter Wochenend-Ablauf mit spätem Frühstück, Ausflug und Kaffee & Kuchen',
+    enableSpecialAppointments: true,
+    chronology: [
+      {
+        id: 'slot-wk-morning',
+        title: 'Frühstück',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-morning'],
+        startTime: '09:00',
+        endTime: '10:00',
+        timeLabel: 'Morgen',
+        type: 'meal',
+        fillMode: 'fixed',
+        symbol: 'meal:breakfast',
+      },
+      {
+        id: 'slot-wk-forenoon',
+        title: 'Vormittags-Programm',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-forenoon'],
+        startTime: '10:30',
+        endTime: '12:00',
+        timeLabel: 'Vormittag',
+        type: 'activity',
+        fillMode: 'prompt_daily',
+        allowAlternative: false,
+      },
+      {
+        id: 'slot-wk-lunch',
+        title: 'Mittagessen',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-lunch'],
+        startTime: '12:30',
+        endTime: '13:30',
+        timeLabel: 'Mittag',
+        type: 'meal',
+        fillMode: 'prompt_daily',
+        symbol: 'meal:lunch',
+      },
+      {
+        id: 'slot-wk-afternoon',
+        title: 'Wochenend-Ausflug',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-afternoon'],
+        startTime: '14:30',
+        endTime: '16:30',
+        timeLabel: 'Nachmittag',
+        type: 'activity',
+        fillMode: 'prompt_daily',
+        allowAlternative: true,
+      },
+      {
+        id: 'slot-wk-teatime',
+        title: 'Kaffee & Kuchen',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-teatime'],
+        startTime: '16:30',
+        endTime: '17:00',
+        timeLabel: 'Nachmittag',
+        type: 'meal',
+        fillMode: 'fixed',
+        symbol: 'meal:teatime',
+      },
+    ],
+    planInfo: [
+      {
+        id: 'slot-wk-duty',
+        title: 'Küchendienst',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-duty'],
+        type: 'duty',
+        fillMode: 'prompt_daily',
+        duty: {
+          name: 'Küchendienst',
+          symbol: 'duty:kitchen',
+          assigneeCount: 1,
+          nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
+        },
+      },
+      {
+        id: 'slot-wk-info',
+        title: 'Tagesinfo',
+        titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-info'],
+        type: 'info',
+        fillMode: 'prompt_daily',
+      },
+    ],
+    views: buildStarterViews('wk'),
+  };
+}
+
+function mapLegacySlotType(legacyType: string): {
+  type: SlotType;
+  allowAlternative: boolean;
+} {
+  switch (legacyType) {
+    case 'activity_group_alt':
+      return { type: 'activity', allowAlternative: true };
+    case 'symbol_person_assoc':
+    case 'activity_group':
+    case 'activity':
+      return { type: 'activity', allowAlternative: false };
+    case 'simple_symbol':
+    case 'info':
+      return { type: 'info', allowAlternative: false };
+    case 'meal':
+      return { type: 'meal', allowAlternative: false };
+    case 'duty':
+      return { type: 'duty', allowAlternative: false };
+    default:
+      return { type: 'info', allowAlternative: false };
+  }
+}
+
+function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFileStore): void {
+  const legacyTemplates = db.select().from(templatesTable).all();
+  if (legacyTemplates.length === 0) return;
+
+  const allSlots = db
+    .select()
+    .from(templateSlotsTable)
+    .orderBy(asc(templateSlotsTable.sortOrder))
+    .all();
+  const allViews = db.select().from(templateViewsTable).all();
+  const symbolsById = new Map(
+    db.select().from(symbolsTable).all().map(mapSymbolRow).map((s) => [s.id, s])
+  );
+  const dutiesById = new Map(
+    db.select().from(dutiesTable).all().map(mapDutyRow).map((d) => [d.id, d])
+  );
+
+  const usedSlugs = new Set<string>();
+  const idMap = new Map<string, string>();
+
+  for (const tpl of legacyTemplates) {
+    let slug: string;
+    if (tpl.id === 'tpl-basic' && !usedSlugs.has(DEFAULT_TEMPLATE_ID)) {
+      slug = DEFAULT_TEMPLATE_ID;
+    } else if (tpl.id === 'tpl-weekend' && !usedSlugs.has(WEEKEND_TEMPLATE_ID)) {
+      slug = WEEKEND_TEMPLATE_ID;
+    } else {
+      slug = slugifyTemplateId(tpl.name, usedSlugs);
+    }
+    usedSlugs.add(slug);
+    idMap.set(tpl.id, slug);
+
+    const tplSlots = allSlots.filter(
+      (s) => s.templateId === tpl.id && s.section !== 'sub_chronology'
+    );
+
+    const toPortableSlot = (s: typeof templateSlotsTable.$inferSelect): PortableSlot => {
+      const { type, allowAlternative } = mapLegacySlotType(s.slotType);
+      const titleTranslations = safeJsonParse<Record<string, string>>(
+        s.titleTranslationsJson,
+        {}
+      );
+      const symbolRef = symbolIdToPortableRef(s.fixedSymbolId, symbolsById);
+
+      let dutySpec: PortableDutySpec | undefined;
+      if (type === 'duty' && s.dutyId) {
+        const duty = dutiesById.get(s.dutyId);
+        if (duty) {
+          const dutySymRef = symbolIdToPortableRef(duty.symbolId, symbolsById);
+          dutySpec = {
+            name: duty.name,
+            ...(dutySymRef ? { symbol: dutySymRef } : {}),
+            assigneeCount: duty.assigneeCount,
+            ...(Object.keys(duty.nameTranslations).length > 0
+              ? { nameTranslations: duty.nameTranslations }
+              : {}),
+            ...(duty.description ? { description: duty.description } : {}),
+          };
+        }
+      }
+
+      return {
+        id: s.id,
+        title: s.title,
+        ...(Object.keys(titleTranslations).length > 0 ? { titleTranslations } : {}),
+        ...(s.section === 'chronology' && s.startTime ? { startTime: s.startTime } : {}),
+        ...(s.section === 'chronology' && s.endTime ? { endTime: s.endTime } : {}),
+        ...(s.section === 'chronology' && s.timeLabel ? { timeLabel: s.timeLabel } : {}),
+        type,
+        fillMode: s.fillMode === 'fixed' ? 'fixed' : 'prompt_daily',
+        ...(type === 'activity' && allowAlternative ? { allowAlternative: true } : {}),
+        ...(symbolRef && !(type === 'duty' && dutySpec) ? { symbol: symbolRef } : {}),
+        ...(dutySpec ? { duty: dutySpec } : {}),
+        ...(s.wizardHint?.trim() ? { wizardHint: s.wizardHint.trim() } : {}),
+      };
+    };
+
+    const chronology = tplSlots
+      .filter((s) => s.section === 'chronology')
+      .map(toPortableSlot);
+    const planInfo = tplSlots
+      .filter((s) => s.section === 'plan_info')
+      .map(toPortableSlot);
+
+    const tplViews: PortableTemplateView[] = allViews
+      .filter((v) => v.templateId === tpl.id)
+      .map((v) => {
+        const vt = (
+          ['group_overview', 'single_client', 'current_item_focus', 'custom_sections'].includes(
+            v.viewType
+          )
+            ? v.viewType
+            : 'group_overview'
+        ) as PortableTemplateView['viewType'];
+        const defaults = getDefaultViewConfig(vt);
+        const rawCfg = safeJsonParse<Partial<TemplateViewConfig>>(v.configJson, {});
+        const filteredSections = (rawCfg.includedSections ?? defaults.includedSections).filter(
+          (sec): sec is SlotSection => sec === 'chronology' || sec === 'plan_info'
+        );
+        return {
+          id: v.id,
+          name: v.name,
+          viewType: vt,
+          ...(v.isDefault ? { isDefault: true } : {}),
+          config: {
+            includedSections:
+              filteredSections.length > 0 ? filteredSections : defaults.includedSections,
+            includedSlotIds: rawCfg.includedSlotIds ?? defaults.includedSlotIds,
+            focusSlotId: rawCfg.focusSlotId ?? defaults.focusSlotId,
+            showNowIndicator: rawCfg.showNowIndicator ?? defaults.showNowIndicator,
+            colorMode: rawCfg.colorMode ?? defaults.colorMode,
+            chronologyWindowMode:
+              rawCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
+            layoutMode: rawCfg.layoutMode ?? defaults.layoutMode,
+          },
+        };
+      });
+
+    templateFileStore.writeRawTemplateFile(slug, {
+      $schema: TEMPLATE_SCHEMA_REF,
+      format: 'plan-e-template-v2',
+      name: tpl.name,
+      description: tpl.description,
+      enableSpecialAppointments: tpl.enableSpecialAppointments,
+      chronology,
+      planInfo,
+      views: tplViews,
+    });
+  }
+
+  for (const [oldId, newSlug] of idMap.entries()) {
+    if (oldId === newSlug) continue;
+    db.update(dailyPlansTable)
+      .set({ templateId: newSlug })
+      .where(eq(dailyPlansTable.templateId, oldId))
+      .run();
+    db.update(displayViewAssignmentsTable)
+      .set({ templateId: newSlug })
+      .where(eq(displayViewAssignmentsTable.templateId, oldId))
+      .run();
+  }
+}
+
+export function ensureBootstrapData(
+  db: AppDb,
+  templateFileStore: TemplateFileStore
+): void {
   // 1. Ensure built-in TEACCH starter symbol library
   const existingLib = db
     .select()
@@ -289,7 +622,7 @@ export function ensureBootstrapData(db: AppDb): void {
     }
   }
 
-  // 2. Ensure default displays exist (/display/disp-1 Lunch Room TV, /display/disp-2 Client Room Tablet, /display/disp-3 Focus Tablet)
+  // 2. Ensure default displays exist (/display/disp-1 Speisesaal TV, /display/disp-2 Klienten-Tablet, /display/disp-3 Aktivitätsraum-Tablet)
   const existingGroupDisp = db
     .select()
     .from(displaysTable)
@@ -304,7 +637,6 @@ export function ensureBootstrapData(db: AppDb): void {
         viewType: 'group_overview',
         viewConfigJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
         targetClientId: null,
-        showSubStepsOverride: null,
         activeOverrideViewId: null,
       })
       .run();
@@ -329,7 +661,6 @@ export function ensureBootstrapData(db: AppDb): void {
         viewType: 'single_client',
         viewConfigJson: JSON.stringify(DEFAULT_CLIENT_VIEW_CONFIG),
         targetClientId: null,
-        showSubStepsOverride: null,
         activeOverrideViewId: null,
       })
       .run();
@@ -350,7 +681,6 @@ export function ensureBootstrapData(db: AppDb): void {
           viewType: 'current_item_focus',
           viewConfigJson: JSON.stringify(DEFAULT_FOCUS_VIEW_CONFIG),
           targetClientId: null,
-          showSubStepsOverride: null,
           activeOverrideViewId: null,
         })
         .run();
@@ -385,599 +715,71 @@ export function ensureBootstrapData(db: AppDb): void {
       .run();
   }
 
-  // 4. Starter Tagesablauf (meals, activity groups + alt, duties, simple info, special appointments)
-  const anyTemplate = db.select().from(templatesTable).limit(1).get();
-  if (!anyTemplate) {
-    db.insert(templatesTable)
-      .values({
-        id: DEFAULT_TEMPLATE_ID,
-        name: 'Basis-Tagesplan',
-        description:
-          'Standard-Tagesablauf mit Mahlzeiten, Angeboten (inkl. Alternative), Diensten und Besonderen Terminen',
-        enableSpecialAppointments: true,
-      })
-      .run();
-
-    const starterSlots = [
-      {
-        id: 'slot-morning',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'chronology',
-        sortOrder: 1,
-        startTime: '08:30',
-        endTime: '09:30',
-        timeLabel: 'Morgen',
-        title: 'Frühstück',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-morning']),
-        slotType: 'meal',
-        fillMode: 'fixed',
-        fixedSymbolId: 'sym-breakfast',
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-      {
-        id: 'slot-forenoon',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'chronology',
-        sortOrder: 2,
-        startTime: '10:00',
-        endTime: '12:00',
-        timeLabel: 'Vormittag',
-        title: 'Vormittags-Angebot',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-forenoon']),
-        slotType: 'activity_group',
-        fillMode: 'prompt_daily',
-        fixedSymbolId: null,
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-      {
-        id: 'slot-lunch',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'chronology',
-        sortOrder: 3,
-        startTime: '12:30',
-        endTime: '13:30',
-        timeLabel: 'Mittag',
-        title: 'Mittagessen',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-lunch']),
-        slotType: 'meal',
-        fillMode: 'prompt_daily',
-        fixedSymbolId: 'sym-lunch',
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: JSON.stringify(DEFAULT_LUNCH_SUB_STEPS),
-      },
-      {
-        id: 'slot-afternoon',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'chronology',
-        sortOrder: 4,
-        startTime: '14:00',
-        endTime: '16:00',
-        timeLabel: 'Nachmittag',
-        title: 'Nachmittags-Angebot',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-afternoon']),
-        slotType: 'activity_group_alt',
-        fillMode: 'prompt_daily',
-        fixedSymbolId: null,
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-      {
-        id: 'slot-teatime',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'chronology',
-        sortOrder: 5,
-        startTime: '16:00',
-        endTime: '16:30',
-        timeLabel: 'Nachmittag',
-        title: 'Tee-Zeit',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-teatime']),
-        slotType: 'meal',
-        fillMode: 'fixed',
-        fixedSymbolId: 'sym-coffee-break',
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-      {
-        id: 'slot-duty-kitchen',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'plan_info',
-        sortOrder: 1,
-        startTime: null,
-        endTime: null,
-        timeLabel: null,
-        title: 'Küchendienst',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-duty-kitchen']),
-        slotType: 'duty',
-        fillMode: 'prompt_daily',
-        fixedSymbolId: 'sym-kitchen-duty',
-        dutyId: DEFAULT_DUTY_ID,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-      {
-        id: 'slot-day-info',
-        templateId: DEFAULT_TEMPLATE_ID,
-        section: 'plan_info',
-        sortOrder: 2,
-        startTime: null,
-        endTime: null,
-        timeLabel: null,
-        title: 'Tagesinfo',
-        titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-day-info']),
-        slotType: 'simple_symbol',
-        fillMode: 'prompt_daily',
-        fixedSymbolId: null,
-        dutyId: null,
-        targetClientIdsJson: '[]',
-        subStepsJson: '[]',
-      },
-    ];
-
-    for (const s of starterSlots) {
-      db.insert(templateSlotsTable).values(s).run();
-    }
-
-    db.insert(templateViewsTable)
-      .values([
-        {
-          id: DEFAULT_VIEW_ID,
-          templateId: DEFAULT_TEMPLATE_ID,
-          name: 'Speisesaal (Gruppenansicht)',
-          viewType: 'group_overview',
-          targetClientId: null,
-          isDefault: true,
-          configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
-        },
-        {
-          id: DEFAULT_CLIENT_VIEW_ID,
-          templateId: DEFAULT_TEMPLATE_ID,
-          name: 'Klienten-Zimmer (Einzelansicht)',
-          viewType: 'single_client',
-          targetClientId: null,
-          isDefault: false,
-          configJson: JSON.stringify(DEFAULT_CLIENT_VIEW_CONFIG),
-        },
-      ])
-      .run();
-
-    db.insert(displayViewAssignmentsTable)
-      .values([
-        {
-          id: 'assign-default-1',
-          displayId: DEFAULT_DISPLAY_ID,
-          templateId: DEFAULT_TEMPLATE_ID,
-          viewId: DEFAULT_VIEW_ID,
-          targetClientId: null,
-          showSubStepsOverride: null,
-        },
-        {
-          id: 'assign-default-2',
-          displayId: DEFAULT_CLIENT_DISPLAY_ID,
-          templateId: DEFAULT_TEMPLATE_ID,
-          viewId: DEFAULT_CLIENT_VIEW_ID,
-          targetClientId: null,
-          showSubStepsOverride: null,
-        },
-      ])
-      .run();
-  } else {
-    // Idempotent upgrade for existing tpl-basic databases
-    const basicTemplate = db
-      .select()
-      .from(templatesTable)
-      .where(eq(templatesTable.id, DEFAULT_TEMPLATE_ID))
-      .get();
-
-    if (basicTemplate) {
-      db.update(templatesTable)
-        .set({ enableSpecialAppointments: true })
-        .where(eq(templatesTable.id, DEFAULT_TEMPLATE_ID))
-        .run();
-
-      db.update(templateSlotsTable)
-        .set({
-          slotType: 'meal',
-          title: 'Frühstück',
-          fillMode: 'fixed',
-          fixedSymbolId: 'sym-breakfast',
-        })
-        .where(eq(templateSlotsTable.id, 'slot-morning'))
-        .run();
-
-      db.update(templateSlotsTable)
-        .set({
-          slotType: 'activity_group',
-        })
-        .where(eq(templateSlotsTable.id, 'slot-forenoon'))
-        .run();
-
-      const existingLunchSlot = db
-        .select()
-        .from(templateSlotsTable)
-        .where(eq(templateSlotsTable.id, 'slot-lunch'))
-        .get();
-      db.update(templateSlotsTable)
-        .set({
-          slotType: 'meal',
-          title: 'Mittagessen',
-          fixedSymbolId: 'sym-lunch',
-          ...(existingLunchSlot &&
-          (!existingLunchSlot.subStepsJson || existingLunchSlot.subStepsJson === '[]')
-            ? { subStepsJson: JSON.stringify(DEFAULT_LUNCH_SUB_STEPS) }
-            : {}),
-        })
-        .where(eq(templateSlotsTable.id, 'slot-lunch'))
-        .run();
-
-      db.update(templateSlotsTable)
-        .set({
-          startTime: '14:00',
-          endTime: '16:00',
-          slotType: 'activity_group_alt',
-        })
-        .where(eq(templateSlotsTable.id, 'slot-afternoon'))
-        .run();
-
-      const teatimeSlot = db
-        .select()
-        .from(templateSlotsTable)
-        .where(eq(templateSlotsTable.id, 'slot-teatime'))
-        .get();
-
-      if (!teatimeSlot) {
-        db.insert(templateSlotsTable)
-          .values({
-            id: 'slot-teatime',
-            templateId: DEFAULT_TEMPLATE_ID,
-            section: 'chronology',
-            sortOrder: 5,
-            startTime: '16:00',
-            endTime: '16:30',
-            timeLabel: 'Nachmittag',
-            title: 'Tee-Zeit',
-            titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-teatime']),
-            slotType: 'meal',
-            fillMode: 'fixed',
-            fixedSymbolId: 'sym-coffee-break',
-            dutyId: null,
-            targetClientIdsJson: '[]',
-            subStepsJson: '[]',
-          })
-          .run();
-      } else {
-        db.update(templateSlotsTable)
-          .set({ fillMode: 'fixed' })
-          .where(eq(templateSlotsTable.id, 'slot-teatime'))
-          .run();
-      }
-
-      const dutyKitchenSlot = db
-        .select()
-        .from(templateSlotsTable)
-        .where(eq(templateSlotsTable.id, 'slot-duty-kitchen'))
-        .get();
-
-      if (!dutyKitchenSlot) {
-        db.insert(templateSlotsTable)
-          .values({
-            id: 'slot-duty-kitchen',
-            templateId: DEFAULT_TEMPLATE_ID,
-            section: 'plan_info',
-            sortOrder: 1,
-            startTime: null,
-            endTime: null,
-            timeLabel: null,
-            title: 'Küchendienst',
-            titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-duty-kitchen']),
-            slotType: 'duty',
-            fillMode: 'prompt_daily',
-            fixedSymbolId: 'sym-kitchen-duty',
-            dutyId: DEFAULT_DUTY_ID,
-            targetClientIdsJson: '[]',
-            subStepsJson: '[]',
-          })
-          .run();
-      }
-
-      const dayInfoSlot = db
-        .select()
-        .from(templateSlotsTable)
-        .where(eq(templateSlotsTable.id, 'slot-day-info'))
-        .get();
-
-      if (!dayInfoSlot) {
-        db.insert(templateSlotsTable)
-          .values({
-            id: 'slot-day-info',
-            templateId: DEFAULT_TEMPLATE_ID,
-            section: 'plan_info',
-            sortOrder: 2,
-            startTime: null,
-            endTime: null,
-            timeLabel: null,
-            title: 'Tagesinfo',
-            titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-day-info']),
-            slotType: 'simple_symbol',
-            fillMode: 'prompt_daily',
-            fixedSymbolId: null,
-            dutyId: null,
-            targetClientIdsJson: '[]',
-            subStepsJson: '[]',
-          })
-          .run();
-      }
-
-      // Backfill missing title translations on seeded tpl-basic slots
-      for (const [slotId, trans] of Object.entries(SLOT_TITLE_TRANSLATIONS)) {
-        if (slotId.startsWith('slot-wk-')) continue;
-        const row = db
-          .select()
-          .from(templateSlotsTable)
-          .where(eq(templateSlotsTable.id, slotId))
-          .get();
-        if (row && (!row.titleTranslationsJson || row.titleTranslationsJson === '{}')) {
-          db.update(templateSlotsTable)
-            .set({ titleTranslationsJson: JSON.stringify(trans) })
-            .where(eq(templateSlotsTable.id, slotId))
-            .run();
-        }
-      }
-
-      const existingGroupView = db
-        .select()
-        .from(templateViewsTable)
-        .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
-        .get();
-      if (!existingGroupView) {
-        db.insert(templateViewsTable)
-          .values({
-            id: DEFAULT_VIEW_ID,
-            templateId: DEFAULT_TEMPLATE_ID,
-            name: 'Speisesaal (Gruppenansicht)',
-            viewType: 'group_overview',
-            targetClientId: null,
-            isDefault: true,
-            configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
-          })
-          .run();
-      } else {
-        try {
-          const parsed = JSON.parse(existingGroupView.configJson) as Record<string, unknown>;
-          if (!('chronologyWindowMode' in parsed)) {
-            db.update(templateViewsTable)
-              .set({
-                name:
-                  existingGroupView.name === 'Gesamt-Gruppenansicht'
-                    ? 'Speisesaal (Gruppenansicht)'
-                    : existingGroupView.name,
-                configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG),
-              })
-              .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
-              .run();
-          }
-        } catch {
-          db.update(templateViewsTable)
-            .set({ configJson: JSON.stringify(DEFAULT_GROUP_VIEW_CONFIG) })
-            .where(eq(templateViewsTable.id, DEFAULT_VIEW_ID))
-            .run();
-        }
-      }
-
-      const existingClientView = db
-        .select()
-        .from(templateViewsTable)
-        .where(eq(templateViewsTable.id, DEFAULT_CLIENT_VIEW_ID))
-        .get();
-      if (!existingClientView) {
-        db.insert(templateViewsTable)
-          .values({
-            id: DEFAULT_CLIENT_VIEW_ID,
-            templateId: DEFAULT_TEMPLATE_ID,
-            name: 'Klienten-Zimmer (Einzelansicht)',
-            viewType: 'single_client',
-            targetClientId: null,
-            isDefault: false,
-            configJson: JSON.stringify(DEFAULT_CLIENT_VIEW_CONFIG),
-          })
-          .run();
-      }
-
-      const assign1 = db
-        .select()
-        .from(displayViewAssignmentsTable)
-        .where(eq(displayViewAssignmentsTable.displayId, DEFAULT_DISPLAY_ID))
-        .get();
-      if (!assign1) {
-        db.insert(displayViewAssignmentsTable)
-          .values({
-            id: 'assign-default-1',
-            displayId: DEFAULT_DISPLAY_ID,
-            templateId: DEFAULT_TEMPLATE_ID,
-            viewId: DEFAULT_VIEW_ID,
-            targetClientId: null,
-            showSubStepsOverride: null,
-          })
-          .run();
-      }
-
-      const assign2 = db
-        .select()
-        .from(displayViewAssignmentsTable)
-        .where(eq(displayViewAssignmentsTable.displayId, DEFAULT_CLIENT_DISPLAY_ID))
-        .get();
-      if (!assign2) {
-        db.insert(displayViewAssignmentsTable)
-          .values({
-            id: 'assign-default-2',
-            displayId: DEFAULT_CLIENT_DISPLAY_ID,
-            templateId: DEFAULT_TEMPLATE_ID,
-            viewId: DEFAULT_CLIENT_VIEW_ID,
-            targetClientId: null,
-            showSubStepsOverride: null,
-          })
-          .run();
-      }
+  // 4. Ensure portable JSON templates exist in templatesDir
+  if (templateFileStore.listTemplateIds().length === 0) {
+    const legacyRows = db.select().from(templatesTable).limit(1).all();
+    if (legacyRows.length > 0) {
+      migrateLegacySqliteTemplates(db, templateFileStore);
+    } else {
+      templateFileStore.writeRawTemplateFile(
+        DEFAULT_TEMPLATE_ID,
+        buildStarterBasicTemplateFile()
+      );
+      templateFileStore.writeRawTemplateFile(
+        WEEKEND_TEMPLATE_ID,
+        buildStarterWeekendTemplateFile()
+      );
     }
   }
 
-  // 5. Seed second starter template (Wochenende) once via app_meta guard
-  if (!getMeta(db, 'seeded_phase4_weekend')) {
-    const existingWeekend = db
-      .select()
-      .from(templatesTable)
-      .where(eq(templatesTable.id, WEEKEND_TEMPLATE_ID))
-      .get();
+  // 5. Ensure display 1/2/3 have valid assignments matching basis-tagesplan.json once
+  if (
+    !getMeta(db, 'seeded_v2_display_assignments') &&
+    templateFileStore.hasTemplate(DEFAULT_TEMPLATE_ID)
+  ) {
+    const availableViewIds = new Set(
+      templateFileStore.getViewsForTemplate(DEFAULT_TEMPLATE_ID).map((v) => v.id)
+    );
+    const seedAssignments = [
+      { id: 'assign-default-1', displayId: DEFAULT_DISPLAY_ID, viewId: DEFAULT_VIEW_ID },
+      {
+        id: 'assign-default-2',
+        displayId: DEFAULT_CLIENT_DISPLAY_ID,
+        viewId: DEFAULT_CLIENT_VIEW_ID,
+      },
+      {
+        id: 'assign-default-3',
+        displayId: DEFAULT_FOCUS_DISPLAY_ID,
+        viewId: DEFAULT_FOCUS_VIEW_ID,
+      },
+    ];
 
-    if (!existingWeekend) {
-      db.insert(templatesTable)
-        .values({
-          id: WEEKEND_TEMPLATE_ID,
-          name: 'Wochenende',
-          description:
-            'Entspannter Wochenend-Ablauf mit spätem Frühstück, Ausflug und Kaffee & Kuchen',
-          enableSpecialAppointments: true,
-        })
-        .run();
+    for (const item of seedAssignments) {
+      if (!availableViewIds.has(item.viewId)) continue;
+      const dispExists = db
+        .select({ id: displaysTable.id })
+        .from(displaysTable)
+        .where(eq(displaysTable.id, item.displayId))
+        .get();
+      if (!dispExists) continue;
 
-      const weekendSubSteps = DEFAULT_LUNCH_SUB_STEPS.map((st) => ({
-        ...st,
-        id: st.id.replace('sub-lunch-', 'sub-wk-lunch-'),
-      }));
-
-      const weekendSlots = [
-        {
-          id: 'slot-wk-morning',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'chronology',
-          sortOrder: 1,
-          startTime: '09:00',
-          endTime: '10:00',
-          timeLabel: 'Morgen',
-          title: 'Frühstück',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-morning']),
-          slotType: 'meal',
-          fillMode: 'fixed',
-          fixedSymbolId: 'sym-breakfast',
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-        {
-          id: 'slot-wk-forenoon',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'chronology',
-          sortOrder: 2,
-          startTime: '10:30',
-          endTime: '12:00',
-          timeLabel: 'Vormittag',
-          title: 'Vormittags-Programm',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-forenoon']),
-          slotType: 'activity_group',
-          fillMode: 'prompt_daily',
-          fixedSymbolId: null,
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-        {
-          id: 'slot-wk-lunch',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'chronology',
-          sortOrder: 3,
-          startTime: '12:30',
-          endTime: '13:30',
-          timeLabel: 'Mittag',
-          title: 'Mittagessen',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-lunch']),
-          slotType: 'meal',
-          fillMode: 'prompt_daily',
-          fixedSymbolId: 'sym-lunch',
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: JSON.stringify(weekendSubSteps),
-        },
-        {
-          id: 'slot-wk-afternoon',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'chronology',
-          sortOrder: 4,
-          startTime: '14:30',
-          endTime: '16:30',
-          timeLabel: 'Nachmittag',
-          title: 'Wochenend-Ausflug',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-afternoon']),
-          slotType: 'activity_group_alt',
-          fillMode: 'prompt_daily',
-          fixedSymbolId: null,
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-        {
-          id: 'slot-wk-teatime',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'chronology',
-          sortOrder: 5,
-          startTime: '16:30',
-          endTime: '17:00',
-          timeLabel: 'Nachmittag',
-          title: 'Kaffee & Kuchen',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-teatime']),
-          slotType: 'meal',
-          fillMode: 'fixed',
-          fixedSymbolId: 'sym-coffee-break',
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-        {
-          id: 'slot-wk-duty',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'plan_info',
-          sortOrder: 1,
-          startTime: null,
-          endTime: null,
-          timeLabel: null,
-          title: 'Küchendienst',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-duty']),
-          slotType: 'duty',
-          fillMode: 'prompt_daily',
-          fixedSymbolId: 'sym-kitchen-duty',
-          dutyId: DEFAULT_DUTY_ID,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-        {
-          id: 'slot-wk-info',
-          templateId: WEEKEND_TEMPLATE_ID,
-          section: 'plan_info',
-          sortOrder: 2,
-          startTime: null,
-          endTime: null,
-          timeLabel: null,
-          title: 'Tagesinfo',
-          titleTranslationsJson: JSON.stringify(SLOT_TITLE_TRANSLATIONS['slot-wk-info']),
-          slotType: 'simple_symbol',
-          fillMode: 'prompt_daily',
-          fixedSymbolId: null,
-          dutyId: null,
-          targetClientIdsJson: '[]',
-          subStepsJson: '[]',
-        },
-      ];
-
-      for (const s of weekendSlots) {
-        db.insert(templateSlotsTable).values(s).run();
+      const existingAssign = db
+        .select()
+        .from(displayViewAssignmentsTable)
+        .where(eq(displayViewAssignmentsTable.displayId, item.displayId))
+        .get();
+      if (!existingAssign) {
+        db.insert(displayViewAssignmentsTable)
+          .values({
+            id: item.id,
+            displayId: item.displayId,
+            templateId: DEFAULT_TEMPLATE_ID,
+            viewId: item.viewId,
+            targetClientId: null,
+          })
+          .run();
       }
     }
-
-    setMeta(db, 'seeded_phase4_weekend', '1');
+    setMeta(db, 'seeded_v2_display_assignments', '1');
   }
 }

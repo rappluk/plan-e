@@ -152,7 +152,6 @@ export const displaysTable = sqliteTable('displays', {
   viewType: text('view_type').notNull().default('group_overview'),
   viewConfigJson: text('view_config_json').notNull().default('{}'),
   targetClientId: text('target_client_id'),
-  showSubStepsOverride: integer('show_sub_steps_override', { mode: 'boolean' }),
   activeOverrideViewId: text('active_override_view_id'),
 });
 
@@ -163,14 +162,9 @@ export const displayViewAssignmentsTable = sqliteTable(
     displayId: text('display_id')
       .notNull()
       .references(() => displaysTable.id, { onDelete: 'cascade' }),
-    templateId: text('template_id')
-      .notNull()
-      .references(() => templatesTable.id, { onDelete: 'cascade' }),
-    viewId: text('view_id')
-      .notNull()
-      .references(() => templateViewsTable.id, { onDelete: 'cascade' }),
+    templateId: text('template_id').notNull(),
+    viewId: text('view_id').notNull(),
     targetClientId: text('target_client_id'),
-    showSubStepsOverride: integer('show_sub_steps_override', { mode: 'boolean' }),
   },
   (table) => [uniqueIndex('idx_display_template').on(table.displayId, table.templateId)]
 );
@@ -183,7 +177,6 @@ export const dailyPlansTable = sqliteTable('daily_plans', {
   presentStaffIdsJson: text('present_staff_ids_json').notNull().default('[]'),
   slotEntriesJson: text('slot_entries_json').notNull().default('{}'),
   specialAppointmentsJson: text('special_appointments_json').notNull().default('[]'),
-  slotSubStepOverridesJson: text('slot_sub_step_overrides_json').notNull().default('{}'),
   updatedAt: text('updated_at').notNull(),
 });
 

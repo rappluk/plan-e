@@ -139,17 +139,15 @@ CREATE TABLE IF NOT EXISTS displays (
   view_type TEXT NOT NULL DEFAULT 'group_overview',
   view_config_json TEXT NOT NULL DEFAULT '{}',
   target_client_id TEXT,
-  show_sub_steps_override INTEGER,
   active_override_view_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS display_view_assignments (
   id TEXT PRIMARY KEY,
   display_id TEXT NOT NULL REFERENCES displays(id) ON DELETE CASCADE,
-  template_id TEXT NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
-  view_id TEXT NOT NULL REFERENCES template_views(id) ON DELETE CASCADE,
-  target_client_id TEXT,
-  show_sub_steps_override INTEGER
+  template_id TEXT NOT NULL,
+  view_id TEXT NOT NULL,
+  target_client_id TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_display_template ON display_view_assignments(display_id, template_id);
 
@@ -161,7 +159,6 @@ CREATE TABLE IF NOT EXISTS daily_plans (
   present_staff_ids_json TEXT NOT NULL DEFAULT '[]',
   slot_entries_json TEXT NOT NULL DEFAULT '{}',
   special_appointments_json TEXT NOT NULL DEFAULT '[]',
-  slot_sub_step_overrides_json TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL
 );
 
@@ -317,7 +314,7 @@ export function createDatabase(dbPath: string): DatabaseContext {
   for (const d of unconfiguredDisplays) {
     const assignRow = sqlite
       .prepare(
-        `SELECT dva.target_client_id, dva.show_sub_steps_override, tv.view_type, tv.config_json
+        `SELECT dva.target_client_id, tv.view_type, tv.config_json
          FROM display_view_assignments dva
          JOIN template_views tv ON tv.id = dva.view_id
          WHERE dva.display_id = ?
@@ -326,7 +323,6 @@ export function createDatabase(dbPath: string): DatabaseContext {
       .get(d.id) as
       | {
           target_client_id: string | null;
-          show_sub_steps_override: number | null;
           view_type: string;
           config_json: string;
         }
@@ -346,24 +342,57 @@ export function createDatabase(dbPath: string): DatabaseContext {
       } catch {
         parsedCfg = {};
       }
+      delete parsedCfg.showSubSteps;
       const mergedCfg = { ...getDefaultViewConfig(vt), ...parsedCfg };
       sqlite
         .prepare(
           `UPDATE displays
-           SET view_type = ?, view_config_json = ?, target_client_id = ?, show_sub_steps_override = ?
+           SET view_type = ?, view_config_json = ?, target_client_id = ?
            WHERE id = ?`
         )
         .run(
           vt,
           JSON.stringify(mergedCfg),
           assignRow.target_client_id ?? null,
-          assignRow.show_sub_steps_override ?? null,
           d.id
         );
     } else {
       sqlite
         .prepare('UPDATE displays SET view_config_json = ? WHERE id = ?')
         .run(JSON.stringify(getDefaultViewConfig('group_overview')), d.id);
+    }
+  }
+
+  // Idempotent migration: remove legacy FKs from display_view_assignments to SQLite template_views / templates
+  const assignmentFks = sqlite
+    .prepare('PRAGMA foreign_key_list(display_view_assignments)')
+    .all() as Array<{ table: string }>;
+  const hasLegacyTemplateFk = assignmentFks.some(
+    (fk) => fk.table === 'templates' || fk.table === 'template_views'
+  );
+  if (hasLegacyTemplateFk) {
+    sqlite.pragma('foreign_keys = OFF');
+    try {
+      const migrateFks = sqlite.transaction(() => {
+        sqlite.exec(`
+          CREATE TABLE display_view_assignments_new (
+            id TEXT PRIMARY KEY,
+            display_id TEXT NOT NULL REFERENCES displays(id) ON DELETE CASCADE,
+            template_id TEXT NOT NULL,
+            view_id TEXT NOT NULL,
+            target_client_id TEXT
+          );
+          INSERT INTO display_view_assignments_new (id, display_id, template_id, view_id, target_client_id)
+          SELECT id, display_id, template_id, view_id, target_client_id
+          FROM display_view_assignments;
+          DROP TABLE display_view_assignments;
+          ALTER TABLE display_view_assignments_new RENAME TO display_view_assignments;
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_display_template ON display_view_assignments(display_id, template_id);
+        `);
+      });
+      migrateFks();
+    } finally {
+      sqlite.pragma('foreign_keys = ON');
     }
   }
 

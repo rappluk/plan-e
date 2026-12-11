@@ -20,6 +20,7 @@ import {
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
 import { listDuties } from '../services/dutyService.js';
 import { getLocalTodayDate } from '../services/repository.js';
+import { TemplateFileStore } from '../services/templateFileStore.js';
 
 type Gender = 'female' | 'male';
 
@@ -467,10 +468,12 @@ async function main(): Promise<void> {
   const repoRoot = path.resolve(import.meta.dirname, '../../..');
   const dbPath = process.env.DB_PATH ?? path.join(repoRoot, 'data/plan_e.db');
   const uploadsDir = process.env.UPLOADS_DIR ?? path.join(repoRoot, 'data/uploads');
+  const templatesDir = process.env.TEMPLATES_DIR ?? path.join(repoRoot, 'data/templates');
 
   const dbCtx = createDatabase(dbPath);
+  const templateFileStore = new TemplateFileStore({ templatesDir, db: dbCtx.db });
   try {
-    ensureBootstrapData(dbCtx.db);
+    ensureBootstrapData(dbCtx.db, templateFileStore);
     const { createdStaff, createdClients, createdDutyAssignments } = await seedRandomPeople(
       dbCtx,
       {
@@ -512,6 +515,7 @@ async function main(): Promise<void> {
       );
     }
   } finally {
+    templateFileStore.close();
     dbCtx.sqlite.close();
   }
 }
