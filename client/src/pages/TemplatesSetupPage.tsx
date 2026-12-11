@@ -1,8 +1,13 @@
 import {
   BUNDLED_DISPLAY_LANGUAGES,
+  computeOverlapColumns,
+  computeTimelineRange,
   formatLocalizedDate,
+  formatMinutesToTime,
   getDefaultViewConfig,
+  parseTimeToMinutes,
   PortableTemplateFileSchema,
+  snapMinutes,
   type BootstrapPayload,
   type ChronologyWindowMode,
   type Duty,
@@ -37,6 +42,7 @@ import {
   Copy,
   Download,
   FileJson,
+  GripVertical,
   ImagePlus,
   Info,
   Languages,
@@ -74,6 +80,19 @@ import {
 } from '../lib/api';
 
 type SetupTab = 'chronology' | 'plan_info' | 'views';
+
+const PIXELS_PER_HOUR = 80;
+const MIN_CARD_HEIGHT_PX = 64;
+
+interface TimelineDragState {
+  slotId: string;
+  mode: 'move' | 'resize';
+  startY: number;
+  origStartMin: number;
+  origEndMin: number;
+  currentStartMin: number;
+  currentEndMin: number;
+}
 
 interface DraftTemplateState {
   id: string;
@@ -147,6 +166,21 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
         },
       })),
   };
+}
+
+function sortSlotsChronologically(slots: TemplateSlot[]): TemplateSlot[] {
+  const chronology = slots
+    .filter((s) => s.section === 'chronology')
+    .sort((a, b) => {
+      const aMin = parseTimeToMinutes(a.startTime) ?? 9999;
+      const bMin = parseTimeToMinutes(b.startTime) ?? 9999;
+      if (aMin !== bMin) return aMin - bMin;
+      const aEnd = parseTimeToMinutes(a.endTime) ?? 9999;
+      const bEnd = parseTimeToMinutes(b.endTime) ?? 9999;
+      return aEnd - bEnd;
+    });
+  const planInfo = slots.filter((s) => s.section === 'plan_info');
+  return [...chronology, ...planInfo];
 }
 
 function suggestNextTime(
@@ -385,6 +419,8 @@ export function TemplatesSetupPage() {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [inUseDates, setInUseDates] = useState<string[] | null>(null);
+  const [timelineDrag, setTimelineDrag] = useState<TimelineDragState | null>(null);
+  const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
 
   // Modals
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
@@ -542,11 +578,12 @@ export function TemplatesSetupPage() {
     setSaving(true);
     setErrorMsg(null);
     try {
+      const orderedSlots = sortSlotsChronologically(draft.slots);
       const sectionCounters: Record<SlotSection, number> = {
         chronology: 0,
         plan_info: 0,
       };
-      const normalizedSlots = draft.slots.map((slot) => {
+      const normalizedSlots = orderedSlots.map((slot) => {
         sectionCounters[slot.section] += 1;
         return {
           ...(slot.id.startsWith('tmp-') ? {} : { id: slot.id }),
@@ -897,6 +934,20 @@ export function TemplatesSetupPage() {
       const reordered = [...inSec];
       [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
       return { ...prev, slots: [...others, ...reordered] };
+    });
+  };
+
+  const commitTimelineTimes = (slotId: string, nextStartMin: number, nextEndMin: number) => {
+    const formattedStart = formatMinutesToTime(nextStartMin);
+    const formattedEnd = formatMinutesToTime(nextEndMin);
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const updated = prev.slots.map((s) =>
+        s.id === slotId
+          ? { ...s, startTime: formattedStart, endTime: formattedEnd }
+          : s
+      );
+      return { ...prev, slots: sortSlotsChronologically(updated) };
     });
   };
 
@@ -1304,25 +1355,655 @@ export function TemplatesSetupPage() {
           })}
         </nav>
 
-        {/* Tab 1: Tagesverlauf (Proper Vertical Timeline with Left Time + Rail + Bottom Arrow) */}
-        {activeTab === 'chronology' && (
-          <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+        {/* Tab 1: Tagesverlauf (Besondere Termine Switch + Realistic-Scale Drag/Resize Timeline) */}
+        {activeTab === 'chronology' &&
+          (() => {
+            const timedChronologySlots = chronologySlots.filter(
+              (s) => parseTimeToMinutes(s.startTime) !== null
+            );
+            const untimedChronologySlots = chronologySlots.filter(
+              (s) => parseTimeToMinutes(s.startTime) === null
+            );
+
+            const effectiveTimedSlots = timelineDrag
+              ? timedChronologySlots.map((s) =>
+                  s.id === timelineDrag.slotId
+                    ? {
+                        ...s,
+                        startTime: formatMinutesToTime(timelineDrag.currentStartMin),
+                        endTime: formatMinutesToTime(timelineDrag.currentEndMin),
+                      }
+                    : s
+                )
+              : timedChronologySlots;
+
+            const timelineRange = computeTimelineRange(effectiveTimedSlots);
+            const overlapEntries = computeOverlapColumns(effectiveTimedSlots);
+            const canvasHeightPx = Math.max(
+              PIXELS_PER_HOUR,
+              ((timelineRange.endMinutes - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR
+            );
+            const activeHighlightSlotId = timelineDrag?.slotId ?? hoveredSlotId;
+
+            return (
+              <section className="space-y-5">
+                {/* Prominent Besondere Termine Toggle Switch Card */}
+                <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
+                        <CalendarClock className="h-6 w-6" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-base font-black text-slate-900 sm:text-lg">
+                          {t('templates.metaSpecialAppts')}
+                        </div>
+                        <p className="text-sm font-medium text-slate-500">
+                          {t('templates.metaSpecialApptsDesc')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draft.enableSpecialAppointments}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          enableSpecialAppointments: !draft.enableSpecialAppointments,
+                        })
+                      }
+                      className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
+                        draft.enableSpecialAppointments
+                          ? 'border-violet-600 bg-violet-600'
+                          : 'border-slate-300 bg-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
+                          draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Realistic-Scale Timeline Card */}
+                <div className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+                  <div className="space-y-1">
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('templates.boardChronologyTitle')}
+                    </h2>
+                    <p className="text-sm font-medium text-slate-500">
+                      {t('templates.boardChronologySubtitle')}
+                    </p>
+                    {timedChronologySlots.length > 0 && (
+                      <p className="text-xs font-semibold text-slate-400">
+                        {t('templates.timelineHint')}
+                      </p>
+                    )}
+                  </div>
+
+                  {chronologySlots.length === 0 ? (
+                    <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                      {t('templates.emptyChronologyHint')}
+                    </div>
+                  ) : (
+                    <>
+                      {timedChronologySlots.length > 0 && (
+                        <div>
+                          <div className="flex items-stretch gap-2 sm:gap-3">
+                            {/* Left Time Axis & Vertical Rail */}
+                            <div
+                              className="relative w-16 shrink-0 select-none sm:w-20"
+                              style={{ height: canvasHeightPx }}
+                            >
+                              {timelineRange.hours.map((hour, idx) => {
+                                const topPx =
+                                  ((hour * 60 - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                                const alignClass =
+                                  idx === 0
+                                    ? 'translate-y-0'
+                                    : idx === timelineRange.hours.length - 1
+                                      ? '-translate-y-full'
+                                      : '-translate-y-1/2';
+                                return (
+                                  <div
+                                    key={hour}
+                                    style={{ top: topPx }}
+                                    className={`absolute right-5 text-right text-xs font-extrabold text-slate-500 tabular-nums sm:text-sm ${alignClass}`}
+                                  >
+                                    {`${String(hour).padStart(2, '0')}:00`}
+                                  </div>
+                                );
+                              })}
+
+                              {/* Continuous Vertical Rail */}
+                              <div className="absolute top-0 right-1.5 bottom-0 w-1 rounded-full bg-slate-300" />
+
+                              {/* Slot Span Markers & Active Hover/Drag Bracket on Rail */}
+                              {overlapEntries.map((entry) => {
+                                const meta = getSlotVisualMeta(entry.item.slotType);
+                                const topPx =
+                                  ((entry.startMin - timelineRange.startMinutes) / 60) *
+                                  PIXELS_PER_HOUR;
+                                const spanPx = Math.max(
+                                  10,
+                                  ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                                );
+                                const isActive = entry.item.id === activeHighlightSlotId;
+
+                                if (isActive) {
+                                  return (
+                                    <div
+                                      key={`rail-${entry.item.id}`}
+                                      style={{ top: topPx, height: spanPx }}
+                                      className="pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm"
+                                    >
+                                      <span className="h-1.5 w-3 -mx-1 rounded-full bg-violet-900" />
+                                      <span className="h-1.5 w-3 -mx-1 rounded-full bg-violet-900" />
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={`rail-${entry.item.id}`}
+                                    style={{ top: topPx, height: spanPx }}
+                                    className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-50 ${meta.dotColor}`}
+                                  />
+                                );
+                              })}
+                            </div>
+
+                            {/* Right Timeline Canvas */}
+                            <div
+                              className="relative min-w-0 flex-1"
+                              style={{ height: canvasHeightPx }}
+                            >
+                              {/* Hourly Grid Lines & Half-Hour Dashed Lines */}
+                              {timelineRange.hours.map((hour, idx) => {
+                                const topPx =
+                                  ((hour * 60 - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                                const isLast = idx === timelineRange.hours.length - 1;
+                                return (
+                                  <div key={`grid-${hour}`}>
+                                    <div
+                                      style={{ top: topPx }}
+                                      className="pointer-events-none absolute inset-x-0 border-t border-slate-200/80"
+                                    />
+                                    {!isLast && (
+                                      <div
+                                        style={{ top: topPx + PIXELS_PER_HOUR / 2 }}
+                                        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-100"
+                                      />
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              {/* Positioned Slot Columns */}
+                              {overlapEntries.map((entry) => {
+                                const slot = entry.item;
+                                const meta = getSlotVisualMeta(slot.slotType);
+                                const TypeIcon = meta.Icon;
+                                const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                                const resolvedSymId =
+                                  slot.slotType === 'duty'
+                                    ? (duty?.symbolId ?? slot.fixedSymbolId)
+                                    : slot.fixedSymbolId;
+                                const sym = resolvedSymId
+                                  ? symbolsById.get(resolvedSymId)
+                                  : undefined;
+                                const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                                const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+                                const typeLabelKey =
+                                  slot.slotType === 'activity' && slot.allowAlternative
+                                    ? 'templates.slotTypes.activityAlt'
+                                    : `templates.slotTypes.${slot.slotType}`;
+
+                                const isDraggingThis = timelineDrag?.slotId === slot.id;
+                                const isHovered = hoveredSlotId === slot.id;
+                                const topPx =
+                                  ((entry.startMin - timelineRange.startMinutes) / 60) *
+                                  PIXELS_PER_HOUR;
+                                const heightPx = Math.max(
+                                  MIN_CARD_HEIGHT_PX,
+                                  ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                                );
+                                const compact = heightPx < 92;
+                                const liveTimeLabel = `${formatMinutesToTime(entry.startMin)} – ${formatMinutesToTime(entry.endMin)}`;
+
+                                return (
+                                  <div
+                                    key={slot.id}
+                                    onMouseEnter={() => setHoveredSlotId(slot.id)}
+                                    onMouseLeave={() =>
+                                      setHoveredSlotId((prev) => (prev === slot.id ? null : prev))
+                                    }
+                                    style={{
+                                      top: topPx,
+                                      height: heightPx,
+                                      left: `calc(${(entry.columnIndex / entry.columnCount) * 100}% + 4px)`,
+                                      width: `calc(${100 / entry.columnCount}% - 8px)`,
+                                    }}
+                                    className={`absolute flex items-stretch gap-1.5 transition-[left,width] duration-150 sm:gap-2 ${
+                                      isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'
+                                    }`}
+                                  >
+                                    {/* Main Slot Card with Left Drag Grip + Bottom Resize Handle */}
+                                    <div
+                                      className={`relative flex min-w-0 flex-1 items-stretch overflow-hidden rounded-2xl border-2 border-l-4 ${meta.accentBorder} bg-white transition ${
+                                        isDraggingThis
+                                          ? 'border-violet-500 shadow-xl ring-2 ring-violet-400'
+                                          : 'border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md'
+                                      }`}
+                                    >
+                                      {/* Left Drag Grip Strip (Move) */}
+                                      <div
+                                        role="slider"
+                                        aria-label={t('templates.dragToMove')}
+                                        aria-valuetext={liveTimeLabel}
+                                        title={t('templates.dragToMove')}
+                                        style={{ touchAction: 'none' }}
+                                        onPointerDown={(e) => {
+                                          e.stopPropagation();
+                                          e.preventDefault();
+                                          e.currentTarget.setPointerCapture(e.pointerId);
+                                          const origStart = entry.startMin;
+                                          const origEnd = Math.min(1425, Math.max(origStart + 15, entry.endMin));
+                                          setTimelineDrag({
+                                            slotId: slot.id,
+                                            mode: 'move',
+                                            startY: e.clientY,
+                                            origStartMin: origStart,
+                                            origEndMin: origEnd,
+                                            currentStartMin: origStart,
+                                            currentEndMin: origEnd,
+                                          });
+                                        }}
+                                        onPointerMove={(e) => {
+                                          if (
+                                            !timelineDrag ||
+                                            timelineDrag.slotId !== slot.id ||
+                                            timelineDrag.mode !== 'move'
+                                          ) {
+                                            return;
+                                          }
+                                          const deltaMin = snapMinutes(
+                                            ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
+                                              60,
+                                            15
+                                          );
+                                          const duration = Math.min(
+                                            1425,
+                                            Math.max(
+                                              15,
+                                              timelineDrag.origEndMin - timelineDrag.origStartMin
+                                            )
+                                          );
+                                          const nextStart = Math.max(
+                                            0,
+                                            Math.min(1425 - duration, timelineDrag.origStartMin + deltaMin)
+                                          );
+                                          const nextEnd = nextStart + duration;
+                                          setTimelineDrag((prev) =>
+                                            prev
+                                              ? {
+                                                  ...prev,
+                                                  currentStartMin: nextStart,
+                                                  currentEndMin: nextEnd,
+                                                }
+                                              : prev
+                                          );
+                                        }}
+                                        onPointerUp={() => {
+                                          if (
+                                            timelineDrag &&
+                                            timelineDrag.slotId === slot.id &&
+                                            timelineDrag.mode === 'move'
+                                          ) {
+                                            commitTimelineTimes(
+                                              slot.id,
+                                              timelineDrag.currentStartMin,
+                                              timelineDrag.currentEndMin
+                                            );
+                                            setTimelineDrag(null);
+                                          }
+                                        }}
+                                        onPointerCancel={() => {
+                                          if (timelineDrag?.slotId === slot.id) {
+                                            setTimelineDrag(null);
+                                          }
+                                        }}
+                                        className="flex min-w-[36px] shrink-0 cursor-grab items-center justify-center border-r border-slate-100 bg-slate-50/90 text-slate-400 transition select-none hover:bg-violet-50 hover:text-violet-600 active:cursor-grabbing sm:min-w-[42px]"
+                                      >
+                                        <GripVertical className="h-5 w-5" />
+                                      </div>
+
+                                      {/* Clickable Card Body */}
+                                      <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => {
+                                          if (timelineDrag) return;
+                                          setSlotAdvancedOpen(false);
+                                          setEditingSlotId(slot.id);
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setSlotAdvancedOpen(false);
+                                            setEditingSlotId(slot.id);
+                                          }
+                                        }}
+                                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 pt-1.5 pb-3.5 sm:px-4"
+                                      >
+                                        <div
+                                          className={`flex shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1.5 ${
+                                            compact
+                                              ? 'h-10 w-10 sm:h-11 sm:w-11'
+                                              : 'h-14 w-14 sm:h-16 sm:w-16'
+                                          }`}
+                                        >
+                                          {sym ? (
+                                            <img
+                                              src={sym.imageUrl}
+                                              alt={sym.label}
+                                              className="h-full w-full object-contain"
+                                            />
+                                          ) : (
+                                            <TypeIcon
+                                              className={`${
+                                                compact ? 'h-5 w-5' : 'h-7 w-7 sm:h-8 sm:w-8'
+                                              } ${meta.iconColor}`}
+                                            />
+                                          )}
+                                        </div>
+
+                                        <div className="min-w-0 flex-1 space-y-1">
+                                          <div
+                                            className={`truncate font-black text-slate-900 ${
+                                              compact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
+                                            }`}
+                                          >
+                                            {slot.title}
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span
+                                              className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                            >
+                                              {t(typeLabelKey)}
+                                            </span>
+
+                                            <span
+                                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                                slot.fillMode === 'prompt_daily'
+                                                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                              }`}
+                                            >
+                                              {slot.fillMode === 'prompt_daily'
+                                                ? t('templates.fillPromptDailyShort')
+                                                : t('templates.fillFixedShort')}
+                                            </span>
+
+                                            {slot.slotType === 'activity' &&
+                                              slot.allowAlternative && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
+                                                  <CloudRain className="h-3 w-3" />
+                                                  {t('templates.allowAltBadge')}
+                                                </span>
+                                              )}
+
+                                            {hasMissingDuty && (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                                <AlertTriangle className="h-3 w-3" />
+                                                {t('templates.unresolvedDutyBadge')}
+                                              </span>
+                                            )}
+
+                                            {hasMissingSymbol && (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                                <AlertTriangle className="h-3 w-3" />
+                                                {t('templates.unresolvedSymbolBadge')}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Floating Live Time Badge During Drag / Resize */}
+                                      {isDraggingThis && (
+                                        <span className="pointer-events-none absolute top-1.5 right-2 rounded-lg bg-violet-700 px-2 py-0.5 text-xs font-black text-white shadow-sm tabular-nums">
+                                          {liveTimeLabel}
+                                        </span>
+                                      )}
+
+                                      {/* Bottom-Edge Resize Handle Bar */}
+                                      <div
+                                        role="slider"
+                                        aria-label={t('templates.dragToResize')}
+                                        aria-valuetext={liveTimeLabel}
+                                        title={t('templates.dragToResize')}
+                                        style={{ touchAction: 'none' }}
+                                        onPointerDown={(e) => {
+                                          e.stopPropagation();
+                                          e.preventDefault();
+                                          e.currentTarget.setPointerCapture(e.pointerId);
+                                          const origStart = entry.startMin;
+                                          const origEnd = Math.min(
+                                            1425,
+                                            Math.max(origStart + 15, entry.endMin)
+                                          );
+                                          setTimelineDrag({
+                                            slotId: slot.id,
+                                            mode: 'resize',
+                                            startY: e.clientY,
+                                            origStartMin: origStart,
+                                            origEndMin: origEnd,
+                                            currentStartMin: origStart,
+                                            currentEndMin: origEnd,
+                                          });
+                                        }}
+                                        onPointerMove={(e) => {
+                                          if (
+                                            !timelineDrag ||
+                                            timelineDrag.slotId !== slot.id ||
+                                            timelineDrag.mode !== 'resize'
+                                          ) {
+                                            return;
+                                          }
+                                          const deltaMin = snapMinutes(
+                                            ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
+                                              60,
+                                            15
+                                          );
+                                          const nextEnd = Math.max(
+                                            timelineDrag.origStartMin + 15,
+                                            Math.min(1425, timelineDrag.origEndMin + deltaMin)
+                                          );
+                                          setTimelineDrag((prev) =>
+                                            prev ? { ...prev, currentEndMin: nextEnd } : prev
+                                          );
+                                        }}
+                                        onPointerUp={() => {
+                                          if (
+                                            timelineDrag &&
+                                            timelineDrag.slotId === slot.id &&
+                                            timelineDrag.mode === 'resize'
+                                          ) {
+                                            commitTimelineTimes(
+                                              slot.id,
+                                              timelineDrag.currentStartMin,
+                                              timelineDrag.currentEndMin
+                                            );
+                                            setTimelineDrag(null);
+                                          }
+                                        }}
+                                        onPointerCancel={() => {
+                                          if (timelineDrag?.slotId === slot.id) {
+                                            setTimelineDrag(null);
+                                          }
+                                        }}
+                                        className="absolute inset-x-0 bottom-0 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
+                                      >
+                                        <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                      </div>
+                                    </div>
+
+                                    {/* External Full-Height Rose Delete Button */}
+                                    <button
+                                      type="button"
+                                      onClick={() => removeSlot(slot.id)}
+                                      aria-label={t('common.delete')}
+                                      title={t('common.delete')}
+                                      className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-14"
+                                    >
+                                      <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Terminating Downward Arrowhead Aligned Under Rail */}
+                          <div className="flex items-start gap-2 sm:gap-3">
+                            <div className="relative flex w-16 shrink-0 justify-end sm:w-20">
+                              <div className="-mr-1 flex flex-col items-center">
+                                <div className="h-4 w-1 bg-slate-300" />
+                                <svg
+                                  viewBox="0 0 24 16"
+                                  className="-mt-0.5 h-4 w-6 text-slate-400"
+                                  fill="currentColor"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 16L2 2h20L12 16z" />
+                                </svg>
+                              </div>
+                            </div>
+                            <div className="flex-1" />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Untimed Chronology Slots Strip (below timeline arrow) */}
+                      {untimedChronologySlots.length > 0 && (
+                        <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                          <div className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                            {t('templates.untimedSlots', {
+                              count: untimedChronologySlots.length,
+                            })}
+                          </div>
+                          <div className="space-y-2.5">
+                            {untimedChronologySlots.map((slot) => {
+                              const meta = getSlotVisualMeta(slot.slotType);
+                              const TypeIcon = meta.Icon;
+                              const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                              const resolvedSymId =
+                                slot.slotType === 'duty'
+                                  ? (duty?.symbolId ?? slot.fixedSymbolId)
+                                  : slot.fixedSymbolId;
+                              const sym = resolvedSymId
+                                ? symbolsById.get(resolvedSymId)
+                                : undefined;
+
+                              return (
+                                <div key={slot.id} className="flex items-stretch gap-2">
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => {
+                                      setSlotAdvancedOpen(false);
+                                      setEditingSlotId(slot.id);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setSlotAdvancedOpen(false);
+                                        setEditingSlotId(slot.id);
+                                      }
+                                    }}
+                                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-3.5 transition hover:border-violet-400 hover:shadow-md`}
+                                  >
+                                    <div
+                                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1.5`}
+                                    >
+                                      {sym ? (
+                                        <img
+                                          src={sym.imageUrl}
+                                          alt={sym.label}
+                                          className="h-full w-full object-contain"
+                                        />
+                                      ) : (
+                                        <TypeIcon className={`h-6 w-6 ${meta.iconColor}`} />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate text-base font-black text-slate-900">
+                                        {slot.title}
+                                      </div>
+                                      <span
+                                        className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                      >
+                                        {t(`templates.slotTypes.${slot.slotType}`)}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSlot(slot.id)}
+                                    aria-label={t('common.delete')}
+                                    title={t('common.delete')}
+                                    className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-14"
+                                  >
+                                    <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setAddModalSection('chronology')}
+                    className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
+                  >
+                    <Plus className="h-5 w-5" />
+                    <span>{t('templates.addChronologySlotBtn')}</span>
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
+
+        {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout with External Rose Delete Buttons) */}
+        {activeTab === 'plan_info' && (
+          <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
             <div>
               <h2 className="text-xl font-black text-slate-900">
-                {t('templates.boardChronologyTitle')}
+                {t('templates.boardPlanInfoTitle')}
               </h2>
               <p className="text-sm font-medium text-slate-500">
-                {t('templates.boardChronologySubtitle')}
+                {t('templates.boardPlanInfoSubtitle')}
               </p>
             </div>
 
-            {chronologySlots.length === 0 ? (
+            {planInfoSlots.length === 0 ? (
               <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
-                {t('templates.emptyChronologyHint')}
+                {t('templates.emptyPlanInfoHint')}
               </div>
             ) : (
-              <div>
-                {chronologySlots.map((slot, idx) => {
+              <div className="space-y-3">
+                {planInfoSlots.map((slot, idx) => {
                   const meta = getSlotVisualMeta(slot.slotType);
                   const TypeIcon = meta.Icon;
                   const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
@@ -1333,270 +2014,10 @@ export function TemplatesSetupPage() {
                   const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
                   const hasMissingDuty = missingDutySlotIds.has(slot.id);
                   const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
-                  const typeLabelKey =
-                    slot.slotType === 'activity' && slot.allowAlternative
-                      ? 'templates.slotTypes.activityAlt'
-                      : `templates.slotTypes.${slot.slotType}`;
 
                   return (
-                    <div key={slot.id} className="flex items-stretch gap-3 sm:gap-5">
-                      {/* Left Time Column */}
-                      <div className="flex w-20 shrink-0 flex-col items-end justify-center pb-4 text-right sm:w-28">
-                        {slot.startTime ? (
-                          <>
-                            <span className="text-base font-black text-slate-900 tabular-nums sm:text-xl">
-                              {slot.startTime}
-                            </span>
-                            {slot.endTime && (
-                              <span className="text-xs font-bold text-slate-500 tabular-nums sm:text-sm">
-                                {t('templates.timelineUntil', { time: slot.endTime })}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-xs font-bold text-slate-400">
-                            {t('templates.timelineUntimed')}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Vertical Timeline Rail & Node Dot */}
-                      <div className="relative flex w-6 shrink-0 flex-col items-center">
-                        <div
-                          className={`w-1 flex-1 ${idx === 0 ? 'bg-transparent' : 'bg-slate-300'}`}
-                        />
-                        <span
-                          className={`z-10 h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm ${meta.dotColor}`}
-                        />
-                        <div className="w-1 flex-1 bg-slate-300" />
-                      </div>
-
-                      {/* Right Slot Card (Uncluttered Header, Large Pictogram, Touch Targets) */}
-                      <div className="min-w-0 flex-1 pb-4">
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            setSlotAdvancedOpen(false);
-                            setEditingSlotId(slot.id);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSlotAdvancedOpen(false);
-                              setEditingSlotId(slot.id);
-                            }
-                          }}
-                          className={`flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-4">
-                            <div
-                              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
-                            >
-                              {sym ? (
-                                <img
-                                  src={sym.imageUrl}
-                                  alt={sym.label}
-                                  className="h-full w-full object-contain"
-                                />
-                              ) : (
-                                <TypeIcon className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`} />
-                              )}
-                            </div>
-
-                            <div className="min-w-0 flex-1 space-y-2">
-                              <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
-                                {slot.title}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
-                                >
-                                  {t(typeLabelKey)}
-                                </span>
-
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                    slot.fillMode === 'prompt_daily'
-                                      ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                      : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-                                  }`}
-                                >
-                                  {slot.fillMode === 'prompt_daily'
-                                    ? t('templates.fillPromptDailyShort')
-                                    : t('templates.fillFixedShort')}
-                                </span>
-
-                                {slot.slotType === 'activity' && slot.allowAlternative && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800 ring-1 ring-indigo-200">
-                                    <CloudRain className="h-3.5 w-3.5" />
-                                    {t('templates.allowAltBadge')}
-                                  </span>
-                                )}
-
-                                {hasMissingDuty && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                    <AlertTriangle className="h-3 w-3" />
-                                    {t('templates.unresolvedDutyBadge')}
-                                  </span>
-                                )}
-
-                                {hasMissingSymbol && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                    <AlertTriangle className="h-3 w-3" />
-                                    {t('templates.unresolvedSymbolBadge')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Touch-Friendly Reorder & Delete Controls */}
-                          <div
-                            className="flex shrink-0 items-center gap-1.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveSlotInSection('chronology', slot.id, -1)}
-                              aria-label={t('templates.moveUp')}
-                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                            >
-                              <ArrowUp className="h-5 w-5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === chronologySlots.length - 1}
-                              onClick={() => moveSlotInSection('chronology', slot.id, 1)}
-                              aria-label={t('templates.moveDown')}
-                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                            >
-                              <ArrowDown className="h-5 w-5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeSlot(slot.id)}
-                              aria-label={t('common.delete')}
-                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-5 w-5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {/* Terminating Downward Arrowhead on Timeline Rail */}
-                <div className="flex items-start gap-3 sm:gap-5">
-                  <div className="w-20 shrink-0 sm:w-28" />
-                  <div className="flex w-6 shrink-0 flex-col items-center">
-                    <div className="h-4 w-1 bg-slate-300" />
-                    <svg
-                      viewBox="0 0 24 16"
-                      className="-mt-0.5 h-4 w-6 text-slate-400"
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 16L2 2h20L12 16z" />
-                    </svg>
-                  </div>
-                  <div className="flex-1" />
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setAddModalSection('chronology')}
-              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
-            >
-              <Plus className="h-5 w-5" />
-              <span>{t('templates.addChronologySlotBtn')}</span>
-            </button>
-          </section>
-        )}
-
-        {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout) */}
-        {activeTab === 'plan_info' && (
-          <section className="space-y-5">
-            {/* Prominent Besondere Termine Toggle Switch Card */}
-            <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
-                    <CalendarClock className="h-6 w-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-base font-black text-slate-900 sm:text-lg">
-                      {t('templates.metaSpecialAppts')}
-                    </div>
-                    <p className="text-sm font-medium text-slate-500">
-                      {t('templates.metaSpecialApptsDesc')}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={draft.enableSpecialAppointments}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      enableSpecialAppointments: !draft.enableSpecialAppointments,
-                    })
-                  }
-                  className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
-                    draft.enableSpecialAppointments
-                      ? 'border-violet-600 bg-violet-600'
-                      : 'border-slate-300 bg-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
-                      draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            {/* Plan-Info Slots Vertical List */}
-            <div className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-              <div>
-                <h2 className="text-xl font-black text-slate-900">
-                  {t('templates.boardPlanInfoTitle')}
-                </h2>
-                <p className="text-sm font-medium text-slate-500">
-                  {t('templates.boardPlanInfoSubtitle')}
-                </p>
-              </div>
-
-              {planInfoSlots.length === 0 ? (
-                <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
-                  {t('templates.emptyPlanInfoHint')}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {planInfoSlots.map((slot, idx) => {
-                    const meta = getSlotVisualMeta(slot.slotType);
-                    const TypeIcon = meta.Icon;
-                    const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-                    const resolvedSymId =
-                      slot.slotType === 'duty'
-                        ? (duty?.symbolId ?? slot.fixedSymbolId)
-                        : slot.fixedSymbolId;
-                    const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
-                    const hasMissingDuty = missingDutySlotIds.has(slot.id);
-                    const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
-
-                    return (
+                    <div key={slot.id} className="flex items-stretch gap-2.5 sm:gap-3">
                       <div
-                        key={slot.id}
                         role="button"
                         tabIndex={0}
                         onClick={() => {
@@ -1610,7 +2031,7 @@ export function TemplatesSetupPage() {
                             setEditingSlotId(slot.id);
                           }
                         }}
-                        className={`flex cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
+                        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-4">
                           <div
@@ -1686,30 +2107,32 @@ export function TemplatesSetupPage() {
                           >
                             <ArrowDown className="h-5 w-5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => removeSlot(slot.id)}
-                            aria-label={t('common.delete')}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"
-                          >
-                            <Trash2 className="h-5 w-5" />
-                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setAddModalSection('plan_info')}
-                className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
-              >
-                <Plus className="h-5 w-5" />
-                <span>{t('templates.addPlanInfoSlotBtn')}</span>
-              </button>
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => removeSlot(slot.id)}
+                        aria-label={t('common.delete')}
+                        title={t('common.delete')}
+                        className="flex w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-20"
+                      >
+                        <Trash2 className="h-6 w-6 sm:h-7 sm:w-7" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAddModalSection('plan_info')}
+              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
+            >
+              <Plus className="h-5 w-5" />
+              <span>{t('templates.addPlanInfoSlotBtn')}</span>
+            </button>
           </section>
         )}
 
