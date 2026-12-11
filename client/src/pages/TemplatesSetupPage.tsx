@@ -2,6 +2,7 @@ import {
   BUNDLED_DISPLAY_LANGUAGES,
   computeOverlapColumns,
   computeTimelineRange,
+  expandTimelineRangeForDrag,
   formatLocalizedDate,
   formatMinutesToTime,
   getDefaultViewConfig,
@@ -25,12 +26,14 @@ import {
   type Template,
   type TemplateSlot,
   type TemplateView,
+  type TimelineRange,
   type ViewLayoutMode,
   type ViewType,
 } from '@plan-e/shared';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   CalendarClock,
   Check,
@@ -48,6 +51,7 @@ import {
   Languages,
   LayoutGrid,
   Maximize2,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
@@ -81,12 +85,14 @@ import {
 
 type SetupTab = 'chronology' | 'plan_info' | 'views';
 
-const PIXELS_PER_HOUR = 80;
+const PIXELS_PER_HOUR = 120; // 30px per 15-min increment
 const MIN_CARD_HEIGHT_PX = 64;
+const TIMELINE_BUFFER_MIN = 90;
+const EMPTY_TIMELINE_CENTER_MIN = 720;
 
 interface TimelineDragState {
   slotId: string;
-  mode: 'move' | 'resize';
+  mode: 'move' | 'resize-top' | 'resize-bottom';
   startY: number;
   origStartMin: number;
   origEndMin: number;
@@ -132,6 +138,17 @@ type ResolutionModalState =
       symbolChoices: Record<string, string>;
       error: string | null;
       submitting: boolean;
+    };
+
+type PendingDeleteState =
+  | { kind: 'slot'; slot: TemplateSlot }
+  | { kind: 'view'; view: TemplateView }
+  | {
+      kind: 'template';
+      template: Template;
+      inUseDates: string[] | null;
+      busy: boolean;
+      error: string | null;
     };
 
 const FOREIGN_LANGS = BUNDLED_DISPLAY_LANGUAGES.filter((l) => l.code !== 'de');
@@ -192,7 +209,7 @@ function suggestNextTime(
     .filter((s) => s.section === section && s.startTime)
     .map((s) => s.endTime || s.startTime!)
     .sort();
-  if (timed.length === 0) return { startTime: '09:00', endTime: '10:30' };
+  if (timed.length === 0) return { startTime: '11:30', endTime: '12:30' };
   const last = timed[timed.length - 1];
   const [h, m] = last.split(':').map(Number);
   const startTotal = Math.min(22 * 60, h * 60 + m);
@@ -200,6 +217,11 @@ function suggestNextTime(
   const fmt = (mins: number) =>
     `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
   return { startTime: fmt(startTotal), endTime: fmt(endTotal) };
+}
+
+function formatAxisTick(tickMinutes: number): string {
+  if (tickMinutes >= 1440) return '24:00';
+  return formatMinutesToTime(tickMinutes);
 }
 
 function getSlotVisualMeta(slotType: SlotType) {
@@ -336,12 +358,8 @@ function serializeDraftToPortableFile(
     name: draft.name.trim() || 'Tagesablauf',
     description: draft.description.trim(),
     enableSpecialAppointments: draft.enableSpecialAppointments,
-    chronology: draft.slots
-      .filter((s) => s.section === 'chronology')
-      .map(serializeSlot),
-    planInfo: draft.slots
-      .filter((s) => s.section === 'plan_info')
-      .map(serializeSlot),
+    chronology: draft.slots.filter((s) => s.section === 'chronology').map(serializeSlot),
+    planInfo: draft.slots.filter((s) => s.section === 'plan_info').map(serializeSlot),
     views: draft.views.map((v) => ({
       id: v.id,
       name: v.name.trim() || 'Ansicht',
@@ -407,7 +425,7 @@ function toSymbolResolutionsPayload(
 export function TemplatesSetupPage() {
   const { t, i18n } = useTranslation();
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftTemplateState | null>(null);
   const [baselineJson, setBaselineJson] = useState<string>('');
   const [activeTab, setActiveTab] = useState<SetupTab>('chronology');
@@ -417,9 +435,11 @@ export function TemplatesSetupPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [inUseDates, setInUseDates] = useState<string[] | null>(null);
+  // Timeline interaction state
   const [timelineDrag, setTimelineDrag] = useState<TimelineDragState | null>(null);
+  const [dragRange, setDragRange] = useState<TimelineRange | null>(null);
+  const [initialDragRange, setInitialDragRange] = useState<TimelineRange | null>(null);
+  const dragRangeRef = useRef<TimelineRange | null>(null);
   const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
 
   // Modals
@@ -427,6 +447,9 @@ export function TemplatesSetupPage() {
   const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
   const [slotAdvancedOpen, setSlotAdvancedOpen] = useState(false);
   const [editingViewId, setEditingViewId] = useState<string | null>(null);
+  const [leaveDirtyModal, setLeaveDirtyModal] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PendingDeleteState | null>(null);
+
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
   const [jsonEditorText, setJsonEditorText] = useState('');
   const [jsonEditorError, setJsonEditorError] = useState<string | null>(null);
@@ -449,30 +472,26 @@ export function TemplatesSetupPage() {
     }, 3000);
   }, []);
 
-  const load = useCallback(async (preferTemplateId?: string) => {
+  const load = useCallback(async (openTemplateId: string | null = null) => {
     const res = await fetchBootstrap();
     setBoot(res);
-    const targetId =
-      preferTemplateId && res.templates.some((tpl) => tpl.id === preferTemplateId)
-        ? preferTemplateId
-        : res.todayPlan?.templateId &&
-            res.templates.some((tpl) => tpl.id === res.todayPlan?.templateId)
-          ? res.todayPlan.templateId
-          : (res.templates[0]?.id ?? null);
-
-    if (targetId) {
-      const tpl = res.templates.find((item) => item.id === targetId);
+    if (openTemplateId) {
+      const tpl = res.templates.find((item) => item.id === openTemplateId);
       if (tpl) {
         const nextDraft = cloneTemplateToDraft(tpl, res.views);
-        setSelectedId(tpl.id);
+        setEditingTemplateId(tpl.id);
         setDraft(nextDraft);
         setBaselineJson(JSON.stringify(nextDraft));
+        return;
       }
     }
+    setEditingTemplateId(null);
+    setDraft(null);
+    setBaselineJson('');
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(null);
   }, [load]);
 
   const isDirty = useMemo(() => {
@@ -487,12 +506,12 @@ export function TemplatesSetupPage() {
   const duties: Duty[] = boot?.duties ?? [];
   const dutiesById = useMemo(() => new Map(duties.map((d) => [d.id, d])), [duties]);
 
-  const selectedTemplate = useMemo(
-    () => boot?.templates.find((tpl) => tpl.id === selectedId) ?? null,
-    [boot?.templates, selectedId]
+  const editingTemplate = useMemo(
+    () => boot?.templates.find((tpl) => tpl.id === editingTemplateId) ?? null,
+    [boot?.templates, editingTemplateId]
   );
 
-  const unresolvedIssues = selectedTemplate?.unresolvedIssues;
+  const unresolvedIssues = editingTemplate?.unresolvedIssues;
   const unresolvedMissingDuties = unresolvedIssues?.missingDuties ?? [];
   const unresolvedMissingSymbols = unresolvedIssues?.missingSymbols ?? [];
   const hasUnresolvedIssues =
@@ -507,17 +526,35 @@ export function TemplatesSetupPage() {
     [unresolvedMissingSymbols]
   );
 
-  const selectTemplate = (tpl: Template) => {
+  const openTemplateForEditing = (tpl: Template) => {
     if (!boot) return;
     const nextDraft = cloneTemplateToDraft(tpl, boot.views);
-    setSelectedId(tpl.id);
+    setEditingTemplateId(tpl.id);
     setDraft(nextDraft);
     setBaselineJson(JSON.stringify(nextDraft));
-    setConfirmDelete(false);
-    setInUseDates(null);
+    setActiveTab('chronology');
     setErrorMsg(null);
     setEditingSlotId(null);
     setEditingViewId(null);
+    setLeaveDirtyModal(false);
+  };
+
+  const exitEditModeImmediately = () => {
+    setEditingTemplateId(null);
+    setDraft(null);
+    setBaselineJson('');
+    setEditingSlotId(null);
+    setEditingViewId(null);
+    setLeaveDirtyModal(false);
+    setErrorMsg(null);
+  };
+
+  const handleBackToSelection = () => {
+    if (isDirty) {
+      setLeaveDirtyModal(true);
+    } else {
+      exitEditModeImmediately();
+    }
   };
 
   const handleCreateTemplate = async () => {
@@ -551,6 +588,7 @@ export function TemplatesSetupPage() {
           },
         ],
       });
+      setActiveTab('chronology');
       await load(res.template.id);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -559,12 +597,12 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const handleDuplicate = async () => {
-    if (!draft) return;
+  const handleDuplicate = async (templateId: string) => {
     setBusyAction(true);
     setErrorMsg(null);
     try {
-      const res = await duplicateTemplate(draft.id, {});
+      const res = await duplicateTemplate(templateId, {});
+      setActiveTab('chronology');
       await load(res.template.id);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -573,8 +611,8 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const handleSaveDraft = async () => {
-    if (!draft) return;
+  const handleSaveDraft = async (returnToOverviewAfter = false): Promise<boolean> => {
+    if (!draft) return false;
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -618,18 +656,20 @@ export function TemplatesSetupPage() {
         views: normalizedViews,
       });
 
-      await load(draft.id);
+      await load(returnToOverviewAfter ? null : draft.id);
       showToast(t('templates.savedToast'));
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
   const handleDiscard = () => {
-    if (!boot || !selectedId) return;
-    const tpl = boot.templates.find((item) => item.id === selectedId);
+    if (!boot || !editingTemplateId) return;
+    const tpl = boot.templates.find((item) => item.id === editingTemplateId);
     if (tpl) {
       const nextDraft = cloneTemplateToDraft(tpl, boot.views);
       setDraft(nextDraft);
@@ -640,23 +680,64 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const handleDelete = async (force = false) => {
-    if (!draft) return;
-    setBusyAction(true);
-    setErrorMsg(null);
+  const handleConfirmPendingDelete = async (forceTemplate = false) => {
+    if (!pendingDelete) return;
+    if (pendingDelete.kind === 'slot') {
+      const targetId = pendingDelete.slot.id;
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              slots: prev.slots.filter((s) => s.id !== targetId),
+              views: prev.views.map((v) => ({
+                ...v,
+                config: {
+                  ...v.config,
+                  includedSlotIds: (v.config.includedSlotIds ?? []).filter((id) => id !== targetId),
+                  focusSlotId: v.config.focusSlotId === targetId ? null : v.config.focusSlotId,
+                },
+              })),
+            }
+          : prev
+      );
+      if (editingSlotId === targetId) setEditingSlotId(null);
+      setPendingDelete(null);
+      return;
+    }
+
+    if (pendingDelete.kind === 'view') {
+      const targetId = pendingDelete.view.id;
+      setDraft((prev) =>
+        prev ? { ...prev, views: prev.views.filter((v) => v.id !== targetId) } : prev
+      );
+      if (editingViewId === targetId) setEditingViewId(null);
+      setPendingDelete(null);
+      return;
+    }
+
+    // Template delete (with 409 TEMPLATE_IN_USE handling)
+    const tplId = pendingDelete.template.id;
+    setPendingDelete((prev) =>
+      prev && prev.kind === 'template' ? { ...prev, busy: true, error: null } : prev
+    );
     try {
-      await deleteTemplate(draft.id, force);
-      setConfirmDelete(false);
-      setInUseDates(null);
-      await load();
+      await deleteTemplate(tplId, forceTemplate);
+      setPendingDelete(null);
+      await load(null);
     } catch (err) {
       if (err instanceof TemplateInUseError) {
-        setInUseDates(err.affectedDates);
+        setPendingDelete((prev) =>
+          prev && prev.kind === 'template'
+            ? { ...prev, busy: false, inUseDates: err.affectedDates }
+            : prev
+        );
       } else {
-        setErrorMsg(err instanceof Error ? err.message : String(err));
+        setPendingDelete((prev) =>
+          prev && prev.kind === 'template'
+            ? { ...prev, busy: false, error: err instanceof Error ? err.message : String(err) }
+            : prev
+        );
       }
-    } finally {
-      setBusyAction(false);
     }
   };
 
@@ -698,17 +779,24 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const openResolveModalForCurrentTemplate = () => {
-    if (!selectedTemplate || !draft) return;
+  const openResolveModalForTemplate = (tpl: Template) => {
+    if (!boot) return;
+    const issues = tpl.unresolvedIssues;
+    const missingDuties = issues?.missingDuties ?? [];
+    const missingSymbols = issues?.missingSymbols ?? [];
+    const viewCount =
+      draft && draft.id === tpl.id
+        ? draft.views.length
+        : boot.views.filter((v) => v.templateId === tpl.id).length;
     setResolutionModal({
       mode: 'resolve',
-      templateId: selectedTemplate.id,
-      templateName: selectedTemplate.name,
-      slotCount: selectedTemplate.slots.length,
-      viewCount: draft.views.length,
-      missingDuties: unresolvedMissingDuties,
-      missingSymbols: unresolvedMissingSymbols,
-      dutyChoices: buildInitialDutyChoices(unresolvedMissingDuties, duties),
+      templateId: tpl.id,
+      templateName: tpl.name,
+      slotCount: tpl.slots.length,
+      viewCount,
+      missingDuties,
+      missingSymbols,
+      dutyChoices: buildInitialDutyChoices(missingDuties, duties),
       symbolChoices: {},
       error: null,
       submitting: false,
@@ -736,6 +824,7 @@ export function TemplatesSetupPage() {
           symbolResolutions,
         });
         setResolutionModal(null);
+        setActiveTab('chronology');
         await load(res.template.id);
         showToast(t('templates.importSuccessToast'));
       } else {
@@ -752,7 +841,7 @@ export function TemplatesSetupPage() {
           symbolResolutions,
         });
         setResolutionModal(null);
-        await load(res.template.id);
+        await load(editingTemplateId ? res.template.id : null);
         showToast(t('templates.resolveSuccessToast'));
       }
     } catch (err) {
@@ -901,28 +990,6 @@ export function TemplatesSetupPage() {
     setEditingSlotId(newSlot.id);
   };
 
-  const removeSlot = (slotId: string) => {
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            slots: prev.slots.filter((s) => s.id !== slotId),
-            views: prev.views.map((v) => ({
-              ...v,
-              config: {
-                ...v.config,
-                includedSlotIds: (v.config.includedSlotIds ?? []).filter((id) => id !== slotId),
-                focusSlotId: v.config.focusSlotId === slotId ? null : v.config.focusSlotId,
-              },
-            })),
-          }
-        : prev
-    );
-    if (editingSlotId === slotId) {
-      setEditingSlotId(null);
-    }
-  };
-
   const moveSlotInSection = (section: SlotSection, slotId: string, dir: -1 | 1) => {
     setDraft((prev) => {
       if (!prev) return prev;
@@ -937,18 +1004,69 @@ export function TemplatesSetupPage() {
     });
   };
 
-  const commitTimelineTimes = (slotId: string, nextStartMin: number, nextEndMin: number) => {
-    const formattedStart = formatMinutesToTime(nextStartMin);
-    const formattedEnd = formatMinutesToTime(nextEndMin);
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const updated = prev.slots.map((s) =>
-        s.id === slotId
-          ? { ...s, startTime: formattedStart, endTime: formattedEnd }
-          : s
-      );
-      return { ...prev, slots: sortSlotsChronologically(updated) };
+  const beginTimelineGesture = (
+    slotId: string,
+    mode: TimelineDragState['mode'],
+    clientY: number,
+    origStartMin: number,
+    origEndMin: number,
+    baseRange: TimelineRange
+  ) => {
+    dragRangeRef.current = baseRange;
+    setInitialDragRange(baseRange);
+    setDragRange(baseRange);
+    setTimelineDrag({
+      slotId,
+      mode,
+      startY: clientY,
+      origStartMin,
+      origEndMin,
+      currentStartMin: origStartMin,
+      currentEndMin: origEndMin,
     });
+  };
+
+  const updateTimelineGesture = (nextStartMin: number, nextEndMin: number) => {
+    setTimelineDrag((prev) =>
+      prev ? { ...prev, currentStartMin: nextStartMin, currentEndMin: nextEndMin } : prev
+    );
+    const currentBase = dragRangeRef.current;
+    if (currentBase) {
+      const expanded = expandTimelineRangeForDrag(
+        currentBase,
+        nextStartMin,
+        nextEndMin,
+        TIMELINE_BUFFER_MIN
+      );
+      if (expanded !== currentBase) {
+        if (expanded.startMinutes < currentBase.startMinutes) {
+          const deltaPx =
+            ((currentBase.startMinutes - expanded.startMinutes) / 60) * PIXELS_PER_HOUR;
+          window.scrollBy(0, deltaPx);
+        }
+        dragRangeRef.current = expanded;
+        setDragRange(expanded);
+      }
+    }
+  };
+
+  const finishTimelineGesture = (commit: boolean) => {
+    if (commit && timelineDrag) {
+      const formattedStart = formatMinutesToTime(timelineDrag.currentStartMin);
+      const formattedEnd = formatMinutesToTime(timelineDrag.currentEndMin);
+      const targetId = timelineDrag.slotId;
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const updated = prev.slots.map((s) =>
+          s.id === targetId ? { ...s, startTime: formattedStart, endTime: formattedEnd } : s
+        );
+        return { ...prev, slots: sortSlotsChronologically(updated) };
+      });
+    }
+    dragRangeRef.current = null;
+    setTimelineDrag(null);
+    setDragRange(null);
+    setInitialDragRange(null);
   };
 
   const updateView = (viewId: string, updater: (prev: TemplateView) => TemplateView) => {
@@ -976,7 +1094,7 @@ export function TemplatesSetupPage() {
     setEditingViewId(newView.id);
   };
 
-  if (!boot || !draft) {
+  if (!boot) {
     return (
       <div className="flex min-h-screen items-center justify-center text-slate-600">
         {t('common.loading')}
@@ -984,16 +1102,14 @@ export function TemplatesSetupPage() {
     );
   }
 
-  const chronologySlots = draft.slots.filter((s) => s.section === 'chronology');
-  const planInfoSlots = draft.slots.filter((s) => s.section === 'plan_info');
-  const isUsedToday = boot.todayPlan?.templateId === draft.id;
   const canDeleteTemplate = boot.templates.length > 1;
-  const editingSlot = editingSlotId
-    ? (draft.slots.find((s) => s.id === editingSlotId) ?? null)
-    : null;
-  const editingView = editingViewId
-    ? (draft.views.find((v) => v.id === editingViewId) ?? null)
-    : null;
+  const chronologySlots = draft ? draft.slots.filter((s) => s.section === 'chronology') : [];
+  const planInfoSlots = draft ? draft.slots.filter((s) => s.section === 'plan_info') : [];
+  const isUsedToday = draft ? boot.todayPlan?.templateId === draft.id : false;
+  const editingSlot =
+    draft && editingSlotId ? (draft.slots.find((s) => s.id === editingSlotId) ?? null) : null;
+  const editingView =
+    draft && editingViewId ? (draft.views.find((v) => v.id === editingViewId) ?? null) : null;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24">
@@ -1013,882 +1129,1127 @@ export function TemplatesSetupPage() {
       />
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
-        {/* Top Template Selector + File Actions Header */}
-        <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Template Selector Pills */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {boot.templates.map((tpl) => {
-                const selected = tpl.id === draft.id;
-                const activeToday = boot.todayPlan?.templateId === tpl.id;
-                const issueCount =
-                  (tpl.unresolvedIssues?.missingDuties.length ?? 0) +
-                  (tpl.unresolvedIssues?.missingSymbols.length ?? 0);
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => selectTemplate(tpl)}
-                    className={`flex min-h-[48px] items-center gap-3 rounded-2xl border-2 px-4 py-2 text-left transition ${
-                      selected
-                        ? 'border-violet-600 bg-violet-50 shadow-xs'
-                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base font-black text-slate-900">{tpl.name}</span>
-                        {activeToday && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                            {t('templates.activeTodayBadge')}
-                          </span>
-                        )}
-                        {issueCount > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
-                            <AlertTriangle className="h-3 w-3" />
-                            {issueCount}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs font-semibold text-slate-500">
-                        {t('templates.slotCount', { count: tpl.slots.length })}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleCreateTemplate()}
-                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t('templates.newTemplateBtn')}</span>
-              </button>
-            </div>
-
-            {/* File & Template Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Upload className="h-4 w-4" />
-                <span>{t('templates.importFileBtn')}</span>
-              </button>
-
-              <a
-                href={getTemplateExportUrl(draft.id)}
-                download={`${draft.id}.json`}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
-              >
-                <Download className="h-4 w-4" />
-                <span>{t('templates.exportFileBtn')}</span>
-              </a>
-
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleDuplicate()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Copy className="h-4 w-4" />
-                <span>{t('templates.duplicateBtn')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={openJsonModal}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
-              >
-                <Code2 className="h-4 w-4" />
-                <span>{t('templates.jsonCodeBtn')}</span>
-              </button>
-
-              {!canDeleteTemplate ? (
-                <span className="px-2 text-xs font-semibold text-slate-400">
-                  {t('templates.lastTemplateHint')}
-                </span>
-              ) : !confirmDelete && !inUseDates ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  <span>{t('templates.deleteBtn')}</span>
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Delete Confirmations */}
-          {(confirmDelete || inUseDates) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm">
-              {inUseDates ? (
-                <>
-                  <span className="font-bold text-rose-900">
-                    {t('templates.deleteInUseWarning')}{' '}
-                    {inUseDates.map((d) => formatLocalizedDate(d, i18n.language)).join(', ')}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => void handleDelete(true)}
-                      className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-                    >
-                      {t('templates.deleteForceConfirm')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInUseDates(null);
-                        setConfirmDelete(false);
-                      }}
-                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700"
-                    >
-                      {t('common.cancel')}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span className="font-bold text-rose-900">{t('templates.deleteConfirm')}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => void handleDelete(false)}
-                      className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-                    >
-                      {t('common.delete')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700"
-                    >
-                      {t('common.cancel')}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Template Name & Description */}
-          <div className="grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-            <div>
-              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t('templates.metaNameLabel')}
-              </label>
-              <input
-                type="text"
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t('templates.metaDescLabel')}
-              </label>
-              <input
-                type="text"
-                value={draft.description}
-                placeholder={t('templates.metaDescPlaceholder')}
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Unresolved Issues Amber Banner */}
-        {hasUnresolvedIssues && (
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-amber-400 bg-amber-50 px-5 py-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-200 text-amber-900">
-                <AlertTriangle className="h-6 w-6" />
-              </div>
-              <div>
-                <h2 className="text-base font-black text-amber-950">
-                  {t('templates.unresolvedBannerTitle')}
-                </h2>
-                <p className="text-sm font-semibold text-amber-900">
-                  {t('templates.unresolvedBannerDesc', {
-                    duties: unresolvedMissingDuties.length,
-                    symbols: unresolvedMissingSymbols.length,
-                  })}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={openResolveModalForCurrentTemplate}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{t('templates.resolveNowBtn')}</span>
-            </button>
-          </section>
-        )}
-
-        {/* Sticky Dirty Save / Status Bar */}
-        {(isDirty || toastMsg || errorMsg) && (
+        {/* Global Status / Toast / Error Bar when in Overview (or sticky in Edit mode below) */}
+        {!draft && (toastMsg || errorMsg) && (
           <div
-            className={`sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-md ${
-              errorMsg
-                ? 'border-rose-300 bg-rose-50'
-                : toastMsg && !isDirty
-                  ? 'border-emerald-300 bg-emerald-50'
-                  : 'border-amber-400 bg-amber-50'
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-xs ${
+              errorMsg ? 'border-rose-300 bg-rose-50' : 'border-emerald-300 bg-emerald-50'
             }`}
           >
-            <div className="space-y-0.5">
-              {errorMsg ? (
-                <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
-              ) : toastMsg && !isDirty ? (
-                <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
-                  <Check className="h-4 w-4" />
-                  <span>{toastMsg}</span>
-                </p>
-              ) : (
-                <>
-                  <div className="text-sm font-black text-amber-950">
-                    {t('templates.unsavedChanges')}
-                  </div>
-                  {isUsedToday && (
-                    <div className="inline-flex items-center gap-1 text-xs font-bold text-amber-900">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>{t('templates.liveRolloutHint')}</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {isDirty && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleDiscard}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>{t('templates.discardBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSaveDraft()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
-                >
-                  <Save className="h-4 w-4" />
-                  <span>{saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}</span>
-                </button>
-              </div>
+            {errorMsg ? (
+              <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
+            ) : (
+              <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
+                <Check className="h-4 w-4" />
+                <span>{toastMsg}</span>
+              </p>
             )}
           </div>
         )}
 
-        {/* 3 Large, Tablet-Friendly Category Tabs */}
-        <nav
-          aria-label={t('templates.pageTitle')}
-          className="grid gap-2.5 sm:grid-cols-3"
-        >
-          {(
-            [
-              {
-                key: 'chronology' as SetupTab,
-                label: t('templates.tabTimeline'),
-                count: chronologySlots.length,
-                Icon: CalendarClock,
-              },
-              {
-                key: 'plan_info' as SetupTab,
-                label: t('templates.tabPlanInfo'),
-                count: planInfoSlots.length,
-                Icon: ClipboardCheck,
-              },
-              {
-                key: 'views' as SetupTab,
-                label: t('templates.tabViews'),
-                count: draft.views.length,
-                Icon: Tv,
-              },
-            ] as const
-          ).map((tab) => {
-            const active = activeTab === tab.key;
-            const TabIcon = tab.Icon;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 text-left transition ${
-                  active
-                    ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 text-base font-black">
-                  <TabIcon className="h-5 w-5 shrink-0" />
-                  <span>{tab.label}</span>
-                </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-                  }`}
+        {/* SCREEN 1: Template Selection Overview */}
+        {!editingTemplateId || !draft ? (
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">{t('templates.pageTitle')}</h2>
+                <p className="text-sm font-medium text-slate-500">
+                  {t('templates.selectionSubtitle')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+                  <Upload className="h-4 w-4" />
+                  <span>{t('templates.importFileBtn')}</span>
+                </button>
 
-        {/* Tab 1: Tagesverlauf (Besondere Termine Switch + Realistic-Scale Drag/Resize Timeline) */}
-        {activeTab === 'chronology' &&
-          (() => {
-            const timedChronologySlots = chronologySlots.filter(
-              (s) => parseTimeToMinutes(s.startTime) !== null
-            );
-            const untimedChronologySlots = chronologySlots.filter(
-              (s) => parseTimeToMinutes(s.startTime) === null
-            );
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void handleCreateTemplate()}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{t('templates.newTemplateBtn')}</span>
+                </button>
+              </div>
+            </div>
 
-            const effectiveTimedSlots = timelineDrag
-              ? timedChronologySlots.map((s) =>
-                  s.id === timelineDrag.slotId
-                    ? {
-                        ...s,
-                        startTime: formatMinutesToTime(timelineDrag.currentStartMin),
-                        endTime: formatMinutesToTime(timelineDrag.currentEndMin),
-                      }
-                    : s
-                )
-              : timedChronologySlots;
+            <div className="space-y-3.5">
+              {boot.templates.map((tpl) => {
+                const activeToday = boot.todayPlan?.templateId === tpl.id;
+                const issueCount =
+                  (tpl.unresolvedIssues?.missingDuties.length ?? 0) +
+                  (tpl.unresolvedIssues?.missingSymbols.length ?? 0);
+                const viewCount = boot.views.filter((v) => v.templateId === tpl.id).length;
 
-            const timelineRange = computeTimelineRange(effectiveTimedSlots);
-            const overlapEntries = computeOverlapColumns(effectiveTimedSlots);
-            const canvasHeightPx = Math.max(
-              PIXELS_PER_HOUR,
-              ((timelineRange.endMinutes - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR
-            );
-            const activeHighlightSlotId = timelineDrag?.slotId ?? hoveredSlotId;
-
-            return (
-              <section className="space-y-5">
-                {/* Prominent Besondere Termine Toggle Switch Card */}
-                <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
-                        <CalendarClock className="h-6 w-6" />
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-base font-black text-slate-900 sm:text-lg">
-                          {t('templates.metaSpecialAppts')}
+                return (
+                  <div key={tpl.id} className="flex items-stretch gap-2.5 sm:gap-3">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openTemplateForEditing(tpl)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openTemplateForEditing(tpl);
+                        }
+                      }}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs transition hover:border-violet-400 hover:shadow-md sm:p-6"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xl font-black text-slate-900">{tpl.name}</span>
+                            {activeToday && (
+                              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
+                                {t('templates.activeTodayBadge')}
+                              </span>
+                            )}
+                            {issueCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openResolveModalForTemplate(tpl);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 hover:bg-amber-200"
+                              >
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                <span>{t('templates.resolveNowBtn')}</span>
+                              </button>
+                            )}
+                          </div>
+                          {tpl.description && (
+                            <p className="text-sm font-medium text-slate-500">{tpl.description}</p>
+                          )}
                         </div>
-                        <p className="text-sm font-medium text-slate-500">
-                          {t('templates.metaSpecialApptsDesc')}
-                        </p>
+
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDuplicate(tpl.id);
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                        >
+                          <Copy className="h-4 w-4" />
+                          <span>{t('templates.duplicateBtn')}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                          {t('templates.slotCount', { count: tpl.slots.length })}
+                        </span>
+                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                          {t('templates.viewCount', { count: viewCount })}
+                        </span>
                       </div>
                     </div>
 
+                    {/* External Full-Height Blue Edit Button */}
                     <button
                       type="button"
-                      role="switch"
-                      aria-checked={draft.enableSpecialAppointments}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          enableSpecialAppointments: !draft.enableSpecialAppointments,
-                        })
-                      }
-                      className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
-                        draft.enableSpecialAppointments
-                          ? 'border-violet-600 bg-violet-600'
-                          : 'border-slate-300 bg-slate-200'
-                      }`}
+                      onClick={() => openTemplateForEditing(tpl)}
+                      aria-label={t('templates.editItemAria', { title: tpl.name })}
+                      title={t('templates.editTemplateBtn')}
+                      className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
                     >
-                      <span
-                        className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
-                          draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
-                        }`}
-                      />
+                      <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
                     </button>
+
+                    {/* External Full-Height Rose Delete Button */}
+                    {canDeleteTemplate && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: 'template',
+                            template: tpl,
+                            inUseDates: null,
+                            busy: false,
+                            error: null,
+                          })
+                        }
+                        aria-label={t('common.delete')}
+                        title={t('common.delete')}
+                        className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
+                      >
+                        <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          /* SCREEN 2: Focused Edit Mode for Single Selected Template */
+          <>
+            <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleBackToSelection}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-2 text-sm font-extrabold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>{t('templates.backToSelectionBtn')}</span>
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={getTemplateExportUrl(draft.id)}
+                    download={`${draft.id}.json`}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>{t('templates.exportFileBtn')}</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleDuplicate(draft.id)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Copy className="h-4 w-4" />
+                    <span>{t('templates.duplicateBtn')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openJsonModal}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                  >
+                    <Code2 className="h-4 w-4" />
+                    <span>{t('templates.jsonCodeBtn')}</span>
+                  </button>
+
+                  {!canDeleteTemplate ? (
+                    <span className="px-2 text-xs font-semibold text-slate-400">
+                      {t('templates.lastTemplateHint')}
+                    </span>
+                  ) : (
+                    editingTemplate && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: 'template',
+                            template: editingTemplate,
+                            inUseDates: null,
+                            busy: false,
+                            error: null,
+                          })
+                        }
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-rose-50/70 px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>{t('templates.deleteBtn')}</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Template Name & Description */}
+              <div className="grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.metaNameLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.name}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    {t('templates.metaDescLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.description}
+                    placeholder={t('templates.metaDescPlaceholder')}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Unresolved Issues Amber Banner */}
+            {hasUnresolvedIssues && editingTemplate && (
+              <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-amber-400 bg-amber-50 px-5 py-4 shadow-xs">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-200 text-amber-900">
+                    <AlertTriangle className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-black text-amber-950">
+                      {t('templates.unresolvedBannerTitle')}
+                    </h2>
+                    <p className="text-sm font-semibold text-amber-900">
+                      {t('templates.unresolvedBannerDesc', {
+                        duties: unresolvedMissingDuties.length,
+                        symbols: unresolvedMissingSymbols.length,
+                      })}
+                    </p>
                   </div>
                 </div>
 
-                {/* Realistic-Scale Timeline Card */}
-                <div className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
-                  <div className="space-y-1">
-                    <h2 className="text-xl font-black text-slate-900">
-                      {t('templates.boardChronologyTitle')}
-                    </h2>
-                    <p className="text-sm font-medium text-slate-500">
-                      {t('templates.boardChronologySubtitle')}
-                    </p>
-                    {timedChronologySlots.length > 0 && (
-                      <p className="text-xs font-semibold text-slate-400">
-                        {t('templates.timelineHint')}
-                      </p>
-                    )}
-                  </div>
+                <button
+                  type="button"
+                  onClick={() => openResolveModalForTemplate(editingTemplate)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>{t('templates.resolveNowBtn')}</span>
+                </button>
+              </section>
+            )}
 
-                  {chronologySlots.length === 0 ? (
-                    <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
-                      {t('templates.emptyChronologyHint')}
-                    </div>
+            {/* Sticky Dirty Save / Status Bar */}
+            {(isDirty || toastMsg || errorMsg) && (
+              <div
+                className={`sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-md ${
+                  errorMsg
+                    ? 'border-rose-300 bg-rose-50'
+                    : toastMsg && !isDirty
+                      ? 'border-emerald-300 bg-emerald-50'
+                      : 'border-amber-400 bg-amber-50'
+                }`}
+              >
+                <div className="space-y-0.5">
+                  {errorMsg ? (
+                    <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
+                  ) : toastMsg && !isDirty ? (
+                    <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
+                      <Check className="h-4 w-4" />
+                      <span>{toastMsg}</span>
+                    </p>
                   ) : (
                     <>
-                      {timedChronologySlots.length > 0 && (
-                        <div>
-                          <div className="flex items-stretch gap-2 sm:gap-3">
-                            {/* Left Time Axis & Vertical Rail */}
-                            <div
-                              className="relative w-16 shrink-0 select-none sm:w-20"
-                              style={{ height: canvasHeightPx }}
-                            >
-                              {timelineRange.hours.map((hour, idx) => {
-                                const topPx =
-                                  ((hour * 60 - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
-                                const alignClass =
-                                  idx === 0
-                                    ? 'translate-y-0'
-                                    : idx === timelineRange.hours.length - 1
-                                      ? '-translate-y-full'
-                                      : '-translate-y-1/2';
-                                return (
+                      <div className="text-sm font-black text-amber-950">
+                        {t('templates.unsavedChanges')}
+                      </div>
+                      {isUsedToday && (
+                        <div className="inline-flex items-center gap-1 text-xs font-bold text-amber-900">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>{t('templates.liveRolloutHint')}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {isDirty && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleDiscard}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>{t('templates.discardBtn')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSaveDraft(false)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
+                    >
+                      <Save className="h-4 w-4" />
+                      <span>
+                        {saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3 Large, Tablet-Friendly Category Tabs */}
+            <nav aria-label={t('templates.pageTitle')} className="grid gap-2.5 sm:grid-cols-3">
+              {(
+                [
+                  {
+                    key: 'chronology' as SetupTab,
+                    label: t('templates.tabTimeline'),
+                    count: chronologySlots.length,
+                    Icon: CalendarClock,
+                  },
+                  {
+                    key: 'plan_info' as SetupTab,
+                    label: t('templates.tabPlanInfo'),
+                    count: planInfoSlots.length,
+                    Icon: ClipboardCheck,
+                  },
+                  {
+                    key: 'views' as SetupTab,
+                    label: t('templates.tabViews'),
+                    count: draft.views.length,
+                    Icon: Tv,
+                  },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.key;
+                const TabIcon = tab.Icon;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 text-left transition ${
+                      active
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 text-base font-black">
+                      <TabIcon className="h-5 w-5 shrink-0" />
+                      <span>{tab.label}</span>
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                        active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Tab 1: Tagesverlauf (Besondere Termine Switch + Dynamic ±1.5h 15-Min Scale Timeline) */}
+            {activeTab === 'chronology' &&
+              (() => {
+                const timedChronologySlots = chronologySlots.filter(
+                  (s) => parseTimeToMinutes(s.startTime) !== null
+                );
+                const untimedChronologySlots = chronologySlots.filter(
+                  (s) => parseTimeToMinutes(s.startTime) === null
+                );
+
+                const effectiveTimedSlots = timelineDrag
+                  ? timedChronologySlots.map((s) =>
+                      s.id === timelineDrag.slotId
+                        ? {
+                            ...s,
+                            startTime: formatMinutesToTime(timelineDrag.currentStartMin),
+                            endTime: formatMinutesToTime(timelineDrag.currentEndMin),
+                          }
+                        : s
+                    )
+                  : timedChronologySlots;
+
+                const idleRange = computeTimelineRange(
+                  timedChronologySlots,
+                  TIMELINE_BUFFER_MIN,
+                  EMPTY_TIMELINE_CENTER_MIN
+                );
+                const activeTimelineRange = dragRange ?? idleRange;
+                const overlapEntries = computeOverlapColumns(effectiveTimedSlots);
+                const canvasHeightPx = Math.max(
+                  PIXELS_PER_HOUR,
+                  ((activeTimelineRange.endMinutes - activeTimelineRange.startMinutes) / 60) *
+                    PIXELS_PER_HOUR
+                );
+                const activeHighlightSlotId = timelineDrag?.slotId ?? hoveredSlotId;
+
+                const topExpandedPx =
+                  dragRange && initialDragRange && dragRange.startMinutes < initialDragRange.startMinutes
+                    ? ((initialDragRange.startMinutes - dragRange.startMinutes) / 60) *
+                      PIXELS_PER_HOUR
+                    : 0;
+                const bottomExpandedTopPx =
+                  dragRange && initialDragRange && dragRange.endMinutes > initialDragRange.endMinutes
+                    ? ((initialDragRange.endMinutes - dragRange.startMinutes) / 60) *
+                      PIXELS_PER_HOUR
+                    : 0;
+                const bottomExpandedPx =
+                  dragRange && initialDragRange && dragRange.endMinutes > initialDragRange.endMinutes
+                    ? ((dragRange.endMinutes - initialDragRange.endMinutes) / 60) *
+                      PIXELS_PER_HOUR
+                    : 0;
+
+                const heightTransitionClass = timelineDrag
+                  ? ''
+                  : 'transition-[height] duration-300 ease-out';
+
+                return (
+                  <section className="space-y-5">
+                    {/* Prominent Besondere Termine Toggle Switch Card */}
+                    <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-start gap-3.5">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
+                            <CalendarClock className="h-6 w-6" />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="text-base font-black text-slate-900 sm:text-lg">
+                              {t('templates.metaSpecialAppts')}
+                            </div>
+                            <p className="text-sm font-medium text-slate-500">
+                              {t('templates.metaSpecialApptsDesc')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={draft.enableSpecialAppointments}
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              enableSpecialAppointments: !draft.enableSpecialAppointments,
+                            })
+                          }
+                          className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
+                            draft.enableSpecialAppointments
+                              ? 'border-violet-600 bg-violet-600'
+                              : 'border-slate-300 bg-slate-200'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
+                              draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Realistic-Scale 15-Minute Timeline Card */}
+                    <div className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+                      <div className="space-y-1">
+                        <h2 className="text-xl font-black text-slate-900">
+                          {t('templates.boardChronologyTitle')}
+                        </h2>
+                        <p className="text-sm font-medium text-slate-500">
+                          {t('templates.boardChronologySubtitle')}
+                        </p>
+                        {timedChronologySlots.length > 0 && (
+                          <p className="text-xs font-semibold text-slate-400">
+                            {t('templates.timelineHint')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-stretch gap-2 sm:gap-3">
+                          {/* Left 15-Min Time Axis & Vertical Rail */}
+                          <div
+                            className={`relative w-20 shrink-0 select-none sm:w-24 ${heightTransitionClass}`}
+                            style={{ height: canvasHeightPx }}
+                          >
+                            {activeTimelineRange.ticks.map((tick, idx) => {
+                              const topPx =
+                                ((tick - activeTimelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                              const mod = tick % 60;
+                              const isHour = mod === 0;
+                              const isHalf = mod === 30;
+                              const isFirst = idx === 0;
+                              const isLast = idx === activeTimelineRange.ticks.length - 1;
+                              const alignClass = isFirst
+                                ? 'translate-y-0'
+                                : isLast
+                                  ? '-translate-y-full'
+                                  : '-translate-y-1/2';
+                              const tickBarAlign = isFirst
+                                ? 'translate-y-0'
+                                : isLast
+                                  ? '-translate-y-full'
+                                  : '-translate-y-1/2';
+
+                              return (
+                                <div key={`tick-${tick}`}>
                                   <div
-                                    key={hour}
                                     style={{ top: topPx }}
-                                    className={`absolute right-5 text-right text-xs font-extrabold text-slate-500 tabular-nums sm:text-sm ${alignClass}`}
+                                    className={`absolute right-6 text-right tabular-nums ${alignClass} ${
+                                      isHour
+                                        ? 'text-xs font-extrabold text-slate-700 sm:text-sm'
+                                        : isHalf
+                                          ? 'text-[11px] font-bold text-slate-500 sm:text-xs'
+                                          : 'text-[10px] font-semibold text-slate-400'
+                                    }`}
                                   >
-                                    {`${String(hour).padStart(2, '0')}:00`}
+                                    {formatAxisTick(tick)}
                                   </div>
-                                );
-                              })}
 
-                              {/* Continuous Vertical Rail */}
-                              <div className="absolute top-0 right-1.5 bottom-0 w-1 rounded-full bg-slate-300" />
+                                  {/* Rail Tick Mark */}
+                                  <div
+                                    style={{ top: topPx }}
+                                    className={`pointer-events-none absolute right-2 ${tickBarAlign} ${
+                                      isHour
+                                        ? 'h-0.5 w-3.5 bg-slate-500'
+                                        : isHalf
+                                          ? 'h-0.5 w-2.5 bg-slate-400'
+                                          : 'h-px w-1.5 bg-slate-300'
+                                    }`}
+                                  />
+                                </div>
+                              );
+                            })}
 
-                              {/* Slot Span Markers & Active Hover/Drag Bracket on Rail */}
-                              {overlapEntries.map((entry) => {
-                                const meta = getSlotVisualMeta(entry.item.slotType);
-                                const topPx =
-                                  ((entry.startMin - timelineRange.startMinutes) / 60) *
-                                  PIXELS_PER_HOUR;
-                                const spanPx = Math.max(
-                                  10,
-                                  ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
-                                );
-                                const isActive = entry.item.id === activeHighlightSlotId;
+                            {/* Continuous Vertical Rail */}
+                            <div className="absolute top-0 right-1.5 bottom-0 w-1 rounded-full bg-slate-300" />
 
-                                if (isActive) {
-                                  return (
-                                    <div
-                                      key={`rail-${entry.item.id}`}
-                                      style={{ top: topPx, height: spanPx }}
-                                      className="pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm"
-                                    >
-                                      <span className="h-1.5 w-3 -mx-1 rounded-full bg-violet-900" />
-                                      <span className="h-1.5 w-3 -mx-1 rounded-full bg-violet-900" />
-                                    </div>
-                                  );
-                                }
+                            {/* Slot Span Markers & Active Hover/Drag Bracket on Rail */}
+                            {overlapEntries.map((entry) => {
+                              const meta = getSlotVisualMeta(entry.item.slotType);
+                              const topPx =
+                                ((entry.startMin - activeTimelineRange.startMinutes) / 60) *
+                                PIXELS_PER_HOUR;
+                              const spanPx = Math.max(
+                                10,
+                                ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                              );
+                              const isActive = entry.item.id === activeHighlightSlotId;
 
+                              if (isActive) {
                                 return (
                                   <div
                                     key={`rail-${entry.item.id}`}
                                     style={{ top: topPx, height: spanPx }}
-                                    className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-50 ${meta.dotColor}`}
-                                  />
-                                );
-                              })}
-                            </div>
-
-                            {/* Right Timeline Canvas */}
-                            <div
-                              className="relative min-w-0 flex-1"
-                              style={{ height: canvasHeightPx }}
-                            >
-                              {/* Hourly Grid Lines & Half-Hour Dashed Lines */}
-                              {timelineRange.hours.map((hour, idx) => {
-                                const topPx =
-                                  ((hour * 60 - timelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
-                                const isLast = idx === timelineRange.hours.length - 1;
-                                return (
-                                  <div key={`grid-${hour}`}>
-                                    <div
-                                      style={{ top: topPx }}
-                                      className="pointer-events-none absolute inset-x-0 border-t border-slate-200/80"
-                                    />
-                                    {!isLast && (
-                                      <div
-                                        style={{ top: topPx + PIXELS_PER_HOUR / 2 }}
-                                        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-slate-100"
-                                      />
-                                    )}
+                                    className="pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm"
+                                  >
+                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
+                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
                                   </div>
                                 );
-                              })}
+                              }
 
-                              {/* Positioned Slot Columns */}
-                              {overlapEntries.map((entry) => {
-                                const slot = entry.item;
-                                const meta = getSlotVisualMeta(slot.slotType);
-                                const TypeIcon = meta.Icon;
-                                const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-                                const resolvedSymId =
-                                  slot.slotType === 'duty'
-                                    ? (duty?.symbolId ?? slot.fixedSymbolId)
-                                    : slot.fixedSymbolId;
-                                const sym = resolvedSymId
-                                  ? symbolsById.get(resolvedSymId)
-                                  : undefined;
-                                const hasMissingDuty = missingDutySlotIds.has(slot.id);
-                                const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
-                                const typeLabelKey =
-                                  slot.slotType === 'activity' && slot.allowAlternative
-                                    ? 'templates.slotTypes.activityAlt'
-                                    : `templates.slotTypes.${slot.slotType}`;
+                              return (
+                                <div
+                                  key={`rail-${entry.item.id}`}
+                                  style={{ top: topPx, height: spanPx }}
+                                  className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-55 ${meta.dotColor}`}
+                                />
+                              );
+                            })}
+                          </div>
 
-                                const isDraggingThis = timelineDrag?.slotId === slot.id;
-                                const isHovered = hoveredSlotId === slot.id;
-                                const topPx =
-                                  ((entry.startMin - timelineRange.startMinutes) / 60) *
-                                  PIXELS_PER_HOUR;
-                                const heightPx = Math.max(
-                                  MIN_CARD_HEIGHT_PX,
-                                  ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
-                                );
-                                const compact = heightPx < 92;
-                                const liveTimeLabel = `${formatMinutesToTime(entry.startMin)} – ${formatMinutesToTime(entry.endMin)}`;
+                          {/* Right Timeline Canvas */}
+                          <div
+                            className={`relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/30 ${heightTransitionClass}`}
+                            style={{ height: canvasHeightPx }}
+                          >
+                            {/* Visual Highlight for Expanded Top Buffer Zone */}
+                            {topExpandedPx > 0 && (
+                              <div
+                                style={{ top: 0, height: topExpandedPx }}
+                                className="pointer-events-none absolute inset-x-0 z-0 flex items-start justify-end border-b-2 border-dashed border-violet-300 bg-violet-50/75 p-2"
+                              >
+                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                                  {t('templates.timelineRangeExpanded')}
+                                </span>
+                              </div>
+                            )}
 
-                                return (
+                            {/* Visual Highlight for Expanded Bottom Buffer Zone */}
+                            {bottomExpandedPx > 0 && (
+                              <div
+                                style={{ top: bottomExpandedTopPx, height: bottomExpandedPx }}
+                                className="pointer-events-none absolute inset-x-0 z-0 flex items-end justify-end border-t-2 border-dashed border-violet-300 bg-violet-50/75 p-2"
+                              >
+                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                                  {t('templates.timelineRangeExpanded')}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* 15-Min Grid Lines */}
+                            {activeTimelineRange.ticks.map((tick) => {
+                              const topPx =
+                                ((tick - activeTimelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                              const mod = tick % 60;
+                              const lineClass =
+                                mod === 0
+                                  ? 'border-t border-slate-200'
+                                  : mod === 30
+                                    ? 'border-t border-dashed border-slate-200/80'
+                                    : 'border-t border-slate-100';
+                              return (
+                                <div
+                                  key={`grid-${tick}`}
+                                  style={{ top: topPx }}
+                                  className={`pointer-events-none absolute inset-x-0 ${lineClass}`}
+                                />
+                              );
+                            })}
+
+                            {/* Empty Timeline Centered Hint Button at 12:00 */}
+                            {timedChronologySlots.length === 0 && (
+                              <div
+                                style={{
+                                  top:
+                                    ((EMPTY_TIMELINE_CENTER_MIN -
+                                      activeTimelineRange.startMinutes) /
+                                      60) *
+                                    PIXELS_PER_HOUR,
+                                }}
+                                className="absolute inset-x-4 z-10 flex -translate-y-1/2 justify-center"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setAddModalSection('chronology')}
+                                  className="inline-flex min-h-[56px] items-center gap-2.5 rounded-2xl border-2 border-dashed border-violet-400 bg-white/95 px-6 py-3.5 text-base font-black text-violet-900 shadow-sm transition hover:border-violet-600 hover:bg-violet-50 hover:shadow-md"
+                                >
+                                  <Plus className="h-5 w-5" />
+                                  <span>{t('templates.emptyTimelineAddBtn')}</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Positioned Slot Columns */}
+                            {overlapEntries.map((entry) => {
+                              const slot = entry.item;
+                              const meta = getSlotVisualMeta(slot.slotType);
+                              const TypeIcon = meta.Icon;
+                              const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                              const resolvedSymId =
+                                slot.slotType === 'duty'
+                                  ? (duty?.symbolId ?? slot.fixedSymbolId)
+                                  : slot.fixedSymbolId;
+                              const sym = resolvedSymId
+                                ? symbolsById.get(resolvedSymId)
+                                : undefined;
+                              const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                              const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+                              const typeLabelKey =
+                                slot.slotType === 'activity' && slot.allowAlternative
+                                  ? 'templates.slotTypes.activityAlt'
+                                  : `templates.slotTypes.${slot.slotType}`;
+
+                              const isDraggingThis = timelineDrag?.slotId === slot.id;
+                              const isHovered = hoveredSlotId === slot.id;
+                              const topPx =
+                                ((entry.startMin - activeTimelineRange.startMinutes) / 60) *
+                                PIXELS_PER_HOUR;
+                              const heightPx = Math.max(
+                                MIN_CARD_HEIGHT_PX,
+                                ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                              );
+                              const compact = heightPx < 96;
+                              const veryShort = heightPx <= 72;
+                              const liveTimeLabel = `${formatMinutesToTime(entry.startMin)} – ${formatMinutesToTime(entry.endMin)}`;
+                              const sideBtnWidth =
+                                entry.columnCount > 1 ? 'w-10 sm:w-12' : 'w-12 sm:w-14';
+
+                              return (
+                                <div
+                                  key={slot.id}
+                                  onMouseEnter={() => setHoveredSlotId(slot.id)}
+                                  onMouseLeave={() =>
+                                    setHoveredSlotId((prev) => (prev === slot.id ? null : prev))
+                                  }
+                                  style={{
+                                    top: topPx,
+                                    height: heightPx,
+                                    left: `calc(${(entry.columnIndex / entry.columnCount) * 100}% + 4px)`,
+                                    width: `calc(${100 / entry.columnCount}% - 8px)`,
+                                  }}
+                                  className={`absolute flex items-stretch gap-1.5 transition-[left,width] duration-150 ${
+                                    isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'
+                                  }`}
+                                >
+                                  {/* Main Slot Card with Left Drag Grip + Top/Bottom Pull Resizers */}
                                   <div
-                                    key={slot.id}
-                                    onMouseEnter={() => setHoveredSlotId(slot.id)}
-                                    onMouseLeave={() =>
-                                      setHoveredSlotId((prev) => (prev === slot.id ? null : prev))
-                                    }
-                                    style={{
-                                      top: topPx,
-                                      height: heightPx,
-                                      left: `calc(${(entry.columnIndex / entry.columnCount) * 100}% + 4px)`,
-                                      width: `calc(${100 / entry.columnCount}% - 8px)`,
-                                    }}
-                                    className={`absolute flex items-stretch gap-1.5 transition-[left,width] duration-150 sm:gap-2 ${
-                                      isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'
+                                    className={`relative flex min-w-0 flex-1 items-stretch overflow-hidden rounded-2xl border-2 border-l-4 ${meta.accentBorder} bg-white transition ${
+                                      isDraggingThis
+                                        ? 'border-violet-500 shadow-xl ring-2 ring-violet-400'
+                                        : 'border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md'
                                     }`}
                                   >
-                                    {/* Main Slot Card with Left Drag Grip + Bottom Resize Handle */}
+                                    {/* Top-Edge Pull Resizer */}
                                     <div
-                                      className={`relative flex min-w-0 flex-1 items-stretch overflow-hidden rounded-2xl border-2 border-l-4 ${meta.accentBorder} bg-white transition ${
-                                        isDraggingThis
-                                          ? 'border-violet-500 shadow-xl ring-2 ring-violet-400'
-                                          : 'border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md'
-                                      }`}
+                                      role="slider"
+                                      aria-label={t('templates.dragToResizeTop')}
+                                      aria-valuetext={liveTimeLabel}
+                                      title={t('templates.dragToResizeTop')}
+                                      style={{ touchAction: 'none' }}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onPointerDown={(e) => {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                        e.currentTarget.setPointerCapture(e.pointerId);
+                                        const origStart = entry.startMin;
+                                        const origEnd = Math.min(
+                                          1425,
+                                          Math.max(origStart + 15, entry.endMin)
+                                        );
+                                        beginTimelineGesture(
+                                          slot.id,
+                                          'resize-top',
+                                          e.clientY,
+                                          origStart,
+                                          origEnd,
+                                          activeTimelineRange
+                                        );
+                                      }}
+                                      onPointerMove={(e) => {
+                                        if (
+                                          !timelineDrag ||
+                                          timelineDrag.slotId !== slot.id ||
+                                          timelineDrag.mode !== 'resize-top'
+                                        ) {
+                                          return;
+                                        }
+                                        const deltaMin = snapMinutes(
+                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
+                                            60,
+                                          15
+                                        );
+                                        const nextStart = Math.max(
+                                          0,
+                                          Math.min(
+                                            timelineDrag.origEndMin - 15,
+                                            timelineDrag.origStartMin + deltaMin
+                                          )
+                                        );
+                                        updateTimelineGesture(nextStart, timelineDrag.origEndMin);
+                                      }}
+                                      onPointerUp={(e) => {
+                                        e.stopPropagation();
+                                        if (
+                                          timelineDrag &&
+                                          timelineDrag.slotId === slot.id &&
+                                          timelineDrag.mode === 'resize-top'
+                                        ) {
+                                          finishTimelineGesture(true);
+                                        }
+                                      }}
+                                      onPointerCancel={() => {
+                                        if (timelineDrag?.slotId === slot.id) {
+                                          finishTimelineGesture(false);
+                                        }
+                                      }}
+                                      className="absolute inset-x-0 top-0 z-10 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
                                     >
-                                      {/* Left Drag Grip Strip (Move) */}
-                                      <div
-                                        role="slider"
-                                        aria-label={t('templates.dragToMove')}
-                                        aria-valuetext={liveTimeLabel}
-                                        title={t('templates.dragToMove')}
-                                        style={{ touchAction: 'none' }}
-                                        onPointerDown={(e) => {
-                                          e.stopPropagation();
-                                          e.preventDefault();
-                                          e.currentTarget.setPointerCapture(e.pointerId);
-                                          const origStart = entry.startMin;
-                                          const origEnd = Math.min(1425, Math.max(origStart + 15, entry.endMin));
-                                          setTimelineDrag({
-                                            slotId: slot.id,
-                                            mode: 'move',
-                                            startY: e.clientY,
-                                            origStartMin: origStart,
-                                            origEndMin: origEnd,
-                                            currentStartMin: origStart,
-                                            currentEndMin: origEnd,
-                                          });
-                                        }}
-                                        onPointerMove={(e) => {
-                                          if (
-                                            !timelineDrag ||
-                                            timelineDrag.slotId !== slot.id ||
-                                            timelineDrag.mode !== 'move'
-                                          ) {
-                                            return;
-                                          }
-                                          const deltaMin = snapMinutes(
-                                            ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
-                                              60,
-                                            15
-                                          );
-                                          const duration = Math.min(
-                                            1425,
-                                            Math.max(
-                                              15,
-                                              timelineDrag.origEndMin - timelineDrag.origStartMin
-                                            )
-                                          );
-                                          const nextStart = Math.max(
-                                            0,
-                                            Math.min(1425 - duration, timelineDrag.origStartMin + deltaMin)
-                                          );
-                                          const nextEnd = nextStart + duration;
-                                          setTimelineDrag((prev) =>
-                                            prev
-                                              ? {
-                                                  ...prev,
-                                                  currentStartMin: nextStart,
-                                                  currentEndMin: nextEnd,
-                                                }
-                                              : prev
-                                          );
-                                        }}
-                                        onPointerUp={() => {
-                                          if (
-                                            timelineDrag &&
-                                            timelineDrag.slotId === slot.id &&
-                                            timelineDrag.mode === 'move'
-                                          ) {
-                                            commitTimelineTimes(
-                                              slot.id,
-                                              timelineDrag.currentStartMin,
-                                              timelineDrag.currentEndMin
-                                            );
-                                            setTimelineDrag(null);
-                                          }
-                                        }}
-                                        onPointerCancel={() => {
-                                          if (timelineDrag?.slotId === slot.id) {
-                                            setTimelineDrag(null);
-                                          }
-                                        }}
-                                        className="flex min-w-[36px] shrink-0 cursor-grab items-center justify-center border-r border-slate-100 bg-slate-50/90 text-slate-400 transition select-none hover:bg-violet-50 hover:text-violet-600 active:cursor-grabbing sm:min-w-[42px]"
-                                      >
-                                        <GripVertical className="h-5 w-5" />
-                                      </div>
+                                      <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                    </div>
 
-                                      {/* Clickable Card Body */}
-                                      <div
-                                        role="button"
-                                        tabIndex={0}
-                                        onClick={() => {
-                                          if (timelineDrag) return;
+                                    {/* Left Drag Grip Strip (Move) */}
+                                    <div
+                                      role="slider"
+                                      aria-label={t('templates.dragToMove')}
+                                      aria-valuetext={liveTimeLabel}
+                                      title={t('templates.dragToMove')}
+                                      style={{ touchAction: 'none' }}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onPointerDown={(e) => {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                        e.currentTarget.setPointerCapture(e.pointerId);
+                                        const origStart = entry.startMin;
+                                        const origEnd = Math.min(
+                                          1425,
+                                          Math.max(origStart + 15, entry.endMin)
+                                        );
+                                        beginTimelineGesture(
+                                          slot.id,
+                                          'move',
+                                          e.clientY,
+                                          origStart,
+                                          origEnd,
+                                          activeTimelineRange
+                                        );
+                                      }}
+                                      onPointerMove={(e) => {
+                                        if (
+                                          !timelineDrag ||
+                                          timelineDrag.slotId !== slot.id ||
+                                          timelineDrag.mode !== 'move'
+                                        ) {
+                                          return;
+                                        }
+                                        const deltaMin = snapMinutes(
+                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
+                                            60,
+                                          15
+                                        );
+                                        const duration = Math.min(
+                                          1425,
+                                          Math.max(
+                                            15,
+                                            timelineDrag.origEndMin - timelineDrag.origStartMin
+                                          )
+                                        );
+                                        const nextStart = Math.max(
+                                          0,
+                                          Math.min(
+                                            1425 - duration,
+                                            timelineDrag.origStartMin + deltaMin
+                                          )
+                                        );
+                                        updateTimelineGesture(nextStart, nextStart + duration);
+                                      }}
+                                      onPointerUp={(e) => {
+                                        e.stopPropagation();
+                                        if (
+                                          timelineDrag &&
+                                          timelineDrag.slotId === slot.id &&
+                                          timelineDrag.mode === 'move'
+                                        ) {
+                                          finishTimelineGesture(true);
+                                        }
+                                      }}
+                                      onPointerCancel={() => {
+                                        if (timelineDrag?.slotId === slot.id) {
+                                          finishTimelineGesture(false);
+                                        }
+                                      }}
+                                      className="relative z-10 flex min-w-[34px] shrink-0 cursor-grab items-center justify-center border-r border-slate-100 bg-slate-50/90 text-slate-400 transition select-none hover:bg-violet-50 hover:text-violet-600 active:cursor-grabbing sm:min-w-[40px]"
+                                    >
+                                      <GripVertical className="h-5 w-5" />
+                                    </div>
+
+                                    {/* Clickable Card Body */}
+                                    <div
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={() => {
+                                        if (timelineDrag) return;
+                                        setSlotAdvancedOpen(false);
+                                        setEditingSlotId(slot.id);
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
                                           setSlotAdvancedOpen(false);
                                           setEditingSlotId(slot.id);
-                                        }}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            setSlotAdvancedOpen(false);
-                                            setEditingSlotId(slot.id);
-                                          }
-                                        }}
-                                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 pt-1.5 pb-3.5 sm:px-4"
-                                      >
-                                        <div
-                                          className={`flex shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1.5 ${
-                                            compact
-                                              ? 'h-10 w-10 sm:h-11 sm:w-11'
+                                        }
+                                      }}
+                                      className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 sm:gap-3 sm:px-4 ${
+                                        veryShort ? 'py-3' : 'py-3.5'
+                                      }`}
+                                    >
+                                      <div
+                                        className={`flex shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1 ${
+                                          veryShort
+                                            ? 'h-9 w-9 sm:h-10 sm:w-10'
+                                            : compact
+                                              ? 'h-11 w-11 sm:h-12 sm:w-12'
                                               : 'h-14 w-14 sm:h-16 sm:w-16'
-                                          }`}
-                                        >
-                                          {sym ? (
-                                            <img
-                                              src={sym.imageUrl}
-                                              alt={sym.label}
-                                              className="h-full w-full object-contain"
-                                            />
-                                          ) : (
-                                            <TypeIcon
-                                              className={`${
-                                                compact ? 'h-5 w-5' : 'h-7 w-7 sm:h-8 sm:w-8'
-                                              } ${meta.iconColor}`}
-                                            />
-                                          )}
-                                        </div>
-
-                                        <div className="min-w-0 flex-1 space-y-1">
-                                          <div
-                                            className={`truncate font-black text-slate-900 ${
-                                              compact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
-                                            }`}
-                                          >
-                                            {slot.title}
-                                          </div>
-
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <span
-                                              className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
-                                            >
-                                              {t(typeLabelKey)}
-                                            </span>
-
-                                            <span
-                                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                                slot.fillMode === 'prompt_daily'
-                                                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                                  : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-                                              }`}
-                                            >
-                                              {slot.fillMode === 'prompt_daily'
-                                                ? t('templates.fillPromptDailyShort')
-                                                : t('templates.fillFixedShort')}
-                                            </span>
-
-                                            {slot.slotType === 'activity' &&
-                                              slot.allowAlternative && (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
-                                                  <CloudRain className="h-3 w-3" />
-                                                  {t('templates.allowAltBadge')}
-                                                </span>
-                                              )}
-
-                                            {hasMissingDuty && (
-                                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
-                                                <AlertTriangle className="h-3 w-3" />
-                                                {t('templates.unresolvedDutyBadge')}
-                                              </span>
-                                            )}
-
-                                            {hasMissingSymbol && (
-                                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
-                                                <AlertTriangle className="h-3 w-3" />
-                                                {t('templates.unresolvedSymbolBadge')}
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
+                                        }`}
+                                      >
+                                        {sym ? (
+                                          <img
+                                            src={sym.imageUrl}
+                                            alt={sym.label}
+                                            className="h-full w-full object-contain"
+                                          />
+                                        ) : (
+                                          <TypeIcon
+                                            className={`${
+                                              veryShort
+                                                ? 'h-4 w-4 sm:h-5 sm:w-5'
+                                                : compact
+                                                  ? 'h-5 w-5'
+                                                  : 'h-7 w-7 sm:h-8 sm:w-8'
+                                            } ${meta.iconColor}`}
+                                          />
+                                        )}
                                       </div>
 
-                                      {/* Floating Live Time Badge During Drag / Resize */}
-                                      {isDraggingThis && (
-                                        <span className="pointer-events-none absolute top-1.5 right-2 rounded-lg bg-violet-700 px-2 py-0.5 text-xs font-black text-white shadow-sm tabular-nums">
-                                          {liveTimeLabel}
-                                        </span>
-                                      )}
+                                      <div className="min-w-0 flex-1 space-y-0.5">
+                                        <div
+                                          className={`truncate font-black text-slate-900 ${
+                                            veryShort
+                                              ? 'text-sm leading-tight'
+                                              : compact
+                                                ? 'text-sm sm:text-base'
+                                                : 'text-base sm:text-lg'
+                                          }`}
+                                        >
+                                          {slot.title}
+                                        </div>
 
-                                      {/* Bottom-Edge Resize Handle Bar */}
-                                      <div
-                                        role="slider"
-                                        aria-label={t('templates.dragToResize')}
-                                        aria-valuetext={liveTimeLabel}
-                                        title={t('templates.dragToResize')}
-                                        style={{ touchAction: 'none' }}
-                                        onPointerDown={(e) => {
-                                          e.stopPropagation();
-                                          e.preventDefault();
-                                          e.currentTarget.setPointerCapture(e.pointerId);
-                                          const origStart = entry.startMin;
-                                          const origEnd = Math.min(
-                                            1425,
-                                            Math.max(origStart + 15, entry.endMin)
-                                          );
-                                          setTimelineDrag({
-                                            slotId: slot.id,
-                                            mode: 'resize',
-                                            startY: e.clientY,
-                                            origStartMin: origStart,
-                                            origEndMin: origEnd,
-                                            currentStartMin: origStart,
-                                            currentEndMin: origEnd,
-                                          });
-                                        }}
-                                        onPointerMove={(e) => {
-                                          if (
-                                            !timelineDrag ||
-                                            timelineDrag.slotId !== slot.id ||
-                                            timelineDrag.mode !== 'resize'
-                                          ) {
-                                            return;
-                                          }
-                                          const deltaMin = snapMinutes(
-                                            ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
-                                              60,
-                                            15
-                                          );
-                                          const nextEnd = Math.max(
-                                            timelineDrag.origStartMin + 15,
-                                            Math.min(1425, timelineDrag.origEndMin + deltaMin)
-                                          );
-                                          setTimelineDrag((prev) =>
-                                            prev ? { ...prev, currentEndMin: nextEnd } : prev
-                                          );
-                                        }}
-                                        onPointerUp={() => {
-                                          if (
-                                            timelineDrag &&
-                                            timelineDrag.slotId === slot.id &&
-                                            timelineDrag.mode === 'resize'
-                                          ) {
-                                            commitTimelineTimes(
-                                              slot.id,
-                                              timelineDrag.currentStartMin,
-                                              timelineDrag.currentEndMin
-                                            );
-                                            setTimelineDrag(null);
-                                          }
-                                        }}
-                                        onPointerCancel={() => {
-                                          if (timelineDrag?.slotId === slot.id) {
-                                            setTimelineDrag(null);
-                                          }
-                                        }}
-                                        className="absolute inset-x-0 bottom-0 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
-                                      >
-                                        <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                        <div
+                                          className={`flex items-center gap-1.5 ${
+                                            veryShort ? 'overflow-hidden' : 'flex-wrap'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                          >
+                                            {t(typeLabelKey)}
+                                          </span>
+
+                                          <span
+                                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                              slot.fillMode === 'prompt_daily'
+                                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                                : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                            }`}
+                                          >
+                                            {slot.fillMode === 'prompt_daily'
+                                              ? t('templates.fillPromptDailyShort')
+                                              : t('templates.fillFixedShort')}
+                                          </span>
+
+                                          {!veryShort &&
+                                            slot.slotType === 'activity' &&
+                                            slot.allowAlternative && (
+                                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
+                                                <CloudRain className="h-3 w-3" />
+                                                {t('templates.allowAltBadge')}
+                                              </span>
+                                            )}
+
+                                          {hasMissingDuty && (
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                              <AlertTriangle className="h-3 w-3" />
+                                              {t('templates.unresolvedDutyBadge')}
+                                            </span>
+                                          )}
+
+                                          {hasMissingSymbol && (
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                              <AlertTriangle className="h-3 w-3" />
+                                              {t('templates.unresolvedSymbolBadge')}
+                                            </span>
+                                          )}
+                                        </div>
                                       </div>
                                     </div>
 
-                                    {/* External Full-Height Rose Delete Button */}
-                                    <button
-                                      type="button"
-                                      onClick={() => removeSlot(slot.id)}
-                                      aria-label={t('common.delete')}
-                                      title={t('common.delete')}
-                                      className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-14"
-                                    >
-                                      <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
+                                    {/* Floating Live Time Badge During Drag / Resize */}
+                                    {isDraggingThis && (
+                                      <span className="pointer-events-none absolute top-2 right-2 z-20 rounded-lg bg-violet-700 px-2 py-0.5 text-xs font-black text-white shadow-sm tabular-nums">
+                                        {liveTimeLabel}
+                                      </span>
+                                    )}
 
-                          {/* Terminating Downward Arrowhead Aligned Under Rail */}
-                          <div className="flex items-start gap-2 sm:gap-3">
-                            <div className="relative flex w-16 shrink-0 justify-end sm:w-20">
-                              <div className="-mr-1 flex flex-col items-center">
-                                <div className="h-4 w-1 bg-slate-300" />
-                                <svg
-                                  viewBox="0 0 24 16"
-                                  className="-mt-0.5 h-4 w-6 text-slate-400"
-                                  fill="currentColor"
-                                  aria-hidden="true"
-                                >
-                                  <path d="M12 16L2 2h20L12 16z" />
-                                </svg>
-                              </div>
-                            </div>
-                            <div className="flex-1" />
+                                    {/* Bottom-Edge Pull Resizer */}
+                                    <div
+                                      role="slider"
+                                      aria-label={t('templates.dragToResizeBottom')}
+                                      aria-valuetext={liveTimeLabel}
+                                      title={t('templates.dragToResizeBottom')}
+                                      style={{ touchAction: 'none' }}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onPointerDown={(e) => {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                        e.currentTarget.setPointerCapture(e.pointerId);
+                                        const origStart = entry.startMin;
+                                        const origEnd = Math.min(
+                                          1425,
+                                          Math.max(origStart + 15, entry.endMin)
+                                        );
+                                        beginTimelineGesture(
+                                          slot.id,
+                                          'resize-bottom',
+                                          e.clientY,
+                                          origStart,
+                                          origEnd,
+                                          activeTimelineRange
+                                        );
+                                      }}
+                                      onPointerMove={(e) => {
+                                        if (
+                                          !timelineDrag ||
+                                          timelineDrag.slotId !== slot.id ||
+                                          timelineDrag.mode !== 'resize-bottom'
+                                        ) {
+                                          return;
+                                        }
+                                        const deltaMin = snapMinutes(
+                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
+                                            60,
+                                          15
+                                        );
+                                        const nextEnd = Math.max(
+                                          timelineDrag.origStartMin + 15,
+                                          Math.min(1425, timelineDrag.origEndMin + deltaMin)
+                                        );
+                                        updateTimelineGesture(timelineDrag.origStartMin, nextEnd);
+                                      }}
+                                      onPointerUp={(e) => {
+                                        e.stopPropagation();
+                                        if (
+                                          timelineDrag &&
+                                          timelineDrag.slotId === slot.id &&
+                                          timelineDrag.mode === 'resize-bottom'
+                                        ) {
+                                          finishTimelineGesture(true);
+                                        }
+                                      }}
+                                      onPointerCancel={() => {
+                                        if (timelineDrag?.slotId === slot.id) {
+                                          finishTimelineGesture(false);
+                                        }
+                                      }}
+                                      className="absolute inset-x-0 bottom-0 z-10 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
+                                    >
+                                      <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                    </div>
+                                  </div>
+
+                                  {/* External Full-Height Blue Edit Button */}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSlotAdvancedOpen(false);
+                                      setEditingSlotId(slot.id);
+                                    }}
+                                    aria-label={t('templates.editItemAria', { title: slot.title })}
+                                    title={t('templates.editTemplateBtn')}
+                                    className={`flex ${sideBtnWidth} shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700`}
+                                  >
+                                    <Pencil className="h-4 w-4 sm:h-5 sm:w-5" />
+                                  </button>
+
+                                  {/* External Full-Height Rose Delete Button (Confirmation Guarded) */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDelete({ kind: 'slot', slot })}
+                                    aria-label={t('common.delete')}
+                                    title={t('common.delete')}
+                                    className={`flex ${sideBtnWidth} shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700`}
+                                  >
+                                    <Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
-                      )}
+
+                        {/* Terminating Downward Arrowhead Aligned Under Rail */}
+                        <div className="flex items-start gap-2 sm:gap-3">
+                          <div className="relative flex w-20 shrink-0 justify-end sm:w-24">
+                            <div className="-mr-1 flex flex-col items-center">
+                              <div className="h-4 w-1 bg-slate-300" />
+                              <svg
+                                viewBox="0 0 24 16"
+                                className="-mt-0.5 h-4 w-6 text-slate-400"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <path d="M12 16L2 2h20L12 16z" />
+                              </svg>
+                            </div>
+                          </div>
+                          <div className="flex-1" />
+                        </div>
+                      </div>
 
                       {/* Untimed Chronology Slots Strip (below timeline arrow) */}
                       {untimedChronologySlots.length > 0 && (
@@ -1956,7 +2317,20 @@ export function TemplatesSetupPage() {
 
                                   <button
                                     type="button"
-                                    onClick={() => removeSlot(slot.id)}
+                                    onClick={() => {
+                                      setSlotAdvancedOpen(false);
+                                      setEditingSlotId(slot.id);
+                                    }}
+                                    aria-label={t('templates.editItemAria', { title: slot.title })}
+                                    title={t('templates.editTemplateBtn')}
+                                    className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-14"
+                                  >
+                                    <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDelete({ kind: 'slot', slot })}
                                     aria-label={t('common.delete')}
                                     title={t('common.delete')}
                                     className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-14"
@@ -1969,290 +2343,307 @@ export function TemplatesSetupPage() {
                           </div>
                         </div>
                       )}
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setAddModalSection('chronology')}
-                    className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
-                  >
-                    <Plus className="h-5 w-5" />
-                    <span>{t('templates.addChronologySlotBtn')}</span>
-                  </button>
-                </div>
-              </section>
-            );
-          })()}
-
-        {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout with External Rose Delete Buttons) */}
-        {activeTab === 'plan_info' && (
-          <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-            <div>
-              <h2 className="text-xl font-black text-slate-900">
-                {t('templates.boardPlanInfoTitle')}
-              </h2>
-              <p className="text-sm font-medium text-slate-500">
-                {t('templates.boardPlanInfoSubtitle')}
-              </p>
-            </div>
-
-            {planInfoSlots.length === 0 ? (
-              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
-                {t('templates.emptyPlanInfoHint')}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {planInfoSlots.map((slot, idx) => {
-                  const meta = getSlotVisualMeta(slot.slotType);
-                  const TypeIcon = meta.Icon;
-                  const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-                  const resolvedSymId =
-                    slot.slotType === 'duty'
-                      ? (duty?.symbolId ?? slot.fixedSymbolId)
-                      : slot.fixedSymbolId;
-                  const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
-                  const hasMissingDuty = missingDutySlotIds.has(slot.id);
-                  const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
-
-                  return (
-                    <div key={slot.id} className="flex items-stretch gap-2.5 sm:gap-3">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => {
-                          setSlotAdvancedOpen(false);
-                          setEditingSlotId(slot.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSlotAdvancedOpen(false);
-                            setEditingSlotId(slot.id);
-                          }
-                        }}
-                        className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-4">
-                          <div
-                            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
-                          >
-                            {sym ? (
-                              <img
-                                src={sym.imageUrl}
-                                alt={sym.label}
-                                className="h-full w-full object-contain"
-                              />
-                            ) : (
-                              <TypeIcon className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`} />
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1 space-y-2">
-                            <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
-                              {slot.title}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
-                              >
-                                {t(`templates.slotTypes.${slot.slotType}`)}
-                              </span>
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                  slot.fillMode === 'prompt_daily'
-                                    ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                    : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
-                                }`}
-                              >
-                                {slot.fillMode === 'prompt_daily'
-                                  ? t('templates.fillPromptDailyShort')
-                                  : t('templates.fillFixedShort')}
-                              </span>
-                              {hasMissingDuty && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  {t('templates.unresolvedDutyBadge')}
-                                </span>
-                              )}
-                              {hasMissingSymbol && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  {t('templates.unresolvedSymbolBadge')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div
-                          className="flex shrink-0 items-center gap-1.5"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
-                            aria-label={t('templates.moveUp')}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                          >
-                            <ArrowUp className="h-5 w-5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === planInfoSlots.length - 1}
-                            onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
-                            aria-label={t('templates.moveDown')}
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                          >
-                            <ArrowDown className="h-5 w-5" />
-                          </button>
-                        </div>
-                      </div>
 
                       <button
                         type="button"
-                        onClick={() => removeSlot(slot.id)}
-                        aria-label={t('common.delete')}
-                        title={t('common.delete')}
-                        className="flex w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-20"
+                        onClick={() => setAddModalSection('chronology')}
+                        className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
                       >
-                        <Trash2 className="h-6 w-6 sm:h-7 sm:w-7" />
+                        <Plus className="h-5 w-5" />
+                        <span>{t('templates.addChronologySlotBtn')}</span>
                       </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </section>
+                );
+              })()}
+
+            {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout with External Edit + Rose Delete Buttons) */}
+            {activeTab === 'plan_info' && (
+              <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                <div>
+                  <h2 className="text-xl font-black text-slate-900">
+                    {t('templates.boardPlanInfoTitle')}
+                  </h2>
+                  <p className="text-sm font-medium text-slate-500">
+                    {t('templates.boardPlanInfoSubtitle')}
+                  </p>
+                </div>
+
+                {planInfoSlots.length === 0 ? (
+                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                    {t('templates.emptyPlanInfoHint')}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {planInfoSlots.map((slot, idx) => {
+                      const meta = getSlotVisualMeta(slot.slotType);
+                      const TypeIcon = meta.Icon;
+                      const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
+                      const resolvedSymId =
+                        slot.slotType === 'duty'
+                          ? (duty?.symbolId ?? slot.fixedSymbolId)
+                          : slot.fixedSymbolId;
+                      const sym = resolvedSymId ? symbolsById.get(resolvedSymId) : undefined;
+                      const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                      const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+
+                      return (
+                        <div key={slot.id} className="flex items-stretch gap-2.5 sm:gap-3">
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setSlotAdvancedOpen(false);
+                              setEditingSlotId(slot.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setSlotAdvancedOpen(false);
+                                setEditingSlotId(slot.id);
+                              }
+                            }}
+                            className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-4">
+                              <div
+                                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
+                              >
+                                {sym ? (
+                                  <img
+                                    src={sym.imageUrl}
+                                    alt={sym.label}
+                                    className="h-full w-full object-contain"
+                                  />
+                                ) : (
+                                  <TypeIcon
+                                    className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`}
+                                  />
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
+                                  {slot.title}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
+                                  >
+                                    {t(`templates.slotTypes.${slot.slotType}`)}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                      slot.fillMode === 'prompt_daily'
+                                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                        : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                    }`}
+                                  >
+                                    {slot.fillMode === 'prompt_daily'
+                                      ? t('templates.fillPromptDailyShort')
+                                      : t('templates.fillFixedShort')}
+                                  </span>
+                                  {hasMissingDuty && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                      <AlertTriangle className="h-3 w-3" />
+                                      {t('templates.unresolvedDutyBadge')}
+                                    </span>
+                                  )}
+                                  {hasMissingSymbol && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                      <AlertTriangle className="h-3 w-3" />
+                                      {t('templates.unresolvedSymbolBadge')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div
+                              className="flex shrink-0 items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
+                                aria-label={t('templates.moveUp')}
+                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-5 w-5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === planInfoSlots.length - 1}
+                                onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
+                                aria-label={t('templates.moveDown')}
+                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-5 w-5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSlotAdvancedOpen(false);
+                              setEditingSlotId(slot.id);
+                            }}
+                            aria-label={t('templates.editItemAria', { title: slot.title })}
+                            title={t('templates.editTemplateBtn')}
+                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
+                          >
+                            <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete({ kind: 'slot', slot })}
+                            aria-label={t('common.delete')}
+                            title={t('common.delete')}
+                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
+                          >
+                            <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setAddModalSection('plan_info')}
+                  className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
+                >
+                  <Plus className="h-5 w-5" />
+                  <span>{t('templates.addPlanInfoSlotBtn')}</span>
+                </button>
+              </section>
             )}
 
-            <button
-              type="button"
-              onClick={() => setAddModalSection('plan_info')}
-              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
-            >
-              <Plus className="h-5 w-5" />
-              <span>{t('templates.addPlanInfoSlotBtn')}</span>
-            </button>
-          </section>
-        )}
+            {/* Tab 3: Ansichten (Displays) */}
+            {activeTab === 'views' && (
+              <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('templates.viewsSectionTitle')}
+                    </h2>
+                    <p className="text-sm font-medium text-slate-500">
+                      {t('templates.viewsSectionSubtitle')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addNewView}
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{t('templates.addViewBtn')}</span>
+                  </button>
+                </div>
 
-        {/* Tab 3: Ansichten (Displays) */}
-        {activeTab === 'views' && (
-          <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-black text-slate-900">
-                  {t('templates.viewsSectionTitle')}
-                </h2>
-                <p className="text-sm font-medium text-slate-500">
-                  {t('templates.viewsSectionSubtitle')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={addNewView}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t('templates.addViewBtn')}</span>
-              </button>
-            </div>
+                {draft.views.length === 0 ? (
+                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                    {t('templates.emptyViewsHint')}
+                  </div>
+                ) : (
+                  <div className="space-y-3.5">
+                    {draft.views.map((view) => {
+                      const meta = getViewVisualMeta(view.viewType);
+                      const DeviceIcon = meta.Icon;
+                      const focusSlot = view.config.focusSlotId
+                        ? draft.slots.find((s) => s.id === view.config.focusSlotId)
+                        : null;
+                      const customSlotCount = view.config.includedSlotIds?.length ?? 0;
 
-            {draft.views.length === 0 ? (
-              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
-                {t('templates.emptyViewsHint')}
-              </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {draft.views.map((view) => {
-                  const meta = getViewVisualMeta(view.viewType);
-                  const DeviceIcon = meta.Icon;
-                  const focusSlot = view.config.focusSlotId
-                    ? draft.slots.find((s) => s.id === view.config.focusSlotId)
-                    : null;
-                  const customSlotCount = view.config.includedSlotIds?.length ?? 0;
-
-                  return (
-                    <div
-                      key={view.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setEditingViewId(view.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setEditingViewId(view.id);
-                        }
-                      }}
-                      className="flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-5 transition hover:border-violet-400 hover:bg-white hover:shadow-md"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3.5">
+                      return (
+                        <div key={view.id} className="flex items-stretch gap-2.5 sm:gap-3">
                           <div
-                            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setEditingViewId(view.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setEditingViewId(view.id);
+                              }
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-4 transition hover:border-violet-400 hover:bg-white hover:shadow-md sm:p-5"
                           >
-                            <DeviceIcon className={`h-7 w-7 ${meta.iconColor}`} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate text-lg font-black text-slate-900">
-                                {view.name}
+                            <div className="flex min-w-0 items-center gap-3.5">
+                              <div
+                                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
+                              >
+                                <DeviceIcon className={`h-7 w-7 ${meta.iconColor}`} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate text-lg font-black text-slate-900">
+                                    {view.name}
+                                  </span>
+                                  {view.isDefault && (
+                                    <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-extrabold text-violet-800">
+                                      {t('templates.defaultViewBadge')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs font-bold text-slate-500">
+                                  {t(`displaysPage.viewTypes.${view.viewType}`)}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Miniature Layout / Window Badges */}
+                            <div className="flex flex-wrap gap-2">
+                              <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                                {t(`displaysPage.layouts.${view.config.layoutMode}`)}
                               </span>
-                              {view.isDefault && (
-                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-extrabold text-violet-800">
-                                  {t('templates.defaultViewBadge')}
+                              <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                                {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
+                              </span>
+                              {focusSlot && (
+                                <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+                                  {focusSlot.title}
+                                </span>
+                              )}
+                              {customSlotCount > 0 && (
+                                <span className="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900">
+                                  {t('templates.slotCount', { count: customSlotCount })}
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs font-bold text-slate-500">
-                              {t(`displaysPage.viewTypes.${view.viewType}`)}
-                            </div>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingViewId(view.id)}
+                            aria-label={t('templates.editItemAria', { title: view.name })}
+                            title={t('templates.editTemplateBtn')}
+                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
+                          >
+                            <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete({ kind: 'view', view })}
+                            aria-label={t('templates.viewDeleteBtn')}
+                            title={t('templates.viewDeleteBtn')}
+                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
+                          >
+                            <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                          </button>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDraft((prev) =>
-                              prev
-                                ? { ...prev, views: prev.views.filter((v) => v.id !== view.id) }
-                                : prev
-                            );
-                            if (editingViewId === view.id) setEditingViewId(null);
-                          }}
-                          aria-label={t('templates.viewDeleteBtn')}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      {/* Miniature Layout / Window Badges */}
-                      <div className="flex flex-wrap gap-2">
-                        <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
-                          {t(`displaysPage.layouts.${view.config.layoutMode}`)}
-                        </span>
-                        <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
-                          {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
-                        </span>
-                        {focusSlot && (
-                          <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
-                            {focusSlot.title}
-                          </span>
-                        )}
-                        {customSlotCount > 0 && (
-                          <span className="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900">
-                            {t('templates.slotCount', { count: customSlotCount })}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             )}
-          </section>
+          </>
         )}
       </main>
 
@@ -2289,8 +2680,7 @@ export function TemplatesSetupPage() {
                 const meta = getSlotVisualMeta(slotType);
                 const TileIcon = meta.Icon;
                 const recommended =
-                  addModalSection === 'plan_info' &&
-                  (slotType === 'duty' || slotType === 'info');
+                  addModalSection === 'plan_info' && (slotType === 'duty' || slotType === 'info');
 
                 return (
                   <button
@@ -2743,7 +3133,7 @@ export function TemplatesSetupPage() {
             <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
               <button
                 type="button"
-                onClick={() => removeSlot(editingSlot.id)}
+                onClick={() => setPendingDelete({ kind: 'slot', slot: editingSlot })}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
               >
                 <Trash2 className="h-4 w-4" />
@@ -2761,7 +3151,7 @@ export function TemplatesSetupPage() {
         </div>
       )}
 
-      {/* View Edit Modal (NO targetClientId, NO showSubSteps) */}
+      {/* View Edit Modal */}
       {editingView && (
         <div
           className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
@@ -2979,7 +3369,7 @@ export function TemplatesSetupPage() {
               )}
 
               {/* Included Slots (for custom_sections) */}
-              {editingView.viewType === 'custom_sections' && (
+              {editingView.viewType === 'custom_sections' && draft && (
                 <div>
                   <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
                     {t('templates.viewIncludedSlotsLabel')}
@@ -3065,7 +3455,15 @@ export function TemplatesSetupPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end border-t border-slate-200 px-6 py-4">
+            <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setPendingDelete({ kind: 'view', view: editingView })}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>{t('common.delete')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setEditingViewId(null)}
@@ -3074,6 +3472,180 @@ export function TemplatesSetupPage() {
                 {t('templates.doneEditingBtn')}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unsaved Changes Leave-Edit-Mode Confirmation Modal */}
+      {leaveDirtyModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => !saving && setLeaveDirtyModal(false)}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-xl font-black text-slate-900">{t('templates.leaveDirtyTitle')}</h2>
+            <p className="text-sm font-medium text-slate-600">{t('templates.leaveDirtyDesc')}</p>
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  const ok = await handleSaveDraft(true);
+                  if (ok) setLeaveDirtyModal(false);
+                }}
+                className="min-h-[48px] w-full rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
+              >
+                {saving ? t('templates.savingBtn') : t('templates.leaveSaveBtn')}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={exitEditModeImmediately}
+                className="min-h-[48px] w-full rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-extrabold text-rose-700 hover:bg-rose-100"
+              >
+                {t('templates.leaveDiscardBtn')}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setLeaveDirtyModal(false)}
+                className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {t('templates.leaveStayBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Universal Delete Confirmation Modal */}
+      {pendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => {
+            if (pendingDelete.kind === 'template' && pendingDelete.busy) return;
+            setPendingDelete(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {pendingDelete.kind === 'template' ? (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                    <Trash2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('templates.deleteTemplateModalTitle')}
+                    </h2>
+                    <p className="mt-1 text-sm font-medium text-slate-600">
+                      {t('templates.deleteTemplateModalDesc', {
+                        name: pendingDelete.template.name,
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                {pendingDelete.inUseDates && (
+                  <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-xs font-bold text-rose-900">
+                    {t('templates.deleteInUseWarning')}{' '}
+                    {pendingDelete.inUseDates
+                      .map((d) => formatLocalizedDate(d, i18n.language))
+                      .join(', ')}
+                  </div>
+                )}
+
+                {pendingDelete.error && (
+                  <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-800">
+                    {pendingDelete.error}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={pendingDelete.busy}
+                    onClick={() => setPendingDelete(null)}
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  {pendingDelete.inUseDates ? (
+                    <button
+                      type="button"
+                      disabled={pendingDelete.busy}
+                      onClick={() => void handleConfirmPendingDelete(true)}
+                      className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {t('templates.deleteForceConfirm')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={pendingDelete.busy}
+                      onClick={() => void handleConfirmPendingDelete(false)}
+                      className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {t('common.delete')}
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                    <Trash2 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900">
+                      {t('templates.deleteItemModalTitle')}
+                    </h2>
+                    <p className="mt-1 text-sm font-medium text-slate-600">
+                      {t('templates.deleteItemModalDesc', {
+                        title:
+                          pendingDelete.kind === 'slot'
+                            ? pendingDelete.slot.title
+                            : pendingDelete.view.name,
+                        kind:
+                          pendingDelete.kind === 'view'
+                            ? t('templates.deleteKindView')
+                            : pendingDelete.slot.section === 'plan_info'
+                              ? t('templates.deleteKindPlanInfo')
+                              : t('templates.deleteKindChronology'),
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingDelete(null)}
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmPendingDelete(false)}
+                    className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700"
+                  >
+                    {t('templates.deleteItemConfirmBtn')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
