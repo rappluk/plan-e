@@ -329,6 +329,10 @@
       "30": "30 min",
       "60": "1 h"
     },
+    "sub15WarningTitle": "Very short schedule items (< 15 min)",
+    "sub15WarningDesc": "Highly detailed steps under 15 minutes are usually better planned as Special Appointments. If you want to keep them here, you can enlarge the timeline scale for 5-min boxes.",
+    "sub15IncreaseScaleBtn": "Increase scale (5 min)",
+    "sub15ResetScaleBtn": "Normal scale (15 min)",
     "emptyTimelineAddBtn": "Add first schedule item",
     "untimedSlots": "Without fixed time ({{count}})",
     "addChronologySlotBtn": "+ Add Schedule Item",

@@ -329,6 +329,10 @@
       "30": "30 Min.",
       "60": "1 Std."
     },
+    "sub15WarningTitle": "Sehr kurze Programmpunkte (< 15 Min.)",
+    "sub15WarningDesc": "Für feinere Schritte unter 15 Minuten eignen sich meist Besondere Termine im Tagesplan besser. Wenn sie hier bleiben sollen, kannst du den Zeitstrahl für 5-Min.-Boxen vergrößern.",
+    "sub15IncreaseScaleBtn": "Maßstab vergrößern (5 Min.)",
+    "sub15ResetScaleBtn": "Normaler Maßstab (15 Min.)",
     "emptyTimelineAddBtn": "Ersten Programmpunkt hinzufügen",
     "untimedSlots": "Ohne feste Uhrzeit ({{count}})",
     "addChronologySlotBtn": "+ Programmpunkt hinzufügen",

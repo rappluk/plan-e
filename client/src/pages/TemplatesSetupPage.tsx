@@ -92,8 +92,9 @@ import {
 
 type SetupTab = 'chronology' | 'plan_info' | 'views';
 
-const PIXELS_PER_HOUR = 240; // 60px per 15-min increment (4px per min)
-const MIN_VISUAL_CARD_HEIGHT_PX = 24;
+const NORMAL_PIXELS_PER_HOUR = 240; // 60px per 15-min increment (4px per min)
+const HIGH_DETAIL_PIXELS_PER_HOUR = 720; // 60px per 5-min increment (12px per min)
+const MIN_CARD_HEIGHT_PX = 60;
 const TIMELINE_BUFFER_MIN = 90;
 const EMPTY_TIMELINE_CENTER_MIN = 720;
 const TIMELINE_STEP_OPTIONS = [5, 10, 15, 30, 60] as const;
@@ -445,6 +446,8 @@ export function TemplatesSetupPage() {
 
   // Timeline interaction state
   const [timelineStepMin, setTimelineStepMin] = useState<number>(15);
+  const [highDetailScale, setHighDetailScale] = useState<boolean>(false);
+  const [sub15WarningDismissed, setSub15WarningDismissed] = useState<boolean>(false);
   const [timelineDrag, setTimelineDrag] = useState<TimelineDragState | null>(null);
   const [dragRange, setDragRange] = useState<TimelineRange | null>(null);
   const [initialDragRange, setInitialDragRange] = useState<TimelineRange | null>(null);
@@ -457,6 +460,30 @@ export function TemplatesSetupPage() {
   )
     ? timelineStepMin
     : 15;
+  const pixelsPerHour = highDetailScale
+    ? HIGH_DETAIL_PIXELS_PER_HOUR
+    : NORMAL_PIXELS_PER_HOUR;
+
+  useEffect(() => {
+    setHighDetailScale(false);
+    setSub15WarningDismissed(false);
+  }, [editingTemplateId]);
+
+  const hasSub15ChronologySlots = useMemo(() => {
+    if (!draft) return false;
+    return draft.slots.some((s) => {
+      if (s.section !== 'chronology') return false;
+      const st = parseTimeToMinutes(s.startTime);
+      const en = parseTimeToMinutes(s.endTime);
+      return st !== null && en !== null && en > st && en - st < 15;
+    });
+  }, [draft]);
+
+  useEffect(() => {
+    if (!hasSub15ChronologySlots) {
+      setSub15WarningDismissed(false);
+    }
+  }, [hasSub15ChronologySlots]);
 
   // Modals
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
@@ -1067,7 +1094,7 @@ export function TemplatesSetupPage() {
       if (expanded !== currentBase) {
         if (expanded.startMinutes < currentBase.startMinutes) {
           const deltaPx =
-            ((currentBase.startMinutes - expanded.startMinutes) / 60) * PIXELS_PER_HOUR;
+            ((currentBase.startMinutes - expanded.startMinutes) / 60) * pixelsPerHour;
           pendingTopScrollDeltaRef.current += deltaPx;
         }
         dragRangeRef.current = expanded;
@@ -1591,27 +1618,32 @@ export function TemplatesSetupPage() {
                 );
                 const activeTimelineRange = dragRange ?? idleRange;
                 const overlapEntries = computeOverlapColumns(effectiveTimedSlots);
+                const sub15Slots = effectiveTimedSlots.filter((s) => {
+                  const st = parseTimeToMinutes(s.startTime);
+                  const en = parseTimeToMinutes(s.endTime);
+                  return st !== null && en !== null && en > st && en - st < 15;
+                });
                 const canvasHeightPx = Math.max(
-                  PIXELS_PER_HOUR,
+                  pixelsPerHour,
                   ((activeTimelineRange.endMinutes - activeTimelineRange.startMinutes) / 60) *
-                    PIXELS_PER_HOUR
+                    pixelsPerHour
                 );
                 const activeHighlightSlotId = timelineDrag?.slotId ?? hoveredSlotId;
 
                 const topExpandedPx =
                   dragRange && initialDragRange && dragRange.startMinutes < initialDragRange.startMinutes
                     ? ((initialDragRange.startMinutes - dragRange.startMinutes) / 60) *
-                      PIXELS_PER_HOUR
+                      pixelsPerHour
                     : 0;
                 const bottomExpandedTopPx =
                   dragRange && initialDragRange && dragRange.endMinutes > initialDragRange.endMinutes
                     ? ((initialDragRange.endMinutes - dragRange.startMinutes) / 60) *
-                      PIXELS_PER_HOUR
+                      pixelsPerHour
                     : 0;
                 const bottomExpandedPx =
                   dragRange && initialDragRange && dragRange.endMinutes > initialDragRange.endMinutes
                     ? ((dragRange.endMinutes - initialDragRange.endMinutes) / 60) *
-                      PIXELS_PER_HOUR
+                      pixelsPerHour
                     : 0;
 
                 const layoutTransitionClass = timelineDrag
@@ -1679,21 +1711,74 @@ export function TemplatesSetupPage() {
                           )}
                         </div>
 
-                        <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
-                          <span>{t('templates.timelineStepLabel')}</span>
-                          <select
-                            value={safeStepMin}
-                            onChange={(e) => setTimelineStepMin(Number(e.target.value))}
-                            className="min-h-[34px] cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-sm font-black text-slate-900 focus:border-violet-500 focus:outline-none"
-                          >
-                            {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
-                              <option key={stepOpt} value={stepOpt}>
-                                {t(`templates.timelineSteps.${stepOpt}`)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {highDetailScale && (
+                            <button
+                              type="button"
+                              onClick={() => setHighDetailScale(false)}
+                              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border-2 border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-extrabold text-violet-900 transition hover:border-violet-300 hover:bg-violet-100"
+                            >
+                              <span>{t('templates.sub15ResetScaleBtn')}</span>
+                            </button>
+                          )}
+
+                          <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
+                            <span>{t('templates.timelineStepLabel')}</span>
+                            <select
+                              value={safeStepMin}
+                              onChange={(e) => setTimelineStepMin(Number(e.target.value))}
+                              className="min-h-[34px] cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-sm font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                            >
+                              {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
+                                <option key={stepOpt} value={stepOpt}>
+                                  {t(`templates.timelineSteps.${stepOpt}`)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
                       </div>
+
+                      {/* Floating Bottom Sub-15-Min Warning Popup */}
+                      {sub15Slots.length > 0 && !highDetailScale && !sub15WarningDismissed && (
+                        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+                          <div
+                            role="status"
+                            className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50/95 px-4 py-3 shadow-2xl backdrop-blur-xs"
+                          >
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="text-sm font-black text-amber-950">
+                                  {t('templates.sub15WarningTitle')}
+                                </div>
+                                <p className="text-xs font-medium text-amber-900">
+                                  {t('templates.sub15WarningDesc')}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setHighDetailScale(true)}
+                                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white shadow-xs transition hover:bg-amber-700 sm:text-sm"
+                              >
+                                <Maximize2 className="h-4 w-4" />
+                                <span>{t('templates.sub15IncreaseScaleBtn')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSub15WarningDismissed(true)}
+                                aria-label={t('common.close')}
+                                title={t('common.close')}
+                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-amber-300 bg-white/85 text-amber-900 transition hover:bg-amber-100"
+                              >
+                                <X className="h-5 w-5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="pt-2">
                         <div className="flex items-stretch gap-2 sm:gap-3">
@@ -1704,7 +1789,7 @@ export function TemplatesSetupPage() {
                           >
                             {activeTimelineRange.ticks.map((tick, idx) => {
                               const topPx =
-                                ((tick - activeTimelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                                ((tick - activeTimelineRange.startMinutes) / 60) * pixelsPerHour;
                               const mod = tick % 60;
                               const isHour = mod === 0;
                               const isHalf = mod === 30;
@@ -1712,7 +1797,11 @@ export function TemplatesSetupPage() {
                               const isFirst = idx === 0;
                               const isLast = idx === activeTimelineRange.ticks.length - 1;
                               const showLabel =
-                                safeStepMin >= 15 || isFirst || isLast || tick % 15 === 0;
+                                highDetailScale ||
+                                safeStepMin >= 15 ||
+                                isFirst ||
+                                isLast ||
+                                tick % 15 === 0;
 
                               return (
                                 <div key={`tick-${tick}`}>
@@ -1756,10 +1845,10 @@ export function TemplatesSetupPage() {
                               const meta = getSlotVisualMeta(entry.item.slotType);
                               const topPx =
                                 ((entry.startMin - activeTimelineRange.startMinutes) / 60) *
-                                PIXELS_PER_HOUR;
+                                pixelsPerHour;
                               const spanPx = Math.max(
                                 10,
-                                ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                                ((entry.endMin - entry.startMin) / 60) * pixelsPerHour
                               );
                               const isActive = entry.item.id === activeHighlightSlotId;
 
@@ -1818,7 +1907,7 @@ export function TemplatesSetupPage() {
                             {/* 15-Min Grid Lines */}
                             {activeTimelineRange.ticks.map((tick) => {
                               const topPx =
-                                ((tick - activeTimelineRange.startMinutes) / 60) * PIXELS_PER_HOUR;
+                                ((tick - activeTimelineRange.startMinutes) / 60) * pixelsPerHour;
                               const mod = tick % 60;
                               const lineClass =
                                 mod === 0
@@ -1845,7 +1934,7 @@ export function TemplatesSetupPage() {
                                     ((EMPTY_TIMELINE_CENTER_MIN -
                                       activeTimelineRange.startMinutes) /
                                       60) *
-                                    PIXELS_PER_HOUR,
+                                    pixelsPerHour,
                                 }}
                                 className="absolute inset-x-4 z-10 flex -translate-y-1/2 justify-center"
                               >
@@ -1884,10 +1973,10 @@ export function TemplatesSetupPage() {
                               const isHovered = hoveredSlotId === slot.id;
                               const topPx =
                                 ((entry.startMin - activeTimelineRange.startMinutes) / 60) *
-                                PIXELS_PER_HOUR;
+                                pixelsPerHour;
                               const heightPx = Math.max(
-                                MIN_VISUAL_CARD_HEIGHT_PX,
-                                ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
+                                MIN_CARD_HEIGHT_PX,
+                                ((entry.endMin - entry.startMin) / 60) * pixelsPerHour
                               );
                               const compact = heightPx < 96;
                               const veryShort = heightPx <= 64;
@@ -1956,16 +2045,17 @@ export function TemplatesSetupPage() {
                                         ) {
                                           return;
                                         }
-                                        const deltaMin = snapMinutes(
-                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
-                                            60,
+                                        const rawDeltaMin =
+                                          ((e.clientY - timelineDrag.startY) / pixelsPerHour) * 60;
+                                        const snappedStart = snapMinutes(
+                                          timelineDrag.origStartMin + rawDeltaMin,
                                           safeStepMin
                                         );
                                         const nextStart = Math.max(
                                           0,
                                           Math.min(
                                             timelineDrag.origEndMin - safeStepMin,
-                                            timelineDrag.origStartMin + deltaMin
+                                            snappedStart
                                           )
                                         );
                                         updateTimelineGesture(nextStart, timelineDrag.origEndMin);
@@ -2026,11 +2116,8 @@ export function TemplatesSetupPage() {
                                         ) {
                                           return;
                                         }
-                                        const deltaMin = snapMinutes(
-                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
-                                            60,
-                                          safeStepMin
-                                        );
+                                        const rawDeltaMin =
+                                          ((e.clientY - timelineDrag.startY) / pixelsPerHour) * 60;
                                         const duration = Math.min(
                                           1439,
                                           Math.max(
@@ -2038,12 +2125,13 @@ export function TemplatesSetupPage() {
                                             timelineDrag.origEndMin - timelineDrag.origStartMin
                                           )
                                         );
+                                        const snappedStart = snapMinutes(
+                                          timelineDrag.origStartMin + rawDeltaMin,
+                                          safeStepMin
+                                        );
                                         const nextStart = Math.max(
                                           0,
-                                          Math.min(
-                                            1439 - duration,
-                                            timelineDrag.origStartMin + deltaMin
-                                          )
+                                          Math.min(1439 - duration, snappedStart)
                                         );
                                         updateTimelineGesture(nextStart, nextStart + duration);
                                       }}
@@ -2226,14 +2314,15 @@ export function TemplatesSetupPage() {
                                         ) {
                                           return;
                                         }
-                                        const deltaMin = snapMinutes(
-                                          ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
-                                            60,
+                                        const rawDeltaMin =
+                                          ((e.clientY - timelineDrag.startY) / pixelsPerHour) * 60;
+                                        const snappedEnd = snapMinutes(
+                                          timelineDrag.origEndMin + rawDeltaMin,
                                           safeStepMin
                                         );
                                         const nextEnd = Math.max(
                                           timelineDrag.origStartMin + safeStepMin,
-                                          Math.min(1439, timelineDrag.origEndMin + deltaMin)
+                                          Math.min(1439, snappedEnd)
                                         );
                                         updateTimelineGesture(timelineDrag.origStartMin, nextEnd);
                                       }}
