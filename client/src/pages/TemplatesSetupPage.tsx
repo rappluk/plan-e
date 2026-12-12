@@ -65,7 +65,14 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
@@ -85,10 +92,11 @@ import {
 
 type SetupTab = 'chronology' | 'plan_info' | 'views';
 
-const PIXELS_PER_HOUR = 120; // 30px per 15-min increment
-const MIN_CARD_HEIGHT_PX = 64;
+const PIXELS_PER_HOUR = 240; // 60px per 15-min increment (4px per min)
+const MIN_VISUAL_CARD_HEIGHT_PX = 24;
 const TIMELINE_BUFFER_MIN = 90;
 const EMPTY_TIMELINE_CENTER_MIN = 720;
+const TIMELINE_STEP_OPTIONS = [5, 10, 15, 30, 60] as const;
 
 interface TimelineDragState {
   slotId: string;
@@ -436,11 +444,19 @@ export function TemplatesSetupPage() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Timeline interaction state
+  const [timelineStepMin, setTimelineStepMin] = useState<number>(15);
   const [timelineDrag, setTimelineDrag] = useState<TimelineDragState | null>(null);
   const [dragRange, setDragRange] = useState<TimelineRange | null>(null);
   const [initialDragRange, setInitialDragRange] = useState<TimelineRange | null>(null);
   const dragRangeRef = useRef<TimelineRange | null>(null);
+  const pendingTopScrollDeltaRef = useRef<number>(0);
   const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
+
+  const safeStepMin = TIMELINE_STEP_OPTIONS.includes(
+    timelineStepMin as (typeof TIMELINE_STEP_OPTIONS)[number]
+  )
+    ? timelineStepMin
+    : 15;
 
   // Modals
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
@@ -1004,6 +1020,14 @@ export function TemplatesSetupPage() {
     });
   };
 
+  useLayoutEffect(() => {
+    const deltaPx = pendingTopScrollDeltaRef.current;
+    if (deltaPx !== 0) {
+      pendingTopScrollDeltaRef.current = 0;
+      window.scrollBy(0, deltaPx);
+    }
+  }, [dragRange]);
+
   const beginTimelineGesture = (
     slotId: string,
     mode: TimelineDragState['mode'],
@@ -1012,6 +1036,7 @@ export function TemplatesSetupPage() {
     origEndMin: number,
     baseRange: TimelineRange
   ) => {
+    pendingTopScrollDeltaRef.current = 0;
     dragRangeRef.current = baseRange;
     setInitialDragRange(baseRange);
     setDragRange(baseRange);
@@ -1036,13 +1061,14 @@ export function TemplatesSetupPage() {
         currentBase,
         nextStartMin,
         nextEndMin,
-        TIMELINE_BUFFER_MIN
+        TIMELINE_BUFFER_MIN,
+        safeStepMin
       );
       if (expanded !== currentBase) {
         if (expanded.startMinutes < currentBase.startMinutes) {
           const deltaPx =
             ((currentBase.startMinutes - expanded.startMinutes) / 60) * PIXELS_PER_HOUR;
-          window.scrollBy(0, deltaPx);
+          pendingTopScrollDeltaRef.current += deltaPx;
         }
         dragRangeRef.current = expanded;
         setDragRange(expanded);
@@ -1063,6 +1089,7 @@ export function TemplatesSetupPage() {
         return { ...prev, slots: sortSlotsChronologically(updated) };
       });
     }
+    pendingTopScrollDeltaRef.current = 0;
     dragRangeRef.current = null;
     setTimelineDrag(null);
     setDragRange(null);
@@ -1559,7 +1586,8 @@ export function TemplatesSetupPage() {
                 const idleRange = computeTimelineRange(
                   timedChronologySlots,
                   TIMELINE_BUFFER_MIN,
-                  EMPTY_TIMELINE_CENTER_MIN
+                  EMPTY_TIMELINE_CENTER_MIN,
+                  safeStepMin
                 );
                 const activeTimelineRange = dragRange ?? idleRange;
                 const overlapEntries = computeOverlapColumns(effectiveTimedSlots);
@@ -1586,9 +1614,9 @@ export function TemplatesSetupPage() {
                       PIXELS_PER_HOUR
                     : 0;
 
-                const heightTransitionClass = timelineDrag
+                const layoutTransitionClass = timelineDrag
                   ? ''
-                  : 'transition-[height] duration-300 ease-out';
+                  : 'transition-[top,height] duration-300 ease-out';
 
                 return (
                   <section className="space-y-5">
@@ -1636,25 +1664,42 @@ export function TemplatesSetupPage() {
 
                     {/* Realistic-Scale 15-Minute Timeline Card */}
                     <div className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
-                      <div className="space-y-1">
-                        <h2 className="text-xl font-black text-slate-900">
-                          {t('templates.boardChronologyTitle')}
-                        </h2>
-                        <p className="text-sm font-medium text-slate-500">
-                          {t('templates.boardChronologySubtitle')}
-                        </p>
-                        {timedChronologySlots.length > 0 && (
-                          <p className="text-xs font-semibold text-slate-400">
-                            {t('templates.timelineHint')}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <h2 className="text-xl font-black text-slate-900">
+                            {t('templates.boardChronologyTitle')}
+                          </h2>
+                          <p className="text-sm font-medium text-slate-500">
+                            {t('templates.boardChronologySubtitle')}
                           </p>
-                        )}
+                          {timedChronologySlots.length > 0 && (
+                            <p className="text-xs font-semibold text-slate-400">
+                              {t('templates.timelineHint')}
+                            </p>
+                          )}
+                        </div>
+
+                        <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
+                          <span>{t('templates.timelineStepLabel')}</span>
+                          <select
+                            value={safeStepMin}
+                            onChange={(e) => setTimelineStepMin(Number(e.target.value))}
+                            className="min-h-[34px] cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-sm font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                          >
+                            {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
+                              <option key={stepOpt} value={stepOpt}>
+                                {t(`templates.timelineSteps.${stepOpt}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
 
-                      <div>
+                      <div className="pt-2">
                         <div className="flex items-stretch gap-2 sm:gap-3">
-                          {/* Left 15-Min Time Axis & Vertical Rail */}
+                          {/* Left Step-Scaled Time Axis & Vertical Rail */}
                           <div
-                            className={`relative w-20 shrink-0 select-none sm:w-24 ${heightTransitionClass}`}
+                            className={`relative w-20 shrink-0 select-none sm:w-24 ${layoutTransitionClass}`}
                             style={{ height: canvasHeightPx }}
                           >
                             {activeTimelineRange.ticks.map((tick, idx) => {
@@ -1663,43 +1708,40 @@ export function TemplatesSetupPage() {
                               const mod = tick % 60;
                               const isHour = mod === 0;
                               const isHalf = mod === 30;
+                              const isQuarter = mod === 15 || mod === 45;
                               const isFirst = idx === 0;
                               const isLast = idx === activeTimelineRange.ticks.length - 1;
-                              const alignClass = isFirst
-                                ? 'translate-y-0'
-                                : isLast
-                                  ? '-translate-y-full'
-                                  : '-translate-y-1/2';
-                              const tickBarAlign = isFirst
-                                ? 'translate-y-0'
-                                : isLast
-                                  ? '-translate-y-full'
-                                  : '-translate-y-1/2';
+                              const showLabel =
+                                safeStepMin >= 15 || isFirst || isLast || tick % 15 === 0;
 
                               return (
                                 <div key={`tick-${tick}`}>
-                                  <div
-                                    style={{ top: topPx }}
-                                    className={`absolute right-6 text-right tabular-nums ${alignClass} ${
-                                      isHour
-                                        ? 'text-xs font-extrabold text-slate-700 sm:text-sm'
-                                        : isHalf
-                                          ? 'text-[11px] font-bold text-slate-500 sm:text-xs'
-                                          : 'text-[10px] font-semibold text-slate-400'
-                                    }`}
-                                  >
-                                    {formatAxisTick(tick)}
-                                  </div>
+                                  {showLabel && (
+                                    <div
+                                      style={{ top: topPx }}
+                                      className={`absolute right-6 -translate-y-1/2 text-right tabular-nums ${layoutTransitionClass} ${
+                                        isHour
+                                          ? 'text-xs font-extrabold text-slate-700 sm:text-sm'
+                                          : isHalf
+                                            ? 'text-[11px] font-bold text-slate-500 sm:text-xs'
+                                            : 'text-[10px] font-semibold text-slate-400'
+                                      }`}
+                                    >
+                                      {formatAxisTick(tick)}
+                                    </div>
+                                  )}
 
                                   {/* Rail Tick Mark */}
                                   <div
                                     style={{ top: topPx }}
-                                    className={`pointer-events-none absolute right-2 ${tickBarAlign} ${
+                                    className={`pointer-events-none absolute right-2 -translate-y-1/2 ${layoutTransitionClass} ${
                                       isHour
                                         ? 'h-0.5 w-3.5 bg-slate-500'
                                         : isHalf
                                           ? 'h-0.5 w-2.5 bg-slate-400'
-                                          : 'h-px w-1.5 bg-slate-300'
+                                          : isQuarter
+                                            ? 'h-px w-2 bg-slate-300'
+                                            : 'h-px w-1.5 bg-slate-200'
                                     }`}
                                   />
                                 </div>
@@ -1726,7 +1768,7 @@ export function TemplatesSetupPage() {
                                   <div
                                     key={`rail-${entry.item.id}`}
                                     style={{ top: topPx, height: spanPx }}
-                                    className="pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm"
+                                    className={`pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm ${layoutTransitionClass}`}
                                   >
                                     <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
                                     <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
@@ -1738,7 +1780,7 @@ export function TemplatesSetupPage() {
                                 <div
                                   key={`rail-${entry.item.id}`}
                                   style={{ top: topPx, height: spanPx }}
-                                  className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-55 ${meta.dotColor}`}
+                                  className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-55 ${meta.dotColor} ${layoutTransitionClass}`}
                                 />
                               );
                             })}
@@ -1746,7 +1788,7 @@ export function TemplatesSetupPage() {
 
                           {/* Right Timeline Canvas */}
                           <div
-                            className={`relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/30 ${heightTransitionClass}`}
+                            className={`relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/30 ${layoutTransitionClass}`}
                             style={{ height: canvasHeightPx }}
                           >
                             {/* Visual Highlight for Expanded Top Buffer Zone */}
@@ -1783,12 +1825,14 @@ export function TemplatesSetupPage() {
                                   ? 'border-t border-slate-200'
                                   : mod === 30
                                     ? 'border-t border-dashed border-slate-200/80'
-                                    : 'border-t border-slate-100';
+                                    : mod === 15 || mod === 45
+                                      ? 'border-t border-slate-100'
+                                      : 'border-t border-slate-100/60';
                               return (
                                 <div
                                   key={`grid-${tick}`}
                                   style={{ top: topPx }}
-                                  className={`pointer-events-none absolute inset-x-0 ${lineClass}`}
+                                  className={`pointer-events-none absolute inset-x-0 ${lineClass} ${layoutTransitionClass}`}
                                 />
                               );
                             })}
@@ -1842,11 +1886,11 @@ export function TemplatesSetupPage() {
                                 ((entry.startMin - activeTimelineRange.startMinutes) / 60) *
                                 PIXELS_PER_HOUR;
                               const heightPx = Math.max(
-                                MIN_CARD_HEIGHT_PX,
+                                MIN_VISUAL_CARD_HEIGHT_PX,
                                 ((entry.endMin - entry.startMin) / 60) * PIXELS_PER_HOUR
                               );
                               const compact = heightPx < 96;
-                              const veryShort = heightPx <= 72;
+                              const veryShort = heightPx <= 64;
                               const liveTimeLabel = `${formatMinutesToTime(entry.startMin)} – ${formatMinutesToTime(entry.endMin)}`;
                               const sideBtnWidth =
                                 entry.columnCount > 1 ? 'w-10 sm:w-12' : 'w-12 sm:w-14';
@@ -1864,9 +1908,11 @@ export function TemplatesSetupPage() {
                                     left: `calc(${(entry.columnIndex / entry.columnCount) * 100}% + 4px)`,
                                     width: `calc(${100 / entry.columnCount}% - 8px)`,
                                   }}
-                                  className={`absolute flex items-stretch gap-1.5 transition-[left,width] duration-150 ${
-                                    isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'
-                                  }`}
+                                  className={`absolute flex items-stretch gap-1.5 ${
+                                    timelineDrag
+                                      ? 'transition-[left,width] duration-150'
+                                      : 'transition-[top,height,left,width] duration-300 ease-out'
+                                  } ${isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'}`}
                                 >
                                   {/* Main Slot Card with Left Drag Grip + Top/Bottom Pull Resizers */}
                                   <div
@@ -1890,8 +1936,8 @@ export function TemplatesSetupPage() {
                                         e.currentTarget.setPointerCapture(e.pointerId);
                                         const origStart = entry.startMin;
                                         const origEnd = Math.min(
-                                          1425,
-                                          Math.max(origStart + 15, entry.endMin)
+                                          1439,
+                                          Math.max(origStart + 1, entry.endMin)
                                         );
                                         beginTimelineGesture(
                                           slot.id,
@@ -1913,12 +1959,12 @@ export function TemplatesSetupPage() {
                                         const deltaMin = snapMinutes(
                                           ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
                                             60,
-                                          15
+                                          safeStepMin
                                         );
                                         const nextStart = Math.max(
                                           0,
                                           Math.min(
-                                            timelineDrag.origEndMin - 15,
+                                            timelineDrag.origEndMin - safeStepMin,
                                             timelineDrag.origStartMin + deltaMin
                                           )
                                         );
@@ -1939,9 +1985,11 @@ export function TemplatesSetupPage() {
                                           finishTimelineGesture(false);
                                         }
                                       }}
-                                      className="absolute inset-x-0 top-0 z-10 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
+                                      className={`absolute inset-x-0 top-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70 ${
+                                        veryShort ? 'h-2' : 'h-3.5'
+                                      }`}
                                     >
-                                      <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                      <span className="h-0.5 w-8 rounded-full bg-slate-300" />
                                     </div>
 
                                     {/* Left Drag Grip Strip (Move) */}
@@ -1958,8 +2006,8 @@ export function TemplatesSetupPage() {
                                         e.currentTarget.setPointerCapture(e.pointerId);
                                         const origStart = entry.startMin;
                                         const origEnd = Math.min(
-                                          1425,
-                                          Math.max(origStart + 15, entry.endMin)
+                                          1439,
+                                          Math.max(origStart + 1, entry.endMin)
                                         );
                                         beginTimelineGesture(
                                           slot.id,
@@ -1981,19 +2029,19 @@ export function TemplatesSetupPage() {
                                         const deltaMin = snapMinutes(
                                           ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
                                             60,
-                                          15
+                                          safeStepMin
                                         );
                                         const duration = Math.min(
-                                          1425,
+                                          1439,
                                           Math.max(
-                                            15,
+                                            1,
                                             timelineDrag.origEndMin - timelineDrag.origStartMin
                                           )
                                         );
                                         const nextStart = Math.max(
                                           0,
                                           Math.min(
-                                            1425 - duration,
+                                            1439 - duration,
                                             timelineDrag.origStartMin + deltaMin
                                           )
                                         );
@@ -2036,13 +2084,13 @@ export function TemplatesSetupPage() {
                                         }
                                       }}
                                       className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 sm:gap-3 sm:px-4 ${
-                                        veryShort ? 'py-3' : 'py-3.5'
+                                        veryShort ? 'py-1.5' : 'py-3.5'
                                       }`}
                                     >
                                       <div
                                         className={`flex shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1 ${
                                           veryShort
-                                            ? 'h-9 w-9 sm:h-10 sm:w-10'
+                                            ? 'h-8 w-8 sm:h-9 sm:w-9'
                                             : compact
                                               ? 'h-11 w-11 sm:h-12 sm:w-12'
                                               : 'h-14 w-14 sm:h-16 sm:w-16'
@@ -2058,7 +2106,7 @@ export function TemplatesSetupPage() {
                                           <TypeIcon
                                             className={`${
                                               veryShort
-                                                ? 'h-4 w-4 sm:h-5 sm:w-5'
+                                                ? 'h-4 w-4'
                                                 : compact
                                                   ? 'h-5 w-5'
                                                   : 'h-7 w-7 sm:h-8 sm:w-8'
@@ -2067,11 +2115,15 @@ export function TemplatesSetupPage() {
                                         )}
                                       </div>
 
-                                      <div className="min-w-0 flex-1 space-y-0.5">
+                                      <div
+                                        className={`min-w-0 flex-1 ${
+                                          veryShort ? 'space-y-0' : 'space-y-0.5'
+                                        }`}
+                                      >
                                         <div
                                           className={`truncate font-black text-slate-900 ${
                                             veryShort
-                                              ? 'text-sm leading-tight'
+                                              ? 'text-xs leading-tight sm:text-sm'
                                               : compact
                                                 ? 'text-sm sm:text-base'
                                                 : 'text-base sm:text-lg'
@@ -2086,13 +2138,17 @@ export function TemplatesSetupPage() {
                                           }`}
                                         >
                                           <span
-                                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                            className={`shrink-0 rounded-full px-2 font-extrabold ${meta.badgeBg} ${
+                                              veryShort ? 'py-0 text-[10px]' : 'py-0.5 text-[11px]'
+                                            }`}
                                           >
                                             {t(typeLabelKey)}
                                           </span>
 
                                           <span
-                                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                            className={`shrink-0 rounded-full px-2 font-bold ${
+                                              veryShort ? 'py-0 text-[10px]' : 'py-0.5 text-[11px]'
+                                            } ${
                                               slot.fillMode === 'prompt_daily'
                                                 ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
                                                 : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
@@ -2150,8 +2206,8 @@ export function TemplatesSetupPage() {
                                         e.currentTarget.setPointerCapture(e.pointerId);
                                         const origStart = entry.startMin;
                                         const origEnd = Math.min(
-                                          1425,
-                                          Math.max(origStart + 15, entry.endMin)
+                                          1439,
+                                          Math.max(origStart + 1, entry.endMin)
                                         );
                                         beginTimelineGesture(
                                           slot.id,
@@ -2173,11 +2229,11 @@ export function TemplatesSetupPage() {
                                         const deltaMin = snapMinutes(
                                           ((e.clientY - timelineDrag.startY) / PIXELS_PER_HOUR) *
                                             60,
-                                          15
+                                          safeStepMin
                                         );
                                         const nextEnd = Math.max(
-                                          timelineDrag.origStartMin + 15,
-                                          Math.min(1425, timelineDrag.origEndMin + deltaMin)
+                                          timelineDrag.origStartMin + safeStepMin,
+                                          Math.min(1439, timelineDrag.origEndMin + deltaMin)
                                         );
                                         updateTimelineGesture(timelineDrag.origStartMin, nextEnd);
                                       }}
@@ -2196,9 +2252,11 @@ export function TemplatesSetupPage() {
                                           finishTimelineGesture(false);
                                         }
                                       }}
-                                      className="absolute inset-x-0 bottom-0 z-10 flex h-3.5 cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70"
+                                      className={`absolute inset-x-0 bottom-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70 ${
+                                        veryShort ? 'h-2' : 'h-3.5'
+                                      }`}
                                     >
-                                      <span className="h-1 w-10 rounded-full bg-slate-300" />
+                                      <span className="h-0.5 w-8 rounded-full bg-slate-300" />
                                     </div>
                                   </div>
 

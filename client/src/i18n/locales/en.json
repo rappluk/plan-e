@@ -321,6 +321,14 @@
     "dragToResizeTop": "Drag top edge for start time",
     "dragToResizeBottom": "Drag bottom edge for end time",
     "timelineRangeExpanded": "Range expanded",
+    "timelineStepLabel": "Step",
+    "timelineSteps": {
+      "5": "5 min",
+      "10": "10 min",
+      "15": "15 min",
+      "30": "30 min",
+      "60": "1 h"
+    },
     "emptyTimelineAddBtn": "Add first schedule item",
     "untimedSlots": "Without fixed time ({{count}})",
     "addChronologySlotBtn": "+ Add Schedule Item",

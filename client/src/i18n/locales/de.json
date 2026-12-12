@@ -156,7 +156,7 @@
     "ephemeralUntilBadge": "Bis {{date}}",
     "attendanceSectionLabel": "Anwesenheit",
     "attendanceSectionHint": "Bestimmt die automatische Vorauswahl bei der Anwesenheit (jederzeit per 1-Klick überschreibbar).",
-    "attendanceDailyTitle": "Täglich",
+    "attendanceDailyTitle": "Täglich / unbekannt",
     "attendanceDailyDesc": "Standardmäßig jeden Tag als anwesend vorausgewählt.",
     "attendanceWeekdaysTitle": "Feste Tage",
     "attendanceWeekdaysDesc": "Nur an den gewählten Wochentagen vorausgewählt, an anderen Tagen zunächst ausgegraut.",
@@ -321,6 +321,14 @@
     "dragToResizeTop": "Oben ziehen für Startzeit",
     "dragToResizeBottom": "Unten ziehen für Endzeit",
     "timelineRangeExpanded": "Zeitraum erweitert",
+    "timelineStepLabel": "Raster",
+    "timelineSteps": {
+      "5": "5 Min.",
+      "10": "10 Min.",
+      "15": "15 Min.",
+      "30": "30 Min.",
+      "60": "1 Std."
+    },
     "emptyTimelineAddBtn": "Ersten Programmpunkt hinzufügen",
     "untimedSlots": "Ohne feste Uhrzeit ({{count}})",
     "addChronologySlotBtn": "+ Programmpunkt hinzufügen",
