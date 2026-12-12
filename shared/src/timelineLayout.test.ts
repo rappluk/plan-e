@@ -91,6 +91,43 @@ describe('timelineLayout helpers', () => {
       expect(earlyLate.ticks[0]).toBe(0);
       expect(earlyLate.ticks[earlyLate.ticks.length - 1]).toBe(1440);
     });
+
+    it('supports custom stepMinutes for ticks and alignment', () => {
+      const range30 = computeTimelineRange(
+        [{ startTime: '10:15', endTime: '11:15' }],
+        90,
+        720,
+        30
+      );
+      // 10:15 (615) - 90 = 525 -> floor/30 = 510 (08:30)
+      // 11:15 (675) + 90 = 765 -> ceil/30 = 780 (13:00)
+      expect(range30.startMinutes).toBe(510);
+      expect(range30.endMinutes).toBe(780);
+      expect(range30.ticks).toEqual([
+        510, 540, 570, 600, 630, 660, 690, 720, 750, 780,
+      ]);
+
+      const range10 = computeTimelineRange(
+        [{ startTime: '10:00', endTime: '10:20' }],
+        30,
+        720,
+        10
+      );
+      expect(range10.startMinutes).toBe(570);
+      expect(range10.endMinutes).toBe(650);
+      expect(range10.ticks).toEqual([570, 580, 590, 600, 610, 620, 630, 640, 650]);
+
+      const range1 = computeTimelineRange(
+        [{ startTime: '10:00', endTime: '10:10' }],
+        15,
+        720,
+        1
+      );
+      expect(range1.startMinutes).toBe(585);
+      expect(range1.endMinutes).toBe(625);
+      // Visual ticks cap at 5-min spacing for sub-5-min step overrides
+      expect(range1.ticks).toEqual([585, 590, 595, 600, 605, 610, 615, 620, 625]);
+    });
   });
 
   describe('expandTimelineRangeForDrag', () => {

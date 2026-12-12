@@ -55,7 +55,18 @@ export function snapMinutes(minutes: number, step = 15): number {
   return snapped === 0 ? 0 : snapped;
 }
 
-function buildTimelineRange(startMinutes: number, endMinutes: number): TimelineRange {
+function normalizeStepMinutes(stepMinutes = 15): number {
+  if (!Number.isFinite(stepMinutes)) return 15;
+  return Math.max(1, Math.min(60, Math.round(stepMinutes)));
+}
+
+function buildTimelineRange(
+  startMinutes: number,
+  endMinutes: number,
+  stepMinutes = 15
+): TimelineRange {
+  const safeStep = normalizeStepMinutes(stepMinutes);
+  const visualTickStep = safeStep < 5 ? 5 : safeStep;
   const clampedStart = Math.max(0, Math.min(1440, startMinutes));
   const clampedEnd = Math.max(clampedStart, Math.min(1440, endMinutes));
 
@@ -67,8 +78,11 @@ function buildTimelineRange(startMinutes: number, endMinutes: number): TimelineR
   }
 
   const ticks: number[] = [];
-  for (let t = clampedStart; t <= clampedEnd; t += 15) {
+  for (let t = clampedStart; t <= clampedEnd; t += visualTickStep) {
     ticks.push(t);
+  }
+  if (ticks[ticks.length - 1] !== clampedEnd) {
+    ticks.push(clampedEnd);
   }
 
   return {
@@ -81,16 +95,18 @@ function buildTimelineRange(startMinutes: number, endMinutes: number): TimelineR
 
 /**
  * Computes the visible timeline range `[startMinutes, endMinutes]`, whole hours `hours`,
- * and 15-minute `ticks` (inclusive). When no timed slots exist, centers ±`bufferMinutes`
- * around `emptyCenterMinutes` (default `12:00` → `10:30–13:30`). Otherwise wraps
- * `[minStart - bufferMinutes, maxEnd + bufferMinutes]` aligned to 15-minute increments
- * within `[0, 1440]`.
+ * and `stepMinutes`-aligned `ticks` (inclusive). When no timed slots exist, centers
+ * ±`bufferMinutes` around `emptyCenterMinutes` (default `12:00` → `10:30–13:30`).
+ * Otherwise wraps `[minStart - bufferMinutes, maxEnd + bufferMinutes]` aligned to
+ * `stepMinutes` increments within `[0, 1440]`.
  */
 export function computeTimelineRange(
   slots: Array<{ startTime: string | null; endTime: string | null }>,
   bufferMinutes = 90,
-  emptyCenterMinutes = 720
+  emptyCenterMinutes = 720,
+  stepMinutes = 15
 ): TimelineRange {
+  const safeStep = normalizeStepMinutes(stepMinutes);
   let minStart: number | null = null;
   let maxEnd: number | null = null;
 
@@ -110,24 +126,24 @@ export function computeTimelineRange(
   if (minStart === null || maxEnd === null) {
     const startMinutes = Math.max(
       0,
-      Math.floor((emptyCenterMinutes - bufferMinutes) / 15) * 15
+      Math.floor((emptyCenterMinutes - bufferMinutes) / safeStep) * safeStep
     );
     const endMinutes = Math.min(
       1440,
-      Math.ceil((emptyCenterMinutes + bufferMinutes) / 15) * 15
+      Math.ceil((emptyCenterMinutes + bufferMinutes) / safeStep) * safeStep
     );
-    return buildTimelineRange(startMinutes, endMinutes);
+    return buildTimelineRange(startMinutes, endMinutes, safeStep);
   }
 
   const startMinutes = Math.max(
     0,
-    Math.floor((minStart - bufferMinutes) / 15) * 15
+    Math.floor((minStart - bufferMinutes) / safeStep) * safeStep
   );
   const endMinutes = Math.min(
     1440,
-    Math.ceil((maxEnd + bufferMinutes) / 15) * 15
+    Math.ceil((maxEnd + bufferMinutes) / safeStep) * safeStep
   );
-  return buildTimelineRange(startMinutes, endMinutes);
+  return buildTimelineRange(startMinutes, endMinutes, safeStep);
 }
 
 /**
@@ -138,22 +154,24 @@ export function expandTimelineRangeForDrag(
   range: TimelineRange,
   activeStartMin: number,
   activeEndMin: number,
-  bufferMinutes = 90
+  bufferMinutes = 90,
+  stepMinutes = 15
 ): TimelineRange {
+  const safeStep = normalizeStepMinutes(stepMinutes);
   const newStart = Math.min(
     range.startMinutes,
-    Math.max(0, Math.floor((activeStartMin - bufferMinutes) / 15) * 15)
+    Math.max(0, Math.floor((activeStartMin - bufferMinutes) / safeStep) * safeStep)
   );
   const newEnd = Math.max(
     range.endMinutes,
-    Math.min(1440, Math.ceil((activeEndMin + bufferMinutes) / 15) * 15)
+    Math.min(1440, Math.ceil((activeEndMin + bufferMinutes) / safeStep) * safeStep)
   );
 
   if (newStart === range.startMinutes && newEnd === range.endMinutes) {
     return range;
   }
 
-  return buildTimelineRange(newStart, newEnd);
+  return buildTimelineRange(newStart, newEnd, safeStep);
 }
 
 /**
