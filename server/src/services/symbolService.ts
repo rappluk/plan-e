@@ -1,9 +1,13 @@
 import {
+  buildTemplateSlotContextKey,
   LibraryZipManifestSchema,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
   type AssociationCard,
   type LibraryZipManifest,
+  type RecordSymbolUsageInput,
   type SymbolItem,
   type SymbolReference,
+  type SymbolUsageStat,
 } from '@plan-e/shared';
 import { and, eq, gte } from 'drizzle-orm';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -11,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BUILTIN_SYMBOLS, renderBuiltinSvg } from '../assets/builtinSymbols.js';
-import type { DatabaseContext } from '../db/index.js';
+import type { AppDb, DatabaseContext } from '../db/index.js';
 import {
   dailyPlansTable,
   displayOverridesTable,
@@ -19,6 +23,7 @@ import {
   recurringAppointmentsTable,
   symbolLibrariesTable,
   symbolsTable,
+  symbolUsageHistoryTable,
   symbolUsageStatsTable,
 } from '../db/schema.js';
 import { unlinkUploadIfOwned, validateImageExtension } from '../lib/multipart.js';
@@ -125,56 +130,186 @@ export function findSymbolReferences(
   return refs;
 }
 
+export function buildUsageContextKeys(
+  templateId?: string | null,
+  slotId?: string | null
+): string[] {
+  const keys = ['global'];
+  if (templateId && slotId) {
+    keys.push(buildTemplateSlotContextKey(templateId, slotId));
+  }
+  if (slotId) {
+    keys.push(`slot:${slotId}`);
+  }
+  return keys;
+}
+
+export function upsertSymbolUsageStat(
+  db: AppDb,
+  symbolId: string,
+  contextKey: string,
+  usedAt: string,
+  amount = 1,
+  mode: 'increment' | 'min' = 'increment'
+): void {
+  const existing = db
+    .select()
+    .from(symbolUsageStatsTable)
+    .where(
+      and(
+        eq(symbolUsageStatsTable.symbolId, symbolId),
+        eq(symbolUsageStatsTable.contextKey, contextKey)
+      )
+    )
+    .get();
+
+  if (existing) {
+    const nextCount =
+      mode === 'min'
+        ? Math.max(existing.useCount, amount)
+        : existing.useCount + amount;
+    const nextLastUsedAt = usedAt > existing.lastUsedAt ? usedAt : existing.lastUsedAt;
+    db.update(symbolUsageStatsTable)
+      .set({ useCount: nextCount, lastUsedAt: nextLastUsedAt })
+      .where(eq(symbolUsageStatsTable.id, existing.id))
+      .run();
+  } else {
+    db.insert(symbolUsageStatsTable)
+      .values({
+        id: `usage-${crypto.randomUUID().slice(0, 10)}`,
+        symbolId,
+        contextKey,
+        useCount: amount,
+        lastUsedAt: usedAt,
+      })
+      .run();
+  }
+}
+
 export function recordSymbolUsage(
   dbCtx: DatabaseContext,
-  symbolId: string,
-  slotId?: string
-): void {
+  input: RecordSymbolUsageInput
+): SymbolUsageStat[] {
   const sym = dbCtx.db
     .select()
     .from(symbolsTable)
-    .where(eq(symbolsTable.id, symbolId))
+    .where(eq(symbolsTable.id, input.symbolId))
     .get();
-  if (!sym) return;
+  if (!sym) return [];
 
   const nowIso = new Date().toISOString();
-  const keys = slotId ? ['global', `slot:${slotId}`] : ['global'];
+  const keys = buildUsageContextKeys(input.templateId, input.slotId);
 
   const tx = dbCtx.sqlite.transaction(() => {
-    for (const contextKey of keys) {
-      const existing = dbCtx.db
-        .select()
-        .from(symbolUsageStatsTable)
-        .where(
-          and(
-            eq(symbolUsageStatsTable.symbolId, symbolId),
-            eq(symbolUsageStatsTable.contextKey, contextKey)
-          )
-        )
-        .get();
+    dbCtx.db
+      .insert(symbolUsageHistoryTable)
+      .values({
+        id: `uh-${crypto.randomUUID().slice(0, 10)}`,
+        symbolId: input.symbolId,
+        templateId: input.templateId ?? null,
+        slotId: input.slotId ?? null,
+        planDate: input.planDate ?? null,
+        usedAt: nowIso,
+      })
+      .run();
 
-      if (existing) {
-        dbCtx.db
-          .update(symbolUsageStatsTable)
-          .set({ useCount: existing.useCount + 1, lastUsedAt: nowIso })
-          .where(eq(symbolUsageStatsTable.id, existing.id))
-          .run();
-      } else {
-        dbCtx.db
-          .insert(symbolUsageStatsTable)
-          .values({
-            id: `usage-${crypto.randomUUID().slice(0, 10)}`,
-            symbolId,
-            contextKey,
-            useCount: 1,
-            lastUsedAt: nowIso,
-          })
-          .run();
-      }
+    for (const contextKey of keys) {
+      upsertSymbolUsageStat(dbCtx.db, input.symbolId, contextKey, nowIso);
     }
   });
 
   tx();
+
+  return dbCtx.db
+    .select()
+    .from(symbolUsageStatsTable)
+    .where(eq(symbolUsageStatsTable.symbolId, input.symbolId))
+    .all()
+    .map((r) => ({
+      symbolId: r.symbolId,
+      contextKey: r.contextKey,
+      useCount: r.useCount,
+      lastUsedAt: r.lastUsedAt,
+    }));
+}
+
+/**
+ * Ensures every `(planDate, templateId, slotId, symbolId)` present in a published
+ * plan is recorded once in `symbol_usage_history` + `symbol_usage_stats` without
+ * double-counting picks already logged that day via the picker.
+ */
+export function syncPlanSymbolUsageHistory(
+  db: AppDb,
+  params: {
+    planDate: string;
+    templateId: string;
+    slotEntries: Record<string, AssociationCard[]>;
+    specialAppointments: AssociationCard[];
+    usedAt?: string;
+  }
+): void {
+  const pairs = new Map<string, { slotId: string; symbolId: string }>();
+  const addCards = (slotId: string, cards: AssociationCard[]) => {
+    for (const card of cards) {
+      for (const symRef of card.symbols) {
+        if (!symRef.symbolId) continue;
+        const key = `${slotId}\0${symRef.symbolId}`;
+        if (!pairs.has(key)) {
+          pairs.set(key, { slotId, symbolId: symRef.symbolId });
+        }
+      }
+    }
+  };
+
+  for (const [slotId, cards] of Object.entries(params.slotEntries)) {
+    addCards(slotId, cards);
+  }
+  addCards(SPECIAL_APPOINTMENTS_SLOT_KEY, params.specialAppointments);
+
+  if (pairs.size === 0) return;
+
+  const existingSymbolIds = new Set(
+    db
+      .select({ id: symbolsTable.id })
+      .from(symbolsTable)
+      .all()
+      .map((s) => s.id)
+  );
+  const usedAt = params.usedAt ?? new Date().toISOString();
+
+  for (const { slotId, symbolId } of pairs.values()) {
+    if (!existingSymbolIds.has(symbolId)) continue;
+
+    const alreadyLogged = db
+      .select({ id: symbolUsageHistoryTable.id })
+      .from(symbolUsageHistoryTable)
+      .where(
+        and(
+          eq(symbolUsageHistoryTable.planDate, params.planDate),
+          eq(symbolUsageHistoryTable.templateId, params.templateId),
+          eq(symbolUsageHistoryTable.slotId, slotId),
+          eq(symbolUsageHistoryTable.symbolId, symbolId)
+        )
+      )
+      .get();
+
+    if (alreadyLogged) continue;
+
+    db.insert(symbolUsageHistoryTable)
+      .values({
+        id: `uh-${crypto.randomUUID().slice(0, 10)}`,
+        symbolId,
+        templateId: params.templateId,
+        slotId,
+        planDate: params.planDate,
+        usedAt,
+      })
+      .run();
+
+    for (const contextKey of buildUsageContextKeys(params.templateId, slotId)) {
+      upsertSymbolUsageStat(db, symbolId, contextKey, usedAt);
+    }
+  }
 }
 
 function resolveSymbolImageBuffer(
@@ -238,6 +373,7 @@ export function exportLibraryZip(
       file: fileRel,
       label: sym.label,
       category: sym.category,
+      ...(sym.subcategory ? { subcategory: sym.subcategory } : {}),
       ...(sym.conceptKey ? { conceptKey: sym.conceptKey } : {}),
       tags: sym.tags,
       synonyms: sym.synonyms,
@@ -296,6 +432,7 @@ export function importLibraryZip(
     label: string;
     imageUrl: string;
     category: string;
+    subcategory: string | null;
     conceptKey: string | null;
     tagsJson: string;
     synonymsJson: string;
@@ -326,6 +463,7 @@ export function importLibraryZip(
         label: symDef.label,
         imageUrl: `/media/uploads/libraries/${newLibId}/${outName}`,
         category: symDef.category,
+        subcategory: symDef.subcategory?.trim() || null,
         conceptKey: symDef.conceptKey ?? null,
         tagsJson: JSON.stringify(symDef.tags),
         synonymsJson: JSON.stringify(symDef.synonyms),
@@ -357,6 +495,7 @@ export function importLibraryZip(
             label: s.label,
             imageUrl: s.imageUrl,
             category: s.category,
+            subcategory: s.subcategory,
             conceptKey: s.conceptKey,
             validForDate: null,
             tagsJson: s.tagsJson,

@@ -1,5 +1,10 @@
 import {
+  buildTemplateSlotContextKey,
+  DEFAULT_DUTY_PICKER_CATEGORY,
+  getDefaultSlotPickerCategory,
   getDefaultViewConfig,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
+  type AssociationCard,
   type PortableDutySpec,
   type PortableSlot,
   type PortableTemplateFile,
@@ -8,10 +13,12 @@ import {
   type SlotType,
   type TemplateViewConfig,
 } from '@plan-e/shared';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
+import crypto from 'node:crypto';
 import { BUILTIN_LIBRARY_ID, BUILTIN_SYMBOLS } from '../assets/builtinSymbols.js';
 import { mapDutyRow } from '../services/dutyService.js';
 import { mapSymbolRow, safeJsonParse } from '../services/repository.js';
+import { upsertSymbolUsageStat } from '../services/symbolService.js';
 import {
   slugifyTemplateId,
   symbolIdToPortableRef,
@@ -27,6 +34,7 @@ import {
   dutiesTable,
   symbolLibrariesTable,
   symbolsTable,
+  symbolUsageHistoryTable,
   templateSlotsTable,
   templatesTable,
   templateViewsTable,
@@ -209,6 +217,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'fixed',
         symbol: 'meal:breakfast',
+        pickerCategory: 'food',
       },
       {
         id: 'slot-forenoon',
@@ -229,6 +238,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'prompt_daily',
         symbol: 'meal:lunch',
+        pickerCategory: 'food',
       },
       {
         id: 'slot-afternoon',
@@ -249,6 +259,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'fixed',
         symbol: 'meal:teatime',
+        pickerCategory: 'food',
       },
     ],
     planInfo: [
@@ -295,6 +306,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'fixed',
         symbol: 'meal:breakfast',
+        pickerCategory: 'food',
       },
       {
         id: 'slot-wk-forenoon',
@@ -315,6 +327,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'prompt_daily',
         symbol: 'meal:lunch',
+        pickerCategory: 'food',
       },
       {
         id: 'slot-wk-afternoon',
@@ -335,6 +348,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         type: 'meal',
         fillMode: 'fixed',
         symbol: 'meal:teatime',
+        pickerCategory: 'food',
       },
     ],
     planInfo: [
@@ -438,6 +452,9 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
           dutySpec = {
             name: duty.name,
             ...(dutySymRef ? { symbol: dutySymRef } : {}),
+            ...(duty.pickerCategory !== DEFAULT_DUTY_PICKER_CATEGORY
+              ? { pickerCategory: duty.pickerCategory }
+              : {}),
             assigneeCount: duty.assigneeCount,
             ...(Object.keys(duty.nameTranslations).length > 0
               ? { nameTranslations: duty.nameTranslations }
@@ -446,6 +463,12 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
           };
         }
       }
+
+      const defaultPickerCategory = getDefaultSlotPickerCategory(type);
+      const slotPickerCategory =
+        s.pickerCategory !== null && s.pickerCategory !== undefined
+          ? s.pickerCategory
+          : defaultPickerCategory;
 
       return {
         id: s.id,
@@ -459,6 +482,12 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
         ...(symbolRef && !(type === 'duty' && dutySpec) ? { symbol: symbolRef } : {}),
         ...(dutySpec ? { duty: dutySpec } : {}),
         ...(s.wizardHint?.trim() ? { wizardHint: s.wizardHint.trim() } : {}),
+        ...(slotPickerCategory !== defaultPickerCategory
+          ? { pickerCategory: slotPickerCategory }
+          : {}),
+        ...(type === 'activity' && s.alternativePickerCategory
+          ? { alternativePickerCategory: s.alternativePickerCategory }
+          : {}),
       };
     };
 
@@ -509,6 +538,9 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
       name: tpl.name,
       description: tpl.description,
       enableSpecialAppointments: tpl.enableSpecialAppointments,
+      ...(tpl.specialAppointmentsPickerCategory
+        ? { specialAppointmentsPickerCategory: tpl.specialAppointmentsPickerCategory }
+        : {}),
       chronology,
       planInfo,
       views: tplViews,
@@ -552,6 +584,8 @@ export function ensureBootstrapData(
       .run();
   }
 
+  const needsSubcategoryBackfill = !getMeta(db, 'builtin_subcategories_v1');
+
   for (const sym of BUILTIN_SYMBOLS) {
     const existingSym = db
       .select()
@@ -567,6 +601,7 @@ export function ensureBootstrapData(
           label: sym.label,
           imageUrl: `/media/builtin/${sym.slug}.svg`,
           category: sym.category,
+          subcategory: sym.subcategory ?? null,
           conceptKey: sym.conceptKey,
           validForDate: null,
           tagsJson: JSON.stringify(sym.tags),
@@ -579,6 +614,14 @@ export function ensureBootstrapData(
       const updates: Partial<typeof symbolsTable.$inferInsert> = {};
       if (!existingSym.conceptKey) {
         updates.conceptKey = sym.conceptKey;
+      }
+      if (
+        needsSubcategoryBackfill &&
+        sym.subcategory &&
+        existingSym.subcategory === null &&
+        existingSym.category === sym.category
+      ) {
+        updates.subcategory = sym.subcategory;
       }
       if (sym.id === 'sym-coffee-break' && existingSym.label === 'Nachmittagspause') {
         updates.label = sym.label;
@@ -609,6 +652,10 @@ export function ensureBootstrapData(
           .run();
       }
     }
+  }
+
+  if (needsSubcategoryBackfill) {
+    setMeta(db, 'builtin_subcategories_v1', '1');
   }
 
   // 2. Ensure default displays exist (/display/disp-1 Speisesaal TV, /display/disp-2 Klienten-Tablet, /display/disp-3 Aktivitätsraum-Tablet)
@@ -690,6 +737,7 @@ export function ensureBootstrapData(
         name: 'Küchendienst',
         nameTranslationsJson: JSON.stringify(KITCHEN_DUTY_TRANSLATIONS),
         symbolId: 'sym-kitchen-duty',
+        pickerCategory: DEFAULT_DUTY_PICKER_CATEGORY,
         assigneeCount: 1,
         excludedClientIdsJson: '[]',
       })
@@ -770,5 +818,114 @@ export function ensureBootstrapData(
       }
     }
     setMeta(db, 'seeded_v2_display_assignments', '1');
+  }
+
+  // 6. One-time backfill of symbol_usage_history and template->slot stats from existing published daily_plans
+  if (!getMeta(db, 'symbol_usage_history_backfill_v1')) {
+    const existingPlans = db
+      .select()
+      .from(dailyPlansTable)
+      .where(eq(dailyPlansTable.status, 'published'))
+      .all();
+
+    if (existingPlans.length > 0) {
+      const existingSymbolIds = new Set(
+        db
+          .select({ id: symbolsTable.id })
+          .from(symbolsTable)
+          .all()
+          .map((s) => s.id)
+      );
+      const globalCounts = new Map<string, { count: number; lastUsedAt: string }>();
+      const slotCounts = new Map<string, { count: number; lastUsedAt: string }>();
+
+      for (const plan of existingPlans) {
+        const slotEntries = safeJsonParse<Record<string, AssociationCard[]>>(
+          plan.slotEntriesJson,
+          {}
+        );
+        const specialAppointments = safeJsonParse<AssociationCard[]>(
+          plan.specialAppointmentsJson,
+          []
+        );
+        const usedAt = plan.updatedAt || `${plan.date}T12:00:00.000Z`;
+        const pairs = new Map<string, { slotId: string; symbolId: string }>();
+
+        const collect = (slotId: string, cards: AssociationCard[]) => {
+          for (const card of cards) {
+            for (const symRef of card.symbols) {
+              if (!symRef.symbolId || !existingSymbolIds.has(symRef.symbolId)) continue;
+              const key = `${slotId}\0${symRef.symbolId}`;
+              if (!pairs.has(key)) {
+                pairs.set(key, { slotId, symbolId: symRef.symbolId });
+              }
+            }
+          }
+        };
+
+        for (const [slotId, cards] of Object.entries(slotEntries)) {
+          collect(slotId, cards);
+        }
+        collect(SPECIAL_APPOINTMENTS_SLOT_KEY, specialAppointments);
+
+        for (const { slotId, symbolId } of pairs.values()) {
+          const existingHist = db
+            .select({ id: symbolUsageHistoryTable.id })
+            .from(symbolUsageHistoryTable)
+            .where(
+              and(
+                eq(symbolUsageHistoryTable.planDate, plan.date),
+                eq(symbolUsageHistoryTable.templateId, plan.templateId),
+                eq(symbolUsageHistoryTable.slotId, slotId),
+                eq(symbolUsageHistoryTable.symbolId, symbolId)
+              )
+            )
+            .get();
+
+          if (!existingHist) {
+            db.insert(symbolUsageHistoryTable)
+              .values({
+                id: `uh-${crypto.randomUUID().slice(0, 10)}`,
+                symbolId,
+                templateId: plan.templateId,
+                slotId,
+                planDate: plan.date,
+                usedAt,
+              })
+              .run();
+
+            upsertSymbolUsageStat(
+              db,
+              symbolId,
+              buildTemplateSlotContextKey(plan.templateId, slotId),
+              usedAt
+            );
+          }
+
+          const gPrev = globalCounts.get(symbolId);
+          globalCounts.set(symbolId, {
+            count: (gPrev?.count ?? 0) + 1,
+            lastUsedAt: gPrev && gPrev.lastUsedAt > usedAt ? gPrev.lastUsedAt : usedAt,
+          });
+
+          const slotKey = `${symbolId}\0slot:${slotId}`;
+          const sPrev = slotCounts.get(slotKey);
+          slotCounts.set(slotKey, {
+            count: (sPrev?.count ?? 0) + 1,
+            lastUsedAt: sPrev && sPrev.lastUsedAt > usedAt ? sPrev.lastUsedAt : usedAt,
+          });
+        }
+      }
+
+      for (const [symbolId, info] of globalCounts.entries()) {
+        upsertSymbolUsageStat(db, symbolId, 'global', info.lastUsedAt, info.count, 'min');
+      }
+      for (const [key, info] of slotCounts.entries()) {
+        const [symbolId, contextKey] = key.split('\0');
+        upsertSymbolUsageStat(db, symbolId, contextKey, info.lastUsedAt, info.count, 'min');
+      }
+    }
+
+    setMeta(db, 'symbol_usage_history_backfill_v1', '1');
   }
 }

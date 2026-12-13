@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const peopleTable = sqliteTable('people', {
   id: text('id').primaryKey(),
@@ -47,6 +47,7 @@ export const symbolsTable = sqliteTable('symbols', {
   label: text('label').notNull(),
   imageUrl: text('image_url').notNull(),
   category: text('category').notNull(),
+  subcategory: text('subcategory'),
   conceptKey: text('concept_key'),
   validForDate: text('valid_for_date'),
   tagsJson: text('tags_json').notNull().default('[]'),
@@ -71,6 +72,28 @@ export const symbolUsageStatsTable = sqliteTable(
   ]
 );
 
+export const symbolUsageHistoryTable = sqliteTable(
+  'symbol_usage_history',
+  {
+    id: text('id').primaryKey(),
+    symbolId: text('symbol_id')
+      .notNull()
+      .references(() => symbolsTable.id, { onDelete: 'cascade' }),
+    templateId: text('template_id'),
+    slotId: text('slot_id'),
+    planDate: text('plan_date'),
+    usedAt: text('used_at').notNull(),
+  },
+  (table) => [
+    index('idx_symbol_usage_history_ctx').on(
+      table.templateId,
+      table.slotId,
+      table.symbolId
+    ),
+    index('idx_symbol_usage_history_sym').on(table.symbolId),
+  ]
+);
+
 export const appMetaTable = sqliteTable('app_meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
@@ -84,6 +107,7 @@ export const dutiesTable = sqliteTable('duties', {
   symbolId: text('symbol_id'),
   assigneeCount: integer('assignee_count').notNull().default(1),
   excludedClientIdsJson: text('excluded_client_ids_json').notNull().default('[]'),
+  pickerCategory: text('picker_category').default('duties'),
 });
 
 export const dutyAssignmentsTable = sqliteTable(
@@ -110,6 +134,7 @@ export const templatesTable = sqliteTable('templates', {
   enableSpecialAppointments: integer('enable_special_appointments', { mode: 'boolean' })
     .notNull()
     .default(false),
+  specialAppointmentsPickerCategory: text('special_appointments_picker_category'),
 });
 
 export const templateSlotsTable = sqliteTable('template_slots', {
@@ -131,6 +156,8 @@ export const templateSlotsTable = sqliteTable('template_slots', {
   targetClientIdsJson: text('target_client_ids_json').notNull().default('[]'),
   subStepsJson: text('sub_steps_json').notNull().default('[]'),
   wizardHint: text('wizard_hint'),
+  pickerCategory: text('picker_category'),
+  alternativePickerCategory: text('alternative_picker_category'),
 });
 
 export const templateViewsTable = sqliteTable('template_views', {

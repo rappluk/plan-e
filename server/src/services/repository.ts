@@ -12,10 +12,11 @@ import {
   type SlotSection,
   type SymbolItem,
   type SymbolLibrary,
+  type SymbolUsageHistoryEntry,
   type SymbolUsageStat,
   type ViewType,
 } from '@plan-e/shared';
-import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -25,6 +26,7 @@ import {
   recurringAppointmentsTable,
   symbolLibrariesTable,
   symbolsTable,
+  symbolUsageHistoryTable,
   symbolUsageStatsTable,
 } from '../db/schema.js';
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
@@ -223,6 +225,41 @@ export function listSymbolUsageStats(db: AppDb): SymbolUsageStat[] {
     }));
 }
 
+export function listSymbolUsageHistory(
+  db: AppDb,
+  filters?: { templateId?: string; slotId?: string; limit?: number }
+): SymbolUsageHistoryEntry[] {
+  const conditions: SQL[] = [];
+  if (filters?.templateId) {
+    conditions.push(eq(symbolUsageHistoryTable.templateId, filters.templateId));
+  }
+  if (filters?.slotId) {
+    conditions.push(eq(symbolUsageHistoryTable.slotId, filters.slotId));
+  }
+  const limit = Math.max(1, Math.min(filters?.limit ?? 100, 500));
+
+  const query =
+    conditions.length > 0
+      ? db
+          .select()
+          .from(symbolUsageHistoryTable)
+          .where(and(...conditions))
+      : db.select().from(symbolUsageHistoryTable);
+
+  return query
+    .orderBy(desc(symbolUsageHistoryTable.usedAt), desc(symbolUsageHistoryTable.id))
+    .limit(limit)
+    .all()
+    .map((r) => ({
+      id: r.id,
+      symbolId: r.symbolId,
+      templateId: r.templateId ?? null,
+      slotId: r.slotId ?? null,
+      planDate: r.planDate ?? null,
+      usedAt: r.usedAt,
+    }));
+}
+
 export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
   return {
     id: r.id,
@@ -230,6 +267,7 @@ export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
     label: r.label,
     imageUrl: r.imageUrl,
     category: r.category,
+    subcategory: r.subcategory ?? null,
     conceptKey: r.conceptKey ?? null,
     validForDate: r.validForDate ?? null,
     tags: safeJsonParse<string[]>(r.tagsJson, []),

@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS symbols (
   label TEXT NOT NULL,
   image_url TEXT NOT NULL,
   category TEXT NOT NULL,
+  subcategory TEXT,
   concept_key TEXT,
   valid_for_date TEXT,
   tags_json TEXT NOT NULL DEFAULT '[]',
@@ -73,6 +74,17 @@ CREATE TABLE IF NOT EXISTS symbol_usage_stats (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_symbol_usage_ctx ON symbol_usage_stats(symbol_id, context_key);
 
+CREATE TABLE IF NOT EXISTS symbol_usage_history (
+  id TEXT PRIMARY KEY,
+  symbol_id TEXT NOT NULL REFERENCES symbols(id) ON DELETE CASCADE,
+  template_id TEXT,
+  slot_id TEXT,
+  plan_date TEXT,
+  used_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_symbol_usage_history_ctx ON symbol_usage_history(template_id, slot_id, symbol_id);
+CREATE INDEX IF NOT EXISTS idx_symbol_usage_history_sym ON symbol_usage_history(symbol_id);
+
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -85,7 +97,8 @@ CREATE TABLE IF NOT EXISTS duties (
   description TEXT,
   symbol_id TEXT,
   assignee_count INTEGER NOT NULL DEFAULT 1,
-  excluded_client_ids_json TEXT NOT NULL DEFAULT '[]'
+  excluded_client_ids_json TEXT NOT NULL DEFAULT '[]',
+  picker_category TEXT DEFAULT 'duties'
 );
 
 CREATE TABLE IF NOT EXISTS duty_assignments (
@@ -100,7 +113,8 @@ CREATE TABLE IF NOT EXISTS templates (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  enable_special_appointments INTEGER NOT NULL DEFAULT 0
+  enable_special_appointments INTEGER NOT NULL DEFAULT 0,
+  special_appointments_picker_category TEXT
 );
 
 CREATE TABLE IF NOT EXISTS template_slots (
@@ -119,7 +133,9 @@ CREATE TABLE IF NOT EXISTS template_slots (
   duty_id TEXT,
   target_client_ids_json TEXT NOT NULL DEFAULT '[]',
   sub_steps_json TEXT NOT NULL DEFAULT '[]',
-  wizard_hint TEXT
+  wizard_hint TEXT,
+  picker_category TEXT,
+  alternative_picker_category TEXT
 );
 
 CREATE TABLE IF NOT EXISTS template_views (
@@ -235,6 +251,9 @@ export function createDatabase(dbPath: string): DatabaseContext {
   if (!symbolCols.includes('valid_for_date')) {
     sqlite.exec('ALTER TABLE symbols ADD COLUMN valid_for_date TEXT;');
   }
+  if (!symbolCols.includes('subcategory')) {
+    sqlite.exec('ALTER TABLE symbols ADD COLUMN subcategory TEXT;');
+  }
 
   // Phase 3.5 idempotent column migrations for subSteps, parameterized display assignments, and daily subStep overrides
   const templateSlotCols = (
@@ -277,6 +296,15 @@ export function createDatabase(dbPath: string): DatabaseContext {
   if (!dutyCols.includes('description')) {
     sqlite.exec('ALTER TABLE duties ADD COLUMN description TEXT;');
   }
+  if (!dutyCols.includes('picker_category')) {
+    sqlite.exec("ALTER TABLE duties ADD COLUMN picker_category TEXT DEFAULT 'duties';");
+  }
+  const templateCols = (
+    sqlite.prepare('PRAGMA table_info(templates)').all() as Array<{ name: string }>
+  ).map((c) => c.name);
+  if (!templateCols.includes('special_appointments_picker_category')) {
+    sqlite.exec('ALTER TABLE templates ADD COLUMN special_appointments_picker_category TEXT;');
+  }
   if (!templateSlotCols.includes('title_translations_json')) {
     sqlite.exec(
       "ALTER TABLE template_slots ADD COLUMN title_translations_json TEXT NOT NULL DEFAULT '{}';"
@@ -284,6 +312,12 @@ export function createDatabase(dbPath: string): DatabaseContext {
   }
   if (!templateSlotCols.includes('wizard_hint')) {
     sqlite.exec('ALTER TABLE template_slots ADD COLUMN wizard_hint TEXT;');
+  }
+  if (!templateSlotCols.includes('picker_category')) {
+    sqlite.exec('ALTER TABLE template_slots ADD COLUMN picker_category TEXT;');
+  }
+  if (!templateSlotCols.includes('alternative_picker_category')) {
+    sqlite.exec('ALTER TABLE template_slots ADD COLUMN alternative_picker_category TEXT;');
   }
 
   const displayCols = (

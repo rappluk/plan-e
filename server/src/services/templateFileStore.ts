@@ -1,4 +1,7 @@
 import {
+  DEFAULT_DUTY_PICKER_CATEGORY,
+  DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
+  getDefaultSlotPickerCategory,
   PortableTemplateFileSchema,
   TEMPLATE_V2_JSON_SCHEMA,
   type Duty,
@@ -196,6 +199,14 @@ export function resolvePortableTemplate(
         fixedSymbolId,
         dutyId,
         wizardHint: pSlot.wizardHint ?? null,
+        pickerCategory:
+          pSlot.pickerCategory !== undefined
+            ? pSlot.pickerCategory?.trim() || null
+            : getDefaultSlotPickerCategory(pSlot.type),
+        alternativePickerCategory:
+          pSlot.type === 'activity'
+            ? pSlot.alternativePickerCategory?.trim() || null
+            : null,
       });
     });
   };
@@ -225,6 +236,10 @@ export function resolvePortableTemplate(
     name: file.name,
     description: file.description ?? '',
     enableSpecialAppointments: file.enableSpecialAppointments ?? true,
+    specialAppointmentsPickerCategory:
+      file.specialAppointmentsPickerCategory !== undefined
+        ? file.specialAppointmentsPickerCategory?.trim() || null
+        : DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
     slots,
     unresolvedIssues: {
       missingDuties,
@@ -237,7 +252,14 @@ export function resolvePortableTemplate(
 }
 
 export function serializeTemplateToPortableFile(
-  template: Pick<Template, 'name' | 'description' | 'enableSpecialAppointments' | 'slots'>,
+  template: Pick<
+    Template,
+    | 'name'
+    | 'description'
+    | 'enableSpecialAppointments'
+    | 'specialAppointmentsPickerCategory'
+    | 'slots'
+  >,
   views: Array<Pick<TemplateView, 'id' | 'name' | 'viewType' | 'isDefault' | 'config'>>,
   db: AppDb,
   previousFile?: PortableTemplateFile | null
@@ -272,6 +294,9 @@ export function serializeTemplateToPortableFile(
         dutySpec = {
           name: duty.name,
           ...(dutySymRef ? { symbol: dutySymRef } : {}),
+          ...(duty.pickerCategory !== DEFAULT_DUTY_PICKER_CATEGORY
+            ? { pickerCategory: duty.pickerCategory }
+            : {}),
           assigneeCount: duty.assigneeCount,
           ...(Object.keys(duty.nameTranslations).length > 0
             ? { nameTranslations: duty.nameTranslations }
@@ -285,6 +310,13 @@ export function serializeTemplateToPortableFile(
         dutySpec = prevSlot.duty;
       }
     }
+
+    const defaultPickerCategory = getDefaultSlotPickerCategory(slot.slotType);
+    const normalizedPickerCategory = slot.pickerCategory?.trim() || null;
+    const normalizedAltPickerCategory =
+      slot.slotType === 'activity'
+        ? slot.alternativePickerCategory?.trim() || null
+        : null;
 
     return {
       id: slot.id,
@@ -302,6 +334,12 @@ export function serializeTemplateToPortableFile(
       ...(symbolRef ? { symbol: symbolRef } : {}),
       ...(dutySpec ? { duty: dutySpec } : {}),
       ...(slot.wizardHint?.trim() ? { wizardHint: slot.wizardHint.trim() } : {}),
+      ...(normalizedPickerCategory !== defaultPickerCategory
+        ? { pickerCategory: normalizedPickerCategory }
+        : {}),
+      ...(normalizedAltPickerCategory
+        ? { alternativePickerCategory: normalizedAltPickerCategory }
+        : {}),
     };
   };
 
@@ -333,12 +371,17 @@ export function serializeTemplateToPortableFile(
     },
   }));
 
+  const specialPickerCategory = template.specialAppointmentsPickerCategory?.trim() || null;
+
   return {
     $schema: TEMPLATE_SCHEMA_REF,
     format: 'plan-e-template-v2',
     name: template.name,
     description: template.description ?? '',
     enableSpecialAppointments: template.enableSpecialAppointments,
+    ...(specialPickerCategory
+      ? { specialAppointmentsPickerCategory: specialPickerCategory }
+      : {}),
     chronology,
     planInfo,
     views: portableViews,

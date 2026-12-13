@@ -24,6 +24,7 @@ import {
   listAllSymbols,
   listEnabledSymbols,
   listLibraries,
+  listSymbolUsageHistory,
   mapSymbolRow,
   safeJsonParse,
 } from '../services/repository.js';
@@ -231,6 +232,7 @@ export function registerLibraryAndSymbolRoutes(
 
     const label = (fields.label ?? '').trim();
     const category = (fields.category ?? 'activities').trim() || 'activities';
+    const subcategory = (fields.subcategory ?? '').trim() || null;
     if (!label) {
       return reply.code(400).send({ error: 'Symbol label is required' });
     }
@@ -285,6 +287,7 @@ export function registerLibraryAndSymbolRoutes(
         label,
         imageUrl: `/media/uploads/symbols/${filename}`,
         category,
+        subcategory,
         conceptKey,
         validForDate,
         tagsJson: JSON.stringify(tags),
@@ -322,6 +325,10 @@ export function registerLibraryAndSymbolRoutes(
       .set({
         label: parsed.data.label ?? existing.label,
         category: parsed.data.category ?? existing.category,
+        subcategory:
+          parsed.data.subcategory !== undefined
+            ? parsed.data.subcategory?.trim() || null
+            : existing.subcategory,
         conceptKey:
           parsed.data.conceptKey !== undefined
             ? parsed.data.conceptKey || null
@@ -435,7 +442,25 @@ export function registerLibraryAndSymbolRoutes(
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
-    recordSymbolUsage(dbCtx, parsed.data.symbolId, parsed.data.slotId);
-    return reply.code(204).send();
+    const stats = recordSymbolUsage(dbCtx, parsed.data);
+    return reply.code(200).send(stats);
+  });
+
+  app.get<{
+    Querystring: { templateId?: string; slotId?: string; limit?: string };
+  }>('/api/symbols/usage/history', async (req, reply) => {
+    let limit = 100;
+    if (req.query.limit !== undefined && req.query.limit !== '') {
+      const parsedLimit = Number(req.query.limit);
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 1) {
+        return reply.code(400).send({ error: 'Invalid limit query parameter' });
+      }
+      limit = Math.min(parsedLimit, 500);
+    }
+    return listSymbolUsageHistory(dbCtx.db, {
+      templateId: req.query.templateId?.trim() || undefined,
+      slotId: req.query.slotId?.trim() || undefined,
+      limit,
+    });
   });
 }

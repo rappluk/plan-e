@@ -1,4 +1,10 @@
-import { ROLE_COLORS, type DutyAssignmentRecord, type Person } from '@plan-e/shared';
+import {
+  buildTemplateSlotContextKey,
+  ROLE_COLORS,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
+  type DutyAssignmentRecord,
+  type Person,
+} from '@plan-e/shared';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -8,6 +14,7 @@ import {
   DEFAULT_CLIENT_DISPLAY_ID,
   DEFAULT_TEMPLATE_ID,
   ensureBootstrapData,
+  WEEKEND_TEMPLATE_ID,
 } from '../db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
 import {
@@ -16,10 +23,14 @@ import {
   dutiesTable,
   dutyAssignmentsTable,
   peopleTable,
+  symbolsTable,
+  symbolUsageHistoryTable,
+  symbolUsageStatsTable,
 } from '../db/schema.js';
 import { unlinkUploadIfOwned } from '../lib/multipart.js';
 import { listDuties } from '../services/dutyService.js';
 import { getLocalTodayDate } from '../services/repository.js';
+import { upsertSymbolUsageStat } from '../services/symbolService.js';
 import { TemplateFileStore } from '../services/templateFileStore.js';
 
 type Gender = 'female' | 'male';
@@ -114,13 +125,25 @@ export interface SeedRandomPeopleOptions {
   uploadsDir?: string;
   fetchPortrait?: PortraitFetcher;
   seedDutyHistory?: boolean;
+  seedSymbolUsage?: boolean;
   referenceDate?: string;
+}
+
+export interface SeedSymbolUsageOptions {
+  reset?: boolean;
+  referenceDate?: string;
+}
+
+export interface SeedSymbolUsageResult {
+  seededStatsCount: number;
+  seededHistoryCount: number;
 }
 
 export interface SeedRandomPeopleResult {
   createdStaff: Person[];
   createdClients: Person[];
   createdDutyAssignments: DutyAssignmentRecord[];
+  symbolUsage: SeedSymbolUsageResult;
 }
 
 function pickRandom<T>(items: readonly T[]): T {
@@ -146,6 +169,405 @@ function subtractDaysFromIsoDate(isoDate: string, days: number): string {
   const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
   const d = String(utc.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * Content-driven baseline global popularity counts across the 137 built-in symbols.
+ * Everyday staples receive high counts (18-40), weekly items medium counts (5-14),
+ * occasional/niche items low counts (1-3), and rare/seasonal cards stay at 0.
+ */
+const GLOBAL_BASE_USAGE_COUNTS: Record<string, number> = {
+  // Meals
+  'sym-breakfast': 28,
+  'sym-lunch': 32,
+  'sym-coffee-break': 24,
+  'sym-dinner': 22,
+  'sym-pray': 8,
+  'sym-eat-meal': 12,
+  // Activities (36)
+  'sym-walk': 38,
+  'sym-games': 32,
+  'sym-crafts': 28,
+  'sym-music': 26,
+  'sym-garden': 24,
+  'sym-sports': 18,
+  'sym-group-round': 18,
+  'sym-rest': 14,
+  'sym-shopping': 12,
+  'sym-baking-cooking': 11,
+  'sym-puzzle': 11,
+  'sym-reading-aloud': 11,
+  'sym-ball-games': 10,
+  'sym-dance': 9,
+  'sym-table-tennis': 8,
+  'sym-trampoline': 8,
+  'sym-pottery': 7,
+  'sym-woodwork': 7,
+  'sym-choir': 7,
+  'sym-paper-cutting': 8,
+  'sym-snoezelen': 9,
+  'sym-audio-play': 8,
+  'sym-computer-tablet': 7,
+  'sym-wheelchair-trip': 6,
+  'sym-bowling': 3,
+  'sym-cinema': 3,
+  'sym-photography': 2,
+  'sym-shopping-stroll': 2,
+  'sym-zoo': 4,
+  'sym-picnic': 2,
+  'sym-birthday': 0,
+  'sym-sex': 0,
+  'sym-cuddling': 0,
+  'sym-kissing': 0,
+  'sym-masturbation': 0,
+  'sym-private-time': 0,
+  // Places (16)
+  'sym-place-playground': 24,
+  'sym-place-supermarket': 22,
+  'sym-place-park': 18,
+  'sym-place-group-room': 16,
+  'sym-place-living-room': 12,
+  'sym-place-kitchen': 12,
+  'sym-place-dining-hall': 12,
+  'sym-place-terrace': 11,
+  'sym-place-leisure-area': 10,
+  'sym-place-workshop': 9,
+  'sym-place-quiet-room': 9,
+  'sym-place-cafe': 9,
+  'sym-place-bakery': 8,
+  'sym-place-pool': 7,
+  'sym-place-library': 3,
+  'sym-place-farm': 2,
+  // Vehicles (10)
+  'sym-vehicle-minibus': 26,
+  'sym-vehicle-bicycle': 22,
+  'sym-vehicle-bus': 24,
+  'sym-vehicle-car': 12,
+  'sym-vehicle-train': 8,
+  'sym-vehicle-tram': 7,
+  'sym-vehicle-wheelchair': 10,
+  'sym-vehicle-taxi': 3,
+  'sym-vehicle-trike': 2,
+  'sym-vehicle-ferry': 0,
+  // Therapy (11)
+  'sym-physio': 28,
+  'sym-therapy-ergo': 24,
+  'sym-therapy-music': 12,
+  'sym-therapy-swim': 9,
+  'sym-therapy-movement': 10,
+  'sym-therapy-psychology': 8,
+  'sym-therapy-relaxation': 8,
+  'sym-therapy-riding': 3,
+  'sym-therapy-animal': 3,
+  'sym-therapy-breathing': 2,
+  'sym-therapy-light': 0,
+  // School (10)
+  'sym-school-math': 22,
+  'sym-school-read-write': 24,
+  'sym-school-art': 11,
+  'sym-school-homework': 10,
+  'sym-school-computer': 9,
+  'sym-school-time': 8,
+  'sym-school-money': 9,
+  'sym-school-nature': 7,
+  'sym-school-craft': 4,
+  'sym-school-cooking': 4,
+  // Food (20)
+  'sym-water': 36,
+  'sym-coffee': 30,
+  'sym-food-bread': 28,
+  'sym-food-fruit': 26,
+  'sym-food-pasta': 26,
+  'sym-food-potatoes': 14,
+  'sym-food-soup': 12,
+  'sym-food-meat-fish': 12,
+  'sym-food-salad': 12,
+  'sym-food-cheese-sausage': 12,
+  'sym-food-muesli': 10,
+  'sym-food-rice': 9,
+  'sym-food-pizza': 10,
+  'sym-food-cake-tea': 10,
+  'sym-food-yogurt': 9,
+  'sym-food-cookies': 8,
+  'sym-tea-juice': 11,
+  'sym-food-fish': 4,
+  'sym-food-icecream': 3,
+  'sym-cocoa': 3,
+  // Duties (10)
+  'sym-kitchen-duty': 30,
+  'sym-set-table': 28,
+  'sym-wipe-table': 14,
+  'sym-dishwasher': 13,
+  'sym-trash': 11,
+  'sym-water-plants': 9,
+  'sym-make-bed': 10,
+  'sym-get-mail': 4,
+  'sym-fold-laundry': 4,
+  'sym-sweep-vacuum': 4,
+  // Appointments (12)
+  'sym-doctor': 24,
+  'sym-picked-up': 26,
+  'sym-speech-therapy': 22,
+  'sym-visit': 12,
+  'sym-afternoon-school': 11,
+  'sym-appt-workshop': 9,
+  'sym-hairdresser': 4,
+  'sym-appt-dentist': 3,
+  'sym-appt-eye-doctor': 2,
+  'sym-appt-pharmacy': 3,
+  'sym-appt-office': 0,
+  'sym-appt-family-party': 0,
+  // Hygiene (6)
+  'sym-brush-teeth': 26,
+  'sym-wash-hands': 30,
+  'sym-shower': 12,
+  'sym-comb-hair': 10,
+  'sym-toilet': 11,
+  'sym-bath': 3,
+};
+
+interface TemplateSlotSeedSpec {
+  templateId: string;
+  slotId: string;
+  timeOfDay: string;
+  entries: Array<{ symbolId: string; count: number }>;
+}
+
+const TEMPLATE_SLOT_USAGE_SPECS: readonly TemplateSlotSeedSpec[] = [
+  {
+    templateId: DEFAULT_TEMPLATE_ID,
+    slotId: 'slot-forenoon',
+    timeOfDay: '10:00:00.000Z',
+    entries: [
+      { symbolId: 'sym-group-round', count: 7 },
+      { symbolId: 'sym-crafts', count: 6 },
+      { symbolId: 'sym-school-math', count: 5 },
+      { symbolId: 'sym-school-read-write', count: 5 },
+      { symbolId: 'sym-music', count: 4 },
+      { symbolId: 'sym-place-workshop', count: 3 },
+      { symbolId: 'sym-sports', count: 3 },
+    ],
+  },
+  {
+    templateId: DEFAULT_TEMPLATE_ID,
+    slotId: 'slot-lunch',
+    timeOfDay: '12:30:00.000Z',
+    entries: [
+      { symbolId: 'sym-food-pasta', count: 8 },
+      { symbolId: 'sym-water', count: 7 },
+      { symbolId: 'sym-food-potatoes', count: 6 },
+      { symbolId: 'sym-food-soup', count: 5 },
+      { symbolId: 'sym-food-salad', count: 4 },
+      { symbolId: 'sym-food-meat-fish', count: 4 },
+      { symbolId: 'sym-food-fruit', count: 4 },
+    ],
+  },
+  {
+    templateId: DEFAULT_TEMPLATE_ID,
+    slotId: 'slot-afternoon',
+    timeOfDay: '14:00:00.000Z',
+    entries: [
+      { symbolId: 'sym-walk', count: 8 },
+      { symbolId: 'sym-games', count: 7 },
+      { symbolId: 'sym-garden', count: 6 },
+      { symbolId: 'sym-place-playground', count: 5 },
+      { symbolId: 'sym-place-supermarket', count: 4 },
+      { symbolId: 'sym-vehicle-minibus', count: 4 },
+      { symbolId: 'sym-coffee', count: 4 },
+      { symbolId: 'sym-rest', count: 3 },
+    ],
+  },
+  {
+    templateId: DEFAULT_TEMPLATE_ID,
+    slotId: SPECIAL_APPOINTMENTS_SLOT_KEY,
+    timeOfDay: '15:00:00.000Z',
+    entries: [
+      { symbolId: 'sym-doctor', count: 6 },
+      { symbolId: 'sym-picked-up', count: 6 },
+      { symbolId: 'sym-speech-therapy', count: 5 },
+      { symbolId: 'sym-physio', count: 5 },
+      { symbolId: 'sym-therapy-ergo', count: 4 },
+      { symbolId: 'sym-visit', count: 3 },
+      { symbolId: 'sym-hairdresser', count: 2 },
+    ],
+  },
+  {
+    templateId: WEEKEND_TEMPLATE_ID,
+    slotId: 'slot-wk-forenoon',
+    timeOfDay: '10:30:00.000Z',
+    entries: [
+      { symbolId: 'sym-puzzle', count: 5 },
+      { symbolId: 'sym-reading-aloud', count: 5 },
+      { symbolId: 'sym-baking-cooking', count: 4 },
+      { symbolId: 'sym-music', count: 3 },
+      { symbolId: 'sym-audio-play', count: 3 },
+      { symbolId: 'sym-food-muesli', count: 2 },
+    ],
+  },
+  {
+    templateId: WEEKEND_TEMPLATE_ID,
+    slotId: 'slot-wk-lunch',
+    timeOfDay: '12:30:00.000Z',
+    entries: [
+      { symbolId: 'sym-food-pizza', count: 6 },
+      { symbolId: 'sym-food-cake-tea', count: 5 },
+      { symbolId: 'sym-coffee', count: 5 },
+      { symbolId: 'sym-food-icecream', count: 3 },
+      { symbolId: 'sym-food-bread', count: 3 },
+      { symbolId: 'sym-tea-juice', count: 3 },
+    ],
+  },
+  {
+    templateId: WEEKEND_TEMPLATE_ID,
+    slotId: 'slot-wk-afternoon',
+    timeOfDay: '14:30:00.000Z',
+    entries: [
+      { symbolId: 'sym-place-park', count: 6 },
+      { symbolId: 'sym-place-cafe', count: 5 },
+      { symbolId: 'sym-vehicle-bus', count: 5 },
+      { symbolId: 'sym-vehicle-bicycle', count: 4 },
+      { symbolId: 'sym-zoo', count: 4 },
+      { symbolId: 'sym-vehicle-train', count: 3 },
+      { symbolId: 'sym-place-bakery', count: 3 },
+      { symbolId: 'sym-picnic', count: 2 },
+    ],
+  },
+];
+
+function applySymbolUsageSeedInTx(
+  dbCtx: DatabaseContext,
+  options: SeedSymbolUsageOptions
+): SeedSymbolUsageResult {
+  const reset = options.reset ?? false;
+  const referenceDate = options.referenceDate ?? getLocalTodayDate();
+
+  if (reset) {
+    dbCtx.db.delete(symbolUsageHistoryTable).run();
+    dbCtx.db.delete(symbolUsageStatsTable).run();
+  }
+
+  const existingSymbolIds = new Set(
+    dbCtx.db
+      .select({ id: symbolsTable.id })
+      .from(symbolsTable)
+      .all()
+      .map((s) => s.id)
+  );
+
+  let seededStatsCount = 0;
+  let seededHistoryCount = 0;
+  const slotTotalsBySymbol = new Map<string, number>();
+
+  for (const spec of TEMPLATE_SLOT_USAGE_SPECS) {
+    for (let entryIdx = 0; entryIdx < spec.entries.length; entryIdx += 1) {
+      const { symbolId, count } = spec.entries[entryIdx];
+      if (!existingSymbolIds.has(symbolId)) continue;
+
+      let insertedForSlot = 0;
+      let latestUsedAt = '';
+
+      for (let k = 0; k < count; k += 1) {
+        const daysAgo = k * 2 + (entryIdx % 3) + 1;
+        const planDate = subtractDaysFromIsoDate(referenceDate, daysAgo);
+        const usedAt = `${planDate}T${spec.timeOfDay}`;
+        if (!latestUsedAt || usedAt > latestUsedAt) {
+          latestUsedAt = usedAt;
+        }
+
+        const alreadyExists = reset
+          ? false
+          : Boolean(
+              dbCtx.db
+                .select({ id: symbolUsageHistoryTable.id })
+                .from(symbolUsageHistoryTable)
+                .where(
+                  and(
+                    eq(symbolUsageHistoryTable.planDate, planDate),
+                    eq(symbolUsageHistoryTable.templateId, spec.templateId),
+                    eq(symbolUsageHistoryTable.slotId, spec.slotId),
+                    eq(symbolUsageHistoryTable.symbolId, symbolId)
+                  )
+                )
+                .get()
+            );
+
+        if (!alreadyExists) {
+          dbCtx.db
+            .insert(symbolUsageHistoryTable)
+            .values({
+              id: `uh-seed-${crypto.randomUUID().slice(0, 8)}`,
+              symbolId,
+              templateId: spec.templateId,
+              slotId: spec.slotId,
+              planDate,
+              usedAt,
+            })
+            .run();
+          seededHistoryCount += 1;
+          insertedForSlot += 1;
+        }
+      }
+
+      if (insertedForSlot > 0) {
+        upsertSymbolUsageStat(
+          dbCtx.db,
+          symbolId,
+          buildTemplateSlotContextKey(spec.templateId, spec.slotId),
+          latestUsedAt,
+          count,
+          'min'
+        );
+        seededStatsCount += 1;
+
+        upsertSymbolUsageStat(
+          dbCtx.db,
+          symbolId,
+          `slot:${spec.slotId}`,
+          latestUsedAt,
+          count,
+          'min'
+        );
+        seededStatsCount += 1;
+      }
+
+      slotTotalsBySymbol.set(symbolId, (slotTotalsBySymbol.get(symbolId) ?? 0) + count);
+    }
+  }
+
+  const allSeededGlobalIds = new Set([
+    ...Object.keys(GLOBAL_BASE_USAGE_COUNTS),
+    ...slotTotalsBySymbol.keys(),
+  ]);
+
+  let idxOffset = 0;
+  for (const symbolId of allSeededGlobalIds) {
+    if (!existingSymbolIds.has(symbolId)) continue;
+    const baseCount = GLOBAL_BASE_USAGE_COUNTS[symbolId] ?? 0;
+    const slotSum = slotTotalsBySymbol.get(symbolId) ?? 0;
+    const targetGlobal = Math.max(baseCount, slotSum);
+    if (targetGlobal <= 0) continue;
+
+    const daysAgo = (idxOffset % 14) + 1;
+    idxOffset += 1;
+    const lastUsedAt = `${subtractDaysFromIsoDate(referenceDate, daysAgo)}T11:00:00.000Z`;
+    upsertSymbolUsageStat(dbCtx.db, symbolId, 'global', lastUsedAt, targetGlobal, 'min');
+    seededStatsCount += 1;
+  }
+
+  return { seededStatsCount, seededHistoryCount };
+}
+
+/**
+ * Seeds content-weighted global symbol usage stats and realistic `template -> slot`
+ * history entries across `basis-tagesplan` and `wochenende` so Morning vs. Afternoon
+ * and Weekday vs. Weekend naturally surface different top cards.
+ */
+export function seedSymbolUsageFrequencies(
+  dbCtx: DatabaseContext,
+  options: SeedSymbolUsageOptions = {}
+): SeedSymbolUsageResult {
+  const tx = dbCtx.sqlite.transaction(() => applySymbolUsageSeedInTx(dbCtx, options));
+  return tx();
 }
 
 function generateUniqueName(usedNames: Set<string>): { name: string; gender: Gender } {
@@ -223,6 +645,7 @@ export async function seedRandomPeople(
   const clientCount = options.clientCount ?? 10;
   const reset = options.reset ?? false;
   const seedDutyHistory = options.seedDutyHistory ?? true;
+  const seedSymbolUsage = options.seedSymbolUsage ?? true;
   const fetchPortrait = options.fetchPortrait ?? defaultFetchPortrait;
 
   const usedNames = reset
@@ -325,6 +748,7 @@ export async function seedRandomPeople(
   const createdStaff: Person[] = [];
   const createdClients: Person[] = [];
   const createdDutyAssignments: DutyAssignmentRecord[] = [];
+  let symbolUsage: SeedSymbolUsageResult = { seededStatsCount: 0, seededHistoryCount: 0 };
   const referenceDate = options.referenceDate ?? getLocalTodayDate();
 
   const runSeedTx = dbCtx.sqlite.transaction(() => {
@@ -436,6 +860,10 @@ export async function seedRandomPeople(
         }
       }
     }
+
+    if (seedSymbolUsage) {
+      symbolUsage = applySymbolUsageSeedInTx(dbCtx, { reset, referenceDate });
+    }
   });
 
   try {
@@ -449,7 +877,7 @@ export async function seedRandomPeople(
     throw err;
   }
 
-  return { createdStaff, createdClients, createdDutyAssignments };
+  return { createdStaff, createdClients, createdDutyAssignments, symbolUsage };
 }
 
 async function main(): Promise<void> {
@@ -474,15 +902,13 @@ async function main(): Promise<void> {
   const templateFileStore = new TemplateFileStore({ templatesDir, db: dbCtx.db });
   try {
     ensureBootstrapData(dbCtx.db, templateFileStore);
-    const { createdStaff, createdClients, createdDutyAssignments } = await seedRandomPeople(
-      dbCtx,
-      {
+    const { createdStaff, createdClients, createdDutyAssignments, symbolUsage } =
+      await seedRandomPeople(dbCtx, {
         staffCount: 4,
         clientCount: 10,
         reset,
         uploadsDir,
-      }
-    );
+      });
 
     const total = createdStaff.length + createdClients.length;
     const withPhotos = [...createdStaff, ...createdClients].filter((p) => p.photoUrl !== null).length;
@@ -514,6 +940,10 @@ async function main(): Promise<void> {
         `  Duty history (${createdDutyAssignments.length} past assignments): ${dutySummaries.join('; ')}`
       );
     }
+
+    console.log(
+      `  Symbol usage: ${symbolUsage.seededStatsCount} stat rollups, ${symbolUsage.seededHistoryCount} template->slot history entries`
+    );
   } finally {
     templateFileStore.close();
     dbCtx.sqlite.close();

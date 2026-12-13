@@ -355,14 +355,42 @@ describe('Phase 2 People Photos & Extensible .zip Symbol Libraries', () => {
       url: '/api/symbols/usage',
       payload: { symbolId: 'sym-food-pasta', slotId: 'slot-lunch' },
     });
-    expect(u1.statusCode).toBe(204);
+    expect(u1.statusCode).toBe(200);
+    expect(u1.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          symbolId: 'sym-food-pasta',
+          contextKey: 'global',
+          useCount: 1,
+        }),
+        expect.objectContaining({
+          symbolId: 'sym-food-pasta',
+          contextKey: 'slot:slot-lunch',
+          useCount: 1,
+        }),
+      ])
+    );
 
     const u2 = await app.inject({
       method: 'POST',
       url: '/api/symbols/usage',
       payload: { symbolId: 'sym-food-pasta', slotId: 'slot-lunch' },
     });
-    expect(u2.statusCode).toBe(204);
+    expect(u2.statusCode).toBe(200);
+    expect(u2.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          symbolId: 'sym-food-pasta',
+          contextKey: 'global',
+          useCount: 2,
+        }),
+        expect.objectContaining({
+          symbolId: 'sym-food-pasta',
+          contextKey: 'slot:slot-lunch',
+          useCount: 2,
+        }),
+      ])
+    );
 
     const boot = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json();
     const globalStat = boot.symbolUsage.find(

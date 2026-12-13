@@ -1,6 +1,8 @@
 import {
   CreateTemplateInputSchema,
+  DEFAULT_DUTY_PICKER_CATEGORY,
   DuplicateTemplateInputSchema,
+  getDefaultSlotPickerCategory,
   ImportTemplateCommitInputSchema,
   ImportTemplatePreviewInputSchema,
   PortableTemplateFileSchema,
@@ -111,6 +113,9 @@ function applyTemplateResolutions(
             slot.duty = {
               name: mapped.name,
               ...(symRef ? { symbol: symRef } : {}),
+              ...(mapped.pickerCategory !== DEFAULT_DUTY_PICKER_CATEGORY
+                ? { pickerCategory: mapped.pickerCategory }
+                : {}),
               assigneeCount: mapped.assigneeCount,
               ...(Object.keys(mapped.nameTranslations).length > 0
                 ? { nameTranslations: mapped.nameTranslations }
@@ -147,6 +152,10 @@ function applyTemplateResolutions(
                   nameTranslationsJson: JSON.stringify(spec.nameTranslations ?? {}),
                   description: spec.description?.trim() || null,
                   symbolId: dutySymbolId,
+                  pickerCategory:
+                    spec.pickerCategory === undefined
+                      ? DEFAULT_DUTY_PICKER_CATEGORY
+                      : spec.pickerCategory?.trim() || null,
                   assigneeCount: spec.assigneeCount ?? 1,
                   excludedClientIdsJson: '[]',
                 })
@@ -163,6 +172,9 @@ function applyTemplateResolutions(
             slot.duty = {
               name: existing.name,
               ...(symRef ? { symbol: symRef } : {}),
+              ...(existing.pickerCategory !== DEFAULT_DUTY_PICKER_CATEGORY
+                ? { pickerCategory: existing.pickerCategory }
+                : {}),
               assigneeCount: existing.assigneeCount,
               ...(Object.keys(existing.nameTranslations).length > 0
                 ? { nameTranslations: existing.nameTranslations }
@@ -255,6 +267,14 @@ export function registerTemplateRoutes(
         fixedSymbolId: slot.fixedSymbolId,
         dutyId: slot.dutyId,
         wizardHint: slot.wizardHint?.trim() || null,
+        pickerCategory:
+          slot.pickerCategory !== undefined
+            ? slot.pickerCategory?.trim() || null
+            : getDefaultSlotPickerCategory(slot.slotType),
+        alternativePickerCategory:
+          slot.slotType === 'activity'
+            ? slot.alternativePickerCategory?.trim() || null
+            : null,
       };
     });
 
@@ -278,6 +298,8 @@ export function registerTemplateRoutes(
         name: parsed.data.name,
         description: parsed.data.description,
         enableSpecialAppointments: parsed.data.enableSpecialAppointments,
+        specialAppointmentsPickerCategory:
+          parsed.data.specialAppointmentsPickerCategory?.trim() || null,
         slots: runtimeSlots,
       },
       runtimeViews,
@@ -532,6 +554,14 @@ export function registerTemplateRoutes(
         fixedSymbolId: slot.fixedSymbolId,
         dutyId: slot.dutyId,
         wizardHint: slot.wizardHint?.trim() || null,
+        pickerCategory:
+          slot.pickerCategory !== undefined
+            ? slot.pickerCategory?.trim() || null
+            : getDefaultSlotPickerCategory(slot.slotType),
+        alternativePickerCategory:
+          slot.slotType === 'activity'
+            ? slot.alternativePickerCategory?.trim() || null
+            : null,
       };
     });
 
@@ -566,6 +596,10 @@ export function registerTemplateRoutes(
         name: parsed.data.name,
         description: parsed.data.description,
         enableSpecialAppointments: parsed.data.enableSpecialAppointments,
+        specialAppointmentsPickerCategory:
+          parsed.data.specialAppointmentsPickerCategory !== undefined
+            ? parsed.data.specialAppointmentsPickerCategory?.trim() || null
+            : prevRaw.specialAppointmentsPickerCategory?.trim() || null,
         slots: runtimeSlots,
       },
       runtimeViews,

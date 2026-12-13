@@ -1,6 +1,7 @@
 import {
   CreateDutyInputSchema,
   DateStringSchema,
+  DEFAULT_DUTY_PICKER_CATEGORY,
   DutyAutoAssignInputSchema,
   UpdateDutyInputSchema,
 } from '@plan-e/shared';
@@ -42,6 +43,10 @@ export function registerDutyRoutes(
         nameTranslationsJson: JSON.stringify(parsed.data.nameTranslations ?? {}),
         description: parsed.data.description?.trim() || null,
         symbolId: parsed.data.symbolId,
+        pickerCategory:
+          parsed.data.pickerCategory === undefined
+            ? DEFAULT_DUTY_PICKER_CATEGORY
+            : parsed.data.pickerCategory?.trim() || null,
         assigneeCount: parsed.data.assigneeCount,
         excludedClientIdsJson: JSON.stringify(parsed.data.excludedClientIds),
       })
@@ -70,6 +75,9 @@ export function registerDutyRoutes(
       updates.description = parsed.data.description?.trim() || null;
     }
     if (parsed.data.symbolId !== undefined) updates.symbolId = parsed.data.symbolId;
+    if (parsed.data.pickerCategory !== undefined) {
+      updates.pickerCategory = parsed.data.pickerCategory?.trim() || null;
+    }
     if (parsed.data.assigneeCount !== undefined) {
       updates.assigneeCount = parsed.data.assigneeCount;
     }
