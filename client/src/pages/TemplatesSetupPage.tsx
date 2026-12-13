@@ -2,10 +2,13 @@ import {
   BUNDLED_DISPLAY_LANGUAGES,
   computeOverlapColumns,
   computeTimelineRange,
+  DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
   expandTimelineRangeForDrag,
   formatLocalizedDate,
   formatMinutesToTime,
+  getDefaultSlotPickerCategory,
   getDefaultViewConfig,
+  KNOWN_SYMBOL_CATEGORIES,
   parseTimeToMinutes,
   PortableTemplateFileSchema,
   snapMinutes,
@@ -114,6 +117,7 @@ interface DraftTemplateState {
   name: string;
   description: string;
   enableSpecialAppointments: boolean;
+  specialAppointmentsPickerCategory: string | null;
   slots: TemplateSlot[];
   views: TemplateView[];
 }
@@ -172,6 +176,8 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
     name: tpl.name,
     description: tpl.description,
     enableSpecialAppointments: tpl.enableSpecialAppointments,
+    specialAppointmentsPickerCategory:
+      tpl.specialAppointmentsPickerCategory ?? DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
     slots: tpl.slots
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -179,6 +185,8 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
         ...s,
         titleTranslations: { ...(s.titleTranslations ?? {}) },
         allowAlternative: Boolean(s.allowAlternative),
+        pickerCategory: s.pickerCategory ?? null,
+        alternativePickerCategory: s.alternativePickerCategory ?? null,
         wizardHint: s.wizardHint ?? null,
       })),
     views: views
@@ -358,6 +366,16 @@ function serializeDraftToPortableFile(
     if (slot.wizardHint?.trim()) {
       out.wizardHint = slot.wizardHint.trim();
     }
+    if (slot.pickerCategory !== getDefaultSlotPickerCategory(slot.slotType)) {
+      out.pickerCategory = slot.pickerCategory ?? null;
+    }
+    if (
+      slot.slotType === 'activity' &&
+      slot.allowAlternative &&
+      slot.alternativePickerCategory
+    ) {
+      out.alternativePickerCategory = slot.alternativePickerCategory;
+    }
     return out;
   };
 
@@ -367,6 +385,12 @@ function serializeDraftToPortableFile(
     name: draft.name.trim() || 'Tagesablauf',
     description: draft.description.trim(),
     enableSpecialAppointments: draft.enableSpecialAppointments,
+    ...(draft.specialAppointmentsPickerCategory
+      ? {
+          specialAppointmentsPickerCategory:
+            draft.specialAppointmentsPickerCategory,
+        }
+      : {}),
     chronology: draft.slots.filter((s) => s.section === 'chronology').map(serializeSlot),
     planInfo: draft.slots.filter((s) => s.section === 'plan_info').map(serializeSlot),
     views: draft.views.map((v) => ({
@@ -549,6 +573,11 @@ export function TemplatesSetupPage() {
   const duties: Duty[] = boot?.duties ?? [];
   const dutiesById = useMemo(() => new Map(duties.map((d) => [d.id, d])), [duties]);
 
+  const availablePickerCategories = useMemo(() => {
+    const fromSymbols = (boot?.symbols ?? []).map((s) => s.category);
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSymbols]));
+  }, [boot?.symbols]);
+
   const editingTemplate = useMemo(
     () => boot?.templates.find((tpl) => tpl.id === editingTemplateId) ?? null,
     [boot?.templates, editingTemplateId]
@@ -618,6 +647,8 @@ export function TemplatesSetupPage() {
             slotType: 'activity',
             fillMode: 'prompt_daily',
             allowAlternative: false,
+            pickerCategory: getDefaultSlotPickerCategory('activity'),
+            alternativePickerCategory: null,
           },
           {
             section: 'chronology',
@@ -628,6 +659,8 @@ export function TemplatesSetupPage() {
             slotType: 'meal',
             fillMode: 'prompt_daily',
             fixedSymbolId: symbolsById.has('sym-lunch') ? 'sym-lunch' : null,
+            pickerCategory: getDefaultSlotPickerCategory('meal'),
+            alternativePickerCategory: null,
           },
         ],
       });
@@ -679,6 +712,11 @@ export function TemplatesSetupPage() {
           allowAlternative: slot.slotType === 'activity' ? Boolean(slot.allowAlternative) : false,
           fixedSymbolId: slot.slotType === 'duty' ? null : slot.fixedSymbolId || null,
           dutyId: slot.slotType === 'duty' ? slot.dutyId || duties[0]?.id || null : null,
+          pickerCategory: slot.pickerCategory ?? null,
+          alternativePickerCategory:
+            slot.slotType === 'activity' && slot.allowAlternative
+              ? (slot.alternativePickerCategory ?? null)
+              : null,
           wizardHint: slot.wizardHint?.trim() || null,
         };
       });
@@ -695,6 +733,7 @@ export function TemplatesSetupPage() {
         name: draft.name.trim() || 'Tagesablauf',
         description: draft.description.trim(),
         enableSpecialAppointments: draft.enableSpecialAppointments,
+        specialAppointmentsPickerCategory: draft.specialAppointmentsPickerCategory ?? null,
         slots: normalizedSlots,
         views: normalizedViews,
       });
@@ -1024,6 +1063,8 @@ export function TemplatesSetupPage() {
       allowAlternative: false,
       fixedSymbolId: defaultMealSym,
       dutyId: slotType === 'duty' ? (defaultDuty?.id ?? null) : null,
+      pickerCategory: getDefaultSlotPickerCategory(slotType),
+      alternativePickerCategory: null,
       wizardHint: null,
     };
 
@@ -1692,6 +1733,32 @@ export function TemplatesSetupPage() {
                           />
                         </button>
                       </div>
+
+                      {draft.enableSpecialAppointments && (
+                        <div className="mt-4 border-t border-slate-100 pt-4">
+                          <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
+                            {t('templates.specialApptsPickerCategoryLabel')}
+                          </label>
+                          <select
+                            value={draft.specialAppointmentsPickerCategory ?? ''}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                specialAppointmentsPickerCategory: e.target.value || null,
+                              })
+                            }
+                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none sm:max-w-md"
+                          >
+                            <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                            {availablePickerCategories.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {t('symbolPicker.directCategoryPrefix')}{' '}
+                                {t(`symbolPicker.categories.${cat}`, cat)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     {/* Realistic-Scale 15-Minute Timeline Card */}
@@ -2902,6 +2969,12 @@ export function TemplatesSetupPage() {
                         type="button"
                         onClick={() =>
                           updateSlot(editingSlot.id, (prev) => {
+                            const keepCustomPicker =
+                              prev.pickerCategory !==
+                              getDefaultSlotPickerCategory(prev.slotType);
+                            const nextPicker = keepCustomPicker
+                              ? prev.pickerCategory
+                              : getDefaultSlotPickerCategory(typeOption);
                             if (typeOption === 'duty') {
                               const duty =
                                 duties.find((d) => d.id === prev.dutyId) ?? duties[0];
@@ -2911,6 +2984,8 @@ export function TemplatesSetupPage() {
                                 dutyId: duty?.id ?? null,
                                 fixedSymbolId: null,
                                 allowAlternative: false,
+                                pickerCategory: nextPicker,
+                                alternativePickerCategory: null,
                                 title: duty ? duty.name : prev.title,
                               };
                             }
@@ -2920,6 +2995,11 @@ export function TemplatesSetupPage() {
                               dutyId: null,
                               allowAlternative:
                                 typeOption === 'activity' ? prev.allowAlternative : false,
+                              pickerCategory: nextPicker,
+                              alternativePickerCategory:
+                                typeOption === 'activity'
+                                  ? prev.alternativePickerCategory
+                                  : null,
                             };
                           })
                         }
@@ -3199,6 +3279,67 @@ export function TemplatesSetupPage() {
                   </div>
                 </div>
               )}
+
+              {/* Symbol Picker Start Category (for prompt_daily meal, activity, info) */}
+              {editingSlot.fillMode === 'prompt_daily' &&
+                (editingSlot.slotType === 'meal' ||
+                  editingSlot.slotType === 'activity' ||
+                  editingSlot.slotType === 'info') && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
+                        {t('templates.slotPickerCategoryLabel')}
+                      </label>
+                      <select
+                        value={editingSlot.pickerCategory ?? ''}
+                        onChange={(e) =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            pickerCategory: e.target.value || null,
+                          }))
+                        }
+                        className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
+                      >
+                        <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                        {availablePickerCategories.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {t('symbolPicker.directCategoryPrefix')}{' '}
+                            {t(`symbolPicker.categories.${cat}`, cat)}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {t('templates.slotPickerCategoryHelp')}
+                      </p>
+                    </div>
+
+                    {editingSlot.slotType === 'activity' && editingSlot.allowAlternative && (
+                      <div>
+                        <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
+                          {t('templates.slotAltPickerCategoryLabel')}
+                        </label>
+                        <select
+                          value={editingSlot.alternativePickerCategory ?? ''}
+                          onChange={(e) =>
+                            updateSlot(editingSlot.id, (prev) => ({
+                              ...prev,
+                              alternativePickerCategory: e.target.value || null,
+                            }))
+                          }
+                          className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                          {availablePickerCategories.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {t('symbolPicker.directCategoryPrefix')}{' '}
+                              {t(`symbolPicker.categories.${cat}`, cat)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {/* Collapsed "Erweitert (Übersetzungen & Planungs-Hinweis)" Accordion */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70">
@@ -4286,6 +4427,7 @@ export function TemplatesSetupPage() {
         <SymbolPickerModal
           symbols={boot.symbols}
           usageStats={boot.symbolUsage}
+          templateId={editingTemplate?.id}
           slotType={pickerTarget.kind === 'slot_fixed' ? pickerTarget.slotType : undefined}
           initialCategory={
             pickerTarget.kind === 'slot_fixed' && pickerTarget.slotType === 'meal'
@@ -4295,6 +4437,11 @@ export function TemplatesSetupPage() {
           onSymbolCreated={(sym: SymbolItem) =>
             setBoot((prev) =>
               prev ? { ...prev, symbols: [...prev.symbols, sym] } : prev
+            )
+          }
+          onUsageRecorded={(nextStats) =>
+            setBoot((prev) =>
+              prev ? { ...prev, symbolUsage: nextStats } : prev
             )
           }
           onSelect={(sym) => {
