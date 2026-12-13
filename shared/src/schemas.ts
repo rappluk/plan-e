@@ -185,6 +185,7 @@ export const SymbolItemSchema = z.object({
   label: z.string().min(1),
   imageUrl: z.string().min(1),
   category: z.string().min(1),
+  subcategory: z.string().nullable().default(null),
   conceptKey: z.string().nullable().default(null),
   validForDate: DateStringSchema.nullable().default(null),
   tags: z.array(z.string()),
@@ -197,6 +198,7 @@ export type SymbolItem = z.infer<typeof SymbolItemSchema>;
 export const UpdateSymbolInputSchema = z.object({
   label: z.string().trim().min(1).max(80).optional(),
   category: z.string().trim().min(1).max(40).optional(),
+  subcategory: z.string().trim().max(40).nullable().optional(),
   conceptKey: z.string().trim().max(80).nullable().optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
   synonyms: z.array(z.string().trim().min(1)).optional(),
@@ -205,9 +207,13 @@ export const UpdateSymbolInputSchema = z.object({
 });
 export type UpdateSymbolInput = z.infer<typeof UpdateSymbolInputSchema>;
 
+export const SPECIAL_APPOINTMENTS_SLOT_KEY = '__special_appointments__';
+
 export const RecordSymbolUsageInputSchema = z.object({
   symbolId: z.string().min(1),
+  templateId: z.string().min(1).optional(),
   slotId: z.string().min(1).optional(),
+  planDate: DateStringSchema.optional(),
 });
 export type RecordSymbolUsageInput = z.infer<typeof RecordSymbolUsageInputSchema>;
 
@@ -218,6 +224,16 @@ export const SymbolUsageStatSchema = z.object({
   lastUsedAt: z.string(),
 });
 export type SymbolUsageStat = z.infer<typeof SymbolUsageStatSchema>;
+
+export const SymbolUsageHistoryEntrySchema = z.object({
+  id: z.string().min(1),
+  symbolId: z.string().min(1),
+  templateId: z.string().nullable(),
+  slotId: z.string().nullable(),
+  planDate: DateStringSchema.nullable(),
+  usedAt: z.string(),
+});
+export type SymbolUsageHistoryEntry = z.infer<typeof SymbolUsageHistoryEntrySchema>;
 
 export const SymbolReferenceSchema = z.object({
   kind: z.enum([
@@ -241,6 +257,7 @@ export const LibraryZipManifestSchema = z.object({
       file: z.string().min(1),
       label: z.string().trim().min(1),
       category: z.string().trim().min(1),
+      subcategory: z.string().trim().min(1).optional(),
       conceptKey: z.string().trim().min(1).optional(),
       tags: z.array(z.string()).default([]),
       synonyms: z.array(z.string()).default([]),
@@ -257,6 +274,7 @@ export const DutySchema = z.object({
   nameTranslations: z.record(z.string(), z.string()).default({}),
   description: z.string().nullable().default(null),
   symbolId: z.string().nullable(),
+  pickerCategory: z.string().nullable().default('duties'),
   assigneeCount: z.number().int().min(1),
   excludedClientIds: z.array(z.string()),
 });
@@ -267,6 +285,7 @@ export const CreateDutyInputSchema = z.object({
   nameTranslations: z.record(z.string(), z.string()).default({}),
   description: z.string().trim().max(240).nullable().optional(),
   symbolId: z.string().min(1).nullable().default(null),
+  pickerCategory: z.string().trim().max(40).nullable().optional(),
   assigneeCount: z.number().int().min(1).max(20).default(1),
   excludedClientIds: z.array(z.string()).default([]),
 });
@@ -277,6 +296,7 @@ export const UpdateDutyInputSchema = z.object({
   nameTranslations: z.record(z.string(), z.string()).optional(),
   description: z.string().trim().max(240).nullable().optional(),
   symbolId: z.string().min(1).nullable().optional(),
+  pickerCategory: z.string().trim().max(40).nullable().optional(),
   assigneeCount: z.number().int().min(1).max(20).optional(),
   excludedClientIds: z.array(z.string()).optional(),
 });
@@ -360,6 +380,7 @@ export type SlotFillMode = z.infer<typeof SlotFillModeSchema>;
 export const PortableDutySpecSchema = z.object({
   name: z.string().trim().min(1).max(80),
   symbol: z.string().trim().min(1).nullable().optional(),
+  pickerCategory: z.string().trim().max(40).nullable().optional(),
   assigneeCount: z.number().int().min(1).max(20).optional(),
   nameTranslations: z.record(z.string(), z.string()).optional(),
   description: z.string().trim().max(240).nullable().optional(),
@@ -378,6 +399,8 @@ export const PortableSlotSchema = z.object({
   symbol: z.string().trim().min(1).nullable().optional(),
   duty: PortableDutySpecSchema.nullable().optional(),
   wizardHint: z.string().trim().max(240).nullable().optional(),
+  pickerCategory: z.string().trim().max(40).nullable().optional(),
+  alternativePickerCategory: z.string().trim().max(40).nullable().optional(),
 });
 export type PortableSlot = z.infer<typeof PortableSlotSchema>;
 
@@ -416,6 +439,8 @@ export const TemplateSlotSchema = z.object({
   fixedSymbolId: z.string().nullable(),
   dutyId: z.string().nullable(),
   wizardHint: z.string().nullable().optional(),
+  pickerCategory: z.string().nullable().default(null),
+  alternativePickerCategory: z.string().nullable().default(null),
 });
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
 
@@ -424,6 +449,7 @@ export const TemplateSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   enableSpecialAppointments: z.boolean(),
+  specialAppointmentsPickerCategory: z.string().nullable().default(null),
   slots: z.array(TemplateSlotSchema),
   unresolvedIssues: TemplateResolutionIssuesSchema.optional(),
   filePath: z.string().optional(),
@@ -470,6 +496,7 @@ export const PortableTemplateFileSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).default(''),
   enableSpecialAppointments: z.boolean().default(true),
+  specialAppointmentsPickerCategory: z.string().trim().max(40).nullable().optional(),
   chronology: z.array(PortableSlotSchema).default([]),
   planInfo: z.array(PortableSlotSchema).default([]),
   views: z.array(PortableTemplateViewSchema).default([]),
@@ -625,6 +652,8 @@ export const TemplateSlotInputSchema = z.object({
   fixedSymbolId: z.string().min(1).nullable().default(null),
   dutyId: z.string().min(1).nullable().default(null),
   wizardHint: z.string().trim().max(240).nullable().optional(),
+  pickerCategory: z.string().trim().max(40).nullable().optional(),
+  alternativePickerCategory: z.string().trim().max(40).nullable().optional(),
 });
 export type TemplateSlotInput = z.input<typeof TemplateSlotInputSchema>;
 
@@ -641,6 +670,7 @@ export const CreateTemplateInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).default(''),
   enableSpecialAppointments: z.boolean().default(true),
+  specialAppointmentsPickerCategory: z.string().trim().max(40).nullable().optional(),
   slots: z.array(TemplateSlotInputSchema).default([]),
   views: z.array(TemplateViewInputSchema).default([]),
 });
@@ -650,6 +680,7 @@ export const UpdateTemplateInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).default(''),
   enableSpecialAppointments: z.boolean(),
+  specialAppointmentsPickerCategory: z.string().trim().max(40).nullable().optional(),
   slots: z.array(TemplateSlotInputSchema),
   views: z.array(TemplateViewInputSchema).optional(),
 });

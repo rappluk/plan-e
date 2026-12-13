@@ -3,6 +3,7 @@ import {
   AssociationCardSchema,
   CreateDutyInputSchema,
   CreatePersonInputSchema,
+  CreateTemplateInputSchema,
   DutyResolutionActionSchema,
   DutySchema,
   ImportTemplateCommitInputSchema,
@@ -16,11 +17,15 @@ import {
   PortableTemplateFileSchema,
   PortableTemplateViewSchema,
   ROLE_COLORS,
+  RecordSymbolUsageInputSchema,
   ResolveTemplateIssuesInputSchema,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
   SaveDailyPlanInputSchema,
   SlotSectionSchema,
   SlotTypeSchema,
+  SymbolItemSchema,
   SymbolResolutionActionSchema,
+  SymbolUsageHistoryEntrySchema,
   TemplateResolutionIssuesSchema,
   TemplateSchema,
   TemplateSlotInputSchema,
@@ -30,8 +35,18 @@ import {
   TemplateViewSchema,
   TimeStringSchema,
   UpdateDutyInputSchema,
+  UpdateSymbolInputSchema,
+  UpdateTemplateInputSchema,
   type SymbolItem,
 } from './schemas.js';
+import {
+  CANONICAL_NEIGHBORHOOD_CATEGORIES,
+  DEFAULT_DUTY_PICKER_CATEGORY,
+  DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
+  KNOWN_SYMBOL_CATEGORIES,
+  getCategoryTheme,
+  getDefaultSlotPickerCategory,
+} from './symbolCategories.js';
 import { TEMPLATE_V2_JSON_SCHEMA } from './templateJsonSchema.js';
 import { rankSymbolsForPicker } from './symbolRanking.js';
 import {
@@ -170,6 +185,7 @@ describe('@plan-e/shared schemas', () => {
         label: 'Mittagessen',
         imageUrl: '/lunch.svg',
         category: 'meals',
+        subcategory: null,
         conceptKey: 'meal:lunch',
         validForDate: null,
         tags: [],
@@ -183,6 +199,7 @@ describe('@plan-e/shared schemas', () => {
         label: 'Spaziergang',
         imageUrl: '/walk.svg',
         category: 'activities',
+        subcategory: null,
         conceptKey: 'activity:walk',
         validForDate: null,
         tags: ['draußen'],
@@ -196,6 +213,7 @@ describe('@plan-e/shared schemas', () => {
         label: 'Gesellschaftsspiele',
         imageUrl: '/games.svg',
         category: 'activities',
+        subcategory: null,
         conceptKey: 'activity:games',
         validForDate: null,
         tags: ['drinnen'],
@@ -251,6 +269,8 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     allowAlternative: false,
     fixedSymbolId: null,
     dutyId: null,
+    pickerCategory: null,
+    alternativePickerCategory: null,
   };
 
   it('orders daily-prompted chronology and plan-info slots step by step and skips fixed slots', () => {
@@ -259,6 +279,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Standard',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [
         {
           ...baseSlot,
@@ -332,6 +353,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Woche',
       description: '',
       enableSpecialAppointments: true,
+      specialAppointmentsPickerCategory: null,
       slots: [
         {
           ...baseSlot,
@@ -380,6 +402,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [
         {
           ...baseSlot,
@@ -497,6 +520,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [slot],
     };
 
@@ -577,6 +601,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [slot],
     };
 
@@ -651,6 +676,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [slot],
     };
 
@@ -745,6 +771,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: false,
+      specialAppointmentsPickerCategory: null,
       slots: [
         {
           ...baseSlot,
@@ -1061,6 +1088,8 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
         allowAlternative: false,
         fixedSymbolId: null,
         dutyId: null,
+        pickerCategory: null,
+        alternativePickerCategory: null,
       },
       cards: [],
     });
@@ -1162,6 +1191,8 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       allowAlternative: false,
       fixedSymbolId: 'sym-kitchen-duty',
       dutyId: 'duty-kitchen',
+      pickerCategory: null,
+      alternativePickerCategory: null,
     };
     const infoSlot = {
       ...dutySlot,
@@ -1192,6 +1223,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: true,
+      specialAppointmentsPickerCategory: null,
       slots: [dutySlot, infoSlot, activityNoAltSlot, activityWithAltSlot],
     };
 
@@ -1353,6 +1385,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       name: 'Basis',
       description: '',
       enableSpecialAppointments: true,
+      specialAppointmentsPickerCategory: null,
       slots: [
         {
           id: 'slot-forenoon',
@@ -1367,6 +1400,8 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           allowAlternative: false,
           fixedSymbolId: null,
           dutyId: null,
+          pickerCategory: null,
+          alternativePickerCategory: null,
         },
         {
           id: 'slot-afternoon',
@@ -1381,6 +1416,8 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           allowAlternative: true,
           fixedSymbolId: null,
           dutyId: null,
+          pickerCategory: null,
+          alternativePickerCategory: null,
         },
       ],
     };
@@ -1805,5 +1842,293 @@ describe('Portable Template File v2 & Resolution schemas', () => {
       'duty',
       'info',
     ]);
+  });
+});
+
+describe('Phase 4.5 Symbol subcategories, usage history, picker categories & pastel themes', () => {
+  it('validates subcategory on SymbolItemSchema, UpdateSymbolInputSchema, and LibraryZipManifestSchema', () => {
+    const defaultSym = SymbolItemSchema.parse({
+      id: 'sym-1',
+      libraryId: 'lib-1',
+      label: 'Spaziergang',
+      imageUrl: '/walk.svg',
+      category: 'activities',
+      tags: [],
+      synonyms: [],
+      customProps: {},
+    });
+    expect(defaultSym.subcategory).toBeNull();
+
+    const subSym = SymbolItemSchema.parse({
+      id: 'sym-2',
+      libraryId: 'lib-1',
+      label: 'Fußball',
+      imageUrl: '/soccer.svg',
+      category: 'activities',
+      subcategory: 'Draußen & Bewegung',
+      tags: [],
+      synonyms: [],
+      customProps: {},
+    });
+    expect(subSym.subcategory).toBe('Draußen & Bewegung');
+
+    expect(
+      UpdateSymbolInputSchema.parse({ subcategory: '  Getränke  ' }).subcategory
+    ).toBe('Getränke');
+    expect(UpdateSymbolInputSchema.parse({ subcategory: null }).subcategory).toBeNull();
+    expect(
+      UpdateSymbolInputSchema.safeParse({ subcategory: 'x'.repeat(41) }).success
+    ).toBe(false);
+
+    const zipParsed = LibraryZipManifestSchema.parse({
+      format: 'plan-e-symbol-library-v1',
+      name: 'Set',
+      exportedAt: '2026-12-12T10:00:00Z',
+      symbols: [
+        {
+          file: 'images/0-tea.svg',
+          label: 'Tee',
+          category: 'food',
+          subcategory: '  Getränke  ',
+        },
+      ],
+    });
+    expect(zipParsed.symbols[0].subcategory).toBe('Getränke');
+    expect(
+      LibraryZipManifestSchema.safeParse({
+        format: 'plan-e-symbol-library-v1',
+        name: 'Set',
+        exportedAt: '2026-12-12T10:00:00Z',
+        symbols: [{ file: 'a.svg', label: 'A', category: 'food', subcategory: '   ' }],
+      }).success
+    ).toBe(false);
+  });
+
+  it('validates SPECIAL_APPOINTMENTS_SLOT_KEY, RecordSymbolUsageInputSchema, and SymbolUsageHistoryEntrySchema', () => {
+    expect(SPECIAL_APPOINTMENTS_SLOT_KEY).toBe('__special_appointments__');
+
+    const usageInput = RecordSymbolUsageInputSchema.parse({
+      symbolId: 'sym-walk',
+      templateId: 'basis-tagesplan',
+      slotId: 'slot-forenoon',
+      planDate: '2026-12-12',
+    });
+    expect(usageInput).toEqual({
+      symbolId: 'sym-walk',
+      templateId: 'basis-tagesplan',
+      slotId: 'slot-forenoon',
+      planDate: '2026-12-12',
+    });
+    expect(
+      RecordSymbolUsageInputSchema.safeParse({
+        symbolId: 'sym-walk',
+        planDate: '12.12.2026',
+      }).success
+    ).toBe(false);
+
+    const historyEntry = SymbolUsageHistoryEntrySchema.parse({
+      id: 'hist-1',
+      symbolId: 'sym-walk',
+      templateId: 'basis-tagesplan',
+      slotId: SPECIAL_APPOINTMENTS_SLOT_KEY,
+      planDate: '2026-12-12',
+      usedAt: '2026-12-12T09:15:00.000Z',
+    });
+    expect(historyEntry.slotId).toBe('__special_appointments__');
+
+    const nullableHistory = SymbolUsageHistoryEntrySchema.parse({
+      id: 'hist-2',
+      symbolId: 'sym-walk',
+      templateId: null,
+      slotId: null,
+      planDate: null,
+      usedAt: '2026-12-12T09:15:00.000Z',
+    });
+    expect(nullableHistory.templateId).toBeNull();
+  });
+
+  it('validates manual admin pickerCategory fields across Duty, Slot, Template, Portable, and JSON schemas', () => {
+    const defaultDuty = DutySchema.parse({
+      id: 'duty-1',
+      name: 'Küchendienst',
+      symbolId: null,
+      assigneeCount: 1,
+      excludedClientIds: [],
+    });
+    expect(defaultDuty.pickerCategory).toBe('duties');
+
+    const overviewDuty = DutySchema.parse({
+      id: 'duty-2',
+      name: 'Freier Dienst',
+      symbolId: null,
+      pickerCategory: null,
+      assigneeCount: 1,
+      excludedClientIds: [],
+    });
+    expect(overviewDuty.pickerCategory).toBeNull();
+
+    expect(
+      CreateDutyInputSchema.parse({ name: 'Garten', pickerCategory: '  places  ' })
+        .pickerCategory
+    ).toBe('places');
+    expect(
+      UpdateDutyInputSchema.parse({ pickerCategory: null }).pickerCategory
+    ).toBeNull();
+    expect(
+      PortableDutySpecSchema.parse({ name: 'Garten', pickerCategory: '  duties ' })
+        .pickerCategory
+    ).toBe('duties');
+
+    const defaultSlot = TemplateSlotSchema.parse({
+      id: 's1',
+      templateId: 'tpl-1',
+      section: 'chronology',
+      sortOrder: 1,
+      startTime: '10:00',
+      endTime: '11:00',
+      title: 'Angebot',
+      slotType: 'activity',
+      fillMode: 'prompt_daily',
+      fixedSymbolId: null,
+      dutyId: null,
+    });
+    expect(defaultSlot.pickerCategory).toBeNull();
+    expect(defaultSlot.alternativePickerCategory).toBeNull();
+
+    const slotInput = TemplateSlotInputSchema.parse({
+      section: 'chronology',
+      sortOrder: 1,
+      title: 'Nachmittag',
+      slotType: 'activity',
+      allowAlternative: true,
+      pickerCategory: '  activities  ',
+      alternativePickerCategory: '  places  ',
+    });
+    expect(slotInput.pickerCategory).toBe('activities');
+    expect(slotInput.alternativePickerCategory).toBe('places');
+
+    const portableFile = PortableTemplateFileSchema.parse({
+      format: 'plan-e-template-v2',
+      name: 'Test',
+      specialAppointmentsPickerCategory: '  appointments  ',
+      chronology: [
+        {
+          id: 's1',
+          title: 'Essen',
+          type: 'meal',
+          pickerCategory: '  food  ',
+          alternativePickerCategory: null,
+        },
+      ],
+    });
+    expect(portableFile.specialAppointmentsPickerCategory).toBe('appointments');
+    expect(portableFile.chronology[0].pickerCategory).toBe('food');
+    expect(portableFile.chronology[0].alternativePickerCategory).toBeNull();
+
+    const tpl = TemplateSchema.parse({
+      id: 'tpl-1',
+      name: 'Basis',
+      description: '',
+      enableSpecialAppointments: true,
+      slots: [],
+    });
+    expect(tpl.specialAppointmentsPickerCategory).toBeNull();
+
+    expect(
+      CreateTemplateInputSchema.parse({
+        name: 'Neu',
+        specialAppointmentsPickerCategory: '  appointments ',
+      }).specialAppointmentsPickerCategory
+    ).toBe('appointments');
+    expect(
+      UpdateTemplateInputSchema.parse({
+        name: 'Edit',
+        enableSpecialAppointments: true,
+        specialAppointmentsPickerCategory: null,
+        slots: [],
+      }).specialAppointmentsPickerCategory
+    ).toBeNull();
+
+    // JSON Schema Draft-07 alignment
+    expect(
+      TEMPLATE_V2_JSON_SCHEMA.properties.specialAppointmentsPickerCategory
+    ).toMatchObject({
+      type: ['string', 'null'],
+      maxLength: 40,
+    });
+    expect(
+      TEMPLATE_V2_JSON_SCHEMA.definitions.PortableDutySpec.properties.pickerCategory
+    ).toMatchObject({
+      type: ['string', 'null'],
+      maxLength: 40,
+    });
+    expect(
+      TEMPLATE_V2_JSON_SCHEMA.definitions.PortableSlot.properties.pickerCategory
+    ).toMatchObject({
+      type: ['string', 'null'],
+      maxLength: 40,
+    });
+    expect(
+      TEMPLATE_V2_JSON_SCHEMA.definitions.PortableSlot.properties
+        .alternativePickerCategory
+    ).toMatchObject({
+      type: ['string', 'null'],
+      maxLength: 40,
+    });
+  });
+
+  it('provides Sketch-1 pastel category themes, canonical category lists, and slot defaults', () => {
+    expect(KNOWN_SYMBOL_CATEGORIES).toEqual([
+      'activities',
+      'places',
+      'vehicles',
+      'therapy',
+      'school',
+      'appointments',
+      'food',
+      'meals',
+      'duties',
+      'hygiene',
+    ]);
+    expect(CANONICAL_NEIGHBORHOOD_CATEGORIES).toEqual([
+      'activities',
+      'places',
+      'vehicles',
+      'therapy',
+      'school',
+    ]);
+    expect(DEFAULT_DUTY_PICKER_CATEGORY).toBe('duties');
+    expect(DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY).toBeNull();
+
+    expect(getDefaultSlotPickerCategory('meal')).toBe('food');
+    expect(getDefaultSlotPickerCategory('duty')).toBe('duties');
+    expect(getDefaultSlotPickerCategory('activity')).toBeNull();
+    expect(getDefaultSlotPickerCategory('info')).toBeNull();
+
+    const hexRegex = /^#[0-9a-fA-F]{6}$/;
+    const zoneBgs = new Set<string>();
+    for (const key of KNOWN_SYMBOL_CATEGORIES) {
+      const theme = getCategoryTheme(key);
+      expect(theme.key).toBe(key);
+      expect(theme.zoneBg).toMatch(hexRegex);
+      expect(theme.zoneBorder).toMatch(hexRegex);
+      expect(theme.subIslandBg).toMatch(hexRegex);
+      expect(theme.subIslandBorder).toMatch(hexRegex);
+      expect(theme.pillBg).toMatch(hexRegex);
+      expect(theme.pillBorder).toMatch(hexRegex);
+      expect(theme.pillText).toMatch(hexRegex);
+      expect(theme.accentText).toMatch(hexRegex);
+      zoneBgs.add(theme.zoneBg);
+    }
+    // All 10 built-in categories have distinct zone backgrounds
+    expect(zoneBgs.size).toBe(10);
+
+    // Custom categories get deterministic valid hex pastel palettes
+    const customA1 = getCategoryTheme('custom_animals');
+    const customA2 = getCategoryTheme('custom_animals');
+    expect(customA1).toEqual(customA2);
+    expect(customA1.key).toBe('custom_animals');
+    expect(customA1.zoneBg).toMatch(hexRegex);
+    expect(customA1.pillText).toMatch(hexRegex);
   });
 });

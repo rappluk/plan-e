@@ -47,6 +47,7 @@ function makeSymbol(
     label,
     imageUrl: `/media/builtin/${id}.svg`,
     category,
+    subcategory: null,
     conceptKey,
     validForDate: null,
     tags: [],
@@ -95,6 +96,7 @@ const SAMPLE_DUTIES: Duty[] = [
     nameTranslations: {},
     description: null,
     symbolId: 'sym-kitchen-duty',
+    pickerCategory: 'duties',
     assigneeCount: 2,
     excludedClientIds: ['client-2', 'client-3'],
   },
@@ -105,6 +107,7 @@ const BASIC_TEMPLATE: Template = {
   name: 'Basis-Tagesplan',
   description: 'Standard',
   enableSpecialAppointments: true,
+  specialAppointmentsPickerCategory: null,
   slots: [
     {
       id: 'slot-morning',
@@ -119,6 +122,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: 'sym-breakfast',
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-forenoon',
@@ -133,6 +138,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-lunch',
@@ -147,6 +154,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: 'sym-lunch',
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-afternoon',
@@ -161,6 +170,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: true,
       fixedSymbolId: null,
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-teatime',
@@ -175,6 +186,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: 'sym-coffee-break',
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-duty-kitchen',
@@ -189,6 +202,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: 'sym-kitchen-duty',
       dutyId: 'duty-kitchen',
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     {
       id: 'slot-day-info',
@@ -203,6 +218,8 @@ const BASIC_TEMPLATE: Template = {
       allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
   ],
 };

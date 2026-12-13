@@ -20,6 +20,7 @@ function makeSymbol(id: string, label: string): SymbolItem {
     label,
     imageUrl: `/media/builtin/${id}.svg`,
     category: 'activities',
+    subcategory: null,
     conceptKey: null,
     validForDate: null,
     tags: [],
@@ -50,6 +51,8 @@ function makeSlot(
       allowAlternative: false,
       fixedSymbolId: null,
       dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
     },
     cards: [],
   };

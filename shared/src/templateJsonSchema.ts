@@ -37,6 +37,12 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
       default: true,
       description: 'Whether the special appointments step is shown in the daily planning wizard.',
     },
+    specialAppointmentsPickerCategory: {
+      type: ['string', 'null'],
+      maxLength: 40,
+      description:
+        'Optional initial symbol picker category for special appointments (null = Neighborhood Overview).',
+    },
     chronology: {
       type: 'array',
       default: [],
@@ -101,6 +107,12 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
           minLength: 1,
           description: 'Symbol ID or canonical conceptKey for the duty.',
         },
+        pickerCategory: {
+          type: ['string', 'null'],
+          maxLength: 40,
+          description:
+            'Optional initial symbol picker category for this duty (null = Neighborhood Overview).',
+        },
         assigneeCount: {
           type: 'integer',
           minimum: 1,
@@ -164,6 +176,18 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         wizardHint: {
           type: ['string', 'null'],
           maxLength: 240,
+        },
+        pickerCategory: {
+          type: ['string', 'null'],
+          maxLength: 40,
+          description:
+            'Optional initial symbol picker category for primary symbols (null = Neighborhood Overview).',
+        },
+        alternativePickerCategory: {
+          type: ['string', 'null'],
+          maxLength: 40,
+          description:
+            'Optional initial symbol picker category for alternative symbols (null = Neighborhood Overview).',
         },
       },
     },
