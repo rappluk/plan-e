@@ -1,6 +1,8 @@
 import {
+  DEFAULT_DUTY_PICKER_CATEGORY,
   formatLocalizedDate,
   isClientEligibleForDuties,
+  KNOWN_SYMBOL_CATEGORIES,
   type BootstrapPayload,
   type Duty,
   type DutyHistoryResponse,
@@ -38,6 +40,7 @@ interface DutyFormState {
   name: string;
   description: string;
   symbolId: string | null;
+  pickerCategory: string | null;
   assigneeCount: number;
   excludedClientIds: string[];
 }
@@ -47,6 +50,7 @@ function emptyDutyForm(): DutyFormState {
     name: '',
     description: '',
     symbolId: 'sym-kitchen-duty',
+    pickerCategory: DEFAULT_DUTY_PICKER_CATEGORY,
     assigneeCount: 1,
     excludedClientIds: [],
   };
@@ -56,12 +60,14 @@ function DutyFormFields({
   value,
   clients,
   symbolsById,
+  availableCategories,
   onChange,
   onOpenSymbolPicker,
 }: {
   value: DutyFormState;
   clients: Person[];
   symbolsById: Map<string, SymbolItem>;
+  availableCategories: string[];
   onChange: (next: DutyFormState) => void;
   onOpenSymbolPicker: () => void;
 }) {
@@ -135,6 +141,30 @@ function DutyFormFields({
               className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold focus:border-teal-600 focus:outline-none"
             />
             <p className="text-xs text-slate-500">{t('duties.descriptionHelp')}</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-sm font-extrabold text-slate-700">
+              {t('duties.pickerCategoryLabel')}
+            </label>
+            <select
+              value={value.pickerCategory ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  pickerCategory: e.target.value || null,
+                })
+              }
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-teal-600 focus:outline-none"
+            >
+              <option value="">{t('symbolPicker.allOverviewOption')}</option>
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {t('symbolPicker.directCategoryPrefix')}{' '}
+                  {t(`symbolPicker.categories.${cat}`, cat)}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -296,6 +326,10 @@ export function DutiesSetupPage() {
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
     [boot]
   );
+  const availablePickerCategories = useMemo(() => {
+    const fromSymbols = (boot?.symbols ?? []).map((s) => s.category);
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSymbols]));
+  }, [boot?.symbols]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,6 +340,7 @@ export function DutiesSetupPage() {
         name: createForm.name.trim(),
         description: createForm.description.trim() || null,
         symbolId: createForm.symbolId,
+        pickerCategory: createForm.pickerCategory,
         assigneeCount: createForm.assigneeCount,
         excludedClientIds: createForm.excludedClientIds,
       });
@@ -323,6 +358,7 @@ export function DutiesSetupPage() {
       name: duty.name,
       description: duty.description ?? '',
       symbolId: duty.symbolId,
+      pickerCategory: duty.pickerCategory ?? null,
       assigneeCount: duty.assigneeCount,
       excludedClientIds: duty.excludedClientIds,
     });
@@ -337,6 +373,7 @@ export function DutiesSetupPage() {
         name: editForm.name.trim(),
         description: editForm.description.trim() || null,
         symbolId: editForm.symbolId,
+        pickerCategory: editForm.pickerCategory,
         assigneeCount: editForm.assigneeCount,
         excludedClientIds: editForm.excludedClientIds,
       });
@@ -457,6 +494,7 @@ export function DutiesSetupPage() {
                         value={editForm}
                         clients={eligibleClients}
                         symbolsById={symbolsById}
+                        availableCategories={availablePickerCategories}
                         onChange={setEditForm}
                         onOpenSymbolPicker={() => setPickerFor('edit')}
                       />
@@ -697,6 +735,7 @@ export function DutiesSetupPage() {
                 value={createForm}
                 clients={eligibleClients}
                 symbolsById={symbolsById}
+                availableCategories={availablePickerCategories}
                 onChange={setCreateForm}
                 onOpenSymbolPicker={() => setPickerFor('create')}
               />
@@ -729,7 +768,13 @@ export function DutiesSetupPage() {
           symbols={boot.symbols}
           usageStats={boot.symbolUsage}
           slotType="duty"
-          initialCategory="duties"
+          initialCategory={
+            pickerFor === 'create'
+              ? createForm.pickerCategory
+              : editForm
+                ? editForm.pickerCategory
+                : DEFAULT_DUTY_PICKER_CATEGORY
+          }
           selectedSymbolId={
             pickerFor === 'create'
               ? createForm.symbolId ?? undefined
@@ -738,6 +783,11 @@ export function DutiesSetupPage() {
           onSymbolCreated={(sym) => {
             setBoot((prev) =>
               prev ? { ...prev, symbols: [...prev.symbols, sym] } : prev
+            );
+          }}
+          onUsageRecorded={(nextStats) => {
+            setBoot((prev) =>
+              prev ? { ...prev, symbolUsage: nextStats } : prev
             );
           }}
           onSelect={(sym) => {

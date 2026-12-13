@@ -831,6 +831,7 @@
     "closeAria": "Symbol-Auswahl schließen",
     "allOverviewOption": "Alle Kategorien (Nachbarschafts-Übersicht)",
     "directCategoryPrefix": "Direkt in Kategorie:",
+    "recenterCloud": "Zentrieren",
     "categories": {
       "appointments": "Termine",
       "meals": "Mahlzeiten",

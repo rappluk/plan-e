@@ -27,6 +27,7 @@ import type {
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
+  SymbolUsageStat,
   Template,
   TemplateView,
   UpdateDisplayAssignmentInput,
@@ -263,6 +264,7 @@ export async function createCustomSymbol(params: {
   file: File;
   label: string;
   category: string;
+  subcategory?: string;
   libraryId?: string;
   conceptKey?: string;
   validForDate?: string;
@@ -273,6 +275,7 @@ export async function createCustomSymbol(params: {
   const form = new FormData();
   form.append('label', params.label);
   form.append('category', params.category);
+  if (params.subcategory?.trim()) form.append('subcategory', params.subcategory.trim());
   if (params.libraryId) form.append('libraryId', params.libraryId);
   if (params.conceptKey) form.append('conceptKey', params.conceptKey);
   if (params.validForDate) form.append('validForDate', params.validForDate);
@@ -324,14 +327,35 @@ export async function deleteSymbol(id: string): Promise<void> {
   }
 }
 
+/**
+ * Records a symbol pick (global + `tpl:<templateId>:slot:<slotId>` + legacy
+ * `slot:<slotId>` rollups) and returns the updated usage stat rows for that
+ * symbol. Gracefully resolves to `[]` when offline or on non-ok responses so
+ * picking a symbol never fails because of usage tracking.
+ */
 export async function recordSymbolUsage(
   input: RecordSymbolUsageInput
-): Promise<void> {
-  await fetch('/api/symbols/usage', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+): Promise<SymbolUsageStat[]> {
+  try {
+    const res = await fetch('/api/symbols/usage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) return [];
+    const body = (await res.json().catch(() => null)) as unknown;
+    if (Array.isArray(body)) return body as SymbolUsageStat[];
+    if (
+      body &&
+      typeof body === 'object' &&
+      Array.isArray((body as { stats?: unknown }).stats)
+    ) {
+      return (body as { stats: SymbolUsageStat[] }).stats;
+    }
+    return [];
+  } catch {
+    return [];
+  }
 }
 
 // Daily Plans & Display Render

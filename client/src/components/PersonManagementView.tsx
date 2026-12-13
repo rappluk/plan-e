@@ -994,6 +994,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
           symbolsById={symbolsById}
           symbolUsage={symbolUsage}
           todayDate={todayDate}
+          onSymbolCreated={(sym) => setSymbols((prev) => [...prev, sym])}
+          onUsageRecorded={setSymbolUsage}
           onClose={() => setEditingPersonId(null)}
           onChanged={load}
         />
@@ -1236,6 +1238,8 @@ function PersonDetailModal({
   symbolsById,
   symbolUsage,
   todayDate,
+  onSymbolCreated,
+  onUsageRecorded,
   onClose,
   onChanged,
 }: {
@@ -1245,6 +1249,8 @@ function PersonDetailModal({
   symbolsById: Map<string, SymbolItem>;
   symbolUsage: SymbolUsageStat[];
   todayDate: string;
+  onSymbolCreated: (sym: SymbolItem) => void;
+  onUsageRecorded: (nextStats: SymbolUsageStat[]) => void;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -1926,6 +1932,8 @@ function PersonDetailModal({
           selectedSymbolId={recDraft?.symbolId}
           initialCategory="appointments"
           usageStats={symbolUsage}
+          onSymbolCreated={onSymbolCreated}
+          onUsageRecorded={onUsageRecorded}
           onSelect={(sym) => {
             setRecDraft((prev) => (prev ? { ...prev, symbolId: sym.id } : prev));
             setRecPickerOpen(false);

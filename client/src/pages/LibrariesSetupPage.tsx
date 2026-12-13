@@ -1,4 +1,10 @@
-import type { SymbolItem, SymbolLibrary, SymbolReference } from '@plan-e/shared';
+import {
+  getCategoryTheme,
+  KNOWN_SYMBOL_CATEGORIES,
+  type SymbolItem,
+  type SymbolLibrary,
+  type SymbolReference,
+} from '@plan-e/shared';
 import {
   AlertTriangle,
   Archive,
@@ -31,7 +37,6 @@ import {
   updateSymbol,
 } from '../lib/api';
 
-const BASE_CATEGORIES = ['activities', 'food', 'meals', 'duties', 'therapy', 'hygiene'];
 const LANG_SUGGESTIONS = ['en', 'tr', 'uk', 'ar', 'pl', 'fr', 'de-simple'];
 
 interface TranslationRow {
@@ -52,6 +57,7 @@ export function LibrariesSetupPage() {
   // Upload symbol form
   const [symLabel, setSymLabel] = useState('');
   const [symCat, setSymCat] = useState('activities');
+  const [symSubcategory, setSymSubcategory] = useState('');
   const [symConceptKey, setSymConceptKey] = useState('');
   const [symTags, setSymTags] = useState('');
   const [symSynonyms, setSymSynonyms] = useState('');
@@ -61,6 +67,7 @@ export function LibrariesSetupPage() {
   const [editingSym, setEditingSym] = useState<SymbolItem | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editCat, setEditCat] = useState('activities');
+  const [editSubcategory, setEditSubcategory] = useState('');
   const [editConceptKey, setEditConceptKey] = useState('');
   const [editTags, setEditTags] = useState('');
   const [editSynonyms, setEditSynonyms] = useState('');
@@ -95,8 +102,24 @@ export function LibrariesSetupPage() {
 
   const dynamicCategories = useMemo(() => {
     const fromSyms = allSymbols.map((s) => s.category);
-    return Array.from(new Set([...BASE_CATEGORIES, ...fromSyms]));
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSyms]));
   }, [allSymbols]);
+
+  const uploadSubcategorySuggestions = useMemo(() => {
+    const target = symCat.trim();
+    const subs = allSymbols
+      .filter((s) => (!target || s.category === target) && Boolean(s.subcategory?.trim()))
+      .map((s) => s.subcategory!.trim());
+    return Array.from(new Set(subs)).sort((a, b) => a.localeCompare(b, 'de'));
+  }, [allSymbols, symCat]);
+
+  const editSubcategorySuggestions = useMemo(() => {
+    const target = editCat.trim();
+    const subs = allSymbols
+      .filter((s) => (!target || s.category === target) && Boolean(s.subcategory?.trim()))
+      .map((s) => s.subcategory!.trim());
+    return Array.from(new Set(subs)).sort((a, b) => a.localeCompare(b, 'de'));
+  }, [allSymbols, editCat]);
 
   const knownConceptKeys = useMemo(() => {
     const keys = allSymbols
@@ -216,11 +239,13 @@ export function LibrariesSetupPage() {
         libraryId: selectedLibId,
         label: symLabel.trim(),
         category: symCat.trim() || 'activities',
+        subcategory: symSubcategory.trim() || undefined,
         conceptKey: symConceptKey.trim() || undefined,
         tags: splitCsv(symTags),
         synonyms: splitCsv(symSynonyms),
       });
       setSymLabel('');
+      setSymSubcategory('');
       setSymConceptKey('');
       setSymTags('');
       setSymSynonyms('');
@@ -235,6 +260,7 @@ export function LibrariesSetupPage() {
     setEditingSym(sym);
     setEditLabel(sym.label);
     setEditCat(sym.category);
+    setEditSubcategory(sym.subcategory ?? '');
     setEditConceptKey(sym.conceptKey ?? '');
     setEditTags(sym.tags.join(', '));
     setEditSynonyms(sym.synonyms.join(', '));
@@ -265,6 +291,7 @@ export function LibrariesSetupPage() {
       await updateSymbol(editingSym.id, {
         label: editLabel.trim(),
         category: editCat.trim() || 'activities',
+        subcategory: editSubcategory.trim() || null,
         conceptKey: editConceptKey.trim() || null,
         tags: splitCsv(editTags),
         synonyms: splitCsv(editSynonyms),
@@ -322,6 +349,18 @@ export function LibrariesSetupPage() {
           <option key={c} value={c}>
             {t(`symbolPicker.categories.${c}`, c)}
           </option>
+        ))}
+      </datalist>
+
+      <datalist id="setup-upload-subcategory-datalist">
+        {uploadSubcategorySuggestions.map((sub) => (
+          <option key={sub} value={sub} />
+        ))}
+      </datalist>
+
+      <datalist id="setup-edit-subcategory-datalist">
+        {editSubcategorySuggestions.map((sub) => (
+          <option key={sub} value={sub} />
         ))}
       </datalist>
 
@@ -570,7 +609,16 @@ export function LibrariesSetupPage() {
                     value={symCat}
                     onChange={(e) => setSymCat(e.target.value)}
                     placeholder={t('libraries.symbolCategory')}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    list="setup-upload-subcategory-datalist"
+                    value={symSubcategory}
+                    onChange={(e) => setSymSubcategory(e.target.value)}
+                    aria-label={t('libraries.symbolSubcategory')}
+                    placeholder={t('libraries.symbolSubcategoryPlaceholder')}
+                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                   />
                   <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-50">
                     <Upload className="h-4 w-4" />
@@ -626,28 +674,43 @@ export function LibrariesSetupPage() {
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-                {symbolsInSelected.map((sym) => (
-                  <button
-                    key={sym.id}
-                    type="button"
-                    onClick={() => openEditSymbol(sym)}
-                    className="flex flex-col items-center gap-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 text-center transition hover:border-indigo-400 hover:bg-white hover:shadow-md"
-                  >
-                    <img
-                      src={sym.imageUrl}
-                      alt={sym.label}
-                      className="h-28 w-28 object-contain"
-                    />
-                    <span className="text-sm font-extrabold text-slate-900">
-                      {sym.label}
-                    </span>
-                    {sym.conceptKey && (
-                      <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                        {sym.conceptKey}
+                {symbolsInSelected.map((sym) => {
+                  const theme = getCategoryTheme(sym.category);
+                  const catLabel = t(`symbolPicker.categories.${sym.category}`, sym.category);
+                  const subLabel = sym.subcategory?.trim();
+                  return (
+                    <button
+                      key={sym.id}
+                      type="button"
+                      onClick={() => openEditSymbol(sym)}
+                      className="flex flex-col items-center gap-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 text-center transition hover:border-indigo-400 hover:bg-white hover:shadow-md"
+                    >
+                      <span
+                        className="max-w-full truncate rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold"
+                        style={{
+                          backgroundColor: theme.pillBg,
+                          borderColor: theme.pillBorder,
+                          color: theme.pillText,
+                        }}
+                      >
+                        {subLabel ? `${catLabel} › ${subLabel}` : catLabel}
                       </span>
-                    )}
-                  </button>
-                ))}
+                      <img
+                        src={sym.imageUrl}
+                        alt={sym.label}
+                        className="h-28 w-28 object-contain"
+                      />
+                      <span className="text-sm font-extrabold text-slate-900">
+                        {sym.label}
+                      </span>
+                      {sym.conceptKey && (
+                        <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {sym.conceptKey}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -705,7 +768,7 @@ export function LibrariesSetupPage() {
                 placeholder={t('libraries.symbolLabel')}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold"
               />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <input
                   type="text"
                   required
@@ -713,7 +776,16 @@ export function LibrariesSetupPage() {
                   value={editCat}
                   onChange={(e) => setEditCat(e.target.value)}
                   placeholder={t('libraries.symbolCategory')}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  list="setup-edit-subcategory-datalist"
+                  value={editSubcategory}
+                  onChange={(e) => setEditSubcategory(e.target.value)}
+                  aria-label={t('libraries.symbolSubcategory')}
+                  placeholder={t('libraries.symbolSubcategoryPlaceholder')}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
                 <input
                   type="text"
@@ -721,7 +793,7 @@ export function LibrariesSetupPage() {
                   value={editConceptKey}
                   onChange={(e) => setEditConceptKey(e.target.value)}
                   placeholder={t('libraries.symbolConceptKey')}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
                 />
               </div>
               <input

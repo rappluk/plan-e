@@ -830,6 +830,7 @@
     "closeAria": "Close symbol picker",
     "allOverviewOption": "All Categories (Neighborhood Board)",
     "directCategoryPrefix": "Direct in category:",
+    "recenterCloud": "Recenter",
     "categories": {
       "appointments": "Appointments",
       "meals": "Meals",

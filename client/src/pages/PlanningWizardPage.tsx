@@ -60,6 +60,7 @@ import {
   setCardSymbolByRole,
   slotAcceptsPeople,
   sortClientsForDutyPool,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
   splitDutyPoolClients,
   syncRecurringAppointmentsForAttendance,
   syncSlotEntriesForStaffToggle,
@@ -4879,6 +4880,11 @@ export function PlanningWizardPage() {
       ? (slotEntries[pickerTarget.slotId] ?? []).find((c) => c.id === pickerTarget.cardId)
       : undefined;
 
+  const activePickerSlot =
+    pickerTarget && pickerTarget.mode !== 'appointment_draft'
+      ? activeTemplate?.slots.find((s) => s.id === pickerTarget.slotId)
+      : undefined;
+
   const isLastStep = safeStepIndex >= steps.length - 1;
   const isEditingFromReview = returnToReview && currentStep.kind !== 'review';
   const isPeopleSlotStep =
@@ -6659,25 +6665,30 @@ export function PlanningWizardPage() {
         (pickerTarget.mode === 'appointment_draft' || activePickerCard) && (
         <SymbolPickerModal
           symbols={boot.symbols}
+          templateId={activeTemplate.id}
           slotId={
             pickerTarget.mode === 'appointment_draft'
-              ? undefined
+              ? SPECIAL_APPOINTMENTS_SLOT_KEY
               : pickerTarget.slotId
           }
           slotType={
             pickerTarget.mode === 'appointment_draft'
               ? undefined
-              : activeTemplate.slots.find((s) => s.id === pickerTarget.slotId)?.slotType
+              : activePickerSlot?.slotType
           }
           planDate={targetDate}
           usageStats={boot.symbolUsage}
           initialCategory={
             pickerTarget.mode === 'appointment_draft'
-              ? 'appointments'
-              : pickerTarget.mode === 'meal_add_food' ||
-                  pickerTarget.mode === 'meal_replace_food'
-                ? 'food'
-                : undefined
+              ? activeTemplate.specialAppointmentsPickerCategory ?? null
+              : pickerTarget.mode === 'assoc_alternative'
+                ? activePickerSlot?.alternativePickerCategory ?? null
+                : pickerTarget.mode === 'meal_add_food' ||
+                    pickerTarget.mode === 'meal_replace_food'
+                  ? activePickerSlot
+                    ? activePickerSlot.pickerCategory
+                    : 'food'
+                  : activePickerSlot?.pickerCategory ?? null
           }
           selectedSymbolId={
             pickerTarget.mode === 'appointment_draft'
@@ -6691,6 +6702,11 @@ export function PlanningWizardPage() {
           onSymbolCreated={(createdSym) => {
             setBoot((prev) =>
               prev ? { ...prev, symbols: [...prev.symbols, createdSym] } : prev
+            );
+          }}
+          onUsageRecorded={(nextStats) => {
+            setBoot((prev) =>
+              prev ? { ...prev, symbolUsage: nextStats } : prev
             );
           }}
           onSelect={(sym) => {
