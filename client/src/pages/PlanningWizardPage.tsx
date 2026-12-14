@@ -18,6 +18,7 @@ import {
 import type {
   AssociationCard,
   BootstrapPayload,
+  CardSymbolRef,
   Duty,
   DutyAutoAssignMode,
   IsoWeekday,
@@ -53,11 +54,13 @@ import {
   isActivityPlanningSlot,
   isCardConfiguredForSlot,
   isClientEligibleForDuties,
+  isNoteSymbolRef,
   isPersonDefaultPresentOnDate,
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
   resolveSlotWizardHint,
+  setCardNoteByRole,
   setCardSymbolByRole,
   slotAcceptsPeople,
   sortClientsForDutyPool,
@@ -93,6 +96,7 @@ import {
   Send,
   Shuffle,
   Sparkles,
+  StickyNote,
   Trash2,
   UserCheck,
   UserPlus,
@@ -115,6 +119,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlwaysVisibleScrollArea } from '../components/AlwaysVisibleScrollArea';
 import { DisplayPreviewModal } from '../components/DisplayPreviewModal';
+import { FittedCardLabel } from '../components/FittedCardLabel';
+import { NoteCardModal } from '../components/NoteCardModal';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
 import { WizardStepInfoBar } from '../components/WizardStepInfoBar';
@@ -143,7 +149,17 @@ interface ActiveSymbolDragItem {
   slotId: string;
   cardId: string;
   symbolRole: ActivitySymbolRole;
-  symbol: SymbolItem;
+  symbol?: SymbolItem;
+  noteText?: string;
+}
+
+function getCardSymbolRefLabel(
+  ref: CardSymbolRef | undefined,
+  symbolsById: Map<string, SymbolItem>
+): string {
+  if (!ref) return '';
+  if (isNoteSymbolRef(ref)) return ref.noteText?.trim() ?? '';
+  return ref.symbolId ? (symbolsById.get(ref.symbolId)?.label ?? '') : '';
 }
 
 type WizardDropData =
@@ -617,32 +633,48 @@ const WizardDragOverlay = memo(function WizardDragOverlay({
   return createPortal(
     <DragOverlay className="will-change-transform" dropAnimation={dropAnimationConfig}>
       {overlaySymbolDrag ? (
-        <div
-          className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-lg select-none ${
-            isOverTrash
-              ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
-              : overlaySymbolDrag.symbolRole === 'alternative'
-                ? 'rotate-1 border-amber-400 bg-amber-50'
-                : 'rotate-1 border-blue-400 bg-white'
-          }`}
-        >
-          <img
-            src={overlaySymbolDrag.symbol.imageUrl}
-            alt={overlaySymbolDrag.symbol.label}
-            draggable={false}
-            decoding="async"
-            className="pointer-events-none h-12 w-12 select-none object-contain"
-          />
-          <span
-            className={`line-clamp-1 text-xs font-black ${
-              overlaySymbolDrag.symbolRole === 'alternative'
-                ? 'text-amber-950'
-                : 'text-slate-900'
+        overlaySymbolDrag.noteText ? (
+          <div
+            className={`pointer-events-none flex h-24 w-48 flex-col items-center justify-center gap-1 rounded-xl border-2 px-3 py-2 text-center shadow-lg select-none ${
+              isOverTrash
+                ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
+                : overlaySymbolDrag.symbolRole === 'alternative'
+                  ? 'rotate-1 border-amber-400 bg-amber-50'
+                  : 'rotate-1 border-amber-400 bg-white'
             }`}
           >
-            {overlaySymbolDrag.symbol.label}
-          </span>
-        </div>
+            <span className="line-clamp-3 text-xs font-black text-slate-900">
+              {overlaySymbolDrag.noteText}
+            </span>
+          </div>
+        ) : overlaySymbolDrag.symbol ? (
+          <div
+            className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-lg select-none ${
+              isOverTrash
+                ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
+                : overlaySymbolDrag.symbolRole === 'alternative'
+                  ? 'rotate-1 border-amber-400 bg-amber-50'
+                  : 'rotate-1 border-blue-400 bg-white'
+            }`}
+          >
+            <img
+              src={overlaySymbolDrag.symbol.imageUrl}
+              alt={overlaySymbolDrag.symbol.label}
+              draggable={false}
+              decoding="async"
+              className="pointer-events-none h-12 w-12 select-none object-contain"
+            />
+            <span
+              className={`line-clamp-1 text-xs font-black ${
+                overlaySymbolDrag.symbolRole === 'alternative'
+                  ? 'text-amber-950'
+                  : 'text-slate-900'
+              }`}
+            >
+              {overlaySymbolDrag.symbol.label}
+            </span>
+          </div>
+        ) : null
       ) : overlayDrag ? (
         <div
           className={`pointer-events-none select-none rounded-2xl shadow-lg ${
@@ -1056,7 +1088,9 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
   cardId,
   symbolRole,
   symbol,
+  noteText,
   compact,
+  spanTwoCols = false,
   placeholderLabel,
   onPick,
 }: {
@@ -1064,11 +1098,16 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
   cardId: string;
   symbolRole: ActivitySymbolRole;
   symbol?: SymbolItem;
+  noteText?: string;
   compact: boolean;
+  spanTwoCols?: boolean;
   placeholderLabel: string;
   onPick: () => void;
 }) {
+  const { i18n } = useTranslation();
   const isAlternative = symbolRole === 'alternative';
+  const hasNote = Boolean(noteText?.trim());
+  const hasContent = Boolean(symbol || hasNote);
   const { isOver, active, setNodeRef: setDropRef } = useDroppable({
     id: `drop-symbol-slot:${slotId}:${cardId}:${symbolRole}`,
     resizeObserverConfig: DROPPABLE_NO_RESIZE_OBSERVER,
@@ -1089,7 +1128,7 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
     isDragging,
   } = useDraggable({
     id: `card-symbol:${slotId}:${cardId}:${symbolRole}`,
-    disabled: !symbol,
+    disabled: !hasContent,
     data: symbol
       ? ({
           kind: 'card-symbol',
@@ -1098,7 +1137,15 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
           symbolRole,
           symbol,
         } satisfies ActiveSymbolDragItem)
-      : undefined,
+      : hasNote
+        ? ({
+            kind: 'card-symbol',
+            slotId,
+            cardId,
+            symbolRole,
+            noteText: noteText!.trim(),
+          } satisfies ActiveSymbolDragItem)
+        : undefined,
   });
 
   const setCombinedRef = useCallback(
@@ -1115,27 +1162,37 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
     activeSymbolDrag.symbolRole === symbolRole;
   const isSymbolDropOver = isOver && activeSymbolDrag !== null && !isSameSource;
 
-  const baseTone = isAlternative
-    ? isSymbolDropOver
-      ? 'border-amber-500 bg-amber-100/90 ring-2 ring-amber-400'
-      : 'border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50'
-    : isSymbolDropOver
-      ? 'border-blue-500 bg-blue-100/80 ring-2 ring-blue-400'
-      : 'border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50';
+  const baseTone = hasNote
+    ? isAlternative
+      ? isSymbolDropOver
+        ? 'border-amber-500 bg-amber-100/90 ring-2 ring-amber-400'
+        : 'border-amber-300 bg-amber-50/70 hover:border-amber-500 hover:bg-amber-50'
+      : isSymbolDropOver
+        ? 'border-blue-500 bg-blue-100/80 ring-2 ring-blue-400'
+        : 'border-amber-300 bg-amber-50/40 hover:border-amber-500 hover:bg-amber-50/70'
+    : isAlternative
+      ? isSymbolDropOver
+        ? 'border-amber-500 bg-amber-100/90 ring-2 ring-amber-400'
+        : 'border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50'
+      : isSymbolDropOver
+        ? 'border-blue-500 bg-blue-100/80 ring-2 ring-blue-400'
+        : 'border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50';
 
   return (
     <button
       ref={setCombinedRef}
       type="button"
       onClick={onPick}
-      {...(symbol ? listeners : {})}
-      {...(symbol ? attributes : {})}
-      onContextMenu={symbol ? (e) => e.preventDefault() : undefined}
-      onDragStart={symbol ? (e) => e.preventDefault() : undefined}
-      className={`flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed text-center transition ${
-        compact ? 'p-1.5' : 'p-2'
-      } ${baseTone} ${
-        symbol ? 'touch-drag-item cursor-grab active:cursor-grabbing' : ''
+      {...(hasContent ? listeners : {})}
+      {...(hasContent ? attributes : {})}
+      onContextMenu={hasContent ? (e) => e.preventDefault() : undefined}
+      onDragStart={hasContent ? (e) => e.preventDefault() : undefined}
+      className={`relative flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl ${
+        hasNote ? 'border-2 border-solid px-3 py-2' : 'border-2 border-dashed'
+      } text-center transition ${
+        !hasNote ? (compact ? 'p-1.5' : 'p-2') : ''
+      } ${spanTwoCols ? 'col-span-2' : ''} ${baseTone} ${
+        hasContent ? 'touch-drag-item cursor-grab active:cursor-grabbing' : ''
       } ${isDragging ? 'scale-95 opacity-35' : ''}`}
     >
       {symbol ? (
@@ -1156,6 +1213,25 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
           >
             {symbol.label}
           </span>
+        </>
+      ) : hasNote ? (
+        <>
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 px-2 py-0.5 text-[10px] font-black text-amber-900 uppercase">
+            <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </span>
+          <div className="flex w-full min-w-0 flex-1 items-center justify-center">
+            <FittedCardLabel
+              text={noteText!.trim()}
+              lang={i18n.language}
+              baseFontPx={14}
+              minFontPx={9.5}
+              maxHeightPx={56}
+              maxLines={3}
+              className={`font-black ${
+                isAlternative ? 'text-amber-950' : 'text-slate-900'
+              }`}
+            />
+          </div>
         </>
       ) : (
         <>
@@ -1254,10 +1330,14 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
   const isActiveSymbolDropTarget =
     isOver && activeSymbolDrag !== null && activeSymbolDrag.cardId !== card.id;
 
-  const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
+  const primaryRef = card.symbols.find((s) => s.role === 'primary');
+  const primarySymbolId = primaryRef?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
-  const altSymbolId = card.symbols.find((s) => s.role === 'alternative')?.symbolId;
+  const primaryNoteText = isNoteSymbolRef(primaryRef) ? primaryRef?.noteText : undefined;
+  const altRef = card.symbols.find((s) => s.role === 'alternative');
+  const altSymbolId = altRef?.symbolId;
   const altSymbol = altSymbolId ? symbolsById.get(altSymbolId) : undefined;
+  const altNoteText = isNoteSymbolRef(altRef) ? altRef?.noteText : undefined;
 
   const assignedStaff = useMemo(
     () =>
@@ -1354,9 +1434,8 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
       return (
         <div className="flex w-22 flex-col gap-0.5">
           {partials.map((appt) => {
-            const symId = appt.symbols[0]?.symbolId;
-            const sym = symId ? symbolsById.get(symId) : undefined;
-            const text = `${appt.startTime ?? ''} ${appt.label || sym?.label || ''}`.trim();
+            const symLabel = getCardSymbolRefLabel(appt.symbols[0], symbolsById);
+            const text = `${appt.startTime ?? ''} ${appt.label || symLabel}`.trim();
             return (
               <span
                 key={appt.id}
@@ -1409,22 +1488,25 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
               cardId={card.id}
               symbolRole="primary"
               symbol={primarySymbol}
+              noteText={primaryNoteText}
               compact
+              spanTwoCols={Boolean(primaryNoteText)}
               placeholderLabel={t('wizard.primaryActivityLabel')}
               onPick={handlePickPrimary}
             />
 
-            <div className="relative">
+            <div className={`relative ${altNoteText ? 'col-span-2' : ''}`}>
               <ActivitySymbolSlotBox
                 slotId={slotId}
                 cardId={card.id}
                 symbolRole="alternative"
                 symbol={altSymbol}
+                noteText={altNoteText}
                 compact
                 placeholderLabel={t('wizard.pickAlternative')}
                 onPick={handlePickAlt}
               />
-              {altSymbol && (
+              {(altSymbol || altNoteText) && (
                 <button
                   type="button"
                   onPointerDown={(e) => e.stopPropagation()}
@@ -1449,6 +1531,7 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
             cardId={card.id}
             symbolRole="primary"
             symbol={primarySymbol}
+            noteText={primaryNoteText}
             compact={false}
             placeholderLabel={t('wizard.pickSymbol')}
             onPick={handlePickPrimary}
@@ -1762,9 +1845,8 @@ function DeleteAppointmentConfirmDialog({
     return null;
   }
 
-  const symId = appointment.symbols[0]?.symbolId;
-  const sym = symId ? symbolsById.get(symId) : undefined;
-  const title = sym?.label || appointment.label || t('display.specialAppointmentBadge');
+  const symLabel = getCardSymbolRefLabel(appointment.symbols[0], symbolsById);
+  const title = symLabel || appointment.label || t('display.specialAppointmentBadge');
   const time = appointment.startTime
     ? appointment.endTime
       ? `${appointment.startTime} – ${appointment.endTime}`
@@ -1944,7 +2026,9 @@ function SpecialAppointmentModal({
   open,
   editingAppointment,
   draftSymbolId,
+  draftNoteText,
   onOpenSymbolPicker,
+  onEditDraftNote,
   isSymbolPickerOpen,
   presentClients,
   symbolsById,
@@ -1958,7 +2042,9 @@ function SpecialAppointmentModal({
   open: boolean;
   editingAppointment: AssociationCard | null;
   draftSymbolId: string | null;
+  draftNoteText: string | null;
   onOpenSymbolPicker: () => void;
+  onEditDraftNote?: () => void;
   isSymbolPickerOpen: boolean;
   presentClients: Person[];
   symbolsById: Map<string, SymbolItem>;
@@ -1980,7 +2066,7 @@ function SpecialAppointmentModal({
   ) => Promise<void>;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [startTime, setStartTime] = useState('14:00');
   const [endTime, setEndTime] = useState('');
   const [endsDay, setEndsDay] = useState(false);
@@ -1994,11 +2080,14 @@ function SpecialAppointmentModal({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const draftSym = draftSymbolId ? symbolsById.get(draftSymbolId) : undefined;
+  const trimmedDraftNote = draftNoteText?.trim() || null;
 
   const initialSnapshot = useMemo(() => {
     const defaultDay: IsoWeekday = targetDate ? getIsoWeekday(targetDate) : 1;
+    const initialRef = editingAppointment?.symbols[0];
     return {
-      symbolId: editingAppointment?.symbols[0]?.symbolId ?? null,
+      symbolId: initialRef?.symbolId ?? null,
+      noteText: isNoteSymbolRef(initialRef) ? (initialRef?.noteText?.trim() ?? null) : null,
       startTime: editingAppointment?.startTime ?? '14:00',
       endTime: editingAppointment?.endTime ?? '',
       endsDay: Boolean(editingAppointment?.endsDay),
@@ -2011,6 +2100,7 @@ function SpecialAppointmentModal({
 
   const isDirty = useMemo(() => {
     if (draftSymbolId !== initialSnapshot.symbolId) return true;
+    if (trimmedDraftNote !== initialSnapshot.noteText) return true;
     if (startTime !== initialSnapshot.startTime) return true;
     if (endTime !== initialSnapshot.endTime) return true;
     if (endsDay !== initialSnapshot.endsDay) return true;
@@ -2037,6 +2127,7 @@ function SpecialAppointmentModal({
     return false;
   }, [
     draftSymbolId,
+    trimmedDraftNote,
     startTime,
     endTime,
     endsDay,
@@ -2109,7 +2200,7 @@ function SpecialAppointmentModal({
     e.preventDefault();
     if (submitting) return;
     setFormError(null);
-    if (!startTime || selectedClientIds.length === 0 || !draftSymbolId) return;
+    if (!startTime || selectedClientIds.length === 0 || (!draftSymbolId && !trimmedDraftNote)) return;
     if (!endsDay && endTime && timeToMinutes(endTime) <= timeToMinutes(startTime)) {
       setFormError(t('wizard.appointmentEndError'));
       return;
@@ -2117,6 +2208,7 @@ function SpecialAppointmentModal({
     if (
       !editingAppointment &&
       saveAsRecurring &&
+      draftSymbolId &&
       recurrenceType === 'weekly' &&
       recurrenceWeekdays.length === 0
     ) {
@@ -2125,7 +2217,7 @@ function SpecialAppointmentModal({
     }
 
     let createdRuleId: string | undefined;
-    if (!editingAppointment && saveAsRecurring && onCreateRecurring) {
+    if (!editingAppointment && saveAsRecurring && draftSymbolId && onCreateRecurring) {
       setSubmitting(true);
       try {
         const created = await onCreateRecurring({
@@ -2152,7 +2244,9 @@ function SpecialAppointmentModal({
     const nextCard: AssociationCard = {
       id:
         editingAppointment?.id ?? `appt-${Math.random().toString(36).slice(2, 10)}`,
-      symbols: [{ symbolId: draftSymbolId, role: 'primary' }],
+      symbols: trimmedDraftNote
+        ? [{ kind: 'note', noteText: trimmedDraftNote, role: 'primary' }]
+        : [{ symbolId: draftSymbolId!, role: 'primary' }],
       staffIds: [],
       clientIds: selectedClientIds,
       startTime,
@@ -2169,7 +2263,7 @@ function SpecialAppointmentModal({
     !submitting &&
     Boolean(startTime) &&
     selectedClientIds.length > 0 &&
-    Boolean(draftSymbolId);
+    Boolean(draftSymbolId || trimmedDraftNote);
 
   return createPortal(
     <>
@@ -2221,8 +2315,16 @@ function SpecialAppointmentModal({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch">
             <button
               type="button"
-              onClick={onOpenSymbolPicker}
-              className="flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-2 text-center transition hover:border-amber-500 hover:bg-amber-50 sm:w-40"
+              onClick={
+                trimmedDraftNote && onEditDraftNote
+                  ? onEditDraftNote
+                  : onOpenSymbolPicker
+              }
+              className={`flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-3 text-center transition ${
+                trimmedDraftNote
+                  ? 'border-2 border-amber-400 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50 sm:w-80'
+                  : 'border-2 border-dashed border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50 sm:w-40'
+              }`}
             >
               {draftSym ? (
                 <>
@@ -2234,6 +2336,24 @@ function SpecialAppointmentModal({
                   <span className="line-clamp-1 text-xs font-black text-slate-900">
                     {draftSym.label}
                   </span>
+                </>
+              ) : trimmedDraftNote ? (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-black text-amber-950 uppercase">
+                    <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{t('symbolPicker.noteBadge')}</span>
+                  </span>
+                  <div className="flex w-full min-w-0 flex-1 items-center justify-center">
+                    <FittedCardLabel
+                      text={trimmedDraftNote}
+                      lang={i18n.language}
+                      baseFontPx={16}
+                      minFontPx={10}
+                      maxHeightPx={88}
+                      maxLines={3}
+                      className="font-black text-slate-900"
+                    />
+                  </div>
                 </>
               ) : (
                 <>
@@ -2431,7 +2551,7 @@ function SpecialAppointmentModal({
             )}
           </div>
 
-          {!editingAppointment && onCreateRecurring && (
+          {!editingAppointment && !trimmedDraftNote && onCreateRecurring && (
             <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
               <label className="flex cursor-pointer items-start gap-2.5">
                 <input
@@ -2634,8 +2754,11 @@ function SpecialAppointmentModal({
 function SpecialAppointmentsStep({
   appointments,
   draftSymbolId,
+  draftNoteText,
   onSetDraftSymbolId,
+  onSetDraftNoteText,
   onOpenSymbolPicker,
+  onEditDraftNote,
   isSymbolPickerOpen,
   presentClients,
   allClientsById,
@@ -2648,8 +2771,11 @@ function SpecialAppointmentsStep({
 }: {
   appointments: AssociationCard[];
   draftSymbolId: string | null;
+  draftNoteText: string | null;
   onSetDraftSymbolId: (id: string | null) => void;
+  onSetDraftNoteText: (text: string | null) => void;
   onOpenSymbolPicker: () => void;
+  onEditDraftNote: () => void;
   isSymbolPickerOpen: boolean;
   presentClients: Person[];
   allClientsById: Map<string, Person>;
@@ -2671,7 +2797,7 @@ function SpecialAppointmentsStep({
   ) => Promise<void>;
   onChangeAppointments: (next: AssociationCard[]) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAppointment, setEditingAppointment] = useState<AssociationCard | null>(
     null
@@ -2697,17 +2823,26 @@ function SpecialAppointmentsStep({
     setModalOpen(false);
     setEditingAppointment(null);
     onSetDraftSymbolId(null);
-  }, [onSetDraftSymbolId]);
+    onSetDraftNoteText(null);
+  }, [onSetDraftSymbolId, onSetDraftNoteText]);
 
   const openNewModal = () => {
     setEditingAppointment(null);
     onSetDraftSymbolId(null);
+    onSetDraftNoteText(null);
     setModalOpen(true);
   };
 
   const startEdit = (appt: AssociationCard) => {
     setEditingAppointment(appt);
-    onSetDraftSymbolId(appt.symbols[0]?.symbolId ?? null);
+    const firstRef = appt.symbols[0];
+    if (isNoteSymbolRef(firstRef)) {
+      onSetDraftSymbolId(null);
+      onSetDraftNoteText(firstRef?.noteText ?? null);
+    } else {
+      onSetDraftSymbolId(firstRef?.symbolId ?? null);
+      onSetDraftNoteText(null);
+    }
     setModalOpen(true);
   };
 
@@ -2726,8 +2861,13 @@ function SpecialAppointmentsStep({
         ) : (
           <div className="space-y-3">
             {sortedAppointments.map((appt) => {
-              const symId = appt.symbols[0]?.symbolId;
+              const firstRef = appt.symbols[0];
+              const isNote = isNoteSymbolRef(firstRef);
+              const symId = firstRef?.symbolId;
               const sym = symId ? symbolsById.get(symId) : undefined;
+              const apptTitle =
+                (isNote ? firstRef?.noteText : sym?.label) ||
+                t('display.specialAppointmentBadge');
               const hasAbsent = appt.clientIds.some((cid) => !presentSet.has(cid));
 
               const overlaps = chronologySlots
@@ -2762,16 +2902,28 @@ function SpecialAppointmentsStep({
                         {appt.startTime}
                         {appt.endTime ? ` – ${appt.endTime}` : ''}
                       </div>
-                      {sym && (
+                      {sym ? (
                         <img
                           src={sym.imageUrl}
                           alt={sym.label}
                           className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 p-1 object-contain"
                         />
-                      )}
+                      ) : isNote && firstRef?.noteText ? (
+                        <div className="flex h-14 w-28 items-center justify-center rounded-xl border-2 border-amber-300 bg-amber-50/70 px-2 py-1">
+                          <FittedCardLabel
+                            text={firstRef.noteText}
+                            lang={i18n.language}
+                            baseFontPx={12}
+                            minFontPx={9}
+                            maxHeightPx={44}
+                            maxLines={3}
+                            className="font-black text-slate-900"
+                          />
+                        </div>
+                      ) : null}
                       <div className="space-y-1">
                         <div className="text-base font-black text-slate-900">
-                          {sym?.label || t('display.specialAppointmentBadge')}
+                          {apptTitle}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {appt.recurringAppointmentId && (
@@ -2885,7 +3037,9 @@ function SpecialAppointmentsStep({
         open={modalOpen}
         editingAppointment={editingAppointment}
         draftSymbolId={draftSymbolId}
+        draftNoteText={draftNoteText}
         onOpenSymbolPicker={onOpenSymbolPicker}
+        onEditDraftNote={onEditDraftNote}
         isSymbolPickerOpen={isSymbolPickerOpen}
         presentClients={presentClients}
         symbolsById={symbolsById}
@@ -3631,10 +3785,11 @@ function MealSlotEditor({
   onReplaceFood: (foodIndex: number) => void;
   onUpdateCard: (next: AssociationCard) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const anchorSymbolId =
-    slot.fixedSymbolId ?? card.symbols.find((s) => s.role === 'primary')?.symbolId;
+    slot.fixedSymbolId ??
+    card.symbols.find((s) => s.role === 'primary' && s.symbolId)?.symbolId;
   const anchorSymbol = anchorSymbolId ? symbolsById.get(anchorSymbolId) : undefined;
   const foodRefs = card.symbols.filter((s) => s.role === 'food');
 
@@ -3688,12 +3843,54 @@ function MealSlotEditor({
 
           <div className="flex flex-wrap gap-3">
             {foodRefs.map((symRef, idx) => {
-              const sym = symbolsById.get(symRef.symbolId);
+              if (isNoteSymbolRef(symRef)) {
+                const noteText = symRef.noteText?.trim() ?? '';
+                return (
+                  <div
+                    key={`note-${idx}`}
+                    className="relative flex h-32 w-64 max-w-full flex-col justify-between rounded-2xl border-2 border-amber-300 bg-white p-2.5 shadow-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => removeFoodAt(idx)}
+                      aria-label={t('common.delete')}
+                      className="absolute -top-2 -right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white text-sm font-bold text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      ×
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onReplaceFood(idx)}
+                      title={t('symbolPicker.noteModalEditTitle')}
+                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-center transition hover:bg-amber-50/70"
+                    >
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900 uppercase">
+                        <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{t('symbolPicker.noteBadge')}</span>
+                      </span>
+                      <div className="flex w-full min-w-0 flex-1 items-center justify-center">
+                        <FittedCardLabel
+                          text={noteText}
+                          lang={i18n.language}
+                          baseFontPx={15}
+                          minFontPx={10}
+                          maxHeightPx={76}
+                          maxLines={3}
+                          className="font-black text-slate-900"
+                        />
+                      </div>
+                    </button>
+                  </div>
+                );
+              }
+
+              const sym = symRef.symbolId ? symbolsById.get(symRef.symbolId) : undefined;
               if (!sym) return null;
               return (
                 <div
                   key={`${symRef.symbolId}-${idx}`}
-                  className="relative flex w-32 flex-col items-center gap-1.5 rounded-2xl border-2 border-slate-200 bg-white p-2 shadow-xs"
+                  className="relative flex h-32 w-32 flex-col items-center justify-between gap-1 rounded-2xl border-2 border-slate-200 bg-white p-2 shadow-xs"
                 >
                   <button
                     type="button"
@@ -3757,9 +3954,11 @@ function InfoSlotEditor({
   onPickSymbol: () => void;
   onUpdateCard: (next: AssociationCard) => void;
 }) {
-  const { t } = useTranslation();
-  const primarySymbolId = card.symbols.find((s) => s.role === 'primary')?.symbolId;
+  const { t, i18n } = useTranslation();
+  const primaryRef = card.symbols.find((s) => s.role === 'primary');
+  const primarySymbolId = primaryRef?.symbolId;
   const primarySymbol = primarySymbolId ? symbolsById.get(primarySymbolId) : undefined;
+  const primaryNoteText = isNoteSymbolRef(primaryRef) ? primaryRef?.noteText?.trim() : undefined;
 
   return (
     <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs">
@@ -3767,7 +3966,11 @@ function InfoSlotEditor({
         <button
           type="button"
           onClick={onPickSymbol}
-          className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-2.5 text-center transition hover:border-blue-500 hover:bg-blue-50 sm:w-36"
+          className={`flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition ${
+            primaryNoteText
+              ? 'border-2 border-amber-300 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50 sm:w-72'
+              : 'border-2 border-dashed border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50 sm:w-36'
+          }`}
         >
           {primarySymbol ? (
             <>
@@ -3780,6 +3983,24 @@ function InfoSlotEditor({
               <span className="line-clamp-1 text-sm font-black text-slate-900">
                 {primarySymbol.label}
               </span>
+            </>
+          ) : primaryNoteText ? (
+            <>
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900 uppercase">
+                <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{t('symbolPicker.noteBadge')}</span>
+              </span>
+              <div className="flex w-full min-w-0 flex-1 items-center justify-center">
+                <FittedCardLabel
+                  text={primaryNoteText}
+                  lang={i18n.language}
+                  baseFontPx={16}
+                  minFontPx={10}
+                  maxHeightPx={80}
+                  maxLines={3}
+                  className="font-black text-slate-900"
+                />
+              </div>
             </>
           ) : (
             <>
@@ -3827,6 +4048,12 @@ type PickerTarget =
   | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number }
   | { mode: 'appointment_draft' };
 
+type EditingNoteTarget =
+  | { mode: 'assoc_primary'; slotId: string; cardId: string; initialText: string }
+  | { mode: 'assoc_alternative'; slotId: string; cardId: string; initialText: string }
+  | { mode: 'meal_replace_food'; slotId: string; cardId: string; foodIndex: number; initialText: string }
+  | { mode: 'appointment_draft'; initialText: string };
+
 interface ActiveDragItem {
   person: Person;
   sourceSlotId?: string;
@@ -3857,6 +4084,12 @@ export function PlanningWizardPage() {
   const [slotEntries, setSlotEntries] = useState<Record<string, AssociationCard[]>>({});
   const [specialAppointments, setSpecialAppointments] = useState<AssociationCard[]>([]);
   const [appointmentDraftSymbolId, setAppointmentDraftSymbolId] = useState<string | null>(
+    null
+  );
+  const [appointmentDraftNoteText, setAppointmentDraftNoteText] = useState<string | null>(
+    null
+  );
+  const [editingNoteTarget, setEditingNoteTarget] = useState<EditingNoteTarget | null>(
     null
   );
   const [editingBlockingAppt, setEditingBlockingAppt] = useState<AssociationCard | null>(
@@ -4392,10 +4625,7 @@ export function PlanningWizardPage() {
       if (endedAppt) {
         const endedActivityLabel =
           endedAppt.label ||
-          (endedAppt.symbols[0]?.symbolId
-            ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
-            : '') ||
-          '';
+          getCardSymbolRefLabel(endedAppt.symbols[0], symbolsById);
         const endedPillText = t('wizard.endedDayPill', {
           time: endedAppt.startTime ?? '',
         });
@@ -4433,18 +4663,12 @@ export function PlanningWizardPage() {
         : '';
       const fullActivityLabel = fullAppt
         ? fullAppt.label ||
-          (fullAppt.symbols[0]?.symbolId
-            ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
-            : '') ||
-          ''
+          getCardSymbolRefLabel(fullAppt.symbols[0], symbolsById)
         : '';
       const partialLabel = partialAppt
         ? `${partialAppt.startTime ?? ''} ${
             partialAppt.label ||
-            (partialAppt.symbols[0]?.symbolId
-              ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
-              : '') ||
-            ''
+            getCardSymbolRefLabel(partialAppt.symbols[0], symbolsById)
           }`.trim()
         : undefined;
 
@@ -4502,13 +4726,41 @@ export function PlanningWizardPage() {
     }));
   }, []);
 
-  const handlePickPrimarySymbol = useCallback((slotId: string, cardId: string) => {
-    setPickerTarget({ mode: 'assoc_primary', slotId, cardId });
-  }, []);
+  const handlePickPrimarySymbol = useCallback(
+    (slotId: string, cardId: string) => {
+      const card = (slotEntries[slotId] ?? []).find((c) => c.id === cardId);
+      const primaryRef = card?.symbols.find((s) => s.role === 'primary');
+      if (isNoteSymbolRef(primaryRef) && primaryRef?.noteText) {
+        setEditingNoteTarget({
+          mode: 'assoc_primary',
+          slotId,
+          cardId,
+          initialText: primaryRef.noteText,
+        });
+        return;
+      }
+      setPickerTarget({ mode: 'assoc_primary', slotId, cardId });
+    },
+    [slotEntries]
+  );
 
-  const handlePickAlternativeSymbol = useCallback((slotId: string, cardId: string) => {
-    setPickerTarget({ mode: 'assoc_alternative', slotId, cardId });
-  }, []);
+  const handlePickAlternativeSymbol = useCallback(
+    (slotId: string, cardId: string) => {
+      const card = (slotEntries[slotId] ?? []).find((c) => c.id === cardId);
+      const altRef = card?.symbols.find((s) => s.role === 'alternative');
+      if (isNoteSymbolRef(altRef) && altRef?.noteText) {
+        setEditingNoteTarget({
+          mode: 'assoc_alternative',
+          slotId,
+          cardId,
+          initialText: altRef.noteText,
+        });
+        return;
+      }
+      setPickerTarget({ mode: 'assoc_alternative', slotId, cardId });
+    },
+    [slotEntries]
+  );
 
   const handleClearAlternative = useCallback(
     (slotId: string, card: AssociationCard) => {
@@ -4615,7 +4867,34 @@ export function PlanningWizardPage() {
           cardId: srcCardId,
           symbolRole: srcRole,
           symbol: draggedSymbol,
+          noteText: draggedNoteText,
         } = activeData;
+
+        const applyCardRefByRole = (
+          card: AssociationCard,
+          role: ActivitySymbolRole,
+          ref: CardSymbolRef | null | undefined
+        ): AssociationCard => {
+          if (!ref) return setCardSymbolByRole(card, role, null);
+          if (isNoteSymbolRef(ref) && ref.noteText) {
+            return setCardNoteByRole(card, role, ref.noteText);
+          }
+          if (ref.symbolId) {
+            return setCardSymbolByRole(card, role, ref.symbolId);
+          }
+          return setCardSymbolByRole(card, role, null);
+        };
+
+        const draggedRef: CardSymbolRef | null = draggedNoteText
+          ? { kind: 'note', noteText: draggedNoteText, role: 'primary' }
+          : draggedSymbol
+            ? { symbolId: draggedSymbol.id, role: 'primary' }
+            : null;
+
+        if (!draggedRef) {
+          skipNextDropAnimationRef.current = false;
+          return;
+        }
 
         if (event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash') {
           const srcCards = slotEntries[srcSlotId] ?? [];
@@ -4654,7 +4933,7 @@ export function PlanningWizardPage() {
             );
             const newCard: AssociationCard = {
               id: makeCardId(),
-              symbols: [{ symbolId: draggedSymbol.id, role: 'primary' }],
+              symbols: [draggedRef],
               staffIds: [],
               clientIds: [],
             };
@@ -4692,26 +4971,25 @@ export function PlanningWizardPage() {
           return;
         }
 
-        const targetExistingSymbolId =
-          targetCard.symbols.find((s) => s.role === targetRole)?.symbolId ?? null;
+        const targetExistingRef = targetCard.symbols.find((s) => s.role === targetRole);
 
         skipNextDropAnimationRef.current = true;
         setSlotEntries((prev) => ({
           ...prev,
           [targetSlot.id]: (prev[targetSlot.id] ?? []).map((c) => {
             if (srcCardId === targetCardId && c.id === srcCardId) {
-              const withSrcUpdated = setCardSymbolByRole(
+              const withSrcUpdated = applyCardRefByRole(
                 c,
                 srcRole,
-                targetExistingSymbolId
+                targetExistingRef
               );
-              return setCardSymbolByRole(withSrcUpdated, targetRole, draggedSymbol.id);
+              return applyCardRefByRole(withSrcUpdated, targetRole, draggedRef);
             }
             if (c.id === srcCardId) {
-              return setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
+              return applyCardRefByRole(c, srcRole, targetExistingRef);
             }
             if (c.id === targetCardId) {
-              return setCardSymbolByRole(c, targetRole, draggedSymbol.id);
+              return applyCardRefByRole(c, targetRole, draggedRef);
             }
             return c;
           }),
@@ -6099,8 +6377,18 @@ export function PlanningWizardPage() {
           <SpecialAppointmentsStep
             appointments={specialAppointments}
             draftSymbolId={appointmentDraftSymbolId}
+            draftNoteText={appointmentDraftNoteText}
             onSetDraftSymbolId={setAppointmentDraftSymbolId}
+            onSetDraftNoteText={setAppointmentDraftNoteText}
             onOpenSymbolPicker={() => setPickerTarget({ mode: 'appointment_draft' })}
+            onEditDraftNote={() => {
+              if (appointmentDraftNoteText) {
+                setEditingNoteTarget({
+                  mode: 'appointment_draft',
+                  initialText: appointmentDraftNoteText,
+                });
+              }
+            }}
             isSymbolPickerOpen={pickerTarget?.mode === 'appointment_draft'}
             presentClients={presentClients}
             allClientsById={allClientsById}
@@ -6158,14 +6446,26 @@ export function PlanningWizardPage() {
                       cardId: singleCard.id,
                     })
                   }
-                  onReplaceFood={(foodIndex) =>
+                  onReplaceFood={(foodIndex) => {
+                    const foodRefs = singleCard.symbols.filter((s) => s.role === 'food');
+                    const targetRef = foodRefs[foodIndex];
+                    if (isNoteSymbolRef(targetRef) && targetRef?.noteText) {
+                      setEditingNoteTarget({
+                        mode: 'meal_replace_food',
+                        slotId: slot.id,
+                        cardId: singleCard.id,
+                        foodIndex,
+                        initialText: targetRef.noteText,
+                      });
+                      return;
+                    }
                     setPickerTarget({
                       mode: 'meal_replace_food',
                       slotId: slot.id,
                       cardId: singleCard.id,
                       foodIndex,
-                    })
-                  }
+                    });
+                  }}
                   onUpdateCard={(next) =>
                     setSlotEntries((prev) => ({
                       ...prev,
@@ -6178,13 +6478,7 @@ export function PlanningWizardPage() {
                   slot={slot}
                   card={singleCard}
                   symbolsById={symbolsById}
-                  onPickSymbol={() =>
-                    setPickerTarget({
-                      mode: 'assoc_primary',
-                      slotId: slot.id,
-                      cardId: singleCard.id,
-                    })
-                  }
+                  onPickSymbol={() => handlePickPrimarySymbol(slot.id, singleCard.id)}
                   onUpdateCard={(next) =>
                     setSlotEntries((prev) => ({
                       ...prev,
@@ -6591,7 +6885,9 @@ export function PlanningWizardPage() {
                   ) : (
                     <div className="space-y-2.5">
                       {sortedAppts.map((appt) => {
-                        const symId = appt.symbols[0]?.symbolId;
+                        const firstRef = appt.symbols[0];
+                        const isNote = isNoteSymbolRef(firstRef);
+                        const symId = firstRef?.symbolId;
                         const sym = symId ? symbolsById.get(symId) : undefined;
                         return (
                           <div
@@ -6609,9 +6905,16 @@ export function PlanningWizardPage() {
                                 className="h-10 w-10 object-contain"
                               />
                             )}
-                            <span className="text-sm font-extrabold text-slate-900">
-                              {appt.label || sym?.label}
-                            </span>
+                            {isNote && firstRef?.noteText ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 py-1 text-sm font-extrabold text-slate-900">
+                                <StickyNote className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                                <span>{firstRef.noteText}</span>
+                              </span>
+                            ) : (
+                              <span className="text-sm font-extrabold text-slate-900">
+                                {appt.label || sym?.label}
+                              </span>
+                            )}
                             {appt.endsDay && appt.startTime && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-900">
                                 <LogOut className="h-3 w-3" />
@@ -6721,7 +7024,22 @@ export function PlanningWizardPage() {
                               <>
                                 <ArrowRight className="h-5 w-5 text-amber-500" />
                                 {foodRefs.map((ref, idx) => {
-                                  const sym = symbolsById.get(ref.symbolId);
+                                  if (isNoteSymbolRef(ref) && ref.noteText) {
+                                    return (
+                                      <div
+                                        key={`note-${idx}`}
+                                        className="flex items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50/70 px-3 py-2"
+                                      >
+                                        <StickyNote className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                        <span className="text-xs font-extrabold text-slate-900">
+                                          {ref.noteText}
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+                                  const sym = ref.symbolId
+                                    ? symbolsById.get(ref.symbolId)
+                                    : undefined;
                                   if (!sym) return null;
                                   return (
                                     <div
@@ -6753,16 +7071,24 @@ export function PlanningWizardPage() {
                         {cards
                           .filter((c) => isCardConfiguredForSlot(slot, c))
                           .map((card) => {
-                            const primaryId = card.symbols.find(
+                            const primaryRef = card.symbols.find(
                               (s) => s.role === 'primary'
-                            )?.symbolId;
+                            );
+                            const primaryId = primaryRef?.symbolId;
                             const primarySym = primaryId
                               ? symbolsById.get(primaryId)
                               : undefined;
-                            const altId = card.symbols.find(
+                            const primaryNote = isNoteSymbolRef(primaryRef)
+                              ? primaryRef?.noteText
+                              : undefined;
+                            const altRef = card.symbols.find(
                               (s) => s.role === 'alternative'
-                            )?.symbolId;
+                            );
+                            const altId = altRef?.symbolId;
                             const altSym = altId ? symbolsById.get(altId) : undefined;
+                            const altNote = isNoteSymbolRef(altRef)
+                              ? altRef?.noteText
+                              : undefined;
                             const staff = card.staffIds
                               .map((id) => staffMap.get(id))
                               .filter((p): p is Person => Boolean(p));
@@ -6790,9 +7116,9 @@ export function PlanningWizardPage() {
                                   key={card.id}
                                   className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-start"
                                 >
-                                  {(primarySym || altSym || card.label) && (
+                                  {(primarySym || primaryNote || altSym || altNote || card.label) && (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                                      {primarySym && (
+                                      {primarySym ? (
                                         <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
                                           <img
                                             src={primarySym.imageUrl}
@@ -6803,8 +7129,15 @@ export function PlanningWizardPage() {
                                             {primarySym.label}
                                           </span>
                                         </div>
-                                      )}
-                                      {altSym && (
+                                      ) : primaryNote ? (
+                                        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5">
+                                          <StickyNote className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                          <span className="text-sm font-black text-slate-900">
+                                            {primaryNote}
+                                          </span>
+                                        </div>
+                                      ) : null}
+                                      {altSym ? (
                                         <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
                                           <img
                                             src={altSym.imageUrl}
@@ -6815,7 +7148,14 @@ export function PlanningWizardPage() {
                                             {altSym.label}
                                           </span>
                                         </div>
-                                      )}
+                                      ) : altNote ? (
+                                        <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5">
+                                          <StickyNote className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                          <span className="text-sm font-black text-amber-950">
+                                            {altNote}
+                                          </span>
+                                        </div>
+                                      ) : null}
                                       {card.label && (
                                         <span className="text-sm font-bold text-slate-800">
                                           {card.label}
@@ -6851,7 +7191,7 @@ export function PlanningWizardPage() {
                                 key={card.id}
                                 className="flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5"
                               >
-                                {primarySym && (
+                                {primarySym ? (
                                   <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
                                     <img
                                       src={primarySym.imageUrl}
@@ -6862,8 +7202,15 @@ export function PlanningWizardPage() {
                                       {primarySym.label}
                                     </span>
                                   </div>
-                                )}
-                                {altSym && (
+                                ) : primaryNote ? (
+                                  <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5">
+                                    <StickyNote className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                    <span className="text-sm font-black text-slate-900">
+                                      {primaryNote}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {altSym ? (
                                   <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
                                     <img
                                       src={altSym.imageUrl}
@@ -6874,7 +7221,14 @@ export function PlanningWizardPage() {
                                       {altSym.label}
                                     </span>
                                   </div>
-                                )}
+                                ) : altNote ? (
+                                  <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5">
+                                    <StickyNote className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                    <span className="text-sm font-black text-amber-950">
+                                      {altNote}
+                                    </span>
+                                  </div>
+                                ) : null}
                                 {card.label && (
                                   <span className="text-sm font-bold text-slate-800">
                                     {card.label}
@@ -7019,6 +7373,7 @@ export function PlanningWizardPage() {
           onSelect={(sym) => {
             if (pickerTarget.mode === 'appointment_draft') {
               setAppointmentDraftSymbolId(sym.id);
+              setAppointmentDraftNoteText(null);
               setPickerTarget(null);
               return;
             }
@@ -7052,7 +7407,55 @@ export function PlanningWizardPage() {
                 if (ref.role !== 'food') return ref;
                 seen += 1;
                 if (seen !== pickerTarget.foodIndex) return ref;
-                return { ...ref, symbolId: sym.id };
+                return { symbolId: sym.id, role: 'food' as const };
+              });
+              updateCard(pickerTarget.slotId, {
+                ...activePickerCard,
+                symbols: nextSymbols,
+                staffIds: [],
+                clientIds: [],
+              });
+            }
+            setPickerTarget(null);
+          }}
+          onSelectNote={(noteText) => {
+            if (pickerTarget.mode === 'appointment_draft') {
+              setAppointmentDraftSymbolId(null);
+              setAppointmentDraftNoteText(noteText);
+              setPickerTarget(null);
+              return;
+            }
+            if (!activePickerCard) {
+              setPickerTarget(null);
+              return;
+            }
+            if (pickerTarget.mode === 'assoc_primary') {
+              updateCard(
+                pickerTarget.slotId,
+                setCardNoteByRole(activePickerCard, 'primary', noteText)
+              );
+            } else if (pickerTarget.mode === 'assoc_alternative') {
+              updateCard(
+                pickerTarget.slotId,
+                setCardNoteByRole(activePickerCard, 'alternative', noteText)
+              );
+            } else if (pickerTarget.mode === 'meal_add_food') {
+              updateCard(pickerTarget.slotId, {
+                ...activePickerCard,
+                symbols: [
+                  ...activePickerCard.symbols,
+                  { kind: 'note', noteText, role: 'food' },
+                ],
+                staffIds: [],
+                clientIds: [],
+              });
+            } else {
+              let seen = -1;
+              const nextSymbols = activePickerCard.symbols.map((ref) => {
+                if (ref.role !== 'food') return ref;
+                seen += 1;
+                if (seen !== pickerTarget.foodIndex) return ref;
+                return { kind: 'note' as const, noteText, role: 'food' as const };
               });
               updateCard(pickerTarget.slotId, {
                 ...activePickerCard,
@@ -7064,6 +7467,117 @@ export function PlanningWizardPage() {
             setPickerTarget(null);
           }}
           onClose={() => setPickerTarget(null)}
+        />
+      )}
+
+      {editingNoteTarget && (
+        <NoteCardModal
+          open={Boolean(editingNoteTarget)}
+          mode="edit"
+          initialText={editingNoteTarget.initialText}
+          onConfirm={(nextText) => {
+            if (editingNoteTarget.mode === 'appointment_draft') {
+              setAppointmentDraftSymbolId(null);
+              setAppointmentDraftNoteText(nextText);
+              setEditingNoteTarget(null);
+              return;
+            }
+            const targetCard = (slotEntries[editingNoteTarget.slotId] ?? []).find(
+              (c) => c.id === editingNoteTarget.cardId
+            );
+            if (targetCard) {
+              if (editingNoteTarget.mode === 'assoc_primary') {
+                updateCard(
+                  editingNoteTarget.slotId,
+                  setCardNoteByRole(targetCard, 'primary', nextText)
+                );
+              } else if (editingNoteTarget.mode === 'assoc_alternative') {
+                updateCard(
+                  editingNoteTarget.slotId,
+                  setCardNoteByRole(targetCard, 'alternative', nextText)
+                );
+              } else {
+                let seen = -1;
+                const nextSymbols = targetCard.symbols.map((ref) => {
+                  if (ref.role !== 'food') return ref;
+                  seen += 1;
+                  if (seen !== editingNoteTarget.foodIndex) return ref;
+                  return { kind: 'note' as const, noteText: nextText, role: 'food' as const };
+                });
+                updateCard(editingNoteTarget.slotId, {
+                  ...targetCard,
+                  symbols: nextSymbols,
+                  staffIds: [],
+                  clientIds: [],
+                });
+              }
+            }
+            setEditingNoteTarget(null);
+          }}
+          onReplaceWithSymbol={() => {
+            const current = editingNoteTarget;
+            setEditingNoteTarget(null);
+            if (current.mode === 'appointment_draft') {
+              setPickerTarget({ mode: 'appointment_draft' });
+            } else if (current.mode === 'assoc_primary') {
+              setPickerTarget({
+                mode: 'assoc_primary',
+                slotId: current.slotId,
+                cardId: current.cardId,
+              });
+            } else if (current.mode === 'assoc_alternative') {
+              setPickerTarget({
+                mode: 'assoc_alternative',
+                slotId: current.slotId,
+                cardId: current.cardId,
+              });
+            } else {
+              setPickerTarget({
+                mode: 'meal_replace_food',
+                slotId: current.slotId,
+                cardId: current.cardId,
+                foodIndex: current.foodIndex,
+              });
+            }
+          }}
+          onRemove={() => {
+            if (editingNoteTarget.mode === 'appointment_draft') {
+              setAppointmentDraftNoteText(null);
+              setEditingNoteTarget(null);
+              return;
+            }
+            const targetCard = (slotEntries[editingNoteTarget.slotId] ?? []).find(
+              (c) => c.id === editingNoteTarget.cardId
+            );
+            if (targetCard) {
+              if (editingNoteTarget.mode === 'assoc_primary') {
+                updateCard(
+                  editingNoteTarget.slotId,
+                  setCardNoteByRole(targetCard, 'primary', null)
+                );
+              } else if (editingNoteTarget.mode === 'assoc_alternative') {
+                updateCard(
+                  editingNoteTarget.slotId,
+                  setCardNoteByRole(targetCard, 'alternative', null)
+                );
+              } else {
+                let seen = -1;
+                const nextSymbols = targetCard.symbols.filter((ref) => {
+                  if (ref.role !== 'food') return true;
+                  seen += 1;
+                  return seen !== editingNoteTarget.foodIndex;
+                });
+                updateCard(editingNoteTarget.slotId, {
+                  ...targetCard,
+                  symbols: nextSymbols,
+                  staffIds: [],
+                  clientIds: [],
+                });
+              }
+            }
+            setEditingNoteTarget(null);
+          }}
+          onClose={() => setEditingNoteTarget(null)}
         />
       )}
 
@@ -7100,10 +7614,15 @@ export function PlanningWizardPage() {
         typeof document !== 'undefined' &&
         (() => {
           const { client, appointment } = blockingApptNotice;
-          const symId = appointment.symbols[0]?.symbolId;
+          const firstRef = appointment.symbols[0];
+          const symId = firstRef?.symbolId;
           const sym = symId ? symbolsById.get(symId) : undefined;
+          const noteText = isNoteSymbolRef(firstRef) ? firstRef?.noteText : undefined;
           const activityLabel =
-            appointment.label || sym?.label || t('display.specialAppointmentBadge');
+            appointment.label ||
+            noteText ||
+            sym?.label ||
+            t('display.specialAppointmentBadge');
           const hasRange = !appointment.endsDay && Boolean(appointment.endTime);
 
           return createPortal(
@@ -7123,13 +7642,17 @@ export function PlanningWizardPage() {
                   <div className="mb-4 flex items-center justify-center gap-4">
                     <PersonAvatar person={client} size="md" />
                     <div className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
-                      {sym && (
+                      {sym ? (
                         <img
                           src={sym.imageUrl}
                           alt={sym.label}
                           className="h-12 w-12 object-contain"
                         />
-                      )}
+                      ) : noteText ? (
+                        <span className="max-w-[160px] text-center text-xs font-black text-slate-900">
+                          {noteText}
+                        </span>
+                      ) : null}
                       <span className="rounded-lg bg-slate-900 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
                         {appointment.startTime}
                         {appointment.endTime ? ` – ${appointment.endTime}` : ''}
@@ -7162,11 +7685,16 @@ export function PlanningWizardPage() {
                 <div className="mt-6 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => {
+                      onClick={() => {
                       setBlockingApptNotice(null);
-                      setAppointmentDraftSymbolId(
-                        appointment.symbols[0]?.symbolId ?? null
-                      );
+                      const firstRef = appointment.symbols[0];
+                      if (isNoteSymbolRef(firstRef)) {
+                        setAppointmentDraftSymbolId(null);
+                        setAppointmentDraftNoteText(firstRef?.noteText ?? null);
+                      } else {
+                        setAppointmentDraftSymbolId(firstRef?.symbolId ?? null);
+                        setAppointmentDraftNoteText(null);
+                      }
                       setEditingBlockingAppt(appointment);
                     }}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 py-3 text-base font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-400"
@@ -7193,7 +7721,16 @@ export function PlanningWizardPage() {
           open={Boolean(editingBlockingAppt)}
           editingAppointment={editingBlockingAppt}
           draftSymbolId={appointmentDraftSymbolId}
+          draftNoteText={appointmentDraftNoteText}
           onOpenSymbolPicker={() => setPickerTarget({ mode: 'appointment_draft' })}
+          onEditDraftNote={() => {
+            if (appointmentDraftNoteText) {
+              setEditingNoteTarget({
+                mode: 'appointment_draft',
+                initialText: appointmentDraftNoteText,
+              });
+            }
+          }}
           isSymbolPickerOpen={pickerTarget?.mode === 'appointment_draft'}
           presentClients={presentClients}
           symbolsById={symbolsById}
@@ -7203,6 +7740,7 @@ export function PlanningWizardPage() {
             );
             setEditingBlockingAppt(null);
             setAppointmentDraftSymbolId(null);
+            setAppointmentDraftNoteText(null);
           }}
           onDelete={(apptId) => {
             handleChangeSpecialAppointments(
@@ -7210,15 +7748,18 @@ export function PlanningWizardPage() {
             );
             setEditingBlockingAppt(null);
             setAppointmentDraftSymbolId(null);
+            setAppointmentDraftNoteText(null);
           }}
           onDeleteRecurring={async (apptId, recurringId) => {
             await handleDeleteRecurringAppointment(apptId, recurringId);
             setEditingBlockingAppt(null);
             setAppointmentDraftSymbolId(null);
+            setAppointmentDraftNoteText(null);
           }}
           onClose={() => {
             setEditingBlockingAppt(null);
             setAppointmentDraftSymbolId(null);
+            setAppointmentDraftNoteText(null);
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import {
   buildChronologyTimeline,
   buildSingleClientTimeline,
+  isProjectedNoteSymbol,
   resolveDisplayIntlLocale,
   resolveLocalizedSymbolLabel,
   selectFocusSlot,
@@ -20,6 +21,7 @@ import {
   Coffee,
   Pin,
   Sparkles,
+  StickyNote,
   Users,
   WifiOff,
 } from 'lucide-react';
@@ -42,6 +44,87 @@ interface SquareSymbolCardProps {
   labelClass?: string;
   imageFrameClass?: string;
   topRow?: ReactNode;
+}
+
+function toDoubleWidthCardClass(cardClass: string): string {
+  const widthMap: Record<string, string> = {
+    'w-18': 'w-36',
+    'w-20': 'w-40',
+    'w-22': 'w-44',
+    'w-24': 'w-48',
+    'w-26': 'w-52',
+    'w-28': 'w-56',
+    'w-32': 'w-64',
+    'w-36': 'w-72',
+    'w-40': 'w-80',
+    'w-44': 'w-88',
+    'w-48': 'w-96',
+    'w-52': 'w-[26rem]',
+    'w-56': 'w-[28rem]',
+  };
+  return cardClass
+    .split(/\s+/)
+    .map((token) => widthMap[token] ?? token)
+    .join(' ');
+}
+
+interface DisplayNoteCardProps {
+  text: string;
+  lang: string;
+  cardClass: string;
+  baseFontPx: number;
+  minFontPx?: number;
+  labelHeightPx: number;
+  borderClass?: string;
+  labelClass?: string;
+  topRow?: ReactNode;
+}
+
+/**
+ * Renders an ad-hoc text-only note card as a 2x-width rectangular card
+ * (`aspect-[2/1]`, matching the height of a square symbol card) with
+ * auto-fitted typography inside.
+ */
+function DisplayNoteCard({
+  text,
+  lang,
+  cardClass,
+  baseFontPx,
+  minFontPx = 9.5,
+  labelHeightPx,
+  borderClass = 'border-amber-300 bg-amber-50/60',
+  labelClass = 'font-black text-slate-900',
+  topRow,
+}: DisplayNoteCardProps) {
+  const doubleWidthClass = toDoubleWidthCardClass(cardClass);
+  const noteMaxHeightPx = Math.max(Math.round(labelHeightPx * 1.9), 42);
+
+  return (
+    <div
+      className={`flex aspect-[2/1] max-w-full min-w-0 shrink flex-col items-center justify-center overflow-hidden border-2 px-3 py-2 text-center shadow-xs ${doubleWidthClass} ${borderClass}`}
+    >
+      {topRow ? (
+        <div className="mb-1 flex w-full shrink-0 items-center justify-between gap-1">
+          {topRow}
+        </div>
+      ) : (
+        <span className="mb-0.5 inline-flex shrink-0 items-center justify-center text-amber-700/80">
+          <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+      )}
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+        <FittedCardLabel
+          text={text}
+          lang={lang}
+          baseFontPx={baseFontPx + 1}
+          minFontPx={minFontPx}
+          maxHeightPx={noteMaxHeightPx}
+          maxLines={3}
+          className={labelClass}
+        />
+      </div>
+    </div>
+  );
 }
 
 function SquareSymbolCard({
@@ -169,8 +252,65 @@ export function DisplayViewRenderer({
     [effectiveNow, intlLocale]
   );
 
-  const symLabel = (symRef: ProjectedSymbol) =>
-    resolveLocalizedSymbolLabel(symRef.symbol, displayLang, symRef.customLabel);
+  const symLabel = (symRef: ProjectedSymbol) => {
+    if (isProjectedNoteSymbol(symRef)) {
+      return symRef.noteText ?? '';
+    }
+    if (!symRef.symbol) {
+      return symRef.customLabel ?? '';
+    }
+    return resolveLocalizedSymbolLabel(symRef.symbol, displayLang, symRef.customLabel);
+  };
+
+  const renderProjectedSymbolTile = (
+    symRef: ProjectedSymbol,
+    key: string,
+    config: {
+      cardClass: string;
+      baseFontPx: number;
+      minFontPx?: number;
+      labelHeightPx: number;
+      borderClass?: string;
+      noteBorderClass?: string;
+      labelClass?: string;
+      imageFrameClass?: string;
+      topRow?: ReactNode;
+    }
+  ) => {
+    const label = symLabel(symRef);
+    if (isProjectedNoteSymbol(symRef)) {
+      return (
+        <DisplayNoteCard
+          key={key}
+          text={label}
+          lang={displayLang}
+          cardClass={config.cardClass}
+          baseFontPx={config.baseFontPx}
+          minFontPx={config.minFontPx}
+          labelHeightPx={config.labelHeightPx}
+          borderClass={config.noteBorderClass ?? config.borderClass}
+          labelClass={config.labelClass}
+          topRow={config.topRow}
+        />
+      );
+    }
+    return (
+      <SquareSymbolCard
+        key={key}
+        imageUrl={symRef.symbol?.imageUrl}
+        label={label}
+        lang={displayLang}
+        cardClass={config.cardClass}
+        baseFontPx={config.baseFontPx}
+        minFontPx={config.minFontPx}
+        labelHeightPx={config.labelHeightPx}
+        borderClass={config.borderClass}
+        labelClass={config.labelClass}
+        imageFrameClass={config.imageFrameClass}
+        topRow={config.topRow}
+      />
+    );
+  };
 
   const isFocusView =
     payload?.mode === 'structured' && payload.view.viewType === 'current_item_focus';
@@ -437,18 +577,16 @@ export function DisplayViewRenderer({
               isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
             }`}
           >
-            <SquareSymbolCard
-              imageUrl={primaryRef.symbol.imageUrl}
-              label={symLabel(primaryRef)}
-              lang={displayLang}
-              cardClass={altTileConfig.cardClass}
-              baseFontPx={altTileConfig.baseFontPx}
-              minFontPx={altTileConfig.minFontPx}
-              labelHeightPx={altTileConfig.labelHeightPx}
-              borderClass="border-slate-300 bg-white"
-              labelClass="font-black text-slate-900"
-              imageFrameClass={altTileConfig.imageFrameClass}
-            />
+            {renderProjectedSymbolTile(primaryRef, 'primary', {
+              cardClass: altTileConfig.cardClass,
+              baseFontPx: altTileConfig.baseFontPx,
+              minFontPx: altTileConfig.minFontPx,
+              labelHeightPx: altTileConfig.labelHeightPx,
+              borderClass: 'border-slate-300 bg-white',
+              noteBorderClass: 'border-amber-300 bg-amber-50/70',
+              labelClass: 'font-black text-slate-900',
+              imageFrameClass: altTileConfig.imageFrameClass,
+            })}
 
             <div
               title={dt('alternativeBadge')}
@@ -478,18 +616,16 @@ export function DisplayViewRenderer({
               />
             </div>
 
-            <SquareSymbolCard
-              imageUrl={altRef.symbol.imageUrl}
-              label={symLabel(altRef)}
-              lang={displayLang}
-              cardClass={altTileConfig.cardClass}
-              baseFontPx={altTileConfig.baseFontPx}
-              minFontPx={altTileConfig.minFontPx}
-              labelHeightPx={altTileConfig.labelHeightPx}
-              borderClass="border-amber-300 bg-amber-50"
-              labelClass="font-black text-amber-950"
-              imageFrameClass="rounded-lg bg-white/80"
-            />
+            {renderProjectedSymbolTile(altRef, 'alternative', {
+              cardClass: altTileConfig.cardClass,
+              baseFontPx: altTileConfig.baseFontPx,
+              minFontPx: altTileConfig.minFontPx,
+              labelHeightPx: altTileConfig.labelHeightPx,
+              borderClass: 'border-amber-300 bg-amber-50',
+              noteBorderClass: 'border-amber-300 bg-amber-50',
+              labelClass: 'font-black text-amber-950',
+              imageFrameClass: 'rounded-lg bg-white/80',
+            })}
           </div>
         ) : (
           card.symbols.length > 0 && (
@@ -498,21 +634,24 @@ export function DisplayViewRenderer({
                 isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
               }`}
             >
-              {card.symbols.map((symRef, idx) => (
-                <SquareSymbolCard
-                  key={`${symRef.symbol.id}-${idx}`}
-                  imageUrl={symRef.symbol.imageUrl}
-                  label={symLabel(symRef)}
-                  lang={displayLang}
-                  cardClass={singleTileConfig.cardClass}
-                  baseFontPx={singleTileConfig.baseFontPx}
-                  minFontPx={singleTileConfig.minFontPx}
-                  labelHeightPx={singleTileConfig.labelHeightPx}
-                  borderClass={isSpecial ? 'border-amber-400 bg-white' : 'border-slate-300 bg-white'}
-                  labelClass="font-black text-slate-900"
-                  imageFrameClass={singleTileConfig.imageFrameClass}
-                />
-              ))}
+              {card.symbols.map((symRef, idx) =>
+                renderProjectedSymbolTile(
+                  symRef,
+                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                  {
+                    cardClass: singleTileConfig.cardClass,
+                    baseFontPx: singleTileConfig.baseFontPx,
+                    minFontPx: singleTileConfig.minFontPx,
+                    labelHeightPx: singleTileConfig.labelHeightPx,
+                    borderClass: isSpecial
+                      ? 'border-amber-400 bg-white'
+                      : 'border-slate-300 bg-white',
+                    noteBorderClass: 'border-amber-300 bg-amber-50/70',
+                    labelClass: 'font-black text-slate-900',
+                    imageFrameClass: singleTileConfig.imageFrameClass,
+                  }
+                )
+              )}
             </div>
           )
         )}
@@ -556,19 +695,32 @@ export function DisplayViewRenderer({
                       key={appt.id}
                       className="flex max-w-full min-w-0 flex-col items-center gap-0.5"
                     >
-                      <SquareSymbolCard
-                        imageUrl={apptFirstSym?.symbol.imageUrl}
-                        imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
-                        label={apptLabel || undefined}
-                        lang={displayLang}
-                        cardClass={apptTileConfig.cardClass}
-                        baseFontPx={apptTileConfig.baseFontPx}
-                        minFontPx={apptTileConfig.minFontPx}
-                        labelHeightPx={apptTileConfig.labelHeightPx}
-                        borderClass="border-amber-400 bg-amber-50"
-                        labelClass="font-extrabold text-amber-950"
-                        imageFrameClass="rounded-lg bg-white/80"
-                      />
+                      {apptFirstSym && isProjectedNoteSymbol(apptFirstSym) ? (
+                        <DisplayNoteCard
+                          text={apptLabel || symLabel(apptFirstSym)}
+                          lang={displayLang}
+                          cardClass={apptTileConfig.cardClass}
+                          baseFontPx={apptTileConfig.baseFontPx}
+                          minFontPx={apptTileConfig.minFontPx}
+                          labelHeightPx={apptTileConfig.labelHeightPx}
+                          borderClass="border-amber-400 bg-amber-50"
+                          labelClass="font-extrabold text-amber-950"
+                        />
+                      ) : (
+                        <SquareSymbolCard
+                          imageUrl={apptFirstSym?.symbol?.imageUrl}
+                          imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
+                          label={apptLabel || undefined}
+                          lang={displayLang}
+                          cardClass={apptTileConfig.cardClass}
+                          baseFontPx={apptTileConfig.baseFontPx}
+                          minFontPx={apptTileConfig.minFontPx}
+                          labelHeightPx={apptTileConfig.labelHeightPx}
+                          borderClass="border-amber-400 bg-amber-50"
+                          labelClass="font-extrabold text-amber-950"
+                          imageFrameClass="rounded-lg bg-white/80"
+                        />
+                      )}
                       {appt.startTime && (
                         <span className="text-xs font-black text-amber-900 tabular-nums">
                           {appt.startTime}
@@ -705,40 +857,38 @@ export function DisplayViewRenderer({
                   : 'p-5 sm:p-6'
           }`}
         >
-          {anchorRef && (
-            <SquareSymbolCard
-              imageUrl={anchorRef.symbol.imageUrl}
-              label={symLabel(anchorRef)}
-              lang={displayLang}
-              cardClass={anchorTileConfig.cardClass}
-              baseFontPx={anchorTileConfig.baseFontPx}
-              minFontPx={anchorTileConfig.minFontPx}
-              labelHeightPx={anchorTileConfig.labelHeightPx}
-              borderClass="border-amber-400 bg-white"
-              labelClass="font-black text-slate-900"
-              imageFrameClass="rounded-xl bg-white"
-            />
-          )}
+          {anchorRef &&
+            renderProjectedSymbolTile(anchorRef, 'meal-anchor', {
+              cardClass: anchorTileConfig.cardClass,
+              baseFontPx: anchorTileConfig.baseFontPx,
+              minFontPx: anchorTileConfig.minFontPx,
+              labelHeightPx: anchorTileConfig.labelHeightPx,
+              borderClass: 'border-amber-400 bg-white',
+              noteBorderClass: 'border-amber-400 bg-amber-50/70',
+              labelClass: 'font-black text-slate-900',
+              imageFrameClass: 'rounded-xl bg-white',
+            })}
 
           {foodRefs.length > 0 && (
             <>
               <ArrowRight className="hidden h-8 w-8 shrink-0 text-amber-500 sm:block" />
               <div className="flex flex-wrap items-center gap-3">
-                {foodRefs.map((symRef, idx) => (
-                  <SquareSymbolCard
-                    key={`${symRef.symbol.id}-${idx}`}
-                    imageUrl={symRef.symbol.imageUrl}
-                    label={symLabel(symRef)}
-                    lang={displayLang}
-                    cardClass={foodTileConfig.cardClass}
-                    baseFontPx={foodTileConfig.baseFontPx}
-                    minFontPx={foodTileConfig.minFontPx}
-                    labelHeightPx={foodTileConfig.labelHeightPx}
-                    borderClass="border-slate-300 bg-white"
-                    labelClass="font-extrabold text-slate-900"
-                    imageFrameClass="rounded-xl bg-white"
-                  />
-                ))}
+                {foodRefs.map((symRef, idx) =>
+                  renderProjectedSymbolTile(
+                    symRef,
+                    `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                    {
+                      cardClass: foodTileConfig.cardClass,
+                      baseFontPx: foodTileConfig.baseFontPx,
+                      minFontPx: foodTileConfig.minFontPx,
+                      labelHeightPx: foodTileConfig.labelHeightPx,
+                      borderClass: 'border-slate-300 bg-white',
+                      noteBorderClass: 'border-amber-300 bg-white',
+                      labelClass: 'font-extrabold text-slate-900',
+                      imageFrameClass: 'rounded-xl bg-white',
+                    }
+                  )
+                )}
               </div>
             </>
           )}
@@ -782,25 +932,24 @@ export function DisplayViewRenderer({
                 compact ? 'p-3' : 'p-4'
               }`}
             >
-              {card.symbols.map((symRef, idx) => (
-                <SquareSymbolCard
-                  key={`${symRef.symbol.id}-${idx}`}
-                  imageUrl={symRef.symbol.imageUrl}
-                  label={symLabel(symRef)}
-                  lang={displayLang}
-                  cardClass={
-                    compact
+              {card.symbols.map((symRef, idx) =>
+                renderProjectedSymbolTile(
+                  symRef,
+                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                  {
+                    cardClass: compact
                       ? 'w-32 rounded-2xl p-2.5 gap-1'
-                      : 'w-44 rounded-2xl p-3 gap-1.5'
+                      : 'w-44 rounded-2xl p-3 gap-1.5',
+                    baseFontPx: compact ? 15 : 18,
+                    minFontPx: compact ? 10 : 11,
+                    labelHeightPx: compact ? 30 : 36,
+                    borderClass: 'border-slate-300 bg-white',
+                    noteBorderClass: 'border-amber-300 bg-amber-50/70',
+                    labelClass: 'font-black text-slate-900',
+                    imageFrameClass: 'rounded-xl bg-white',
                   }
-                  baseFontPx={compact ? 15 : 18}
-                  minFontPx={compact ? 10 : 11}
-                  labelHeightPx={compact ? 30 : 36}
-                  borderClass="border-slate-300 bg-white"
-                  labelClass="font-black text-slate-900"
-                  imageFrameClass="rounded-xl bg-white"
-                />
-              ))}
+                )
+              )}
 
               {card.label && (
                 <div
@@ -1094,7 +1243,7 @@ export function DisplayViewRenderer({
                         key={appt.id}
                         className="flex items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-1.5"
                       >
-                        {firstSym && (
+                        {firstSym?.symbol && (
                           <img
                             src={firstSym.symbol.imageUrl}
                             alt={symLabel(firstSym)}
@@ -1315,7 +1464,7 @@ export function DisplayViewRenderer({
                           key={appt.id}
                           className="flex items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-1.5"
                         >
-                          {firstSym && (
+                          {firstSym?.symbol && (
                             <img
                               src={firstSym.symbol.imageUrl}
                               alt={symLabel(firstSym)}
@@ -1441,37 +1590,51 @@ export function DisplayViewRenderer({
                     const cardLabel =
                       firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
 
+                    const topRowNode = isDuty ? (
+                      <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-black text-white uppercase">
+                        <Award className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{dt('yourDutyBadge')}</span>
+                      </span>
+                    ) : (
+                      <span className="mx-auto max-w-full truncate text-[11px] font-black tracking-wide text-slate-500 uppercase">
+                        {slot.title}
+                      </span>
+                    );
+
                     return (
                       <div key={slot.id} className="flex flex-col items-center gap-1.5">
-                        <SquareSymbolCard
-                          imageUrl={symRef?.symbol.imageUrl}
-                          imageAlt={symRef ? symLabel(symRef) : slot.title}
-                          label={cardLabel}
-                          lang={displayLang}
-                          cardClass="w-40 rounded-3xl p-3 gap-1.5"
-                          baseFontPx={15}
-                          minFontPx={10}
-                          labelHeightPx={30}
-                          borderClass={
-                            isDuty
-                              ? 'border-teal-400 bg-teal-50/80'
-                              : 'border-slate-300 bg-white'
-                          }
-                          labelClass="font-extrabold text-slate-900"
-                          imageFrameClass="rounded-xl bg-white p-1"
-                          topRow={
-                            isDuty ? (
-                              <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-black text-white uppercase">
-                                <Award className="h-3 w-3 shrink-0" />
-                                <span className="truncate">{dt('yourDutyBadge')}</span>
-                              </span>
-                            ) : (
-                              <span className="mx-auto max-w-full truncate text-[11px] font-black tracking-wide text-slate-500 uppercase">
-                                {slot.title}
-                              </span>
-                            )
-                          }
-                        />
+                        {symRef && isProjectedNoteSymbol(symRef) ? (
+                          <DisplayNoteCard
+                            text={cardLabel}
+                            lang={displayLang}
+                            cardClass="w-40 rounded-3xl p-3 gap-1.5"
+                            baseFontPx={15}
+                            minFontPx={10}
+                            labelHeightPx={30}
+                            borderClass="border-amber-300 bg-amber-50/70"
+                            labelClass="font-extrabold text-slate-900"
+                            topRow={topRowNode}
+                          />
+                        ) : (
+                          <SquareSymbolCard
+                            imageUrl={symRef?.symbol?.imageUrl}
+                            imageAlt={symRef ? symLabel(symRef) : slot.title}
+                            label={cardLabel}
+                            lang={displayLang}
+                            cardClass="w-40 rounded-3xl p-3 gap-1.5"
+                            baseFontPx={15}
+                            minFontPx={10}
+                            labelHeightPx={30}
+                            borderClass={
+                              isDuty
+                                ? 'border-teal-400 bg-teal-50/80'
+                                : 'border-slate-300 bg-white'
+                            }
+                            labelClass="font-extrabold text-slate-900"
+                            imageFrameClass="rounded-xl bg-white p-1"
+                            topRow={topRowNode}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -1529,7 +1692,12 @@ export function DisplayViewRenderer({
                     : 'upcoming';
 
                   if (timeState === 'past') {
-                    const previewSym = cards[0]?.symbols[0]?.symbol ?? null;
+                    const previewRef = cards[0]?.symbols[0] ?? null;
+                    const previewSym = previewRef?.symbol ?? null;
+                    const previewNote =
+                      previewRef && isProjectedNoteSymbol(previewRef)
+                        ? previewRef.noteText ?? null
+                        : null;
                     return (
                       <section
                         key={slot.id}
@@ -1547,13 +1715,17 @@ export function DisplayViewRenderer({
                             {slot.title}
                           </h2>
                         </div>
-                        {previewSym && !isFreeTime && (
+                        {previewSym && !isFreeTime ? (
                           <img
                             src={previewSym.imageUrl}
                             alt={resolveLocalizedSymbolLabel(previewSym, displayLang)}
                             className="aspect-square h-10 w-10 shrink-0 rounded-lg object-contain"
                           />
-                        )}
+                        ) : previewNote && !isFreeTime ? (
+                          <span className="max-w-[180px] shrink-0 truncate rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-800">
+                            {previewNote}
+                          </span>
+                        ) : null}
                       </section>
                     );
                   }
@@ -1601,19 +1773,32 @@ export function DisplayViewRenderer({
                                   key={appt.id}
                                   className="flex flex-col items-center gap-1.5"
                                 >
-                                  <SquareSymbolCard
-                                    imageUrl={firstSym?.symbol.imageUrl}
-                                    imageAlt={firstSym ? symLabel(firstSym) : apptTitle}
-                                    label={apptTitle || undefined}
-                                    lang={displayLang}
-                                    cardClass="w-32 rounded-2xl p-2 gap-1"
-                                    baseFontPx={14}
-                                    minFontPx={9.5}
-                                    labelHeightPx={28}
-                                    borderClass="border-amber-400 bg-white"
-                                    labelClass="font-extrabold text-slate-900"
-                                    imageFrameClass="rounded-lg bg-white"
-                                  />
+                                  {firstSym && isProjectedNoteSymbol(firstSym) ? (
+                                    <DisplayNoteCard
+                                      text={apptTitle || symLabel(firstSym)}
+                                      lang={displayLang}
+                                      cardClass="w-32 rounded-2xl p-2 gap-1"
+                                      baseFontPx={14}
+                                      minFontPx={9.5}
+                                      labelHeightPx={28}
+                                      borderClass="border-amber-400 bg-white"
+                                      labelClass="font-extrabold text-slate-900"
+                                    />
+                                  ) : (
+                                    <SquareSymbolCard
+                                      imageUrl={firstSym?.symbol?.imageUrl}
+                                      imageAlt={firstSym ? symLabel(firstSym) : apptTitle}
+                                      label={apptTitle || undefined}
+                                      lang={displayLang}
+                                      cardClass="w-32 rounded-2xl p-2 gap-1"
+                                      baseFontPx={14}
+                                      minFontPx={9.5}
+                                      labelHeightPx={28}
+                                      borderClass="border-amber-400 bg-white"
+                                      labelClass="font-extrabold text-slate-900"
+                                      imageFrameClass="rounded-lg bg-white"
+                                    />
+                                  )}
                                   <div className="flex flex-wrap items-center justify-center gap-1">
                                     {appt.startTime && (
                                       <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-black text-white tabular-nums">

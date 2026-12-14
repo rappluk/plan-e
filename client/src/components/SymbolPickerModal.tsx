@@ -13,7 +13,18 @@ import {
   type SymbolLibrary,
   type SymbolUsageStat,
 } from '@plan-e/shared';
-import { Check, ImagePlus, LayoutGrid, Search, SlidersHorizontal, Star, Upload, X } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  ImagePlus,
+  LayoutGrid,
+  Search,
+  SlidersHorizontal,
+  Star,
+  StickyNote,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   memo,
   useCallback,
@@ -26,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { createCustomSymbol, recordSymbolUsage } from '../lib/api';
 import { AlwaysVisibleScrollArea } from './AlwaysVisibleScrollArea';
 import { FittedCardLabel } from './FittedCardLabel';
+import { NoteCardModal } from './NoteCardModal';
 
 export interface SymbolPickerModalProps {
   symbols: SymbolItem[];
@@ -41,6 +53,7 @@ export interface SymbolPickerModalProps {
   onSymbolCreated?: (symbol: SymbolItem) => void;
   onUsageRecorded?: (nextStats: SymbolUsageStat[]) => void;
   onSelect: (symbol: SymbolItem) => void;
+  onSelectNote?: (noteText: string) => void;
   onClose: () => void;
 }
 
@@ -163,6 +176,7 @@ export function SymbolPickerModal({
   onSymbolCreated,
   onUsageRecorded,
   onSelect,
+  onSelectNote,
   onClose,
 }: SymbolPickerModalProps) {
   const { t, i18n } = useTranslation();
@@ -197,6 +211,10 @@ export function SymbolPickerModal({
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Ad-hoc text-only note modal state
+  const [showNoteModal, setShowNoteModal] = useState(false);
+  const [noteInitialText, setNoteInitialText] = useState('');
 
   const mountedRef = useRef(true);
   const settingsContainerRef = useRef<HTMLDivElement>(null);
@@ -252,13 +270,15 @@ export function SymbolPickerModal({
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [showSettings]);
 
-  // Staged Escape handling: upload sheet -> settings popover -> clear search -> close modal
+  // Staged Escape handling: note modal -> upload sheet -> settings popover -> clear search -> close modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      if (showUpload) {
+      if (showNoteModal) {
+        setShowNoteModal(false);
+      } else if (showUpload) {
         setShowUpload(false);
       } else if (showSettings) {
         setShowSettings(false);
@@ -270,7 +290,7 @@ export function SymbolPickerModal({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [showUpload, showSettings, query, onClose]);
+  }, [showNoteModal, showUpload, showSettings, query, onClose]);
 
   const categorySuggestions = useMemo(() => {
     const existing = categoryList.map((entry) => entry.category);
@@ -376,6 +396,11 @@ export function SymbolPickerModal({
     setUploadLabel((prefillQuery ?? query).trim());
     setUploadError(null);
     setShowUpload(true);
+  };
+
+  const openNoteModal = (prefillText = '') => {
+    setNoteInitialText(prefillText);
+    setShowNoteModal(true);
   };
 
   const handleChoose = (sym: SymbolItem) => {
@@ -652,48 +677,82 @@ export function SymbolPickerModal({
           >
             <main>
             {isSearching ? (
-              searchResults.length === 0 ? (
-                <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-4 px-4 text-center">
-                  <p className="text-base font-bold text-slate-600">
-                    {t('symbolPicker.noResults')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => openUploadSheet(query.trim())}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-indigo-700"
-                  >
-                    <ImagePlus className="h-4 w-4" />
-                    <span>
-                      {t('symbolPicker.uploadForQueryBtn', { query: query.trim() })}
-                    </span>
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-black text-slate-800">
-                      {t('symbolPicker.searchResultsTitle', { count: searchResults.length })}
-                    </h2>
+              <div className="space-y-4">
+                {searchResults.length === 0 ? (
+                  <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 px-4 pt-6 text-center">
+                    <p className="text-base font-bold text-slate-600">
+                      {t('symbolPicker.noResults')}
+                    </p>
                   </div>
-                  <div className={gridClass}>
-                    {searchResults.map((sym) => renderTile(sym))}
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-black text-slate-800">
+                        {t('symbolPicker.searchResultsTitle', { count: searchResults.length })}
+                      </h2>
+                    </div>
+                    <div className={gridClass}>
+                      {searchResults.map((sym) => renderTile(sym))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Search Footer Prompt: Always shown at bottom of search results (0 or >0) */}
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 sm:p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs font-bold text-slate-600 sm:text-sm">
+                      {t('symbolPicker.searchFooterPrompt')}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openUploadSheet(query.trim())}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100 focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none"
+                      >
+                        <ImagePlus className="h-4 w-4 shrink-0" />
+                        <span>{t('symbolPicker.searchFooterAddSymbol')}</span>
+                      </button>
+
+                      {onSelectNote && (
+                        <button
+                          type="button"
+                          onClick={() => openNoteModal(query.trim())}
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-extrabold text-amber-950 transition hover:bg-amber-100 focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none"
+                        >
+                          <StickyNote className="h-4 w-4 shrink-0 text-amber-700" />
+                          <span>{t('symbolPicker.searchFooterAddNote')}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              )
+              </div>
             ) : activeCategory === FREQUENT_KEY ? (
               symbols.length === 0 ? (
                 <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-4 px-4 text-center">
                   <p className="text-base font-bold text-slate-600">
                     {t('symbolPicker.noResults')}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => openUploadSheet()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-indigo-700"
-                  >
-                    <ImagePlus className="h-4 w-4" />
-                    <span>{t('symbolPicker.uploadOwnBtn')}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => openUploadSheet()}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-indigo-700"
+                    >
+                      <ImagePlus className="h-4 w-4" />
+                      <span>{t('symbolPicker.uploadOwnBtn')}</span>
+                    </button>
+                    {onSelectNote && (
+                      <button
+                        type="button"
+                        onClick={() => openNoteModal('')}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border-2 border-amber-300 bg-amber-50 px-5 py-2.5 text-sm font-extrabold text-amber-950 shadow-xs transition hover:bg-amber-100"
+                      >
+                        <StickyNote className="h-4 w-4 text-amber-700" />
+                        <span>{t('symbolPicker.addNoteBtn')}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -710,12 +769,25 @@ export function SymbolPickerModal({
                     </section>
                   )}
 
+                  {onSelectNote && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => openNoteModal('')}
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/70 px-4 py-2.5 text-sm font-extrabold text-amber-950 transition hover:border-amber-400 hover:bg-amber-100/80 focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none active:scale-[0.99]"
+                      >
+                        <StickyNote className="h-4 w-4 shrink-0 text-amber-700" />
+                        <span>{t('symbolPicker.addNoteBtn')}</span>
+                      </button>
+                    </div>
+                  )}
+
                   {frequentCategorySections.length > 0 && (
                     <section className="space-y-2">
                       <h2 className="text-xs font-black tracking-wide text-slate-700 uppercase">
                         {t('symbolPicker.frequentCategoriesSectionTitle')}
                       </h2>
-                      <div className={gridClass}>
+                      <div className="flex flex-col gap-2">
                         {frequentCategorySections.map((section) => {
                           const appearance = resolveCategoryAppearance(
                             section.category,
@@ -723,56 +795,54 @@ export function SymbolPickerModal({
                             section.symbols
                           );
                           const catLabel = getCategoryLabel(section.category);
-                          const isCompact = columnsPerRow >= 7;
                           return (
                             <button
                               key={section.category}
                               type="button"
                               onClick={() => handleSelectRailItem(section.category)}
-                              className={`group relative flex aspect-square w-full flex-col items-center justify-between gap-0.5 rounded-xl border-2 ${
-                                isCompact ? 'p-1' : 'p-1.5'
-                              } text-center shadow-xs transition select-none [-webkit-user-select:none] hover:brightness-95 hover:shadow-md focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none active:scale-[0.97]`}
+                              className="group flex min-h-[58px] w-full items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left shadow-xs transition select-none [-webkit-user-select:none] hover:brightness-95 hover:shadow-md focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none active:scale-[0.99]"
                               style={{
                                 backgroundColor: appearance.theme.zoneBg,
                                 borderColor: appearance.theme.pillBorder,
                                 color: appearance.theme.pillText,
                               }}
                             >
-                              <span
-                                className="absolute top-1 right-1 z-10 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-black tabular-nums"
-                                style={{
-                                  backgroundColor: appearance.theme.pillBg,
-                                  color: appearance.theme.pillText,
-                                }}
-                              >
-                                {section.totalCount}
-                              </span>
-
-                              <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-                                {appearance.imageUrl ? (
-                                  <img
-                                    src={appearance.imageUrl}
-                                    alt=""
-                                    draggable={false}
-                                    className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
-                                  />
-                                ) : (
-                                  <LayoutGrid className="h-1/2 w-1/2 opacity-60" />
-                                )}
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <span
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: appearance.theme.pillBorder }}
+                                  aria-hidden="true"
+                                />
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/85 p-1 shadow-2xs">
+                                  {appearance.imageUrl ? (
+                                    <img
+                                      src={appearance.imageUrl}
+                                      alt=""
+                                      draggable={false}
+                                      className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
+                                    />
+                                  ) : (
+                                    <LayoutGrid className="h-5 w-5 opacity-60" />
+                                  )}
+                                </div>
+                                <span className="truncate text-sm font-black sm:text-base">
+                                  {catLabel}
+                                </span>
                               </div>
 
-                              <div
-                                className={`flex w-full shrink-0 items-center justify-center ${
-                                  isCompact ? 'h-6' : 'h-7'
-                                }`}
-                              >
-                                <FittedCardLabel
-                                  text={catLabel}
-                                  lang={i18n.language}
-                                  baseFontPx={isCompact ? 11 : 12}
-                                  minFontPx={isCompact ? 9 : 9.5}
-                                  maxHeightPx={isCompact ? 24 : 28}
-                                  className="w-full text-center font-black"
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className="rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums"
+                                  style={{
+                                    backgroundColor: appearance.theme.pillBg,
+                                    color: appearance.theme.pillText,
+                                  }}
+                                >
+                                  {section.totalCount}
+                                </span>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5"
+                                  aria-hidden="true"
                                 />
                               </div>
                             </button>
@@ -1068,6 +1138,16 @@ export function SymbolPickerModal({
             </form>
           </div>
         )}
+        <NoteCardModal
+          open={showNoteModal}
+          mode="create"
+          initialText={noteInitialText}
+          onConfirm={(text) => {
+            setShowNoteModal(false);
+            onSelectNote?.(text);
+          }}
+          onClose={() => setShowNoteModal(false)}
+        />
       </div>
     </div>
   );

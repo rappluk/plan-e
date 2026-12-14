@@ -11,6 +11,8 @@ export interface FittedCardLabelProps {
   maxHeightPx: number;
   /** Unitless line-height ratio (default 1.15) */
   lineHeight?: number;
+  /** Maximum number of visible lines (default 2) */
+  maxLines?: number;
   className?: string;
 }
 
@@ -63,6 +65,7 @@ export const FittedCardLabel = memo(function FittedCardLabel({
   minFontPx = 9,
   maxHeightPx,
   lineHeight = 1.15,
+  maxLines = 2,
   className = '',
 }: FittedCardLabelProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -84,7 +87,7 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       if (!forceRefit && roundedWidth === lastWidthRef.current) return;
       lastWidthRef.current = roundedWidth;
 
-      const cacheKey = `${text}|${lang}|${baseFontPx}|${minFontPx}|${maxHeightPx}|${lineHeight}|${roundedWidth}`;
+      const cacheKey = `${text}|${lang}|${baseFontPx}|${minFontPx}|${maxHeightPx}|${lineHeight}|${maxLines}|${roundedWidth}`;
       const cachedPx = FIT_CACHE.get(cacheKey);
       if (cachedPx !== undefined) {
         el.style.fontSize = `${cachedPx}px`;
@@ -119,7 +122,7 @@ export const FittedCardLabel = memo(function FittedCardLabel({
           const mid = Math.floor((low + high) / 2);
           const fs = mid / 2;
           el.style.fontSize = `${fs}px`;
-          const maxAllowedHeight = Math.min(maxHeightPx + 1, fs * lineHeight * 2.25);
+          const maxAllowedHeight = Math.min(maxHeightPx + 1, fs * lineHeight * (maxLines + 0.25));
           if (
             el.scrollHeight <= maxAllowedHeight &&
             el.scrollWidth <= roundedWidth + 1
@@ -137,7 +140,11 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       setFitCache(cacheKey, chosenPx);
       el.style.fontSize = `${chosenPx}px`;
       el.style.display = '';
-      el.style.removeProperty('-webkit-line-clamp');
+      if (maxLines === 2) {
+        el.style.removeProperty('-webkit-line-clamp');
+      } else {
+        el.style.setProperty('-webkit-line-clamp', String(maxLines));
+      }
       el.style.overflow = '';
     };
 
@@ -158,7 +165,7 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       ro.disconnect();
       unsubscribeFonts();
     };
-  }, [text, lang, baseFontPx, minFontPx, maxHeightPx, lineHeight]);
+  }, [text, lang, baseFontPx, minFontPx, maxHeightPx, lineHeight, maxLines]);
 
   return (
     <div
@@ -170,8 +177,20 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       <span
         ref={textRef}
         lang={lang}
-        className={`card-label-hyphen line-clamp-2 w-full min-w-0 text-center ${className}`}
-        style={{ fontSize: `${baseFontPx}px`, lineHeight }}
+        className={`card-label-hyphen w-full min-w-0 text-center ${
+          maxLines === 2 ? 'line-clamp-2' : 'overflow-hidden'
+        } ${className}`}
+        style={{
+          fontSize: `${baseFontPx}px`,
+          lineHeight,
+          ...(maxLines !== 2
+            ? {
+                display: '-webkit-box',
+                WebkitBoxOrient: 'vertical',
+                WebkitLineClamp: maxLines,
+              }
+            : {}),
+        }}
       >
         {text}
       </span>
