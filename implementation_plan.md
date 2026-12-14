@@ -115,7 +115,7 @@ flowchart LR
     P36 --> P37["Phase 3.7<br/>Installable Web App (PWA) &<br/>Always-On Kiosk Mode"]
     P37 --> P4["Phase 4 / v2<br/>Portable Tagesablauf Builder,<br/>Focus Views, Per-Display<br/>Language & Routing"]
     P4 --> P45["Phase 4.5<br/>Split-Pane Symbol Picker,<br/>137-Card Library & Slot-Weighted Ranking"]
-    P45 --> P5["Phase 5<br/>Per-Display 1920x1080<br/>2D Override Stage"]
+    P45 --> P5["Phase 5<br/>Per-Display Dynamic<br/>2D Override Stage"]
     P5 --> P6["Phase 6<br/>Accessibility Polish, Offline AI<br/>Symbol Search, E2E & Seed CLI"]
 ```
 
@@ -136,5 +136,5 @@ Detailed per-phase implementation scopes and specifications live in [`docs/phase
 | **Phase 3.7** | Installable Web App (PWA) & Always-On Kiosk Mode | Completed | Air-gapped app icons & Service Worker, per-display dynamic manifests (`/api/displays/:displayId/manifest.webmanifest`), `useDisplayKiosk` Wake Lock + gesture fullscreen, safe-area insets & zoom locking, `AppInstallGuideModal` | [phase-3.7.md](docs/phases/phase-3.7.md) |
 | **Phase 4** | Portable Tagesablauf v2 Builder, Focus Detail Views, Per-Display Language & Model A Routing | Completed | File-backed `plan-e-template-v2` JSON templates (`data/templates/<slug>.json`), `TemplateFileStore` (`fs.watch` live rollout, import/export & conflict resolution), 15-min drag-and-resize timeline, `current_item_focus` & `custom_sections`, 7-language displays, Model A routing, `AutoFitContainer`, `DisplayPreviewModal` | [phase-4.md](docs/phases/phase-4.md) |
 | **Phase 4.5** | Split-Pane Symbol Picker, 137-Card Library & Template→Slot Usage Ranking | Completed | Split-pane tablet-first `SymbolPickerModal` (`⭐ Häufig hier`, category rail, subcategory filter chips, global search, floating upload), 137 built-in TEACCH SVG pictograms across 10 categories, `categoryMeta` colors/images, `template → slot` weighted usage history & seed | [phase-4.5.md](docs/phases/phase-4.5.md) |
-| **Phase 5** | Per-Display 2D Override Mode (`1920×1080` Virtual Stage) | Planned | Deterministic `DisplayRenderPayload` → `OverrideCanvasItem[]` materialization (`1920×1080`), freeform 2D editor (`OverrideEditorPage`), `409 OVERRIDES_EXIST` re-plan guard | [phase-5.md](docs/phases/phase-5.md) |
+| **Phase 5** | Per-Display 2D Override Mode (Dynamic-Resolution Stage) | Planned (Spec Finalized) | Dynamic per-display viewport tracking (`lastKnownWidth`/`Height`), fixed live TEACCH header, full-view materialization, explicit-publish 2D editor (`OverrideEditorPage`), Wizard Review / Displays / Dashboard entry points, DSGVO re-resolution, `409 OVERRIDES_EXIST` guard | [phase-5.md](docs/phases/phase-5.md) |
 | **Phase 6** | TEACCH Accessibility, Intelligent AI Symbol Search, E2E Suite & Seed CLI | Planned | Offline fuzzy + AI semantic symbol search (`intelligentSymbolSearch`), dormant Web Speech API TTS hook, interactive square face cropper (`512×512`), `seedDemo` CLI, full air-gapped build verification | [phase-6.md](docs/phases/phase-6.md) |
