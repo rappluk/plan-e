@@ -852,8 +852,8 @@ export function DisplayViewRenderer({
       return (
         <AdaptiveGroupCollection
           fillHeight={fillHeight}
-          gapX={24}
-          gapY={24}
+          gapX={112}
+          gapY={84}
           minScale={0.2}
           maxScale={options.focusLayout ? 1.35 : fillHeight ? 1.25 : 0.9}
           comfortScale={0.65}

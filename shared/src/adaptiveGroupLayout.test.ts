@@ -215,6 +215,41 @@ describe('computeAdaptiveGroupLayout', () => {
     expect(res.scale).toBeGreaterThan(0.75);
     expect(res.scaledWidth).toBeLessThanOrEqual(1200);
   });
+
+  it('uses ~1-picture-width default inter-group spacing while scaling 3 groups cleanly and wrapping 6 groups', () => {
+    const threeGroups: GroupCardMetrics[] = [
+      { width: 488, height: 512 },
+      { width: 642, height: 512 },
+      { width: 642, height: 512 },
+    ];
+    const singleRow = computeAdaptiveGroupLayout({
+      items: threeGroups,
+      containerWidth: 1480,
+      containerHeight: 583,
+    });
+    expect(singleRow.rows).toEqual([[0, 1, 2]]);
+    // 488 + 112 + 642 + 112 + 642 = 1996 -> scale ≈ 0.74
+    expect(singleRow.scale).toBeGreaterThan(0.73);
+    expect(singleRow.scale).toBeLessThanOrEqual(0.75);
+    expect(singleRow.scaledWidth).toBeLessThanOrEqual(1480);
+
+    const sixGroups: GroupCardMetrics[] = Array.from({ length: 6 }, () => ({
+      width: 488,
+      height: 512,
+    }));
+    const wrapped = computeAdaptiveGroupLayout({
+      items: sixGroups,
+      containerWidth: 1480,
+      containerHeight: 583,
+    });
+    expect(wrapped.rows).toEqual([
+      [0, 1, 2],
+      [3, 4, 5],
+    ]);
+    expect(wrapped.scale).toBeGreaterThan(0.51);
+    expect(wrapped.scaledWidth).toBeLessThanOrEqual(1480);
+    expect(wrapped.scaledHeight).toBeLessThanOrEqual(583);
+  });
 });
 
 describe('computeBalancedPeoplePerRow', () => {

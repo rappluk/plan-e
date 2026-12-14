@@ -66,8 +66,8 @@ function rowsEqual(a: number[][], b: number[][]): boolean {
 export function AdaptiveGroupCollection({
   items,
   fillHeight = true,
-  gapX = 24,
-  gapY = 24,
+  gapX = 112,
+  gapY = 84,
   minScale = 0.2,
   maxScale = 1.25,
   comfortScale = 0.65,
