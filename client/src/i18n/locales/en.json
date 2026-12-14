@@ -252,6 +252,10 @@
       "full": "Full Day"
     },
     "sectionsLabel": "Included Sections",
+    "showCardLabelsLabel": "Show card text labels",
+    "showCardLabelsOnHint": "Text under symbols and names on person cards visible",
+    "showCardLabelsOffHint": "Images and portraits only (without text labels)",
+    "cardLabelsHiddenBadge": "No card text",
     "templateOverrideToggle": "Per-template special view (optional)",
     "templateOverrideDefault": "Display's default view",
     "savingAssignment": "Saving...",
@@ -428,6 +432,7 @@
       "none": "Neutral (No color)"
     },
     "viewShowNowLabel": "Highlight current time (“NOW”)",
+    "viewShowCardLabelsLabel": "Show text labels on cards",
     "viewSectionsLabel": "Included Sections",
     "viewFocusSlotLabel": "Pinned Focus Item",
     "viewFocusAuto": "Automatic (Current / Up Next)",

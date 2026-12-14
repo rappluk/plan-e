@@ -38,6 +38,7 @@ import {
   UpdateDutyInputSchema,
   UpdateSymbolInputSchema,
   UpdateTemplateInputSchema,
+  getDefaultViewConfig,
   isNoteSymbolRef,
   isProjectedNoteSymbol,
   type SymbolItem,
@@ -2275,5 +2276,29 @@ describe('Phase 4.5 Symbol subcategories, usage history, picker categories & pas
     expect(customA1.key).toBe('custom_animals');
     expect(customA1.zoneBg).toMatch(hexRegex);
     expect(customA1.pillText).toMatch(hexRegex);
+  });
+
+  it('defaults showCardLabels to true in TemplateViewConfig and supports toggling it off', () => {
+    const defaulted = TemplateViewConfigSchema.parse({});
+    expect(defaulted.showCardLabels).toBe(true);
+
+    const hidden = TemplateViewConfigSchema.parse({ showCardLabels: false });
+    expect(hidden.showCardLabels).toBe(false);
+
+    for (const vt of [
+      'group_overview',
+      'single_client',
+      'current_item_focus',
+      'custom_sections',
+    ] as const) {
+      expect(getDefaultViewConfig(vt).showCardLabels).toBe(true);
+    }
+
+    expect(
+      TEMPLATE_V2_JSON_SCHEMA.definitions.TemplateViewConfig.properties.showCardLabels
+    ).toMatchObject({
+      type: 'boolean',
+      default: true,
+    });
   });
 });

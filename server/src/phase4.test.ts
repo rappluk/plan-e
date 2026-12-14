@@ -498,4 +498,109 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     ).template;
     expect(updatedTpl.slots[0].wizardHint).toBeNull();
   });
+
+  it('persists and projects display showCardLabels toggle on create, update, render, and preview', async () => {
+    const { app } = await createTestApp();
+
+    // Create a display with showCardLabels disabled
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/displays',
+      payload: {
+        name: 'Bild-Only-Tablet',
+        viewType: 'group_overview',
+        language: 'de',
+        viewConfig: {
+          showCardLabels: false,
+        },
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const created = createRes.json() as Display;
+    expect(created.viewConfig.showCardLabels).toBe(false);
+
+    // Seed a published plan and verify render payload carries showCardLabels: false
+    const staff = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/people',
+        payload: { name: 'Tanja', role: 'staff' },
+      })
+    ).json();
+
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-12-01',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [],
+        presentStaffIds: [staff.id],
+        slotEntries: {
+          'slot-forenoon': [
+            {
+              id: 'c-1',
+              symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+              staffIds: [staff.id],
+              clientIds: [],
+            },
+          ],
+        },
+      },
+    });
+
+    const renderHidden = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${created.id}/render?date=2026-12-01`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+    expect(renderHidden.mode).toBe('structured');
+    expect(renderHidden.view.config.showCardLabels).toBe(false);
+
+    // Toggle showCardLabels back on via PUT /api/displays/:id
+    const updateOnRes = await app.inject({
+      method: 'PUT',
+      url: `/api/displays/${created.id}`,
+      payload: { viewConfig: { showCardLabels: true } },
+    });
+    expect(updateOnRes.statusCode).toBe(200);
+    expect((updateOnRes.json() as Display).viewConfig.showCardLabels).toBe(true);
+
+    const renderVisible = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${created.id}/render?date=2026-12-01`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+    expect(renderVisible.view.config.showCardLabels).toBe(true);
+
+    // Toggle off on seeded default display and verify preview reflects showCardLabels: false
+    const toggleOffDefault = await app.inject({
+      method: 'PUT',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}`,
+      payload: { viewConfig: { showCardLabels: false } },
+    });
+    expect(toggleOffDefault.statusCode).toBe(200);
+    expect((toggleOffDefault.json() as Display).viewConfig.showCardLabels).toBe(false);
+
+    const previewRes = await app.inject({
+      method: 'POST',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/preview`,
+      payload: {
+        date: '2026-12-02',
+        plan: {
+          templateId: DEFAULT_TEMPLATE_ID,
+          presentClientIds: [],
+          presentStaffIds: [staff.id],
+          slotEntries: {},
+        },
+      },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    const previewPayload = previewRes.json() as Extract<
+      DisplayRenderPayload,
+      { mode: 'structured' }
+    >;
+    expect(previewPayload.view.config.showCardLabels).toBe(false);
+  });
 });

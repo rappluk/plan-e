@@ -213,6 +213,12 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
           type: 'boolean',
           default: true,
         },
+        showCardLabels: {
+          type: 'boolean',
+          default: true,
+          description:
+            'When false, hides text labels on symbol and person cards on read-only displays so images and portraits fill the cards.',
+        },
         colorMode: {
           type: 'string',
           enum: ['weekday', 'client', 'none'],

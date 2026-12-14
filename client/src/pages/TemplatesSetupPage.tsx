@@ -2828,6 +2828,11 @@ export function TemplatesSetupPage() {
                                   {focusSlot.title}
                                 </span>
                               )}
+                              {view.config.showCardLabels === false && (
+                                <span className="rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                  {t('displaysPage.cardLabelsHiddenBadge')}
+                                </span>
+                              )}
                               {customSlotCount > 0 && (
                                 <span className="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900">
                                   {t('templates.slotCount', { count: customSlotCount })}
@@ -3495,7 +3500,10 @@ export function TemplatesSetupPage() {
                       updateView(editingView.id, (prev) => ({
                         ...prev,
                         viewType: nextType,
-                        config: getDefaultViewConfig(nextType),
+                        config: {
+                          ...getDefaultViewConfig(nextType),
+                          showCardLabels: prev.config.showCardLabels,
+                        },
                       }));
                     }}
                     className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
@@ -3719,6 +3727,21 @@ export function TemplatesSetupPage() {
                     className="h-5 w-5 accent-violet-600"
                   />
                   <span>{t('templates.viewShowNowLabel')}</span>
+                </label>
+
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={editingView.config.showCardLabels ?? true}
+                    onChange={(e) =>
+                      updateView(editingView.id, (prev) => ({
+                        ...prev,
+                        config: { ...prev.config, showCardLabels: e.target.checked },
+                      }))
+                    }
+                    className="h-5 w-5 accent-violet-600"
+                  />
+                  <span>{t('templates.viewShowCardLabelsLabel')}</span>
                 </label>
 
                 <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">

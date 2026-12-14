@@ -252,6 +252,10 @@
       "full": "Ganzer Tag"
     },
     "sectionsLabel": "Angezeigte Bereiche",
+    "showCardLabelsLabel": "Kartenbeschriftungen anzeigen",
+    "showCardLabelsOnHint": "Text unter Symbolen und Namen auf Personenkarten sichtbar",
+    "showCardLabelsOffHint": "Nur Bilder und Porträts ohne Textbeschriftung",
+    "cardLabelsHiddenBadge": "Ohne Kartentext",
     "templateOverrideToggle": "Spezial-Ausnahme pro Tagesablauf (optional)",
     "templateOverrideDefault": "Standard-Ansicht dieses Displays",
     "savingAssignment": "Speichere...",
@@ -428,6 +432,7 @@
       "none": "Neutral (Ohne Farbe)"
     },
     "viewShowNowLabel": "Aktuellen Zeitpunkt („JETZT“) hervorheben",
+    "viewShowCardLabelsLabel": "Textbeschriftungen auf Karten anzeigen",
     "viewSectionsLabel": "Sichtbare Bereiche",
     "viewFocusSlotLabel": "Angepinnter Fokus-Punkt",
     "viewFocusAuto": "Automatisch (Aktuell / Als Nächstes)",

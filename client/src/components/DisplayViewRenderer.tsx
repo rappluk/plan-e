@@ -37,6 +37,7 @@ interface SquareSymbolCardProps {
   imageUrl?: string;
   imageAlt?: string;
   label?: string;
+  showLabel?: boolean;
   lang: string;
   cardClass: string;
   baseFontPx: number;
@@ -133,6 +134,7 @@ function SquareSymbolCard({
   imageUrl,
   imageAlt,
   label,
+  showLabel = true,
   lang,
   cardClass,
   baseFontPx,
@@ -143,9 +145,14 @@ function SquareSymbolCard({
   imageFrameClass = 'rounded-xl bg-white',
   topRow,
 }: SquareSymbolCardProps) {
+  const shouldShowLabel = Boolean(label) && (showLabel || !imageUrl);
+  const alignmentClass =
+    imageUrl && (shouldShowLabel || topRow) ? 'justify-between' : 'justify-center';
+
   return (
     <div
-      className={`flex aspect-square flex-col items-center justify-between overflow-hidden border-2 text-center shadow-xs ${cardClass} ${borderClass}`}
+      title={!shouldShowLabel ? (label ?? imageAlt ?? undefined) : undefined}
+      className={`flex aspect-square flex-col items-center ${alignmentClass} overflow-hidden border-2 text-center shadow-xs ${cardClass} ${borderClass}`}
     >
       {topRow && (
         <div className="flex w-full shrink-0 items-center justify-between gap-1">
@@ -166,7 +173,7 @@ function SquareSymbolCard({
           </div>
         </div>
       )}
-      {label && (
+      {shouldShowLabel && label && (
         <FittedCardLabel
           text={label}
           lang={lang}
@@ -229,6 +236,10 @@ export function DisplayViewRenderer({
   isPreview = false,
 }: DisplayViewRendererProps) {
   const displayLang = payload?.display.language ?? 'de';
+  const showCardLabels =
+    payload?.mode === 'structured'
+      ? (payload.view.config.showCardLabels ?? true)
+      : (payload?.display.viewConfig.showCardLabels ?? true);
   const dt = useMemo(() => createDisplayTranslator(displayLang), [displayLang]);
   const intlLocale = useMemo(() => resolveDisplayIntlLocale(displayLang), [displayLang]);
   const nowMins = effectiveNow.getHours() * 60 + effectiveNow.getMinutes();
@@ -301,6 +312,7 @@ export function DisplayViewRenderer({
         key={key}
         imageUrl={symRef.symbol?.imageUrl}
         label={label}
+        showLabel={showCardLabels}
         lang={displayLang}
         cardClass={config.cardClass}
         baseFontPx={config.baseFontPx}
@@ -603,7 +615,13 @@ export function DisplayViewRenderer({
             style={staffRowMaxWidth ? { maxWidth: `${staffRowMaxWidth}px` } : undefined}
           >
             {card.staff.map((s) => (
-              <PersonAvatar key={s.id} person={s} size={avatarSize} lang={displayLang} />
+              <PersonAvatar
+                key={s.id}
+                person={s}
+                size={avatarSize}
+                lang={displayLang}
+                showLabel={showCardLabels}
+              />
             ))}
           </div>
         )}
@@ -731,7 +749,7 @@ export function DisplayViewRenderer({
           )
         )}
 
-        {card.label && (
+        {card.label && (showCardLabels || card.symbols.length === 0) && (
           <div
             lang={displayLang}
             className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-extrabold text-slate-900 ${
@@ -771,7 +789,12 @@ export function DisplayViewRenderer({
                   adaptiveScale ? 'shrink-0' : 'max-w-full min-w-0 [&>*]:max-w-full'
                 }`}
               >
-                <PersonAvatar person={person} size={avatarSize} lang={displayLang} />
+                <PersonAvatar
+                  person={person}
+                  size={avatarSize}
+                  lang={displayLang}
+                  showLabel={showCardLabels}
+                />
                 {embeddedAppointments.map((appt) => {
                   const apptFirstSym = appt.symbols[0];
                   const apptLabel =
@@ -797,6 +820,7 @@ export function DisplayViewRenderer({
                           imageUrl={apptFirstSym?.symbol?.imageUrl}
                           imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
                           label={apptLabel || undefined}
+                          showLabel={showCardLabels}
                           lang={displayLang}
                           cardClass={apptTileConfig.cardClass}
                           baseFontPx={apptTileConfig.baseFontPx}
@@ -839,7 +863,7 @@ export function DisplayViewRenderer({
   ) => {
     if (options.tvLayout || options.focusLayout) {
       const fillHeight = Boolean(options.fillHeight);
-      const layoutKey = `${displayLang}:${fillHeight ? 'fill' : 'auto'}:${cardsToRender
+      const layoutKey = `${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${cardsToRender
         .map(
           (c) =>
             `${c.id}:${c.staff.length}:${c.clients.length}:${c.symbols.length}:${c.clients.reduce(
@@ -1064,7 +1088,7 @@ export function DisplayViewRenderer({
                 )
               )}
 
-              {card.label && (
+              {card.label && (showCardLabels || card.symbols.length === 0) && (
                 <div
                   lang={displayLang}
                   className="card-label-hyphen line-clamp-2 text-base font-extrabold text-slate-900"
@@ -1081,6 +1105,7 @@ export function DisplayViewRenderer({
                       person={person}
                       size={compact ? 'sm' : 'md'}
                       lang={displayLang}
+                      showLabel={showCardLabels}
                     />
                   ))}
                 </div>
@@ -1188,8 +1213,8 @@ export function DisplayViewRenderer({
     const slotCount = payload?.mode === 'structured' ? payload.slots.length : 0;
     const apptCount =
       payload?.mode === 'structured' ? payload.specialAppointments.length : 0;
-    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${nowMins}`;
-  }, [payload, fallbackDisplayId, displayLang, nowMins]);
+    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${showCardLabels ? '1' : '0'}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${nowMins}`;
+  }, [payload, fallbackDisplayId, displayLang, showCardLabels, nowMins]);
 
   return (
     <div
@@ -1217,6 +1242,7 @@ export function DisplayViewRenderer({
                   person={targetClientHeaderPerson}
                   size="md"
                   lang={displayLang}
+                  showLabel={showCardLabels}
                 />
               </div>
               <div className="min-w-0">
@@ -1740,6 +1766,7 @@ export function DisplayViewRenderer({
                             imageUrl={symRef?.symbol?.imageUrl}
                             imageAlt={symRef ? symLabel(symRef) : slot.title}
                             label={cardLabel}
+                            showLabel={showCardLabels}
                             lang={displayLang}
                             cardClass="w-40 rounded-3xl p-3 gap-1.5"
                             baseFontPx={15}
@@ -1909,6 +1936,7 @@ export function DisplayViewRenderer({
                                       imageUrl={firstSym?.symbol?.imageUrl}
                                       imageAlt={firstSym ? symLabel(firstSym) : apptTitle}
                                       label={apptTitle || undefined}
+                                      showLabel={showCardLabels}
                                       lang={displayLang}
                                       cardClass="w-32 rounded-2xl p-2 gap-1"
                                       baseFontPx={14}

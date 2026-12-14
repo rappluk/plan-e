@@ -11,6 +11,7 @@ export interface PersonAvatarProps {
   removeIcon?: 'x' | 'trash';
   frameTone?: 'default' | 'teal';
   lang?: string;
+  showLabel?: boolean;
 }
 
 export const PersonAvatar = memo(function PersonAvatar({
@@ -20,6 +21,7 @@ export const PersonAvatar = memo(function PersonAvatar({
   removeIcon = 'x',
   frameTone = 'default',
   lang,
+  showLabel = true,
 }: PersonAvatarProps) {
   const { t, i18n } = useTranslation();
   const resolvedLang = lang ?? i18n.language ?? 'de';
@@ -35,9 +37,12 @@ export const PersonAvatar = memo(function PersonAvatar({
   const sizeConfig = {
     sm: {
       card: 'h-22 w-22 rounded-xl pt-1 px-1',
+      cardNoLabel: 'h-22 w-22 rounded-xl p-1',
       circle: 'h-[66px] w-[66px]',
+      circleNoLabel: 'h-[74px] w-[74px]',
       portraitBorder: 'border-[3px]',
       initialsText: 'text-lg',
+      initialsTextNoLabel: 'text-xl',
       pillPosition: 'inset-x-0.5 bottom-0.5 px-1.5',
       baseFontPx: 11,
       minFontPx: 8,
@@ -47,9 +52,12 @@ export const PersonAvatar = memo(function PersonAvatar({
     },
     md: {
       card: 'h-28 w-28 rounded-2xl pt-1.5 px-1.5',
+      cardNoLabel: 'h-28 w-28 rounded-2xl p-1.5',
       circle: 'h-[84px] w-[84px]',
+      circleNoLabel: 'h-[94px] w-[94px]',
       portraitBorder: 'border-4',
       initialsText: 'text-2xl',
+      initialsTextNoLabel: 'text-3xl',
       pillPosition: 'inset-x-1 bottom-1 px-2',
       baseFontPx: 12.5,
       minFontPx: 9,
@@ -59,9 +67,12 @@ export const PersonAvatar = memo(function PersonAvatar({
     },
     lg: {
       card: 'h-36 w-36 rounded-2xl pt-2 px-2',
+      cardNoLabel: 'h-36 w-36 rounded-2xl p-2',
       circle: 'h-[110px] w-[110px]',
+      circleNoLabel: 'h-[122px] w-[122px]',
       portraitBorder: 'border-4',
       initialsText: 'text-3xl',
+      initialsTextNoLabel: 'text-4xl',
       pillPosition: 'inset-x-1.5 bottom-1.5 px-2.5',
       baseFontPx: 14.5,
       minFontPx: 10,
@@ -74,8 +85,9 @@ export const PersonAvatar = memo(function PersonAvatar({
   // Frame colors are strictly reserved for role differentiation:
   // Staff -> Emerald, Client -> Blue (or teal when due for a duty).
   // All person portraits use an explicit circular (rounded-full) picture frame positioned
-  // cleanly inside the square card, with a slim bottom overlay name pill that grazes only
-  // the lower rim so the face remains unobstructed.
+  // cleanly inside the square card. When labels are visible, a slim bottom overlay name pill
+  // grazes only the lower rim; when labels are hidden, the circular portrait expands and
+  // centers symmetrically inside the square card.
   const cardClasses = isPlaceholder
     ? 'border-2 border-dashed border-slate-300 bg-slate-100 opacity-80'
     : isStaff
@@ -102,7 +114,13 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   return (
     <div
-      className={`relative inline-flex shrink-0 items-start justify-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
+      title={!showLabel ? displayName : undefined}
+      aria-label={!showLabel ? displayName : undefined}
+      className={`relative inline-flex shrink-0 justify-center text-center shadow-xs ${
+        showLabel
+          ? `items-start ${sizeConfig.card}`
+          : `items-center ${sizeConfig.cardNoLabel}`
+      } ${cardClasses}`}
     >
       {onRemove && (
         <button
@@ -126,7 +144,9 @@ export const PersonAvatar = memo(function PersonAvatar({
       )}
 
       <div
-        className={`shrink-0 overflow-hidden ${sizeConfig.circle} ${portraitClasses}`}
+        className={`shrink-0 overflow-hidden ${
+          showLabel ? sizeConfig.circle : sizeConfig.circleNoLabel
+        } ${portraitClasses}`}
       >
         {person.photoUrl ? (
           <img
@@ -138,26 +158,30 @@ export const PersonAvatar = memo(function PersonAvatar({
           />
         ) : (
           <div
-            className={`flex h-full w-full items-center justify-center font-black tracking-tight ${sizeConfig.initialsText}`}
+            className={`flex h-full w-full items-center justify-center font-black tracking-tight ${
+              showLabel ? sizeConfig.initialsText : sizeConfig.initialsTextNoLabel
+            }`}
           >
             {initials || <UserRound className="h-1/2 w-1/2" />}
           </div>
         )}
       </div>
 
-      <div
-        className={`pointer-events-none absolute z-[5] flex items-center justify-center rounded-full shadow-xs backdrop-blur-[2px] ${sizeConfig.pillPosition} ${pillClasses}`}
-      >
-        <FittedCardLabel
-          text={displayName}
-          lang={resolvedLang}
-          baseFontPx={sizeConfig.baseFontPx}
-          minFontPx={sizeConfig.minFontPx}
-          maxHeightPx={sizeConfig.labelHeightPx}
-          lineHeight={sizeConfig.lineHeight}
-          className={sizeConfig.nameWeight}
-        />
-      </div>
+      {showLabel && (
+        <div
+          className={`pointer-events-none absolute z-[5] flex items-center justify-center rounded-full shadow-xs backdrop-blur-[2px] ${sizeConfig.pillPosition} ${pillClasses}`}
+        >
+          <FittedCardLabel
+            text={displayName}
+            lang={resolvedLang}
+            baseFontPx={sizeConfig.baseFontPx}
+            minFontPx={sizeConfig.minFontPx}
+            maxHeightPx={sizeConfig.labelHeightPx}
+            lineHeight={sizeConfig.lineHeight}
+            className={sizeConfig.nameWeight}
+          />
+        </div>
+      )}
     </div>
   );
 });

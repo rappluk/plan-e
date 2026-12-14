@@ -25,6 +25,7 @@ import {
   RotateCcw,
   Smartphone,
   Trash2,
+  Type,
   User,
   X,
 } from 'lucide-react';
@@ -65,6 +66,7 @@ export function DisplaysOverviewPage() {
   const [newViewType, setNewViewType] = useState<ViewType>('group_overview');
   const [newLanguage, setNewLanguage] = useState<string>('de');
   const [newTargetClientId, setNewTargetClientId] = useState<string>('');
+  const [newShowCardLabels, setNewShowCardLabels] = useState<boolean>(true);
   const [creating, setCreating] = useState(false);
 
   // Inline rename / delete / custom language / special overrides per card
@@ -154,6 +156,9 @@ export function DisplaysOverviewPage() {
         name: newName.trim(),
         viewType: newViewType,
         language: newLanguage.trim() || 'de',
+        viewConfig: {
+          showCardLabels: newShowCardLabels,
+        },
         targetClientId:
           newViewType === 'single_client' || newViewType === 'current_item_focus'
             ? newTargetClientId || null
@@ -162,6 +167,7 @@ export function DisplaysOverviewPage() {
       setDisplays((prev) => [...prev, created]);
       setNewName('');
       setNewTargetClientId('');
+      setNewShowCardLabels(true);
       setShowCreate(false);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -358,6 +364,38 @@ export function DisplaysOverviewPage() {
                   </select>
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Type className="h-4 w-4 shrink-0 text-slate-600" />
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900">
+                    {t('displaysPage.showCardLabelsLabel')}
+                  </div>
+                  <div className="text-xs font-medium text-slate-500">
+                    {newShowCardLabels
+                      ? t('displaysPage.showCardLabelsOnHint')
+                      : t('displaysPage.showCardLabelsOffHint')}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={newShowCardLabels}
+                aria-label={t('displaysPage.showCardLabelsLabel')}
+                onClick={() => setNewShowCardLabels((prev) => !prev)}
+                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  newShowCardLabels ? 'bg-slate-900' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    newShowCardLabels ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
 
             <div className="flex justify-end">
@@ -562,7 +600,10 @@ export function DisplaysOverviewPage() {
                           const nextType = e.target.value as ViewType;
                           void applyDisplayUpdate(disp.id, {
                             viewType: nextType,
-                            viewConfig: getDefaultViewConfig(nextType),
+                            viewConfig: {
+                              ...getDefaultViewConfig(nextType),
+                              showCardLabels: disp.viewConfig.showCardLabels,
+                            },
                           });
                         }}
                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
@@ -685,6 +726,46 @@ export function DisplaysOverviewPage() {
                       </select>
                     </div>
                   )}
+
+                  {/* Card Text Labels Toggle (All View Types) */}
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Type className="h-4 w-4 shrink-0 text-slate-600" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-800">
+                          {t('displaysPage.showCardLabelsLabel')}
+                        </div>
+                        <div className="truncate text-[11px] font-medium text-slate-500">
+                          {disp.viewConfig.showCardLabels
+                            ? t('displaysPage.showCardLabelsOnHint')
+                            : t('displaysPage.showCardLabelsOffHint')}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={disp.viewConfig.showCardLabels}
+                      aria-label={t('displaysPage.showCardLabelsLabel')}
+                      disabled={savingDisplayId === disp.id}
+                      onClick={() =>
+                        void applyDisplayUpdate(disp.id, {
+                          viewConfig: {
+                            showCardLabels: !disp.viewConfig.showCardLabels,
+                          },
+                        })
+                      }
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+                        disp.viewConfig.showCardLabels ? 'bg-slate-900' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                          disp.viewConfig.showCardLabels ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
 
                   {/* Contextual Layout/Window */}
                   {(disp.viewType === 'group_overview' ||

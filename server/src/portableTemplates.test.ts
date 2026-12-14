@@ -510,6 +510,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
             includedSlotIds: ['slot-morning', 'slot-drop-duty'],
             focusSlotId: 'slot-drop-duty',
             showNowIndicator: true,
+            showCardLabels: true,
             colorMode: 'weekday',
             chronologyWindowMode: 'full',
             layoutMode: 'standard',

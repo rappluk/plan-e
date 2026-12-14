@@ -524,6 +524,7 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
             includedSlotIds: rawCfg.includedSlotIds ?? defaults.includedSlotIds,
             focusSlotId: rawCfg.focusSlotId ?? defaults.focusSlotId,
             showNowIndicator: rawCfg.showNowIndicator ?? defaults.showNowIndicator,
+            showCardLabels: rawCfg.showCardLabels ?? defaults.showCardLabels,
             colorMode: rawCfg.colorMode ?? defaults.colorMode,
             chronologyWindowMode:
               rawCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,

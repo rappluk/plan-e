@@ -307,6 +307,7 @@ export function mapDisplayRow(
       includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
       focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
       showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
+      showCardLabels: parsedCfg.showCardLabels ?? defaults.showCardLabels,
       colorMode: parsedCfg.colorMode ?? defaults.colorMode,
       chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
       layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
