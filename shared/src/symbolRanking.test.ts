@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   SPECIAL_APPOINTMENTS_SLOT_KEY,
   type SymbolItem,
+  type SymbolLibrary,
   type SymbolUsageStat,
 } from './schemas.js';
+import {
+  buildCategoryThemeFromColor,
+  resolveCategoryAppearance,
+} from './symbolCategories.js';
 import {
   TEMPLATE_SLOT_WEIGHT_BONUS,
   applyOptimisticSymbolUsage,
   buildExpandedCategoryModel,
+  buildFrequentCategorySections,
+  buildPickerCategoryList,
   buildPickerNeighborhoodModel,
   buildTemplateSlotContextKey,
   inferPreferredCategory,
@@ -617,5 +624,137 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
     });
     expect(res.suggestedCategory).toBe('food');
     expect(res.results.map((s) => s.id)).toEqual(['s1']);
+  });
+
+  it('orders non-empty categories with KNOWN_SYMBOL_CATEGORIES first followed by sorted custom categories', () => {
+    const symbols = [
+      makeSym('c1', 'Zoo', 'zoologie'),
+      makeSym('c2', 'Acker', 'ausflug_custom'),
+      makeSym('p1', 'Park', 'places'),
+      makeSym('a1', 'Malen', 'activities'),
+      makeSym('a2', 'Basteln', 'activities'),
+      makeSym('h1', 'Zähne', 'hygiene'),
+    ];
+
+    expect(buildPickerCategoryList(symbols)).toEqual([
+      { category: 'activities', count: 2 },
+      { category: 'places', count: 1 },
+      { category: 'hygiene', count: 1 },
+      { category: 'ausflug_custom', count: 1 },
+      { category: 'zoologie', count: 1 },
+    ]);
+  });
+
+  it('orders frequent category sections by slot usage, total score, recency, and canonical fallback', () => {
+    const symbols = [
+      makeSym('f1', 'Brot', 'food'),
+      makeSym('f2', 'Apfel', 'food'),
+      makeSym('p1', 'Park', 'places'),
+      makeSym('p2', 'Café', 'places'),
+      makeSym('a1', 'Malen', 'activities'),
+      makeSym('z1', 'Zirkus', 'zoologie'),
+      makeSym('c1', 'Basteln', 'ausflug_custom'),
+    ];
+
+    const usageStats: SymbolUsageStat[] = [
+      // food has heavy global usage (score 10), 0 slot uses
+      {
+        symbolId: 'f1',
+        contextKey: 'global',
+        useCount: 10,
+        lastUsedAt: '2026-12-10T10:00:00Z',
+      },
+      // places has slot usage (slotUses 2 -> totalSlotUses 2) -> should rank #1
+      {
+        symbolId: 'p2',
+        contextKey: 'tpl:basis-tagesplan:slot:slot-afternoon',
+        useCount: 2,
+        lastUsedAt: '2026-12-11T10:00:00Z',
+      },
+      {
+        symbolId: 'p2',
+        contextKey: 'global',
+        useCount: 2,
+        lastUsedAt: '2026-12-11T10:00:00Z',
+      },
+    ];
+
+    const sections = buildFrequentCategorySections({
+      symbols,
+      usageStats,
+      templateId: 'basis-tagesplan',
+      slotId: 'slot-afternoon',
+    });
+
+    expect(sections.map((s) => s.category)).toEqual([
+      'places', // slot uses > 0
+      'food', // global score 10
+      'activities', // known category before custom
+      'ausflug_custom', // custom alphabetical
+      'zoologie',
+    ]);
+    // Inside places, p2 (used) comes before p1 (unused)
+    expect(sections[0].symbols.map((s) => s.id)).toEqual(['p2', 'p1']);
+    // Inside food, f1 (used) comes before f2 (unused)
+    expect(sections[1].symbols.map((s) => s.id)).toEqual(['f1', 'f2']);
+  });
+
+  it('builds category theme from hex color and resolves category appearance by enabled library priority', () => {
+    const theme = buildCategoryThemeFromColor('activities', '#e11d48');
+    expect(theme.pillBorder).toBe('#e11d48');
+    expect(theme.zoneBg).toMatch(/^#[0-9a-f]{6}$/);
+    expect(theme.pillText).toMatch(/^#[0-9a-f]{6}$/);
+
+    const symbols = [
+      makeSym('a1', 'Spielen', 'activities'),
+      makeSym('p1', 'Park', 'places'),
+    ];
+    const libraries: SymbolLibrary[] = [
+      {
+        id: 'lib-low',
+        name: 'Low',
+        description: '',
+        enabled: true,
+        isBuiltin: false,
+        priority: 10,
+        categoryMeta: {
+          activities: { colorHex: '#111111', imageUrl: '/media/low-act.svg' },
+          places: { colorHex: '#222222', imageUrl: null },
+        },
+      },
+      {
+        id: 'lib-disabled',
+        name: 'Disabled',
+        description: '',
+        enabled: false,
+        isBuiltin: false,
+        priority: 999,
+        categoryMeta: {
+          activities: { colorHex: '#ffffff', imageUrl: '/media/disabled.svg' },
+        },
+      },
+      {
+        id: 'lib-high',
+        name: 'High',
+        description: '',
+        enabled: true,
+        isBuiltin: false,
+        priority: 100,
+        categoryMeta: {
+          activities: { colorHex: '#0ea5e9', imageUrl: null },
+        },
+      },
+    ];
+
+    const actAppearance = resolveCategoryAppearance('activities', libraries, symbols);
+    expect(actAppearance.customColorHex).toBe('#0ea5e9');
+    expect(actAppearance.theme.pillBorder).toBe('#0ea5e9');
+    expect(actAppearance.customImageUrl).toBe('/media/low-act.svg');
+    expect(actAppearance.imageUrl).toBe('/media/low-act.svg');
+
+    const placesAppearance = resolveCategoryAppearance('places', libraries, symbols);
+    expect(placesAppearance.customColorHex).toBe('#222222');
+    expect(placesAppearance.customImageUrl).toBeNull();
+    expect(placesAppearance.imageUrl).toBe('/media/builtin/p1.svg');
   });
 });

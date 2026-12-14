@@ -558,6 +558,132 @@ export function searchAllSymbolsGlobal({
     .map((entry) => entry.sym);
 }
 
+export interface PickerCategoryEntry {
+  category: string;
+  count: number;
+}
+
+export function buildPickerCategoryList(symbols: SymbolItem[]): PickerCategoryEntry[] {
+  const counts = new Map<string, number>();
+  for (const sym of symbols) {
+    const cat = sym.category.trim();
+    if (!cat) continue;
+    counts.set(cat, (counts.get(cat) ?? 0) + 1);
+  }
+
+  const knownSet = new Set<string>(KNOWN_SYMBOL_CATEGORIES);
+  const result: PickerCategoryEntry[] = [];
+
+  for (const knownCat of KNOWN_SYMBOL_CATEGORIES) {
+    const count = counts.get(knownCat) ?? 0;
+    if (count > 0) {
+      result.push({ category: knownCat, count });
+    }
+  }
+
+  const customCats = Array.from(counts.keys())
+    .filter((cat) => !knownSet.has(cat))
+    .sort((a, b) => a.localeCompare(b, 'de'));
+
+  for (const customCat of customCats) {
+    result.push({ category: customCat, count: counts.get(customCat)! });
+  }
+
+  return result;
+}
+
+export interface FrequentCategorySection {
+  category: string;
+  totalCount: number;
+  symbols: SymbolItem[];
+}
+
+export interface BuildFrequentCategorySectionsParams {
+  symbols: SymbolItem[];
+  usageStats: SymbolUsageStat[];
+  templateId?: string;
+  slotId?: string;
+}
+
+export function buildFrequentCategorySections({
+  symbols,
+  usageStats,
+  templateId,
+  slotId,
+}: BuildFrequentCategorySectionsParams): FrequentCategorySection[] {
+  const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
+  const byCategory = new Map<string, SymbolItem[]>();
+
+  for (const sym of symbols) {
+    const cat = sym.category.trim();
+    if (!cat) continue;
+    const bucket = byCategory.get(cat);
+    if (bucket) {
+      bucket.push(sym);
+    } else {
+      byCategory.set(cat, [sym]);
+    }
+  }
+
+  const knownOrder = new Map<string, number>();
+  KNOWN_SYMBOL_CATEGORIES.forEach((cat, idx) => {
+    knownOrder.set(cat, idx);
+  });
+
+  const sections = Array.from(byCategory.entries()).map(([category, bucket]) => {
+    const sortedSymbols = [...bucket].sort((a, b) =>
+      compareSymbolsByUsage(a, b, metricsMap)
+    );
+    let totalSlotUses = 0;
+    let totalScore = 0;
+    let latestSlotUsedAt = '';
+    let latestGlobalUsedAt = '';
+
+    for (const sym of sortedSymbols) {
+      const m = metricsMap.get(sym.id);
+      if (!m) continue;
+      totalSlotUses += m.slotUses;
+      totalScore += m.score;
+      if (m.slotLastUsedAt > latestSlotUsedAt) {
+        latestSlotUsedAt = m.slotLastUsedAt;
+      }
+      if (m.globalLastUsedAt > latestGlobalUsedAt) {
+        latestGlobalUsedAt = m.globalLastUsedAt;
+      }
+    }
+
+    return {
+      category,
+      totalCount: sortedSymbols.length,
+      symbols: sortedSymbols,
+      totalSlotUses,
+      totalScore,
+      latestSlotUsedAt,
+      latestGlobalUsedAt,
+      knownIdx: knownOrder.get(category) ?? Number.MAX_SAFE_INTEGER,
+    };
+  });
+
+  sections.sort((a, b) => {
+    if (b.totalSlotUses !== a.totalSlotUses) return b.totalSlotUses - a.totalSlotUses;
+    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+    if (b.latestSlotUsedAt !== a.latestSlotUsedAt) {
+      return b.latestSlotUsedAt.localeCompare(a.latestSlotUsedAt);
+    }
+    if (b.latestGlobalUsedAt !== a.latestGlobalUsedAt) {
+      return b.latestGlobalUsedAt.localeCompare(a.latestGlobalUsedAt);
+    }
+    if (a.knownIdx !== b.knownIdx) return a.knownIdx - b.knownIdx;
+    return a.category.localeCompare(b.category, 'de');
+  });
+
+  return sections.map(({ category, totalCount, symbols: sectionSymbols }) => ({
+    category,
+    totalCount,
+    symbols: sectionSymbols,
+  }));
+}
+
 export interface RankSymbolsParams {
   symbols: SymbolItem[];
   usageStats: SymbolUsageStat[];

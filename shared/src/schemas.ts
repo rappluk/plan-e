@@ -151,6 +151,12 @@ export const ResolvedPersonSchema = PersonSchema.extend({
 });
 export type ResolvedPerson = z.infer<typeof ResolvedPersonSchema>;
 
+export const SymbolCategoryMetaSchema = z.object({
+  colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+  imageUrl: z.string().min(1).nullable().optional(),
+});
+export type SymbolCategoryMeta = z.infer<typeof SymbolCategoryMetaSchema>;
+
 export const SymbolLibrarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -158,6 +164,7 @@ export const SymbolLibrarySchema = z.object({
   enabled: z.boolean(),
   isBuiltin: z.boolean(),
   priority: z.number().int().default(100),
+  categoryMeta: z.record(z.string(), SymbolCategoryMetaSchema).default({}),
 });
 export type SymbolLibrary = z.infer<typeof SymbolLibrarySchema>;
 
@@ -176,6 +183,7 @@ export const UpdateLibraryInputSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   description: z.string().trim().max(240).optional(),
   enabled: z.boolean().optional(),
+  categoryMeta: z.record(z.string(), SymbolCategoryMetaSchema).optional(),
 });
 export type UpdateLibraryInput = z.infer<typeof UpdateLibraryInputSchema>;
 
@@ -252,6 +260,15 @@ export const LibraryZipManifestSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string().default(''),
   exportedAt: z.string(),
+  categories: z
+    .record(
+      z.string(),
+      z.object({
+        colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        imageFile: z.string().min(1).optional(),
+      })
+    )
+    .optional(),
   symbols: z.array(
     z.object({
       file: z.string().min(1),

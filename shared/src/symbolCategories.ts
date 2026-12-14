@@ -1,4 +1,4 @@
-import type { SlotType } from './schemas.js';
+import type { SlotType, SymbolCategoryMeta, SymbolItem, SymbolLibrary } from './schemas.js';
 
 export const KNOWN_SYMBOL_CATEGORIES = [
   'activities',
@@ -298,6 +298,91 @@ function mixHex(baseHex: string, targetHex: string, amount: number): string {
   const [r1, g1, b1] = parseHexRgb(baseHex);
   const [r2, g2, b2] = parseHexRgb(targetHex);
   return toHexRgb(r1 + (r2 - r1) * amount, g1 + (g2 - g1) * amount, b1 + (b2 - b1) * amount);
+}
+
+export function buildCategoryThemeFromColor(
+  categoryKey: string,
+  colorHex: string
+): CategoryTheme {
+  return {
+    key: categoryKey,
+    zoneBg: mixHex(colorHex, '#ffffff', 0.78),
+    zoneBorder: mixHex(colorHex, '#ffffff', 0.45),
+    subIslandBg: mixHex(colorHex, '#ffffff', 0.68),
+    subIslandBorder: mixHex(colorHex, '#ffffff', 0.25),
+    pillBg: mixHex(colorHex, '#ffffff', 0.72),
+    pillBorder: colorHex,
+    pillText: mixHex(colorHex, '#0f172a', 0.55),
+    accentText: mixHex(colorHex, '#0f172a', 0.38),
+  };
+}
+
+export interface ResolvedCategoryAppearance {
+  theme: CategoryTheme;
+  imageUrl: string | null;
+  customColorHex: string | null;
+  customImageUrl: string | null;
+}
+
+function findCategoryMetaEntry(
+  metaMap: Record<string, SymbolCategoryMeta> | undefined,
+  categoryKey: string,
+  normalizedKey: string
+): SymbolCategoryMeta | undefined {
+  if (!metaMap) return undefined;
+  if (Object.prototype.hasOwnProperty.call(metaMap, categoryKey)) {
+    return metaMap[categoryKey];
+  }
+  for (const [k, v] of Object.entries(metaMap)) {
+    if (k.trim().toLowerCase() === normalizedKey) {
+      return v;
+    }
+  }
+  return undefined;
+}
+
+export function resolveCategoryAppearance(
+  categoryKey: string,
+  libraries?: SymbolLibrary[],
+  fallbackSymbols?: SymbolItem[]
+): ResolvedCategoryAppearance {
+  const normalized = categoryKey.trim().toLowerCase();
+  const orderedLibs = [...(libraries ?? [])]
+    .filter((lib) => lib.enabled)
+    .sort((a, b) => b.priority - a.priority);
+
+  let customColorHex: string | null = null;
+  let customImageUrl: string | null = null;
+
+  for (const lib of orderedLibs) {
+    const entry = findCategoryMetaEntry(lib.categoryMeta, categoryKey, normalized);
+    if (!entry) continue;
+    if (customColorHex === null && entry.colorHex) {
+      customColorHex = entry.colorHex;
+    }
+    if (customImageUrl === null && entry.imageUrl) {
+      customImageUrl = entry.imageUrl;
+    }
+    if (customColorHex !== null && customImageUrl !== null) {
+      break;
+    }
+  }
+
+  const theme = customColorHex
+    ? buildCategoryThemeFromColor(categoryKey, customColorHex)
+    : getCategoryTheme(categoryKey);
+
+  const fallbackImage =
+    fallbackSymbols?.find(
+      (s) => s.category === categoryKey || s.category.trim().toLowerCase() === normalized
+    )?.imageUrl ?? null;
+
+  return {
+    theme,
+    imageUrl: customImageUrl ?? fallbackImage,
+    customColorHex,
+    customImageUrl,
+  };
 }
 
 /**
