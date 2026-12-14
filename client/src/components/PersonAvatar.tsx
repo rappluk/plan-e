@@ -34,37 +34,41 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   const sizeConfig = {
     sm: {
-      card: 'w-22 rounded-xl p-1 gap-0.5',
+      card: 'w-22 rounded-xl p-1',
       portraitBorder: 'border-[3px]',
-      initialsText: 'text-base',
-      baseFontPx: 12,
-      minFontPx: 9,
-      labelHeightPx: 22,
+      initialsText: 'text-xl pb-2.5',
+      pillPosition: 'inset-x-0.5 bottom-0.5 px-1.5',
+      baseFontPx: 11.5,
+      minFontPx: 8.5,
+      labelHeightPx: 20,
       nameWeight: 'font-bold',
     },
     md: {
-      card: 'w-28 rounded-2xl p-1.5 gap-1',
+      card: 'w-28 rounded-2xl p-1.5',
       portraitBorder: 'border-4',
-      initialsText: 'text-xl',
-      baseFontPx: 14,
-      minFontPx: 9.5,
-      labelHeightPx: 26,
+      initialsText: 'text-2xl pb-3',
+      pillPosition: 'inset-x-1 bottom-1 px-2',
+      baseFontPx: 13,
+      minFontPx: 9,
+      labelHeightPx: 24,
       nameWeight: 'font-extrabold',
     },
     lg: {
-      card: 'w-36 rounded-2xl p-2 gap-1',
+      card: 'w-36 rounded-2xl p-1.5',
       portraitBorder: 'border-4',
-      initialsText: 'text-3xl',
-      baseFontPx: 16,
-      minFontPx: 10.5,
-      labelHeightPx: 32,
+      initialsText: 'text-4xl pb-4',
+      pillPosition: 'inset-x-1.5 bottom-1.5 px-2.5',
+      baseFontPx: 15,
+      minFontPx: 10,
+      labelHeightPx: 28,
       nameWeight: 'font-extrabold',
     },
   }[size];
 
   // Frame colors are strictly reserved for role differentiation:
   // Staff -> Emerald, Client -> Blue (or teal when due for a duty).
-  // All person portraits use a circular (rounded-full) picture frame inside a square card.
+  // All person portraits use a circular (rounded-full) picture frame filling the square card,
+  // with the name rendered as a high-contrast overlay pill at the bottom.
   const cardClasses = isPlaceholder
     ? 'border-2 border-dashed border-slate-300 bg-slate-100 opacity-80'
     : isStaff
@@ -81,9 +85,17 @@ export const PersonAvatar = memo(function PersonAvatar({
         ? `rounded-full ${sizeConfig.portraitBorder} border-teal-600 bg-teal-600 text-white`
         : `rounded-full ${sizeConfig.portraitBorder} border-blue-600 bg-blue-600 text-white`;
 
+  const pillClasses = isPlaceholder
+    ? 'bg-white/95 ring-1 ring-slate-300/90 text-slate-700'
+    : isStaff
+      ? 'bg-white/95 ring-1 ring-emerald-500/60 text-slate-900'
+      : frameTone === 'teal'
+        ? 'bg-white/95 ring-1 ring-teal-500/60 text-slate-900'
+        : 'bg-white/95 ring-1 ring-blue-500/60 text-slate-900';
+
   return (
     <div
-      className={`relative inline-flex aspect-square flex-col items-center justify-between text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
+      className={`relative inline-flex aspect-square items-center justify-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
     >
       {onRemove && (
         <button
@@ -95,7 +107,7 @@ export const PersonAvatar = memo(function PersonAvatar({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -top-2 -right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
+          className="absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
           aria-label={t('common.delete')}
         >
           {removeIcon === 'trash' ? (
@@ -106,36 +118,39 @@ export const PersonAvatar = memo(function PersonAvatar({
         </button>
       )}
 
-      <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-        <div
-          className={`aspect-square h-full max-h-full max-w-full overflow-hidden ${portraitClasses}`}
-        >
-          {person.photoUrl ? (
-            <img
-              src={person.photoUrl}
-              alt={displayName}
-              draggable={false}
-              decoding="async"
-              className="pointer-events-none h-full w-full select-none object-cover"
-            />
-          ) : (
-            <div
-              className={`flex h-full w-full items-center justify-center font-black tracking-tight ${sizeConfig.initialsText}`}
-            >
-              {initials || <UserRound className="h-1/2 w-1/2" />}
-            </div>
-          )}
-        </div>
+      <div
+        className={`aspect-square h-full w-full overflow-hidden ${portraitClasses}`}
+      >
+        {person.photoUrl ? (
+          <img
+            src={person.photoUrl}
+            alt={displayName}
+            draggable={false}
+            decoding="async"
+            className="pointer-events-none h-full w-full select-none object-cover"
+          />
+        ) : (
+          <div
+            className={`flex h-full w-full items-center justify-center font-black tracking-tight ${sizeConfig.initialsText}`}
+          >
+            {initials || <UserRound className="h-1/2 w-1/2" />}
+          </div>
+        )}
       </div>
 
-      <FittedCardLabel
-        text={displayName}
-        lang={resolvedLang}
-        baseFontPx={sizeConfig.baseFontPx}
-        minFontPx={sizeConfig.minFontPx}
-        maxHeightPx={sizeConfig.labelHeightPx}
-        className={`text-slate-900 ${sizeConfig.nameWeight}`}
-      />
+      <div
+        className={`pointer-events-none absolute z-[5] flex items-center justify-center rounded-full shadow-xs backdrop-blur-[2px] ${sizeConfig.pillPosition} ${pillClasses}`}
+      >
+        <FittedCardLabel
+          text={displayName}
+          lang={resolvedLang}
+          baseFontPx={sizeConfig.baseFontPx}
+          minFontPx={sizeConfig.minFontPx}
+          maxHeightPx={sizeConfig.labelHeightPx}
+          lineHeight={1.1}
+          className={sizeConfig.nameWeight}
+        />
+      </div>
     </div>
   );
 });

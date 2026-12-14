@@ -368,7 +368,7 @@ const DraggablePersonChip = memo(function DraggablePersonChip({
           return (
             <div
               title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
-              className={`pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-white shadow-sm ${
+              className={`pointer-events-none absolute top-1 right-1 left-1 z-10 flex h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-white shadow-sm ${
                 isRed ? 'bg-red-950/85' : 'bg-amber-950/85'
               }`}
             >
