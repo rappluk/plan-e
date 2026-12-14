@@ -1,5 +1,6 @@
 import type { Person, ResolvedPerson } from '@plan-e/shared';
 import { Trash2, UserRound, X } from 'lucide-react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FittedCardLabel } from './FittedCardLabel';
 
@@ -12,7 +13,7 @@ export interface PersonAvatarProps {
   lang?: string;
 }
 
-export function PersonAvatar({
+export const PersonAvatar = memo(function PersonAvatar({
   person,
   size = 'md',
   onRemove,
@@ -114,6 +115,7 @@ export function PersonAvatar({
               src={person.photoUrl}
               alt={displayName}
               draggable={false}
+              decoding="async"
               className="pointer-events-none h-full w-full select-none object-cover"
             />
           ) : (
@@ -136,4 +138,4 @@ export function PersonAvatar({
       />
     </div>
   );
-}
+});

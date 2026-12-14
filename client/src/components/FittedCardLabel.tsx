@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 
 export interface FittedCardLabelProps {
   text: string;
@@ -14,13 +14,49 @@ export interface FittedCardLabelProps {
   className?: string;
 }
 
+const FIT_CACHE_MAX = 500;
+const FIT_CACHE = new Map<string, number>();
+
+const fontReadySubscribers = new Set<() => void>();
+let fontReadyListenerAttached = false;
+
+function subscribeFontsReady(cb: () => void): () => void {
+  if (typeof document === 'undefined' || !document.fonts || document.fonts.status === 'loaded') {
+    return () => {};
+  }
+  fontReadySubscribers.add(cb);
+  if (!fontReadyListenerAttached) {
+    fontReadyListenerAttached = true;
+    void document.fonts.ready.then(() => {
+      FIT_CACHE.clear();
+      for (const subscriber of fontReadySubscribers) {
+        subscriber();
+      }
+      fontReadySubscribers.clear();
+    });
+  }
+  return () => {
+    fontReadySubscribers.delete(cb);
+  };
+}
+
+function setFitCache(key: string, value: number): void {
+  if (FIT_CACHE.size >= FIT_CACHE_MAX) {
+    const oldestKey = FIT_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      FIT_CACHE.delete(oldestKey);
+    }
+  }
+  FIT_CACHE.set(key, value);
+}
+
 /**
  * Renders a card label constrained to at most 2 lines with locale-dependent
  * automatic hyphenation. Automatically reduces the font size whenever the
  * text wraps onto 2 lines or overflows the reserved label box so the parent
  * square card never stretches or clips its image.
  */
-export function FittedCardLabel({
+export const FittedCardLabel = memo(function FittedCardLabel({
   text,
   lang = 'de',
   baseFontPx,
@@ -31,6 +67,7 @@ export function FittedCardLabel({
 }: FittedCardLabelProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
+  const lastWidthRef = useRef<number>(-1);
 
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
@@ -38,11 +75,21 @@ export function FittedCardLabel({
     if (!wrapper || !el) return;
 
     let cancelled = false;
+    lastWidthRef.current = -1;
 
-    const fit = () => {
+    const fit = (knownWidth?: number, forceRefit = false) => {
       if (cancelled) return;
-      const availableWidth = wrapper.clientWidth;
-      if (availableWidth <= 0) return;
+      const roundedWidth = Math.round(knownWidth ?? wrapper.clientWidth);
+      if (roundedWidth <= 0) return;
+      if (!forceRefit && roundedWidth === lastWidthRef.current) return;
+      lastWidthRef.current = roundedWidth;
+
+      const cacheKey = `${text}|${lang}|${baseFontPx}|${minFontPx}|${maxHeightPx}|${lineHeight}|${roundedWidth}`;
+      const cachedPx = FIT_CACHE.get(cacheKey);
+      if (cachedPx !== undefined) {
+        el.style.fontSize = `${cachedPx}px`;
+        return;
+      }
 
       // Temporarily lift line-clamp so scrollHeight reflects true wrapped height.
       el.style.display = 'block';
@@ -54,29 +101,40 @@ export function FittedCardLabel({
       const singleLineThreshold = baseFontPx * lineHeight * 1.45;
       const fitsSingleLine =
         el.scrollHeight <= singleLineThreshold &&
-        el.scrollWidth <= availableWidth + 1;
+        el.scrollWidth <= roundedWidth + 1;
 
       let chosenPx = baseFontPx;
 
       if (!fitsSingleLine) {
-        // Step down immediately when wrapping onto 2 lines, then shrink until it fits cleanly.
-        let fs = Math.max(minFontPx, Math.floor(baseFontPx * 0.85 * 2) / 2);
-        chosenPx = minFontPx;
+        // Step down immediately when wrapping onto 2 lines, then binary-search the 0.5px grid.
+        const maxStepFs = Math.max(minFontPx, Math.floor(baseFontPx * 0.85 * 2) / 2);
+        const minUnits = Math.round(minFontPx * 2);
+        const maxUnits = Math.round(maxStepFs * 2);
 
-        while (fs >= minFontPx) {
+        let low = minUnits;
+        let high = maxUnits;
+        let bestUnits = minUnits;
+
+        while (low <= high) {
+          const mid = Math.floor((low + high) / 2);
+          const fs = mid / 2;
           el.style.fontSize = `${fs}px`;
           const maxAllowedHeight = Math.min(maxHeightPx + 1, fs * lineHeight * 2.25);
           if (
             el.scrollHeight <= maxAllowedHeight &&
-            el.scrollWidth <= availableWidth + 1
+            el.scrollWidth <= roundedWidth + 1
           ) {
-            chosenPx = fs;
-            break;
+            bestUnits = mid;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
           }
-          fs = Math.round((fs - 0.5) * 10) / 10;
         }
+
+        chosenPx = bestUnits / 2;
       }
 
+      setFitCache(cacheKey, chosenPx);
       el.style.fontSize = `${chosenPx}px`;
       el.style.display = '';
       el.style.removeProperty('-webkit-line-clamp');
@@ -85,20 +143,20 @@ export function FittedCardLabel({
 
     fit();
 
-    const ro = new ResizeObserver(() => {
-      fit();
+    const ro = new ResizeObserver((entries) => {
+      const entryWidth = entries[0]?.contentRect.width;
+      fit(entryWidth);
     });
     ro.observe(wrapper);
 
-    if (document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (!cancelled) fit();
-      });
-    }
+    const unsubscribeFonts = subscribeFontsReady(() => {
+      fit(undefined, true);
+    });
 
     return () => {
       cancelled = true;
       ro.disconnect();
+      unsubscribeFonts();
     };
   }, [text, lang, baseFontPx, minFontPx, maxHeightPx, lineHeight]);
 
@@ -119,4 +177,4 @@ export function FittedCardLabel({
       </span>
     </div>
   );
-}
+});

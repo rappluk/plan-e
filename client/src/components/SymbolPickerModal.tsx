@@ -15,6 +15,7 @@ import {
 } from '@plan-e/shared';
 import { Check, ImagePlus, LayoutGrid, Search, SlidersHorizontal, Star, Upload, X } from 'lucide-react';
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -95,7 +96,7 @@ interface PickerSymbolTileProps {
   onSelect: (symbol: SymbolItem) => void;
 }
 
-function PickerSymbolTile({
+const PickerSymbolTile = memo(function PickerSymbolTile({
   symbol,
   lang,
   isSelected,
@@ -130,6 +131,7 @@ function PickerSymbolTile({
           src={symbol.imageUrl}
           alt=""
           draggable={false}
+          decoding="async"
           className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
         />
       </div>
@@ -146,7 +148,7 @@ function PickerSymbolTile({
       </div>
     </button>
   );
-}
+});
 
 export function SymbolPickerModal({
   symbols,

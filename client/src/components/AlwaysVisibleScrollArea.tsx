@@ -46,6 +46,7 @@ export function AlwaysVisibleScrollArea({
     startY: number;
     startScrollTop: number;
   } | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const [metrics, setMetrics] = useState<ScrollMetrics>(EMPTY_METRICS);
 
   const measure = useCallback(() => {
@@ -117,6 +118,22 @@ export function AlwaysVisibleScrollArea({
     return () => observer.disconnect();
   }, [measure]);
 
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleMeasure = useCallback(() => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      measure();
+    });
+  }, [measure]);
+
   const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     const viewport = viewportRef.current;
@@ -183,7 +200,7 @@ export function AlwaysVisibleScrollArea({
     <div className={`relative flex min-h-0 items-stretch gap-1.5 ${className}`}>
       <div
         ref={viewportRef}
-        onScroll={measure}
+        onScroll={scheduleMeasure}
         className={`no-native-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y ${viewportClassName}`}
       >
         <div ref={contentRef}>{children}</div>

@@ -4,13 +4,13 @@ import {
   MeasuringStrategy,
   PointerSensor,
   pointerWithin,
+  useDndContext,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
-  type DragOverEvent,
   type DragStartEvent,
   type DropAnimation,
 } from '@dnd-kit/core';
@@ -101,6 +101,7 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -150,13 +151,41 @@ type WizardDropData =
   | { kind: 'symbol-slot'; slotId: string; cardId: string; symbolRole: ActivitySymbolRole }
   | { kind: 'add-group'; slotId: string };
 
-const trashAwareCollisionDetection: CollisionDetection = (args) => {
-  const collisions = pointerWithin(args);
-  const trashCollision = collisions.find((c) => c.id === TRASH_DROPPABLE_ID);
-  if (trashCollision) return [trashCollision];
+const DND_MEASURING_CONFIG = {
+  droppable: { strategy: MeasuringStrategy.WhileDragging },
+};
 
-  const activeData = args.active.data.current as { kind?: string } | undefined;
-  if (activeData?.kind === 'card-symbol') {
+const trashAwareCollisionDetection: CollisionDetection = (args) => {
+  const activeData = args.active.data.current as
+    | ActiveSymbolDragItem
+    | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
+    | undefined;
+  const isSymbolDrag = activeData?.kind === 'card-symbol';
+  const hasSourceCard = Boolean(!isSymbolDrag && activeData?.sourceCardId);
+  const canDropToTrash = isSymbolDrag || hasSourceCard;
+  const canReturnToClientPool = Boolean(
+    !isSymbolDrag && activeData?.person?.role === 'client' && activeData?.sourceCardId
+  );
+
+  const filteredContainers = args.droppableContainers.filter((container) => {
+    const idStr = String(container.id);
+    if (idStr === TRASH_DROPPABLE_ID) return canDropToTrash;
+    if (idStr.startsWith('drop-client-pool:')) return canReturnToClientPool;
+    if (idStr.startsWith('drop-symbol-slot:')) return isSymbolDrag;
+    return true;
+  });
+
+  const collisions = pointerWithin({
+    ...args,
+    droppableContainers: filteredContainers,
+  });
+
+  if (canDropToTrash) {
+    const trashCollision = collisions.find((c) => c.id === TRASH_DROPPABLE_ID);
+    if (trashCollision) return [trashCollision];
+  }
+
+  if (isSymbolDrag) {
     const symbolSlotCollision = collisions.find((c) =>
       String(c.id).startsWith('drop-symbol-slot:')
     );
@@ -170,13 +199,15 @@ function makeCardId(): string {
   return `card-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function DraggablePersonChip({
+const DraggablePersonChip = memo(function DraggablePersonChip({
   person,
   unassignedWarning,
   assigned = false,
   dimmed = false,
   disabled = false,
   onClick,
+  blockingAppointment,
+  onBlockedClick,
   badgeText,
   badgeTitle,
   badgeIcon,
@@ -191,6 +222,8 @@ function DraggablePersonChip({
   dimmed?: boolean;
   disabled?: boolean;
   onClick?: () => void;
+  blockingAppointment?: AssociationCard;
+  onBlockedClick?: (person: Person, appointment: AssociationCard) => void;
   badgeText?: string;
   badgeTitle?: string;
   badgeIcon?: ReactNode;
@@ -220,7 +253,16 @@ function DraggablePersonChip({
           ? 'rounded-md border-slate-200 bg-slate-100 text-slate-700'
           : 'rounded-md border-amber-300 bg-amber-50 text-amber-900';
 
-  const isClickableDisabled = disabled && Boolean(onClick);
+  const handleDisabledClick = useCallback(() => {
+    if (blockingAppointment && onBlockedClick) {
+      onBlockedClick(person, blockingAppointment);
+      return;
+    }
+    onClick?.();
+  }, [blockingAppointment, onBlockedClick, onClick, person]);
+
+  const isClickableDisabled =
+    disabled && (Boolean(onClick) || Boolean(blockingAppointment && onBlockedClick));
 
   // Intentionally no CSS transform or transition on source chip:
   // <DragOverlay> renders the floating card at 1:1 cursor speed with zero lag.
@@ -231,13 +273,13 @@ function DraggablePersonChip({
       {...(disabled ? {} : attributes)}
       role={isClickableDisabled ? 'button' : undefined}
       tabIndex={isClickableDisabled ? 0 : undefined}
-      onClick={isClickableDisabled ? onClick : undefined}
+      onClick={isClickableDisabled ? handleDisabledClick : undefined}
       onKeyDown={
         isClickableDisabled
           ? (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                onClick?.();
+                handleDisabledClick();
               }
             }
           : undefined
@@ -278,7 +320,7 @@ function DraggablePersonChip({
           return (
             <div
               title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
-              className={`pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-white shadow-sm backdrop-blur-[1px] ${
+              className={`pointer-events-none absolute top-1 right-1 left-1 flex h-14 flex-col items-center justify-center rounded-xl px-1 text-center text-white shadow-sm ${
                 isRed ? 'bg-red-950/85' : 'bg-amber-950/85'
               }`}
             >
@@ -338,13 +380,13 @@ function DraggablePersonChip({
       )}
     </div>
   );
-}
+});
 
-function DraggableAssignedPerson({
+const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
   slotId,
   cardId,
   person,
-  onRemove,
+  onRemovePerson,
   removeIcon,
   extraBadges,
   cornerBubble,
@@ -353,7 +395,7 @@ function DraggableAssignedPerson({
   slotId: string;
   cardId: string;
   person: Person;
-  onRemove: () => void;
+  onRemovePerson: (personId: string) => void;
   removeIcon?: 'x' | 'trash';
   extraBadges?: ReactNode;
   cornerBubble?: ReactNode;
@@ -363,6 +405,10 @@ function DraggableAssignedPerson({
     id: `card-person:${slotId}:${cardId}:${person.role}:${person.id}`,
     data: { person, sourceSlotId: slotId, sourceCardId: cardId },
   });
+
+  const handleRemove = useCallback(() => {
+    onRemovePerson(person.id);
+  }, [onRemovePerson, person.id]);
 
   return (
     <div
@@ -378,7 +424,7 @@ function DraggableAssignedPerson({
       <PersonAvatar
         person={person}
         size="sm"
-        onRemove={onRemove}
+        onRemove={handleRemove}
         removeIcon={removeIcon}
         frameTone={frameTone}
       />
@@ -386,9 +432,9 @@ function DraggableAssignedPerson({
       {extraBadges}
     </div>
   );
-}
+});
 
-function ClientPoolDropZone({
+const ClientPoolDropZone = memo(function ClientPoolDropZone({
   slotId,
   isClientFromCardDrag,
   style,
@@ -402,7 +448,6 @@ function ClientPoolDropZone({
   const { t } = useTranslation();
   const { isOver, setNodeRef } = useDroppable({
     id: `drop-client-pool:${slotId}`,
-    disabled: !isClientFromCardDrag,
     data: { kind: 'client-pool', slotId } satisfies WizardDropData,
   });
 
@@ -431,13 +476,12 @@ function ClientPoolDropZone({
       )}
     </div>
   );
-}
+});
 
-function TrashDropZone({ visible }: { visible: boolean }) {
+const TrashDropZone = memo(function TrashDropZone({ visible }: { visible: boolean }) {
   const { t } = useTranslation();
   const { isOver, setNodeRef } = useDroppable({
     id: TRASH_DROPPABLE_ID,
-    disabled: !visible,
     data: { kind: 'trash' } satisfies WizardDropData,
   });
 
@@ -448,12 +492,12 @@ function TrashDropZone({ visible }: { visible: boolean }) {
     >
       <div ref={setNodeRef} className="w-full max-w-xl">
         <div
-          className={`flex h-20 items-center justify-center gap-3 rounded-2xl border-2 px-6 transition-all duration-200 ease-out ${
+          className={`flex h-20 items-center justify-center gap-3 rounded-2xl border-2 px-6 transition-[transform,opacity] duration-200 ease-out will-change-transform ${
             visible ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0'
           } ${
             isOver
               ? 'scale-[1.03] border-rose-600 bg-rose-600 text-white shadow-2xl ring-4 ring-rose-300/80'
-              : 'border-dashed border-rose-400 bg-rose-50/95 text-rose-700 shadow-xl backdrop-blur-xs'
+              : 'border-dashed border-rose-400 bg-rose-50/95 text-rose-700 shadow-xl'
           }`}
         >
           <Trash2
@@ -468,11 +512,81 @@ function TrashDropZone({ visible }: { visible: boolean }) {
       </div>
     </div>
   );
-}
+});
+
+const WizardDragOverlayContent = memo(function WizardDragOverlayContent({
+  lastOverlaySymbolDrag,
+  lastOverlayDrag,
+  isDutySlot,
+  longestSinceClientIds,
+}: {
+  lastOverlaySymbolDrag: ActiveSymbolDragItem | null;
+  lastOverlayDrag: ActiveDragItem | null;
+  isDutySlot: boolean;
+  longestSinceClientIds: Set<string>;
+}) {
+  const { over } = useDndContext();
+  const isOverTrash = over?.id === TRASH_DROPPABLE_ID;
+
+  if (lastOverlaySymbolDrag) {
+    return (
+      <div
+        className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-2xl select-none transition-transform ${
+          isOverTrash
+            ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
+            : lastOverlaySymbolDrag.symbolRole === 'alternative'
+              ? 'rotate-1 border-amber-400 bg-amber-50'
+              : 'rotate-1 border-blue-400 bg-white'
+        }`}
+      >
+        <img
+          src={lastOverlaySymbolDrag.symbol.imageUrl}
+          alt={lastOverlaySymbolDrag.symbol.label}
+          draggable={false}
+          decoding="async"
+          className="pointer-events-none h-12 w-12 select-none object-contain"
+        />
+        <span
+          className={`line-clamp-1 text-xs font-black ${
+            lastOverlaySymbolDrag.symbolRole === 'alternative'
+              ? 'text-amber-950'
+              : 'text-slate-900'
+          }`}
+        >
+          {lastOverlaySymbolDrag.symbol.label}
+        </span>
+      </div>
+    );
+  }
+
+  if (lastOverlayDrag) {
+    return (
+      <div
+        className={`pointer-events-none select-none rounded-2xl shadow-2xl transition-transform ${
+          isOverTrash
+            ? 'scale-90 opacity-85 ring-4 ring-rose-500/80'
+            : 'rotate-1'
+        }`}
+      >
+        <PersonAvatar
+          person={lastOverlayDrag.person}
+          size="sm"
+          frameTone={
+            isDutySlot && longestSinceClientIds.has(lastOverlayDrag.person.id)
+              ? 'teal'
+              : 'default'
+          }
+        />
+      </div>
+    );
+  }
+
+  return null;
+});
 
 type QuickAssignTab = 'present' | 'extra' | 'guest';
 
-function RoleDropZone({
+const RoleDropZone = memo(function RoleDropZone({
   slotId,
   cardId,
   acceptRole,
@@ -672,7 +786,7 @@ function RoleDropZone({
             slotId={slotId}
             cardId={cardId}
             person={person}
-            onRemove={() => onRemovePerson(person.id)}
+            onRemovePerson={onRemovePerson}
             removeIcon={removeIcon}
             extraBadges={renderPersonBadges?.(person)}
             cornerBubble={renderPersonCornerBubble?.(person)}
@@ -857,9 +971,9 @@ function RoleDropZone({
         )}
     </div>
   );
-}
+});
 
-function ActivitySymbolSlotBox({
+const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
   slotId,
   cardId,
   symbolRole,
@@ -881,7 +995,6 @@ function ActivitySymbolSlotBox({
   const isAlternative = symbolRole === 'alternative';
   const { isOver, setNodeRef: setDropRef } = useDroppable({
     id: `drop-symbol-slot:${slotId}:${cardId}:${symbolRole}`,
-    disabled: activeSymbolDrag === null,
     data: {
       kind: 'symbol-slot',
       slotId,
@@ -952,6 +1065,7 @@ function ActivitySymbolSlotBox({
             src={symbol.imageUrl}
             alt={symbol.label}
             draggable={false}
+            decoding="async"
             className={`pointer-events-none select-none object-contain ${
               compact ? 'h-12 w-12' : 'h-14 w-14'
             }`}
@@ -982,15 +1096,17 @@ function ActivitySymbolSlotBox({
       )}
     </button>
   );
-}
+});
 
-function AssociationCardEditor({
-  slotId,
+const AssociationCardEditor = memo(function AssociationCardEditor({
+  slot,
   card,
   supportsAlternative,
   symbolsById,
   presentStaff,
   presentClients,
+  staffMap,
+  clientMap,
   extraStaff = [],
   extraClients = [],
   partialAppointmentsByClientId,
@@ -1010,12 +1126,14 @@ function AssociationCardEditor({
   onUpdateCard,
   onRemoveCard,
 }: {
-  slotId: string;
+  slot: TemplateSlot;
   card: AssociationCard;
   supportsAlternative: boolean;
   symbolsById: Map<string, SymbolItem>;
   presentStaff: Person[];
   presentClients: Person[];
+  staffMap: Map<string, Person>;
+  clientMap: Map<string, Person>;
   extraStaff?: Person[];
   extraClients?: Person[];
   partialAppointmentsByClientId: Map<string, AssociationCard[]>;
@@ -1024,18 +1142,27 @@ function AssociationCardEditor({
   activeSymbolDrag: ActiveSymbolDragItem | null;
   canRemove: boolean;
   isExiting?: boolean;
-  onPickSymbol: () => void;
-  onPickAlternative: () => void;
-  onClearAlternative: () => void;
-  onAssignStaff: (staffId: string) => void;
-  onQuickEnableAndAssignStaff?: (staff: Person) => void;
-  onQuickEnableAndAssignClient?: (client: Person) => void;
-  onOpenOneDayStaff?: () => void;
-  onOpenOneDayClient?: () => void;
-  onUpdateCard: (next: AssociationCard) => void;
-  onRemoveCard: () => void;
+  onPickSymbol: (slotId: string, cardId: string) => void;
+  onPickAlternative: (slotId: string, cardId: string) => void;
+  onClearAlternative: (slotId: string, card: AssociationCard) => void;
+  onAssignStaff: (slot: TemplateSlot, cardId: string, staffId: string) => void;
+  onQuickEnableAndAssignStaff?: (
+    staff: Person,
+    targetSlot?: TemplateSlot,
+    targetCardId?: string
+  ) => void;
+  onQuickEnableAndAssignClient?: (
+    client: Person,
+    targetSlot?: TemplateSlot,
+    targetCardId?: string
+  ) => void;
+  onOpenOneDayStaff?: (slotId: string, cardId: string) => void;
+  onOpenOneDayClient?: (slotId: string, cardId: string) => void;
+  onUpdateCard: (slotId: string, next: AssociationCard) => void;
+  onRemoveCard: (slot: TemplateSlot, card: AssociationCard) => void;
 }) {
   const { t } = useTranslation();
+  const slotId = slot.id;
 
   const { isOver, setNodeRef } = useDroppable({
     id: `drop-card:${slotId}:${card.id}`,
@@ -1053,24 +1180,119 @@ function AssociationCardEditor({
   const altSymbolId = card.symbols.find((s) => s.role === 'alternative')?.symbolId;
   const altSymbol = altSymbolId ? symbolsById.get(altSymbolId) : undefined;
 
-  const staffMap = useMemo(
-    () => new Map(presentStaff.map((p) => [p.id, p])),
-    [presentStaff]
+  const assignedStaff = useMemo(
+    () =>
+      card.staffIds
+        .map((id) => staffMap.get(id))
+        .filter((p): p is Person => Boolean(p)),
+    [card.staffIds, staffMap]
   );
-  const clientMap = useMemo(
-    () => new Map(presentClients.map((p) => [p.id, p])),
-    [presentClients]
+  const assignedClients = useMemo(
+    () =>
+      card.clientIds
+        .map((id) => clientMap.get(id))
+        .filter((p): p is Person => Boolean(p)),
+    [card.clientIds, clientMap]
   );
 
-  const assignedStaff = card.staffIds
-    .map((id) => staffMap.get(id))
-    .filter((p): p is Person => Boolean(p));
-  const assignedClients = card.clientIds
-    .map((id) => clientMap.get(id))
-    .filter((p): p is Person => Boolean(p));
+  const availableStaff = useMemo(
+    () => presentStaff.filter((p) => !card.staffIds.includes(p.id)),
+    [presentStaff, card.staffIds]
+  );
+  const availableClients = useMemo(
+    () => presentClients.filter((p) => !card.clientIds.includes(p.id)),
+    [presentClients, card.clientIds]
+  );
 
-  const availableStaff = presentStaff.filter((p) => !card.staffIds.includes(p.id));
-  const availableClients = presentClients.filter((p) => !card.clientIds.includes(p.id));
+  const handlePickPrimary = useCallback(() => {
+    onPickSymbol(slotId, card.id);
+  }, [onPickSymbol, slotId, card.id]);
+
+  const handlePickAlt = useCallback(() => {
+    onPickAlternative(slotId, card.id);
+  }, [onPickAlternative, slotId, card.id]);
+
+  const handleRemoveStaffPerson = useCallback(
+    (pid: string) =>
+      onUpdateCard(slotId, {
+        ...card,
+        staffIds: card.staffIds.filter((id) => id !== pid),
+      }),
+    [card, onUpdateCard, slotId]
+  );
+
+  const handleQuickAssignStaff = useCallback(
+    (pid: string) => {
+      if (pid) {
+        onAssignStaff(slot, card.id, pid);
+      }
+    },
+    [card.id, onAssignStaff, slot]
+  );
+
+  const handleQuickEnableStaff = useCallback(
+    (staff: Person) => onQuickEnableAndAssignStaff?.(staff, slot, card.id),
+    [card.id, onQuickEnableAndAssignStaff, slot]
+  );
+
+  const handleOpenOneDayStaffForCard = useCallback(
+    () => onOpenOneDayStaff?.(slotId, card.id),
+    [card.id, onOpenOneDayStaff, slotId]
+  );
+
+  const handleRemoveClientPerson = useCallback(
+    (pid: string) =>
+      onUpdateCard(slotId, {
+        ...card,
+        clientIds: card.clientIds.filter((id) => id !== pid),
+      }),
+    [card, onUpdateCard, slotId]
+  );
+
+  const handleQuickAssignClient = useCallback(
+    (pid: string) => {
+      if (pid && !card.clientIds.includes(pid)) {
+        onUpdateCard(slotId, { ...card, clientIds: [...card.clientIds, pid] });
+      }
+    },
+    [card, onUpdateCard, slotId]
+  );
+
+  const handleQuickEnableClient = useCallback(
+    (client: Person) => onQuickEnableAndAssignClient?.(client, slot, card.id),
+    [card.id, onQuickEnableAndAssignClient, slot]
+  );
+
+  const handleOpenOneDayClientForCard = useCallback(
+    () => onOpenOneDayClient?.(slotId, card.id),
+    [card.id, onOpenOneDayClient, slotId]
+  );
+
+  const renderClientPartialBadges = useCallback(
+    (person: Person) => {
+      const partials = partialAppointmentsByClientId.get(person.id) ?? [];
+      if (partials.length === 0) return null;
+      return (
+        <div className="flex w-22 flex-col gap-0.5">
+          {partials.map((appt) => {
+            const symId = appt.symbols[0]?.symbolId;
+            const sym = symId ? symbolsById.get(symId) : undefined;
+            const text = `${appt.startTime ?? ''} ${appt.label || sym?.label || ''}`.trim();
+            return (
+              <span
+                key={appt.id}
+                title={text}
+                className="truncate rounded-md border border-amber-300 bg-amber-50 px-1 py-0.5 text-center text-[10px] font-extrabold text-amber-900"
+              >
+                {text}
+              </span>
+            );
+          })}
+        </div>
+      );
+    },
+    [partialAppointmentsByClientId, symbolsById]
+  );
 
   const cardContainerHighlight = isActivePersonDropTarget
     ? activeDragRole === 'staff'
@@ -1089,7 +1311,7 @@ function AssociationCardEditor({
         <div className="mb-1.5 flex items-center justify-end border-b border-slate-100 pb-1.5">
           <button
             type="button"
-            onClick={onRemoveCard}
+            onClick={() => onRemoveCard(slot, card)}
             title={t('wizard.removeCard')}
             aria-label={t('wizard.removeCard')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-400 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
@@ -1111,7 +1333,7 @@ function AssociationCardEditor({
               compact
               placeholderLabel={t('wizard.primaryActivityLabel')}
               activeSymbolDrag={activeSymbolDrag}
-              onPick={onPickSymbol}
+              onPick={handlePickPrimary}
             />
 
             <div className="relative">
@@ -1123,7 +1345,7 @@ function AssociationCardEditor({
                 compact
                 placeholderLabel={t('wizard.pickAlternative')}
                 activeSymbolDrag={activeSymbolDrag}
-                onPick={onPickAlternative}
+                onPick={handlePickAlt}
               />
               {altSymbol && (
                 <button
@@ -1133,7 +1355,7 @@ function AssociationCardEditor({
                   onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onClearAlternative();
+                    onClearAlternative(slotId, card);
                   }}
                   title={t('wizard.clearAlternative')}
                   aria-label={t('wizard.clearAlternative')}
@@ -1153,7 +1375,7 @@ function AssociationCardEditor({
             compact={false}
             placeholderLabel={t('wizard.pickSymbol')}
             activeSymbolDrag={activeSymbolDrag}
-            onPick={onPickSymbol}
+            onPick={handlePickPrimary}
           />
         )}
 
@@ -1168,19 +1390,10 @@ function AssociationCardEditor({
           availablePeople={availableStaff}
           extraAvailablePeople={extraStaff}
           removeIcon="trash"
-          onRemovePerson={(pid) =>
-            onUpdateCard({
-              ...card,
-              staffIds: card.staffIds.filter((id) => id !== pid),
-            })
-          }
-          onQuickAssign={(pid) => {
-            if (pid) {
-              onAssignStaff(pid);
-            }
-          }}
-          onQuickEnableAndAssign={onQuickEnableAndAssignStaff}
-          onOpenOneDayCreate={onOpenOneDayStaff}
+          onRemovePerson={handleRemoveStaffPerson}
+          onQuickAssign={handleQuickAssignStaff}
+          onQuickEnableAndAssign={onQuickEnableAndAssignStaff ? handleQuickEnableStaff : undefined}
+          onOpenOneDayCreate={onOpenOneDayStaff ? handleOpenOneDayStaffForCard : undefined}
         />
 
         <RoleDropZone
@@ -1193,46 +1406,16 @@ function AssociationCardEditor({
           availablePeople={availableClients}
           extraAvailablePeople={extraClients}
           grow
-          onRemovePerson={(pid) =>
-            onUpdateCard({
-              ...card,
-              clientIds: card.clientIds.filter((id) => id !== pid),
-            })
-          }
-          onQuickAssign={(pid) => {
-            if (pid && !card.clientIds.includes(pid)) {
-              onUpdateCard({ ...card, clientIds: [...card.clientIds, pid] });
-            }
-          }}
-          onQuickEnableAndAssign={onQuickEnableAndAssignClient}
-          onOpenOneDayCreate={onOpenOneDayClient}
-          renderPersonBadges={(person) => {
-            const partials = partialAppointmentsByClientId.get(person.id) ?? [];
-            if (partials.length === 0) return null;
-            return (
-              <div className="flex w-22 flex-col gap-0.5">
-                {partials.map((appt) => {
-                  const symId = appt.symbols[0]?.symbolId;
-                  const sym = symId ? symbolsById.get(symId) : undefined;
-                  const text = `${appt.startTime ?? ''} ${appt.label || sym?.label || ''}`.trim();
-                  return (
-                    <span
-                      key={appt.id}
-                      title={text}
-                      className="truncate rounded-md border border-amber-300 bg-amber-50 px-1 py-0.5 text-center text-[10px] font-extrabold text-amber-900"
-                    >
-                      {text}
-                    </span>
-                  );
-                })}
-              </div>
-            );
-          }}
+          onRemovePerson={handleRemoveClientPerson}
+          onQuickAssign={handleQuickAssignClient}
+          onQuickEnableAndAssign={onQuickEnableAndAssignClient ? handleQuickEnableClient : undefined}
+          onOpenOneDayCreate={onOpenOneDayClient ? handleOpenOneDayClientForCard : undefined}
+          renderPersonBadges={renderClientPartialBadges}
         />
       </div>
     </div>
   );
-}
+});
 
 function DutySlotEditor({
   slot,
@@ -1309,6 +1492,7 @@ function DutySlotEditor({
                 src={dutySym.imageUrl}
                 alt={dutySym.label}
                 draggable={false}
+                decoding="async"
                 className="pointer-events-none h-20 w-20 select-none object-contain"
               />
             ) : (
@@ -3199,21 +3383,21 @@ function AdjacentPeopleModal({
   );
 }
 
-function AddGroupDropButton({
-  slotId,
+const AddGroupDropButton = memo(function AddGroupDropButton({
+  slot,
   activeDragRole,
   isDraggingSymbol = false,
   onAdd,
 }: {
-  slotId: string;
+  slot: TemplateSlot;
   activeDragRole: PersonRole | null;
   isDraggingSymbol?: boolean;
-  onAdd: () => void;
+  onAdd: (slot: TemplateSlot) => void;
 }) {
   const { t } = useTranslation();
   const { isOver, setNodeRef } = useDroppable({
-    id: `drop-add-group:${slotId}`,
-    data: { kind: 'add-group', slotId } satisfies WizardDropData,
+    id: `drop-add-group:${slot.id}`,
+    data: { kind: 'add-group', slotId: slot.id } satisfies WizardDropData,
   });
 
   const buttonStyle =
@@ -3231,7 +3415,7 @@ function AddGroupDropButton({
     <button
       ref={setNodeRef}
       type="button"
-      onClick={onAdd}
+      onClick={() => onAdd(slot)}
       title={t('wizard.addCard')}
       aria-label={t('wizard.addCard')}
       className={`flex min-h-[240px] w-24 shrink-0 items-center justify-center rounded-3xl border-2 border-dashed transition ${buttonStyle}`}
@@ -3239,9 +3423,9 @@ function AddGroupDropButton({
       <Plus className="h-10 w-10 stroke-[2.25]" />
     </button>
   );
-}
+});
 
-function HorizontalGroupsTrack({
+const HorizontalGroupsTrack = memo(function HorizontalGroupsTrack({
   count,
   scrollToEndSignal,
   trailingAction,
@@ -3254,6 +3438,7 @@ function HorizontalGroupsTrack({
 }) {
   const { t } = useTranslation();
   const trackRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const [hasOverflow, setHasOverflow] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -3267,14 +3452,32 @@ function HorizontalGroupsTrack({
     setCanScrollRight(el.scrollLeft < maxScroll - 2);
   }, []);
 
+  const scheduleScrollStateUpdate = useCallback(() => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      updateScrollState();
+    });
+  }, [updateScrollState]);
+
   useEffect(() => {
     updateScrollState();
     const el = trackRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => updateScrollState());
+    const observer = new ResizeObserver(() => scheduleScrollStateUpdate());
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [count, updateScrollState]);
+    return () => {
+      observer.disconnect();
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, [scheduleScrollStateUpdate, updateScrollState]);
+
+  useEffect(() => {
+    scheduleScrollStateUpdate();
+  }, [count, scheduleScrollStateUpdate]);
 
   useEffect(() => {
     if (scrollToEndSignal === 0) return;
@@ -3319,7 +3522,7 @@ function HorizontalGroupsTrack({
 
         <div
           ref={trackRef}
-          onScroll={updateScrollState}
+          onScroll={scheduleScrollStateUpdate}
           className={`groups-scroll-track flex w-fit max-w-full flex-nowrap items-stretch gap-3.5 overflow-x-auto ${
             hasOverflow ? 'pb-2.5' : 'pb-0.5'
           }`}
@@ -3337,7 +3540,7 @@ function HorizontalGroupsTrack({
       )}
     </div>
   );
-}
+});
 
 function MealSlotEditor({
   slot,
@@ -3617,7 +3820,6 @@ export function PlanningWizardPage() {
   const [dropAnimationConfig, setDropAnimationConfig] = useState<DropAnimation | null>(
     INVALID_DROP_ANIMATION
   );
-  const [isOverTrash, setIsOverTrash] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
@@ -3687,15 +3889,14 @@ export function PlanningWizardPage() {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
 
+  const isAnyDragActive = activeDrag !== null || activeSymbolDrag !== null;
+
   useEffect(() => {
-    document.body.classList.toggle(
-      'is-dragging',
-      activeDrag !== null || activeSymbolDrag !== null
-    );
+    document.body.classList.toggle('is-dragging', isAnyDragActive);
     return () => {
       document.body.classList.remove('is-dragging');
     };
-  }, [activeDrag, activeSymbolDrag]);
+  }, [isAnyDragActive]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3974,6 +4175,236 @@ export function PlanningWizardPage() {
   }, [allClients, presentClientIds]);
 
   const activeSlotId = currentStep?.kind === 'slot' ? currentStep.slot.id : null;
+  const activeSlot = currentStep?.kind === 'slot' ? currentStep.slot : null;
+  const activeSlotIsDuty = activeSlot?.slotType === 'duty';
+  const activeDuty = activeSlot?.dutyId ? dutiesById.get(activeSlot.dutyId) : undefined;
+
+  const staffMap = useMemo(
+    () => new Map(presentStaff.map((p) => [p.id, p])),
+    [presentStaff]
+  );
+  const clientMap = useMemo(
+    () => new Map(presentClients.map((p) => [p.id, p])),
+    [presentClients]
+  );
+  const allClientsById = useMemo(
+    () => new Map(allClients.map((p) => [p.id, p])),
+    [allClients]
+  );
+  const chronologySlots = useMemo(
+    () =>
+      (activeTemplate?.slots ?? []).filter(
+        (s) => s.section !== 'plan_info' && Boolean(s.startTime)
+      ),
+    [activeTemplate]
+  );
+  const extraStaffForPopover = useMemo(() => {
+    const presentStaffIdSet = new Set(presentStaffIds);
+    return allStaff.filter((p) => !presentStaffIdSet.has(p.id));
+  }, [allStaff, presentStaffIds]);
+  const extraClientsForPopover = useMemo(() => {
+    const presentClientIdSet = new Set(presentClientIds);
+    return allClients.filter((p) => !presentClientIdSet.has(p.id));
+  }, [allClients, presentClientIds]);
+
+  const activeSlotCards = useMemo(
+    () => (activeSlot ? slotEntries[activeSlot.id] ?? [] : []),
+    [activeSlot, slotEntries]
+  );
+
+  const dutyExcludedSet = useMemo(
+    () =>
+      new Set([
+        ...(activeDuty?.excludedClientIds ?? []),
+        ...presentClients.filter((c) => !isClientEligibleForDuties(c)).map((c) => c.id),
+      ]),
+    [activeDuty?.excludedClientIds, presentClients]
+  );
+
+  const dutyLastAssignedMap = useMemo(
+    () => (activeSlot?.dutyId ? dutyLastAssignedByDutyId[activeSlot.dutyId] ?? {} : {}),
+    [activeSlot?.dutyId, dutyLastAssignedByDutyId]
+  );
+
+  const dutyHasLoadedHistory = Boolean(
+    activeSlot?.dutyId && dutyLastAssignedByDutyId[activeSlot.dutyId]
+  );
+
+  const dutySortedClients = useMemo(
+    () =>
+      activeSlotIsDuty
+        ? sortClientsForDutyPool(presentClients, dutyExcludedSet, dutyLastAssignedMap)
+        : presentClients,
+    [activeSlotIsDuty, dutyExcludedSet, dutyLastAssignedMap, presentClients]
+  );
+
+  const {
+    longestSinceClients: dutyLongestSinceClients,
+    remainingClients: dutyRemainingClients,
+  } = useMemo(() => {
+    if (!activeSlotIsDuty) {
+      return { longestSinceClients: [] as Person[], remainingClients: presentClients };
+    }
+    return splitDutyPoolClients(
+      dutySortedClients,
+      dutyExcludedSet,
+      activeDuty?.assigneeCount ?? 1,
+      dutyHasLoadedHistory
+    );
+  }, [
+    activeDuty?.assigneeCount,
+    activeSlotIsDuty,
+    dutyExcludedSet,
+    dutyHasLoadedHistory,
+    dutySortedClients,
+    presentClients,
+  ]);
+
+  const longestSinceClientIds = useMemo(
+    () => new Set(dutyLongestSinceClients.map((c) => c.id)),
+    [dutyLongestSinceClients]
+  );
+
+  const slotPresentClients = useMemo(() => {
+    if (
+      !activeSlot ||
+      activeSlotIsDuty ||
+      !activeSlot.startTime ||
+      activeSlot.section === 'plan_info'
+    ) {
+      return presentClients;
+    }
+    return presentClients.filter(
+      (c) => !hasClientEndedDayBeforeSlot(activeSlot, c.id, specialAppointments)
+    );
+  }, [activeSlot, activeSlotIsDuty, presentClients, specialAppointments]);
+
+  const partialAppointmentsByClientId = useMemo(() => {
+    const map = new Map<string, AssociationCard[]>();
+    if (!activeSlot || activeSlotIsDuty || !activeSlot.startTime) {
+      return map;
+    }
+    for (const client of slotPresentClients) {
+      const state = getClientSlotAppointmentState(
+        activeSlot,
+        client.id,
+        specialAppointments
+      );
+      if (state.partialAppointments.length > 0) {
+        map.set(client.id, state.partialAppointments);
+      }
+    }
+    return map;
+  }, [activeSlot, activeSlotIsDuty, slotPresentClients, specialAppointments]);
+
+  const activityClientApptMetaById = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        disabled: boolean;
+        blockingAppointment?: AssociationCard;
+        overlayBadge?: {
+          title: string;
+          time: string;
+          activity: string;
+          tone?: 'amber' | 'red';
+        };
+        badgeText?: string;
+        badgeTitle?: string;
+      }
+    >();
+    if (!activeSlot || activeSlotIsDuty) {
+      return map;
+    }
+
+    for (const person of presentClients) {
+      const endedAppt =
+        activeSlot.startTime && activeSlot.section !== 'plan_info'
+          ? getClientDayEndingAppointment(activeSlot, person.id, specialAppointments)
+          : null;
+      if (endedAppt) {
+        const endedActivityLabel =
+          endedAppt.label ||
+          (endedAppt.symbols[0]?.symbolId
+            ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
+            : '') ||
+          '';
+        const endedPillText = t('wizard.endedDayPill', {
+          time: endedAppt.startTime ?? '',
+        });
+        map.set(person.id, {
+          disabled: true,
+          blockingAppointment: endedAppt,
+          overlayBadge: {
+            title: t('wizard.endedDayOverlayTitle'),
+            time: endedAppt.startTime
+              ? t('wizard.endedDayOverlayTime', {
+                  time: endedAppt.startTime,
+                })
+              : '',
+            activity: endedActivityLabel,
+            tone: 'red',
+          },
+          badgeTitle: `${endedPillText}${
+            endedActivityLabel ? ` (${endedActivityLabel})` : ''
+          } – ${t('wizard.endedDayClickHint')}`,
+        });
+        continue;
+      }
+
+      const apptState = getClientSlotAppointmentState(
+        activeSlot,
+        person.id,
+        specialAppointments
+      );
+      const fullAppt = apptState.fullAppointments[0];
+      const partialAppt = apptState.partialAppointments[0];
+      const fullTimeLabel = fullAppt
+        ? `${fullAppt.startTime ?? ''}${
+            fullAppt.endTime ? `–${fullAppt.endTime}` : ''
+          }`
+        : '';
+      const fullActivityLabel = fullAppt
+        ? fullAppt.label ||
+          (fullAppt.symbols[0]?.symbolId
+            ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
+            : '') ||
+          ''
+        : '';
+      const partialLabel = partialAppt
+        ? `${partialAppt.startTime ?? ''} ${
+            partialAppt.label ||
+            (partialAppt.symbols[0]?.symbolId
+              ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
+              : '') ||
+            ''
+          }`.trim()
+        : undefined;
+
+      map.set(person.id, {
+        disabled: apptState.isFullOverlap,
+        blockingAppointment: apptState.isFullOverlap ? fullAppt : undefined,
+        overlayBadge: apptState.isFullOverlap
+          ? {
+              title: t('wizard.fullOverlapTitle'),
+              time: fullTimeLabel,
+              activity: fullActivityLabel,
+            }
+          : undefined,
+        badgeText: apptState.isFullOverlap ? undefined : partialLabel,
+        badgeTitle:
+          apptState.isFullOverlap && fullAppt
+            ? `${t('wizard.fullOverlapBadge', {
+                time: fullTimeLabel,
+              })}${
+                fullActivityLabel ? ` (${fullActivityLabel})` : ''
+              } – ${t('wizard.endedDayClickHint')}`
+            : undefined,
+      });
+    }
+    return map;
+  }, [activeSlot, activeSlotIsDuty, presentClients, specialAppointments, symbolsById, t]);
+
   const currentSlotAssignedClientSet = useMemo(() => {
     const set = new Set<string>();
     if (!activeSlotId) return set;
@@ -3984,6 +4415,469 @@ export function PlanningWizardPage() {
     }
     return set;
   }, [activeSlotId, slotEntries]);
+
+  const handleBlockedClientClick = useCallback(
+    (client: Person, appointment: AssociationCard) => {
+      setBlockingApptNotice({ client, appointment });
+    },
+    []
+  );
+
+  const updateCard = useCallback((slotId: string, nextCard: AssociationCard) => {
+    setDutyMetaBySlotId((prev) =>
+      prev[slotId]?.autoFilled
+        ? { ...prev, [slotId]: { ...prev[slotId], autoFilled: false } }
+        : prev
+    );
+    setSlotEntries((prev) => ({
+      ...prev,
+      [slotId]: (prev[slotId] ?? []).map((c) => (c.id === nextCard.id ? nextCard : c)),
+    }));
+  }, []);
+
+  const handlePickPrimarySymbol = useCallback((slotId: string, cardId: string) => {
+    setPickerTarget({ mode: 'assoc_primary', slotId, cardId });
+  }, []);
+
+  const handlePickAlternativeSymbol = useCallback((slotId: string, cardId: string) => {
+    setPickerTarget({ mode: 'assoc_alternative', slotId, cardId });
+  }, []);
+
+  const handleClearAlternative = useCallback(
+    (slotId: string, card: AssociationCard) => {
+      updateCard(slotId, setCardSymbolByRole(card, 'alternative', null));
+    },
+    [updateCard]
+  );
+
+  const handleAssignStaff = useCallback(
+    (slot: TemplateSlot, cardId: string, staffId: string) => {
+      setSlotEntries((prev) => ({
+        ...prev,
+        [slot.id]: assignStaffToCardInSlot(slot, prev[slot.id] ?? [], cardId, staffId),
+      }));
+    },
+    []
+  );
+
+  const handleOpenOneDayStaff = useCallback((slotId: string, cardId: string) => {
+    setOneDayModalState({ role: 'staff', slotId, cardId });
+  }, []);
+
+  const handleOpenOneDayClient = useCallback((slotId: string, cardId: string) => {
+    setOneDayModalState({ role: 'client', slotId, cardId });
+  }, []);
+
+  const addCardToSlot = useCallback((slot: TemplateSlot) => {
+    setSlotEntries((prev) => ({
+      ...prev,
+      [slot.id]: [
+        ...(prev[slot.id] ?? []),
+        {
+          id: makeCardId(),
+          symbols: slot.fixedSymbolId
+            ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
+            : [],
+          staffIds: [],
+          clientIds: [],
+        },
+      ],
+    }));
+    setScrollToEndSignal((n) => n + 1);
+  }, []);
+
+  const requestRemoveCardFromSlot = useCallback(
+    (slot: TemplateSlot, card: AssociationCard) => {
+      const isModified =
+        hasNonDefaultSymbols(slot, card) ||
+        card.clientIds.length > 0 ||
+        Boolean(card.label?.trim()) ||
+        (() => {
+          const initialStaff = prefilledStaffByCardIdRef.current.get(card.id) ?? [];
+          return (
+            card.staffIds.length !== initialStaff.length ||
+            card.staffIds.some((id) => !initialStaff.includes(id))
+          );
+        })();
+      if (isModified) {
+        setPendingDeleteCard({ slot, card });
+        return;
+      }
+      scheduleCardExit(slot.id, card.id);
+    },
+    [scheduleCardExit]
+  );
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const activeData = event.active.data.current as
+      | ActiveSymbolDragItem
+      | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
+      | undefined;
+    if (activeData?.kind === 'card-symbol') {
+      setActiveDrag(null);
+      setLastOverlayDrag(null);
+      setActiveSymbolDrag(activeData);
+      setLastOverlaySymbolDrag(activeData);
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+    } else if (activeData?.person) {
+      const dragItem: ActiveDragItem = {
+        person: activeData.person,
+        sourceSlotId: activeData.sourceSlotId,
+        sourceCardId: activeData.sourceCardId,
+      };
+      setActiveSymbolDrag(null);
+      setLastOverlaySymbolDrag(null);
+      setActiveDrag(dragItem);
+      setLastOverlayDrag(dragItem);
+      setDropAnimationConfig(INVALID_DROP_ANIMATION);
+    } else {
+      setActiveDrag(null);
+      setActiveSymbolDrag(null);
+    }
+  }, []);
+
+  const handleDragCancel = useCallback(() => {
+    setDropAnimationConfig(INVALID_DROP_ANIMATION);
+    setActiveDrag(null);
+    setActiveSymbolDrag(null);
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setActiveDrag(null);
+      setActiveSymbolDrag(null);
+      const activeData = event.active.data.current as
+        | ActiveSymbolDragItem
+        | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
+        | undefined;
+      const dropData = event.over?.data.current as WizardDropData | undefined;
+
+      if (activeData?.kind === 'card-symbol') {
+        const {
+          slotId: srcSlotId,
+          cardId: srcCardId,
+          symbolRole: srcRole,
+          symbol: draggedSymbol,
+        } = activeData;
+
+        if (event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash') {
+          const srcCards = slotEntries[srcSlotId] ?? [];
+          const srcCard = srcCards.find((c) => c.id === srcCardId);
+          if (!srcCard) {
+            setDropAnimationConfig(INVALID_DROP_ANIMATION);
+            return;
+          }
+          setDropAnimationConfig(null);
+          setSlotEntries((prev) => ({
+            ...prev,
+            [srcSlotId]: (prev[srcSlotId] ?? []).map((c) =>
+              c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
+            ),
+          }));
+          return;
+        }
+
+        if (!dropData || dropData.kind === 'client-pool') {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+
+        const targetSlot = activeTemplate?.slots.find((s) => s.id === dropData.slotId);
+        if (!targetSlot) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+
+        if (dropData.kind === 'add-group') {
+          setDropAnimationConfig(null);
+          setSlotEntries((prev) => {
+            const prevCards = prev[targetSlot.id] ?? [];
+            const withoutSource = prevCards.map((c) =>
+              c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
+            );
+            const newCard: AssociationCard = {
+              id: makeCardId(),
+              symbols: [{ symbolId: draggedSymbol.id, role: 'primary' }],
+              staffIds: [],
+              clientIds: [],
+            };
+            return {
+              ...prev,
+              [targetSlot.id]: [...withoutSource, newCard],
+            };
+          });
+          setScrollToEndSignal((n) => n + 1);
+          return;
+        }
+
+        const targetCardId = dropData.cardId;
+        const targetRole: ActivitySymbolRole =
+          dropData.kind === 'symbol-slot'
+            ? dropData.symbolRole
+            : targetSlot.slotType === 'activity' && targetSlot.allowAlternative
+              ? srcRole
+              : 'primary';
+
+        if (
+          dropData.slotId === srcSlotId &&
+          targetCardId === srcCardId &&
+          targetRole === srcRole
+        ) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+
+        const currentCards = slotEntries[targetSlot.id] ?? [];
+        const srcCard = currentCards.find((c) => c.id === srcCardId);
+        const targetCard = currentCards.find((c) => c.id === targetCardId);
+        if (!srcCard || !targetCard) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+
+        const targetExistingSymbolId =
+          targetCard.symbols.find((s) => s.role === targetRole)?.symbolId ?? null;
+
+        setDropAnimationConfig(null);
+        setSlotEntries((prev) => ({
+          ...prev,
+          [targetSlot.id]: (prev[targetSlot.id] ?? []).map((c) => {
+            if (srcCardId === targetCardId && c.id === srcCardId) {
+              const withSrcUpdated = setCardSymbolByRole(
+                c,
+                srcRole,
+                targetExistingSymbolId
+              );
+              return setCardSymbolByRole(withSrcUpdated, targetRole, draggedSymbol.id);
+            }
+            if (c.id === srcCardId) {
+              return setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
+            }
+            if (c.id === targetCardId) {
+              return setCardSymbolByRole(c, targetRole, draggedSymbol.id);
+            }
+            return c;
+          }),
+        }));
+        return;
+      }
+
+      const person = activeData?.person;
+      if (!person) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      const commitPersonCardTransition = (
+        slotId: string,
+        sourceCardId: string | undefined,
+        movedPerson: Person,
+        computeNext: (prevCards: AssociationCard[]) => AssociationCard[]
+      ) => {
+        const currentCards = slotEntries[slotId] ?? [];
+        const activeCards =
+          exitingCardIds.size > 0
+            ? currentCards.filter((c) => !exitingCardIds.has(c.id))
+            : currentCards;
+        const nextActiveCards = computeNext(activeCards);
+        const sourceIdx = sourceCardId
+          ? activeCards.findIndex((c) => c.id === sourceCardId)
+          : -1;
+        const sourceVanished =
+          Boolean(sourceCardId) &&
+          sourceIdx !== -1 &&
+          !nextActiveCards.some((c) => c.id === sourceCardId);
+
+        if (sourceVanished && sourceCardId) {
+          const key = movedPerson.role === 'staff' ? 'staffIds' : 'clientIds';
+          const emptiedSource: AssociationCard = {
+            ...activeCards[sourceIdx],
+            [key]: activeCards[sourceIdx][key].filter((id) => id !== movedPerson.id),
+          };
+          const nextWithPlaceholder = [
+            ...nextActiveCards.slice(0, sourceIdx),
+            emptiedSource,
+            ...nextActiveCards.slice(sourceIdx),
+          ];
+          setSlotEntries((prev) => {
+            const stillExiting = (prev[slotId] ?? []).filter(
+              (c) => exitingCardIds.has(c.id) && c.id !== sourceCardId
+            );
+            return {
+              ...prev,
+              [slotId]: [...nextWithPlaceholder, ...stillExiting],
+            };
+          });
+          scheduleCardExit(slotId, sourceCardId);
+          return;
+        }
+
+        setSlotEntries((prev) => {
+          const prevCards = prev[slotId] ?? [];
+          const stillExiting =
+            exitingCardIds.size > 0
+              ? prevCards.filter((c) => exitingCardIds.has(c.id))
+              : [];
+          const prevActive =
+            exitingCardIds.size > 0
+              ? prevCards.filter((c) => !exitingCardIds.has(c.id))
+              : prevCards;
+          return {
+            ...prev,
+            [slotId]: [...computeNext(prevActive), ...stillExiting],
+          };
+        });
+      };
+
+      const isTrashDrop =
+        event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash';
+      const isClientReturnToPoolDrop =
+        dropData?.kind === 'client-pool' && person.role === 'client';
+
+      if (isTrashDrop || isClientReturnToPoolDrop) {
+        if (!activeData.sourceSlotId || !activeData.sourceCardId) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+        const targetSlot = activeTemplate?.slots.find(
+          (s) => s.id === activeData.sourceSlotId
+        );
+        if (!targetSlot) {
+          setDropAnimationConfig(INVALID_DROP_ANIMATION);
+          return;
+        }
+        setDropAnimationConfig(null);
+        setDutyMetaBySlotId((prev) =>
+          prev[targetSlot.id]?.autoFilled
+            ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+            : prev
+        );
+        commitPersonCardTransition(
+          targetSlot.id,
+          activeData.sourceCardId,
+          person,
+          (prevCards) =>
+            removePersonFromCardInSlot(
+              targetSlot,
+              prevCards,
+              activeData.sourceCardId!,
+              person.id,
+              person.role
+            )
+        );
+        return;
+      }
+
+      if (
+        !dropData ||
+        dropData.kind === 'client-pool' ||
+        dropData.kind === 'symbol-slot'
+      ) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      const targetSlot = activeTemplate?.slots.find((s) => s.id === dropData.slotId);
+      if (!targetSlot) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      if (dropData.kind === 'add-group') {
+        setDropAnimationConfig(null);
+        setDutyMetaBySlotId((prev) =>
+          prev[targetSlot.id]?.autoFilled
+            ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+            : prev
+        );
+        commitPersonCardTransition(
+          targetSlot.id,
+          activeData?.sourceCardId,
+          person,
+          (prevCards) =>
+            assignPersonToNewCardInSlot(
+              targetSlot,
+              prevCards,
+              person.id,
+              person.role,
+              makeCardId,
+              activeData?.sourceCardId
+            )
+        );
+        setScrollToEndSignal((n) => n + 1);
+        return;
+      }
+
+      const currentCards = slotEntries[targetSlot.id] ?? [];
+      const targetCard = currentCards.find(
+        (c) => c.id === dropData.cardId && !exitingCardIds.has(c.id)
+      );
+      const personKey = person.role === 'staff' ? 'staffIds' : 'clientIds';
+      const isSameCard = Boolean(
+        activeData?.sourceCardId && activeData.sourceCardId === dropData.cardId
+      );
+      const isAlreadyInTargetFromPool = Boolean(
+        !activeData?.sourceCardId && targetCard && targetCard[personKey].includes(person.id)
+      );
+
+      if (!targetCard || isSameCard || isAlreadyInTargetFromPool) {
+        setDropAnimationConfig(INVALID_DROP_ANIMATION);
+        return;
+      }
+
+      setDropAnimationConfig(null);
+      setDutyMetaBySlotId((prev) =>
+        prev[targetSlot.id]?.autoFilled
+          ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
+          : prev
+      );
+
+      commitPersonCardTransition(
+        targetSlot.id,
+        activeData?.sourceCardId,
+        person,
+        (slotCards) =>
+          person.role === 'staff'
+            ? assignStaffToCardInSlot(
+                targetSlot,
+                slotCards,
+                dropData.cardId,
+                person.id,
+                activeData?.sourceCardId
+              )
+            : assignClientToCardInSlot(
+                targetSlot,
+                slotCards,
+                dropData.cardId,
+                person.id,
+                activeData?.sourceCardId
+              )
+      );
+    },
+    [activeTemplate, exitingCardIds, scheduleCardExit, slotEntries]
+  );
+
+  const quickEnableActionsRef = useRef<{
+    enableStaff: (staff: Person, targetSlot?: TemplateSlot, targetCardId?: string) => void;
+    enableClient: (client: Person, targetSlot?: TemplateSlot, targetCardId?: string) => void;
+  }>({
+    enableStaff: () => {},
+    enableClient: () => {},
+  });
+
+  const handleQuickEnableAndAssignStaff = useCallback(
+    (staff: Person, targetSlot?: TemplateSlot, targetCardId?: string) => {
+      quickEnableActionsRef.current.enableStaff(staff, targetSlot, targetCardId);
+    },
+    []
+  );
+
+  const handleQuickEnableAndAssignClient = useCallback(
+    (client: Person, targetSlot?: TemplateSlot, targetCardId?: string) => {
+      quickEnableActionsRef.current.enableClient(client, targetSlot, targetCardId);
+    },
+    []
+  );
 
   useEffect(() => {
     if (pendingLeaveTarget === null) return;
@@ -4198,6 +5092,11 @@ export function PlanningWizardPage() {
     });
   };
 
+  quickEnableActionsRef.current = {
+    enableStaff: enableStaffAndOptionallyAssign,
+    enableClient: enableClientAndOptionallyAssign,
+  };
+
   const handleOneDayPersonCreated = (person: Person) => {
     setBoot((prev) =>
       prev ? { ...prev, people: [...prev.people, person] } : prev
@@ -4275,360 +5174,6 @@ export function PlanningWizardPage() {
     );
   };
 
-  const handleDragStart = (event: DragStartEvent) => {
-    const activeData = event.active.data.current as
-      | ActiveSymbolDragItem
-      | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
-      | undefined;
-    if (activeData?.kind === 'card-symbol') {
-      setActiveDrag(null);
-      setLastOverlayDrag(null);
-      setActiveSymbolDrag(activeData);
-      setLastOverlaySymbolDrag(activeData);
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-    } else if (activeData?.person) {
-      const dragItem: ActiveDragItem = {
-        person: activeData.person,
-        sourceSlotId: activeData.sourceSlotId,
-        sourceCardId: activeData.sourceCardId,
-      };
-      setActiveSymbolDrag(null);
-      setLastOverlaySymbolDrag(null);
-      setActiveDrag(dragItem);
-      setLastOverlayDrag(dragItem);
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-    } else {
-      setActiveDrag(null);
-      setActiveSymbolDrag(null);
-    }
-    setIsOverTrash(false);
-  };
-
-  const handleDragOver = (event: DragOverEvent) => {
-    setIsOverTrash(event.over?.id === TRASH_DROPPABLE_ID);
-  };
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    setActiveDrag(null);
-    setActiveSymbolDrag(null);
-    setIsOverTrash(false);
-    const activeData = event.active.data.current as
-      | ActiveSymbolDragItem
-      | { kind?: undefined; person?: Person; sourceSlotId?: string; sourceCardId?: string }
-      | undefined;
-    const dropData = event.over?.data.current as WizardDropData | undefined;
-
-    if (activeData?.kind === 'card-symbol') {
-      const {
-        slotId: srcSlotId,
-        cardId: srcCardId,
-        symbolRole: srcRole,
-        symbol: draggedSymbol,
-      } = activeData;
-
-      if (event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash') {
-        const srcCards = slotEntries[srcSlotId] ?? [];
-        const srcCard = srcCards.find((c) => c.id === srcCardId);
-        if (!srcCard) {
-          setDropAnimationConfig(INVALID_DROP_ANIMATION);
-          return;
-        }
-        setDropAnimationConfig(null);
-        setSlotEntries((prev) => ({
-          ...prev,
-          [srcSlotId]: (prev[srcSlotId] ?? []).map((c) =>
-            c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
-          ),
-        }));
-        return;
-      }
-
-      if (!dropData || dropData.kind === 'client-pool') {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-
-      const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
-      if (!targetSlot) {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-
-      if (dropData.kind === 'add-group') {
-        setDropAnimationConfig(null);
-        setSlotEntries((prev) => {
-          const prevCards = prev[targetSlot.id] ?? [];
-          const withoutSource = prevCards.map((c) =>
-            c.id === srcCardId ? setCardSymbolByRole(c, srcRole, null) : c
-          );
-          const newCard: AssociationCard = {
-            id: makeCardId(),
-            symbols: [{ symbolId: draggedSymbol.id, role: 'primary' }],
-            staffIds: [],
-            clientIds: [],
-          };
-          return {
-            ...prev,
-            [targetSlot.id]: [...withoutSource, newCard],
-          };
-        });
-        setScrollToEndSignal((n) => n + 1);
-        return;
-      }
-
-      const targetCardId = dropData.cardId;
-      const targetRole: ActivitySymbolRole =
-        dropData.kind === 'symbol-slot'
-          ? dropData.symbolRole
-          : targetSlot.slotType === 'activity' && targetSlot.allowAlternative
-            ? srcRole
-            : 'primary';
-
-      if (
-        dropData.slotId === srcSlotId &&
-        targetCardId === srcCardId &&
-        targetRole === srcRole
-      ) {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-
-      const currentCards = slotEntries[targetSlot.id] ?? [];
-      const srcCard = currentCards.find((c) => c.id === srcCardId);
-      const targetCard = currentCards.find((c) => c.id === targetCardId);
-      if (!srcCard || !targetCard) {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-
-      const targetExistingSymbolId =
-        targetCard.symbols.find((s) => s.role === targetRole)?.symbolId ?? null;
-
-      setDropAnimationConfig(null);
-      setSlotEntries((prev) => ({
-        ...prev,
-        [targetSlot.id]: (prev[targetSlot.id] ?? []).map((c) => {
-          if (srcCardId === targetCardId && c.id === srcCardId) {
-            const withSrcUpdated = setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
-            return setCardSymbolByRole(withSrcUpdated, targetRole, draggedSymbol.id);
-          }
-          if (c.id === srcCardId) {
-            return setCardSymbolByRole(c, srcRole, targetExistingSymbolId);
-          }
-          if (c.id === targetCardId) {
-            return setCardSymbolByRole(c, targetRole, draggedSymbol.id);
-          }
-          return c;
-        }),
-      }));
-      return;
-    }
-
-    const person = activeData?.person;
-    if (!person) {
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-      return;
-    }
-
-    const commitPersonCardTransition = (
-      slotId: string,
-      sourceCardId: string | undefined,
-      movedPerson: Person,
-      computeNext: (prevCards: AssociationCard[]) => AssociationCard[]
-    ) => {
-      const currentCards = slotEntries[slotId] ?? [];
-      const activeCards =
-        exitingCardIds.size > 0
-          ? currentCards.filter((c) => !exitingCardIds.has(c.id))
-          : currentCards;
-      const nextActiveCards = computeNext(activeCards);
-      const sourceIdx = sourceCardId
-        ? activeCards.findIndex((c) => c.id === sourceCardId)
-        : -1;
-      const sourceVanished =
-        Boolean(sourceCardId) &&
-        sourceIdx !== -1 &&
-        !nextActiveCards.some((c) => c.id === sourceCardId);
-
-      if (sourceVanished && sourceCardId) {
-        const key = movedPerson.role === 'staff' ? 'staffIds' : 'clientIds';
-        const emptiedSource: AssociationCard = {
-          ...activeCards[sourceIdx],
-          [key]: activeCards[sourceIdx][key].filter((id) => id !== movedPerson.id),
-        };
-        const nextWithPlaceholder = [
-          ...nextActiveCards.slice(0, sourceIdx),
-          emptiedSource,
-          ...nextActiveCards.slice(sourceIdx),
-        ];
-        setSlotEntries((prev) => {
-          const stillExiting = (prev[slotId] ?? []).filter(
-            (c) => exitingCardIds.has(c.id) && c.id !== sourceCardId
-          );
-          return {
-            ...prev,
-            [slotId]: [...nextWithPlaceholder, ...stillExiting],
-          };
-        });
-        scheduleCardExit(slotId, sourceCardId);
-        return;
-      }
-
-      setSlotEntries((prev) => {
-        const prevCards = prev[slotId] ?? [];
-        const stillExiting =
-          exitingCardIds.size > 0
-            ? prevCards.filter((c) => exitingCardIds.has(c.id))
-            : [];
-        const prevActive =
-          exitingCardIds.size > 0
-            ? prevCards.filter((c) => !exitingCardIds.has(c.id))
-            : prevCards;
-        return {
-          ...prev,
-          [slotId]: [...computeNext(prevActive), ...stillExiting],
-        };
-      });
-    };
-
-    const isTrashDrop =
-      event.over?.id === TRASH_DROPPABLE_ID || dropData?.kind === 'trash';
-    const isClientReturnToPoolDrop =
-      dropData?.kind === 'client-pool' && person.role === 'client';
-
-    if (isTrashDrop || isClientReturnToPoolDrop) {
-      if (!activeData.sourceSlotId || !activeData.sourceCardId) {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-      const targetSlot = activeTemplate.slots.find(
-        (s) => s.id === activeData.sourceSlotId
-      );
-      if (!targetSlot) {
-        setDropAnimationConfig(INVALID_DROP_ANIMATION);
-        return;
-      }
-      setDropAnimationConfig(null);
-      setDutyMetaBySlotId((prev) =>
-        prev[targetSlot.id]?.autoFilled
-          ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
-          : prev
-      );
-      commitPersonCardTransition(
-        targetSlot.id,
-        activeData.sourceCardId,
-        person,
-        (prevCards) =>
-          removePersonFromCardInSlot(
-            targetSlot,
-            prevCards,
-            activeData.sourceCardId!,
-            person.id,
-            person.role
-          )
-      );
-      return;
-    }
-
-    if (
-      !dropData ||
-      dropData.kind === 'client-pool' ||
-      dropData.kind === 'symbol-slot'
-    ) {
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-      return;
-    }
-
-    const targetSlot = activeTemplate.slots.find((s) => s.id === dropData.slotId);
-    if (!targetSlot) {
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-      return;
-    }
-
-    if (dropData.kind === 'add-group') {
-      setDropAnimationConfig(null);
-      setDutyMetaBySlotId((prev) =>
-        prev[targetSlot.id]?.autoFilled
-          ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
-          : prev
-      );
-      commitPersonCardTransition(
-        targetSlot.id,
-        activeData?.sourceCardId,
-        person,
-        (prevCards) =>
-          assignPersonToNewCardInSlot(
-            targetSlot,
-            prevCards,
-            person.id,
-            person.role,
-            makeCardId,
-            activeData?.sourceCardId
-          )
-      );
-      setScrollToEndSignal((n) => n + 1);
-      return;
-    }
-
-    const currentCards = slotEntries[targetSlot.id] ?? [];
-    const targetCard = currentCards.find(
-      (c) => c.id === dropData.cardId && !exitingCardIds.has(c.id)
-    );
-    const personKey = person.role === 'staff' ? 'staffIds' : 'clientIds';
-    const isSameCard = Boolean(
-      activeData?.sourceCardId && activeData.sourceCardId === dropData.cardId
-    );
-    const isAlreadyInTargetFromPool = Boolean(
-      !activeData?.sourceCardId && targetCard && targetCard[personKey].includes(person.id)
-    );
-
-    if (!targetCard || isSameCard || isAlreadyInTargetFromPool) {
-      setDropAnimationConfig(INVALID_DROP_ANIMATION);
-      return;
-    }
-
-    setDropAnimationConfig(null);
-    setDutyMetaBySlotId((prev) =>
-      prev[targetSlot.id]?.autoFilled
-        ? { ...prev, [targetSlot.id]: { ...prev[targetSlot.id], autoFilled: false } }
-        : prev
-    );
-
-    commitPersonCardTransition(
-      targetSlot.id,
-      activeData?.sourceCardId,
-      person,
-      (slotCards) =>
-        person.role === 'staff'
-          ? assignStaffToCardInSlot(
-              targetSlot,
-              slotCards,
-              dropData.cardId,
-              person.id,
-              activeData?.sourceCardId
-            )
-          : assignClientToCardInSlot(
-              targetSlot,
-              slotCards,
-              dropData.cardId,
-              person.id,
-              activeData?.sourceCardId
-            )
-    );
-  };
-
-  const updateCard = (slotId: string, nextCard: AssociationCard) => {
-    setDutyMetaBySlotId((prev) =>
-      prev[slotId]?.autoFilled
-        ? { ...prev, [slotId]: { ...prev[slotId], autoFilled: false } }
-        : prev
-    );
-    setSlotEntries((prev) => ({
-      ...prev,
-      [slotId]: (prev[slotId] ?? []).map((c) => (c.id === nextCard.id ? nextCard : c)),
-    }));
-  };
-
   const handleDutySuggest = async (
     slot: TemplateSlot,
     mode: DutyAutoAssignMode
@@ -4675,43 +5220,8 @@ export function PlanningWizardPage() {
     }
   };
 
-  const addCardToSlot = (slot: TemplateSlot) => {
-    setSlotEntries((prev) => ({
-      ...prev,
-      [slot.id]: [
-        ...(prev[slot.id] ?? []),
-        {
-          id: makeCardId(),
-          symbols: slot.fixedSymbolId
-            ? [{ symbolId: slot.fixedSymbolId, role: 'primary' }]
-            : [],
-          staffIds: [],
-          clientIds: [],
-        },
-      ],
-    }));
-    setScrollToEndSignal((n) => n + 1);
-  };
-
   const removeCardFromSlot = (slotId: string, cardId: string) => {
     scheduleCardExit(slotId, cardId);
-  };
-
-  const isCardModifiedFromInitial = (slot: TemplateSlot, card: AssociationCard): boolean => {
-    if (hasNonDefaultSymbols(slot, card)) return true;
-    if (card.clientIds.length > 0) return true;
-    if (Boolean(card.label?.trim())) return true;
-    const initialStaff = prefilledStaffByCardIdRef.current.get(card.id) ?? [];
-    if (card.staffIds.length !== initialStaff.length) return true;
-    return card.staffIds.some((id) => !initialStaff.includes(id));
-  };
-
-  const requestRemoveCardFromSlot = (slot: TemplateSlot, card: AssociationCard) => {
-    if (isCardModifiedFromInitial(slot, card)) {
-      setPendingDeleteCard({ slot, card });
-      return;
-    }
-    removeCardFromSlot(slot.id, card.id);
   };
 
   const handleChangeSpecialAppointments = (nextAppointments: AssociationCard[]) => {
@@ -4784,17 +5294,16 @@ export function PlanningWizardPage() {
     setStepIndex(reviewStepIndex);
   };
 
-  const currentSnapshot = serializeWizardState({
-    templateId: activeTemplate.id,
-    presentClientIds,
-    presentStaffIds,
-    slotEntries,
-    specialAppointments,
-  });
-  const hasUnsavedChanges =
-    Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
-
   const handleNavigateAway = (target: string) => {
+    const currentSnapshot = serializeWizardState({
+      templateId: activeTemplate.id,
+      presentClientIds,
+      presentStaffIds,
+      slotEntries,
+      specialAppointments,
+    });
+    const hasUnsavedChanges =
+      Boolean(baselineSnapshot) && currentSnapshot !== baselineSnapshot;
     if (!hasUnsavedChanges) {
       navigate(target);
       return;
@@ -4889,12 +5398,6 @@ export function PlanningWizardPage() {
   const isEditingFromReview = returnToReview && currentStep.kind !== 'review';
   const isPeopleSlotStep =
     currentStep.kind === 'slot' && slotAcceptsPeople(currentStep.slot.slotType);
-  const staffMap = new Map(presentStaff.map((p) => [p.id, p]));
-  const clientMap = new Map(presentClients.map((p) => [p.id, p]));
-  const allClientsById = new Map(allClients.map((p) => [p.id, p]));
-  const chronologySlots = activeTemplate.slots.filter(
-    (s) => s.section !== 'plan_info' && Boolean(s.startTime)
-  );
 
   const currentStepGuidance = (() => {
     let guidanceKey: string;
@@ -5555,51 +6058,12 @@ export function PlanningWizardPage() {
 
         {currentStep.kind === 'slot' && (() => {
           const slot = currentStep.slot;
-          const cards = slotEntries[slot.id] ?? [];
+          const cards = activeSlotCards;
           const acceptsPeople = slotAcceptsPeople(slot.slotType);
           const isDutySlot = slot.slotType === 'duty';
-          const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
-          const excludedSet = new Set([
-            ...(duty?.excludedClientIds ?? []),
-            ...presentClients.filter((c) => !isClientEligibleForDuties(c)).map((c) => c.id),
-          ]);
-          const presentStaffIdSet = new Set(presentStaffIds);
-          const presentClientIdSet = new Set(presentClientIds);
-          const extraStaffForPopover = allStaff.filter((p) => !presentStaffIdSet.has(p.id));
-          const extraClientsForPopover = allClients.filter(
-            (p) => !presentClientIdSet.has(p.id)
-          );
-          const hasLoadedDutyHistory = Boolean(
-            slot.dutyId && dutyLastAssignedByDutyId[slot.dutyId]
-          );
-          const lastAssignedMap = slot.dutyId
-            ? dutyLastAssignedByDutyId[slot.dutyId] ?? {}
-            : {};
-          const dutyTargetCount = duty?.assigneeCount ?? 1;
-          const dutySortedClients = isDutySlot
-            ? sortClientsForDutyPool(presentClients, excludedSet, lastAssignedMap)
-            : presentClients;
-          const {
-            longestSinceClients: dutyLongestSinceClients,
-            remainingClients: dutyRemainingClients,
-          } = isDutySlot
-            ? splitDutyPoolClients(
-                dutySortedClients,
-                excludedSet,
-                dutyTargetCount,
-                hasLoadedDutyHistory
-              )
-            : { longestSinceClients: [], remainingClients: presentClients };
-          const longestSinceClientIds = new Set(
-            dutyLongestSinceClients.map((c) => c.id)
-          );
-
-          const slotPresentClients =
-            !isDutySlot && slot.startTime && slot.section !== 'plan_info'
-              ? presentClients.filter(
-                  (c) => !hasClientEndedDayBeforeSlot(slot, c.id, specialAppointments)
-                )
-              : presentClients;
+          const duty = activeDuty;
+          const excludedSet = dutyExcludedSet;
+          const lastAssignedMap = dutyLastAssignedMap;
 
           const singleCard = cards[0] ?? {
             id: `${slot.slotType}-${slot.id}`,
@@ -5609,23 +6073,6 @@ export function PlanningWizardPage() {
             staffIds: [],
             clientIds: [],
           };
-
-          const partialAppointmentsByClientId = new Map<string, AssociationCard[]>();
-          if (!isDutySlot && slot.startTime) {
-            for (const client of slotPresentClients) {
-              const state = getClientSlotAppointmentState(
-                slot,
-                client.id,
-                specialAppointments
-              );
-              if (state.partialAppointments.length > 0) {
-                partialAppointmentsByClientId.set(
-                  client.id,
-                  state.partialAppointments
-                );
-              }
-            }
-          }
 
           const isActivitySlot = isActivityPlanningSlot(slot.slotType);
           const assignedStaffSet = new Set<string>();
@@ -5720,10 +6167,10 @@ export function PlanningWizardPage() {
                   scrollToEndSignal={scrollToEndSignal}
                   trailingAction={
                     <AddGroupDropButton
-                      slotId={slot.id}
+                      slot={slot}
                       activeDragRole={activeDrag?.person.role ?? null}
                       isDraggingSymbol={activeSymbolDrag !== null}
-                      onAdd={() => addCardToSlot(slot)}
+                      onAdd={addCardToSlot}
                     />
                   }
                 >
@@ -5751,7 +6198,7 @@ export function PlanningWizardPage() {
                       >
                         <div className="h-full w-[326px]">
                           <AssociationCardEditor
-                            slotId={slot.id}
+                            slot={slot}
                             card={card}
                             supportsAlternative={
                               slot.slotType === 'activity' && slot.allowAlternative
@@ -5759,6 +6206,8 @@ export function PlanningWizardPage() {
                             symbolsById={symbolsById}
                             presentStaff={presentStaff}
                             presentClients={slotPresentClients}
+                            staffMap={staffMap}
+                            clientMap={clientMap}
                             extraStaff={extraStaffForPopover}
                             extraClients={extraClientsForPopover}
                             partialAppointmentsByClientId={partialAppointmentsByClientId}
@@ -5767,59 +6216,16 @@ export function PlanningWizardPage() {
                             activeSymbolDrag={activeSymbolDrag}
                             canRemove={activeCardCount > 1}
                             isExiting={isExiting}
-                            onPickSymbol={() =>
-                              setPickerTarget({
-                                mode: 'assoc_primary',
-                                slotId: slot.id,
-                                cardId: card.id,
-                              })
-                            }
-                            onPickAlternative={() =>
-                              setPickerTarget({
-                                mode: 'assoc_alternative',
-                                slotId: slot.id,
-                                cardId: card.id,
-                              })
-                            }
-                            onClearAlternative={() =>
-                              updateCard(
-                                slot.id,
-                                setCardSymbolByRole(card, 'alternative', null)
-                              )
-                            }
-                            onAssignStaff={(staffId) => {
-                              setSlotEntries((prev) => ({
-                                ...prev,
-                                [slot.id]: assignStaffToCardInSlot(
-                                  slot,
-                                  prev[slot.id] ?? [],
-                                  card.id,
-                                  staffId
-                                ),
-                              }));
-                            }}
-                            onQuickEnableAndAssignStaff={(staff) =>
-                              enableStaffAndOptionallyAssign(staff, slot, card.id)
-                            }
-                            onQuickEnableAndAssignClient={(client) =>
-                              enableClientAndOptionallyAssign(client, slot, card.id)
-                            }
-                            onOpenOneDayStaff={() =>
-                              setOneDayModalState({
-                                role: 'staff',
-                                slotId: slot.id,
-                                cardId: card.id,
-                              })
-                            }
-                            onOpenOneDayClient={() =>
-                              setOneDayModalState({
-                                role: 'client',
-                                slotId: slot.id,
-                                cardId: card.id,
-                              })
-                            }
-                            onUpdateCard={(next) => updateCard(slot.id, next)}
-                            onRemoveCard={() => requestRemoveCardFromSlot(slot, card)}
+                            onPickSymbol={handlePickPrimarySymbol}
+                            onPickAlternative={handlePickAlternativeSymbol}
+                            onClearAlternative={handleClearAlternative}
+                            onAssignStaff={handleAssignStaff}
+                            onQuickEnableAndAssignStaff={handleQuickEnableAndAssignStaff}
+                            onQuickEnableAndAssignClient={handleQuickEnableAndAssignClient}
+                            onOpenOneDayStaff={handleOpenOneDayStaff}
+                            onOpenOneDayClient={handleOpenOneDayClient}
+                            onUpdateCard={updateCard}
+                            onRemoveCard={requestRemoveCardFromSlot}
                           />
                         </div>
                       </div>
@@ -5855,16 +6261,10 @@ export function PlanningWizardPage() {
             <DndContext
               sensors={sensors}
               collisionDetection={trashAwareCollisionDetection}
-              measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+              measuring={DND_MEASURING_CONFIG}
               onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
-              onDragCancel={() => {
-                setDropAnimationConfig(INVALID_DROP_ANIMATION);
-                setActiveDrag(null);
-                setActiveSymbolDrag(null);
-                setIsOverTrash(false);
-              }}
+              onDragCancel={handleDragCancel}
             >
               <div className="flex flex-col">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
@@ -5953,127 +6353,28 @@ export function PlanningWizardPage() {
                     <div className="rounded-2xl border-2 border-blue-200 bg-sky-50 p-1.5 shadow-sm">
                       <div className="flex flex-wrap gap-1.5">
                         {presentClients.map((person) => {
-                          const endedAppt =
-                            slot.startTime && slot.section !== 'plan_info'
-                              ? getClientDayEndingAppointment(
-                                  slot,
-                                  person.id,
-                                  specialAppointments
-                                )
-                              : null;
-                          if (endedAppt) {
-                            const endedActivityLabel =
-                              endedAppt.label ||
-                              (endedAppt.symbols[0]?.symbolId
-                                ? symbolsById.get(endedAppt.symbols[0].symbolId)?.label
-                                : '') ||
-                              '';
-                            const endedPillText = t('wizard.endedDayPill', {
-                              time: endedAppt.startTime ?? '',
-                            });
-                            return (
-                              <DraggablePersonChip
-                                key={person.id}
-                                person={person}
-                                disabled
-                                onClick={() =>
-                                  setBlockingApptNotice({
-                                    client: person,
-                                    appointment: endedAppt,
-                                  })
-                                }
-                                unassignedWarning={false}
-                                overlayBadge={{
-                                  title: t('wizard.endedDayOverlayTitle'),
-                                  time: endedAppt.startTime
-                                    ? t('wizard.endedDayOverlayTime', {
-                                        time: endedAppt.startTime,
-                                      })
-                                    : '',
-                                  activity: endedActivityLabel,
-                                  tone: 'red',
-                                }}
-                                badgeTitle={`${endedPillText}${
-                                  endedActivityLabel ? ` (${endedActivityLabel})` : ''
-                                } – ${t('wizard.endedDayClickHint')}`}
-                              />
-                            );
-                          }
-
-                          const apptState = getClientSlotAppointmentState(
-                            slot,
-                            person.id,
-                            specialAppointments
-                          );
-                          const fullAppt = apptState.fullAppointments[0];
-                          const partialAppt = apptState.partialAppointments[0];
-                          const fullTimeLabel = fullAppt
-                            ? `${fullAppt.startTime ?? ''}${
-                                fullAppt.endTime ? `–${fullAppt.endTime}` : ''
-                              }`
-                            : '';
-                          const fullActivityLabel = fullAppt
-                            ? fullAppt.label ||
-                              (fullAppt.symbols[0]?.symbolId
-                                ? symbolsById.get(fullAppt.symbols[0].symbolId)?.label
-                                : '') ||
-                              ''
-                            : '';
-                          const partialLabel = partialAppt
-                            ? `${partialAppt.startTime ?? ''} ${
-                                partialAppt.label ||
-                                (partialAppt.symbols[0]?.symbolId
-                                  ? symbolsById.get(partialAppt.symbols[0].symbolId)?.label
-                                  : '') ||
-                                ''
-                              }`.trim()
-                            : undefined;
+                          const meta = activityClientApptMetaById.get(person.id);
+                          const isDisabled = meta?.disabled ?? false;
+                          const isAssigned = currentSlotAssignedClientSet.has(person.id);
 
                           return (
                             <DraggablePersonChip
                               key={person.id}
                               person={person}
-                              disabled={apptState.isFullOverlap}
-                              onClick={
-                                apptState.isFullOverlap && fullAppt
-                                  ? () =>
-                                      setBlockingApptNotice({
-                                        client: person,
-                                        appointment: fullAppt,
-                                      })
+                              disabled={isDisabled}
+                              blockingAppointment={meta?.blockingAppointment}
+                              onBlockedClick={
+                                meta?.blockingAppointment
+                                  ? handleBlockedClientClick
                                   : undefined
                               }
-                              unassignedWarning={
-                                !currentSlotAssignedClientSet.has(person.id) &&
-                                !apptState.isFullOverlap
-                              }
-                              assigned={
-                                currentSlotAssignedClientSet.has(person.id) &&
-                                !apptState.isFullOverlap
-                              }
-                              dimmed={apptState.isFullOverlap}
+                              unassignedWarning={!isAssigned && !isDisabled}
+                              assigned={isAssigned && !isDisabled}
+                              dimmed={isDisabled}
                               badgeTone="amber"
-                              overlayBadge={
-                                apptState.isFullOverlap
-                                  ? {
-                                      title: t('wizard.fullOverlapTitle'),
-                                      time: fullTimeLabel,
-                                      activity: fullActivityLabel,
-                                    }
-                                  : undefined
-                              }
-                              badgeText={
-                                apptState.isFullOverlap ? undefined : partialLabel
-                              }
-                              badgeTitle={
-                                apptState.isFullOverlap && fullAppt
-                                  ? `${t('wizard.fullOverlapBadge', {
-                                      time: fullTimeLabel,
-                                    })}${
-                                      fullActivityLabel ? ` (${fullActivityLabel})` : ''
-                                    } – ${t('wizard.endedDayClickHint')}`
-                                  : undefined
-                              }
+                              overlayBadge={meta?.overlayBadge}
+                              badgeText={meta?.badgeText}
+                              badgeTitle={meta?.badgeTitle}
                             />
                           );
                         })}
@@ -6095,51 +6396,12 @@ export function PlanningWizardPage() {
               />
 
               <DragOverlay dropAnimation={dropAnimationConfig}>
-                {lastOverlaySymbolDrag ? (
-                  <div
-                    className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-2xl select-none transition-transform ${
-                      isOverTrash
-                        ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
-                        : lastOverlaySymbolDrag.symbolRole === 'alternative'
-                          ? 'rotate-1 border-amber-400 bg-amber-50'
-                          : 'rotate-1 border-blue-400 bg-white'
-                    }`}
-                  >
-                    <img
-                      src={lastOverlaySymbolDrag.symbol.imageUrl}
-                      alt={lastOverlaySymbolDrag.symbol.label}
-                      draggable={false}
-                      className="pointer-events-none h-12 w-12 select-none object-contain"
-                    />
-                    <span
-                      className={`line-clamp-1 text-xs font-black ${
-                        lastOverlaySymbolDrag.symbolRole === 'alternative'
-                          ? 'text-amber-950'
-                          : 'text-slate-900'
-                      }`}
-                    >
-                      {lastOverlaySymbolDrag.symbol.label}
-                    </span>
-                  </div>
-                ) : lastOverlayDrag ? (
-                  <div
-                    className={`pointer-events-none select-none rounded-2xl shadow-2xl transition-transform ${
-                      isOverTrash
-                        ? 'scale-90 opacity-85 ring-4 ring-rose-500/80'
-                        : 'rotate-1'
-                    }`}
-                  >
-                    <PersonAvatar
-                      person={lastOverlayDrag.person}
-                      size="sm"
-                      frameTone={
-                        isDutySlot && longestSinceClientIds.has(lastOverlayDrag.person.id)
-                          ? 'teal'
-                          : 'default'
-                      }
-                    />
-                  </div>
-                ) : null}
+                <WizardDragOverlayContent
+                  lastOverlaySymbolDrag={lastOverlaySymbolDrag}
+                  lastOverlayDrag={lastOverlayDrag}
+                  isDutySlot={isDutySlot}
+                  longestSinceClientIds={longestSinceClientIds}
+                />
               </DragOverlay>
             </DndContext>
           );
@@ -6620,7 +6882,7 @@ export function PlanningWizardPage() {
                 <button
                   type="button"
                   onClick={() => setStepIndex(safeStepIndex - 1)}
-                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg transition hover:bg-slate-50"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   <span>{t('common.back')}</span>
@@ -6629,7 +6891,7 @@ export function PlanningWizardPage() {
                 <button
                   type="button"
                   onClick={handleHomeClick}
-                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg backdrop-blur-xs transition hover:bg-slate-50"
+                  className="pointer-events-auto inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-2.5 font-bold text-slate-700 shadow-lg transition hover:bg-slate-50"
                 >
                   <Home className="h-4 w-4" />
                   <span>{t('common.backToHome')}</span>
