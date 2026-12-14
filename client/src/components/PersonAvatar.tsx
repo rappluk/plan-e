@@ -34,41 +34,48 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   const sizeConfig = {
     sm: {
-      card: 'w-22 rounded-xl p-1',
+      card: 'h-22 w-22 rounded-xl pt-1 px-1',
+      circle: 'h-[66px] w-[66px]',
       portraitBorder: 'border-[3px]',
-      initialsText: 'text-xl pb-2.5',
+      initialsText: 'text-lg',
       pillPosition: 'inset-x-0.5 bottom-0.5 px-1.5',
-      baseFontPx: 11.5,
-      minFontPx: 8.5,
-      labelHeightPx: 20,
+      baseFontPx: 11,
+      minFontPx: 8,
+      labelHeightPx: 18,
+      lineHeight: 1.05,
       nameWeight: 'font-bold',
     },
     md: {
-      card: 'w-28 rounded-2xl p-1.5',
+      card: 'h-28 w-28 rounded-2xl pt-1.5 px-1.5',
+      circle: 'h-[84px] w-[84px]',
       portraitBorder: 'border-4',
-      initialsText: 'text-2xl pb-3',
+      initialsText: 'text-2xl',
       pillPosition: 'inset-x-1 bottom-1 px-2',
-      baseFontPx: 13,
+      baseFontPx: 12.5,
       minFontPx: 9,
-      labelHeightPx: 24,
+      labelHeightPx: 21,
+      lineHeight: 1.08,
       nameWeight: 'font-extrabold',
     },
     lg: {
-      card: 'w-36 rounded-2xl p-1.5',
+      card: 'h-36 w-36 rounded-2xl pt-2 px-2',
+      circle: 'h-[110px] w-[110px]',
       portraitBorder: 'border-4',
-      initialsText: 'text-4xl pb-4',
+      initialsText: 'text-3xl',
       pillPosition: 'inset-x-1.5 bottom-1.5 px-2.5',
-      baseFontPx: 15,
+      baseFontPx: 14.5,
       minFontPx: 10,
-      labelHeightPx: 28,
+      labelHeightPx: 25,
+      lineHeight: 1.1,
       nameWeight: 'font-extrabold',
     },
   }[size];
 
   // Frame colors are strictly reserved for role differentiation:
   // Staff -> Emerald, Client -> Blue (or teal when due for a duty).
-  // All person portraits use a circular (rounded-full) picture frame filling the square card,
-  // with the name rendered as a high-contrast overlay pill at the bottom.
+  // All person portraits use an explicit circular (rounded-full) picture frame positioned
+  // cleanly inside the square card, with a slim bottom overlay name pill that grazes only
+  // the lower rim so the face remains unobstructed.
   const cardClasses = isPlaceholder
     ? 'border-2 border-dashed border-slate-300 bg-slate-100 opacity-80'
     : isStaff
@@ -95,7 +102,7 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   return (
     <div
-      className={`relative inline-flex aspect-square items-center justify-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
+      className={`relative inline-flex shrink-0 items-start justify-center text-center shadow-xs ${sizeConfig.card} ${cardClasses}`}
     >
       {onRemove && (
         <button
@@ -119,7 +126,7 @@ export const PersonAvatar = memo(function PersonAvatar({
       )}
 
       <div
-        className={`aspect-square h-full w-full overflow-hidden ${portraitClasses}`}
+        className={`shrink-0 overflow-hidden ${sizeConfig.circle} ${portraitClasses}`}
       >
         {person.photoUrl ? (
           <img
@@ -147,7 +154,7 @@ export const PersonAvatar = memo(function PersonAvatar({
           baseFontPx={sizeConfig.baseFontPx}
           minFontPx={sizeConfig.minFontPx}
           maxHeightPx={sizeConfig.labelHeightPx}
-          lineHeight={1.1}
+          lineHeight={sizeConfig.lineHeight}
           className={sizeConfig.nameWeight}
         />
       </div>
