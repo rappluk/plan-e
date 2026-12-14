@@ -35,6 +35,11 @@ body.is-dragging {
   overscroll-behavior: none;
 }
 
+body[data-drag-role='client'] .wizard-role-zone-staff,
+body[data-drag-role='staff'] .wizard-role-zone-client {
+  opacity: 0.5;
+}
+
 .groups-scroll-track {
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
