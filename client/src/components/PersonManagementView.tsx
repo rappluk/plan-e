@@ -681,7 +681,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   };
 
   return (
-    <div className={`min-h-screen ${pageBg}`}>
+    <div className={`flex h-dvh flex-col overflow-hidden ${pageBg}`}>
       <AdminHeader
         backTo="/admin/people-duties"
         backLabel={t('dashboard.backToPeopleDuties')}
@@ -689,7 +689,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         subtitle={t(isStaff ? 'people.staffPageSubtitle' : 'people.clientsPageSubtitle')}
       />
 
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
         {/* Big Popup Add Button (mirrors Special Appointments flow) */}
         <button
           type="button"
@@ -916,7 +917,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
             </div>
           )}
         </section>
-      </main>
+        </main>
+      </div>
 
       {addModalOpen && (
         <AddPersonModal

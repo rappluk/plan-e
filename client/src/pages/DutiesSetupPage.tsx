@@ -431,14 +431,14 @@ export function DutiesSetupPage() {
 
   if (!boot) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-600">
+      <div className="flex h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <AdminHeader
         title={t('duties.pageTitle')}
         subtitle={t('duties.pageSubtitle')}
@@ -446,7 +446,8 @@ export function DutiesSetupPage() {
         backLabel={t('dashboard.backToPeopleDuties')}
       />
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
         {/* Big Popup Add Button */}
         <button
           type="button"
@@ -696,7 +697,8 @@ export function DutiesSetupPage() {
             })
           )}
         </section>
-      </main>
+        </main>
+      </div>
 
       {addModalOpen && (
         <div

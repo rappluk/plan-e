@@ -21,7 +21,7 @@ export function AdminHeader({ title, subtitle, backTo, backLabel }: AdminHeaderP
   };
 
   return (
-    <header className="border-b border-slate-200 bg-white">
+    <header className="relative z-30 shrink-0 border-b border-slate-200 bg-white overscroll-none">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
         <div className="flex min-w-0 items-center gap-4">
           {title ? (

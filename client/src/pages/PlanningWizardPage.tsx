@@ -104,7 +104,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  type CSSProperties,
   type MutableRefObject,
   type ReactNode,
   memo,
@@ -483,11 +482,9 @@ const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
 
 const ClientPoolDropZone = memo(function ClientPoolDropZone({
   slotId,
-  style,
   children,
 }: {
   slotId: string;
-  style?: CSSProperties;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -506,8 +503,7 @@ const ClientPoolDropZone = memo(function ClientPoolDropZone({
   return (
     <div
       ref={setNodeRef}
-      style={style}
-      className={`sticky z-20 -mx-4 px-4 py-2.5 transition-colors ${
+      className={`sticky top-0 z-20 -mx-4 px-4 py-2.5 transition-colors ${
         isActiveReturnOver
           ? 'bg-sky-100/95 ring-2 ring-blue-500 ring-inset'
           : isClientFromCardDrag
@@ -4121,8 +4117,7 @@ export function PlanningWizardPage() {
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [scrollToEndSignal, setScrollToEndSignal] = useState(0);
-  const headerRef = useRef<HTMLElement>(null);
-  const [headerHeight, setHeaderHeight] = useState<number>(64);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const stepMenuRef = useRef<HTMLDivElement>(null);
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -4314,7 +4309,7 @@ export function PlanningWizardPage() {
   const currentStep = steps[safeStepIndex];
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [safeStepIndex]);
 
   useEffect(() => {
@@ -4342,21 +4337,6 @@ export function PlanningWizardPage() {
   }, [stepMenuOpen]);
 
   const isLoaded = Boolean(boot && activeTemplate && currentStep);
-  const currentStepId = currentStep?.id;
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    const el = headerRef.current;
-    if (!el) return;
-    const measure = () => {
-      setHeaderHeight(Math.floor(el.getBoundingClientRect().height));
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isLoaded, currentStepId]);
 
   const symbolsById = useMemo(
     () => new Map((boot?.symbols ?? []).map((s) => [s.id, s])),
@@ -5249,7 +5229,7 @@ export function PlanningWizardPage() {
 
   if (!boot || !activeTemplate || !currentStep) {
     return (
-      <div className="flex min-h-dvh items-center justify-center text-slate-600">
+      <div className="flex h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
@@ -5815,11 +5795,8 @@ export function PlanningWizardPage() {
   })();
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50">
-      <header
-        ref={headerRef}
-        className="sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white shadow-2xs"
-      >
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+      <header className="relative z-30 shrink-0 border-b border-slate-200 bg-white shadow-2xs overscroll-none">
         <div className="mx-auto max-w-7xl px-6 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -5987,11 +5964,15 @@ export function PlanningWizardPage() {
         </div>
       </header>
 
-      <main
-        className={`mx-auto w-full max-w-7xl flex-1 px-6 ${
-          isPeopleSlotStep ? 'pt-0 pb-1' : 'py-4'
-        }`}
+      <div
+        ref={scrollContainerRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
       >
+        <main
+          className={`mx-auto w-full max-w-7xl flex-[1_0_auto] px-6 ${
+            isPeopleSlotStep ? 'pt-0 pb-1' : 'py-4'
+          }`}
+        >
         <div className={isPeopleSlotStep ? 'pt-2 pb-1' : 'mb-4'}>
           <WizardStepInfoBar
             key={currentStep.id}
@@ -6614,10 +6595,7 @@ export function PlanningWizardPage() {
             >
               <div className="flex flex-col">
                 {/* Sticky Client Pool shown only when this slot assigns people */}
-                <ClientPoolDropZone
-                  slotId={slot.id}
-                  style={{ top: headerHeight }}
-                >
+                <ClientPoolDropZone slotId={slot.id}>
                   {isDutySlot ? (() => {
                     const renderDutyChip = (person: Person) => {
                       const isExcluded = excludedSet.has(person.id);
@@ -7319,6 +7297,7 @@ export function PlanningWizardPage() {
             </>
           )}
         </div>
+      </div>
       </div>
 
       {pickerTarget &&

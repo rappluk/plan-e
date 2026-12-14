@@ -411,7 +411,7 @@ export function LibrariesSetupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-indigo-50/30">
+    <div className="flex h-dvh flex-col overflow-hidden bg-indigo-50/30">
       <AdminHeader
         backTo="/admin/system"
         backLabel={t('dashboard.backToAdminArea')}
@@ -451,7 +451,8 @@ export function LibrariesSetupPage() {
         ))}
       </datalist>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
         {statusBanner && (
           <div className="flex items-center justify-between rounded-2xl border-2 border-indigo-300 bg-indigo-50 px-5 py-3 text-sm font-bold text-indigo-950">
             <span>{statusBanner}</span>
@@ -926,7 +927,8 @@ export function LibrariesSetupPage() {
             )}
           </section>
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Edit Symbol Modal */}
       {editingSym && (

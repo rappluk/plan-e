@@ -21,7 +21,7 @@ export function PeopleDutiesMenuPage() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-600">
+      <div className="flex h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
@@ -31,14 +31,15 @@ export function PeopleDutiesMenuPage() {
   const clientCount = data.people.filter((p) => p.role === 'client').length;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <AdminHeader
         backTo="/admin"
         title={t('dashboard.peopleDutiesMenuTitle')}
         subtitle={t('dashboard.peopleDutiesMenuSubtitlePlain')}
       />
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm text-slate-700">
           <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
           <p>
@@ -117,7 +118,8 @@ export function PeopleDutiesMenuPage() {
             <ChevronRight className="h-7 w-7 shrink-0 text-teal-700 transition group-hover:translate-x-1" />
           </Link>
         </section>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

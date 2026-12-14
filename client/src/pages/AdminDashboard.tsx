@@ -97,7 +97,7 @@ export function AdminDashboard() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-600">
+      <div className="flex h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
@@ -111,10 +111,11 @@ export function AdminDashboard() {
   const enabledLibrariesCount = data.libraries.filter((l) => l.enabled).length;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <AdminHeader />
 
-      <main className="mx-auto max-w-6xl space-y-10 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-6xl space-y-10 px-6 py-8">
         {/* Big-Tile Non-Technical Navigation Grid */}
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {/* Primary Hero Tile: Heute planen + optional Reset sibling control + DEV Random Plan */}
@@ -365,7 +366,8 @@ export function AdminDashboard() {
             })}
           </div>
         </section>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

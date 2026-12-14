@@ -477,6 +477,7 @@ export function TemplatesSetupPage() {
   const [initialDragRange, setInitialDragRange] = useState<TimelineRange | null>(null);
   const dragRangeRef = useRef<TimelineRange | null>(null);
   const pendingTopScrollDeltaRef = useRef<number>(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [hoveredSlotId, setHoveredSlotId] = useState<string | null>(null);
 
   const safeStepMin = TIMELINE_STEP_OPTIONS.includes(
@@ -1092,7 +1093,7 @@ export function TemplatesSetupPage() {
     const deltaPx = pendingTopScrollDeltaRef.current;
     if (deltaPx !== 0) {
       pendingTopScrollDeltaRef.current = 0;
-      window.scrollBy(0, deltaPx);
+      scrollContainerRef.current?.scrollBy(0, deltaPx);
     }
   }, [dragRange]);
 
@@ -1191,7 +1192,7 @@ export function TemplatesSetupPage() {
 
   if (!boot) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-600">
+      <div className="flex h-dvh items-center justify-center text-slate-600">
         {t('common.loading')}
       </div>
     );
@@ -1207,7 +1208,7 @@ export function TemplatesSetupPage() {
     draft && editingViewId ? (draft.views.find((v) => v.id === editingViewId) ?? null) : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <AdminHeader
         backTo="/admin/system"
         backLabel={t('dashboard.backToAdminArea')}
@@ -1223,7 +1224,11 @@ export function TemplatesSetupPage() {
         onChange={(e) => void handleFileImportSelected(e)}
       />
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+      <div
+        ref={scrollContainerRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+      >
+        <main className="mx-auto max-w-5xl space-y-6 px-4 pt-6 pb-24 sm:px-6">
         {/* Global Status / Toast / Error Bar when in Overview (or sticky in Edit mode below) */}
         {!draft && (toastMsg || errorMsg) && (
           <div
@@ -2859,7 +2864,8 @@ export function TemplatesSetupPage() {
             )}
           </>
         )}
-      </main>
+        </main>
+      </div>
 
       {/* 4-Tile Big Visual "Add Slot" Modal */}
       {addModalSection && (

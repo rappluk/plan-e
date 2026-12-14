@@ -224,7 +224,7 @@ export function DisplaysOverviewPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
       <AdminHeader
         backTo="/admin/system"
         backLabel={t('dashboard.backToAdminArea')}
@@ -232,7 +232,8 @@ export function DisplaysOverviewPage() {
         subtitle={t('displaysPage.subtitle')}
       />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
         <div className="flex flex-wrap justify-end gap-3">
           <button
             type="button"
@@ -876,7 +877,8 @@ export function DisplaysOverviewPage() {
             );
           })}
         </div>
-      </main>
+        </main>
+      </div>
 
       <AppInstallGuideModal
         open={showInstallGuide}
