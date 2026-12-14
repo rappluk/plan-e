@@ -14,7 +14,6 @@ import {
   type DragEndEvent,
   type DragStartEvent,
   type DropAnimation,
-  type PointerSensorProps,
 } from '@dnd-kit/core';
 import type {
   AssociationCard,
@@ -161,57 +160,6 @@ const DND_MEASURING_CONFIG = {
 const DND_AUTO_SCROLL_CONFIG = { interval: 16 };
 
 const DROPPABLE_NO_RESIZE_OBSERVER = { disabled: true };
-
-class RafPointerSensor extends PointerSensor {
-  constructor(props: PointerSensorProps) {
-    let rafId: number | null = null;
-    let pendingCoords: { x: number; y: number } | null = null;
-    const origOnMove = props.onMove;
-    const origOnEnd = props.onEnd;
-    const origOnCancel = props.onCancel;
-
-    const flushPendingMove = () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (pendingCoords !== null) {
-        const coords = pendingCoords;
-        pendingCoords = null;
-        origOnMove(coords);
-      }
-    };
-
-    super({
-      ...props,
-      onMove(coordinates) {
-        pendingCoords = coordinates;
-        if (rafId === null) {
-          rafId = window.requestAnimationFrame(() => {
-            rafId = null;
-            if (pendingCoords !== null) {
-              const coords = pendingCoords;
-              pendingCoords = null;
-              origOnMove(coords);
-            }
-          });
-        }
-      },
-      onEnd() {
-        flushPendingMove();
-        origOnEnd();
-      },
-      onCancel() {
-        if (rafId !== null) {
-          window.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        pendingCoords = null;
-        origOnCancel();
-      },
-    });
-  }
-}
 
 function getActiveDragInfo(active: Active | null): {
   personRole: PersonRole | null;
@@ -388,11 +336,11 @@ const DraggablePersonChip = memo(function DraggablePersonChip({
         <div
           className={
             disabled
-              ? 'opacity-50 grayscale'
+              ? 'opacity-45'
               : overlayBadge
                 ? 'opacity-65'
                 : assigned
-                  ? 'opacity-60 saturate-[0.35] transition hover:opacity-90 hover:saturate-100'
+                  ? 'opacity-55 transition-opacity hover:opacity-90'
                   : ''
           }
         >
@@ -582,12 +530,14 @@ const TrashDropZone = memo(function TrashDropZone() {
     >
       <div ref={setNodeRef} className="w-full max-w-xl">
         <div
-          className={`flex h-20 items-center justify-center gap-3 rounded-2xl border-2 px-6 transition-[transform,opacity] duration-200 ease-out will-change-transform ${
-            visible ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0'
+          className={`flex h-20 items-center justify-center gap-3 rounded-2xl border-2 px-6 transition-[transform,opacity] duration-200 ease-out ${
+            visible
+              ? 'translate-y-0 opacity-100 shadow-xl will-change-transform'
+              : 'translate-y-[120%] opacity-0'
           } ${
             isOver
               ? 'scale-[1.03] border-rose-600 bg-rose-600 text-white shadow-2xl ring-4 ring-rose-300/80'
-              : 'border-dashed border-rose-400 bg-rose-50/95 text-rose-700 shadow-xl'
+              : 'border-dashed border-rose-400 bg-rose-50/95 text-rose-700'
           }`}
         >
           <Trash2
@@ -660,7 +610,11 @@ const WizardDragOverlay = memo(function WizardDragOverlay({
     },
   });
 
-  return (
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
     <DragOverlay className="will-change-transform" dropAnimation={dropAnimationConfig}>
       {overlaySymbolDrag ? (
         <div
@@ -708,7 +662,8 @@ const WizardDragOverlay = memo(function WizardDragOverlay({
           />
         </div>
       ) : null}
-    </DragOverlay>
+    </DragOverlay>,
+    document.body
   );
 });
 
@@ -1429,7 +1384,7 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
   return (
     <div
       ref={setNodeRef}
-      className={`relative flex h-full flex-col rounded-3xl border-2 p-2.5 shadow-xs transition-colors ${cardContainerHighlight}`}
+      className={`relative flex h-full flex-col rounded-3xl border-2 p-2.5 shadow-xs transition-colors [contain:layout_style] ${cardContainerHighlight}`}
     >
       {canRemove && (
         <div className="mb-1.5 flex items-center justify-end border-b border-slate-100 pb-1.5">
@@ -3996,7 +3951,7 @@ export function PlanningWizardPage() {
   );
 
   const sensors = useSensors(
-    useSensor(RafPointerSensor, { activationConstraint: { distance: 5 } })
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
 
   const clearDragBodyState = useCallback(() => {
@@ -6289,11 +6244,11 @@ export function PlanningWizardPage() {
                       <div
                         key={card.id}
                         aria-hidden={isExiting || undefined}
-                        className={`shrink-0 transition-[width,margin,opacity,transform] duration-[240ms] ease-out ${
+                        className={
                           isExiting
-                            ? `pointer-events-none w-0 overflow-hidden opacity-0 scale-95 ${collapseGapMargin}`
-                            : 'w-[326px] opacity-100 scale-100'
-                        }`}
+                            ? `shrink-0 pointer-events-none w-0 overflow-hidden opacity-0 scale-95 transition-[width,margin,opacity,transform] duration-[240ms] ease-out ${collapseGapMargin}`
+                            : 'shrink-0 w-[326px]'
+                        }
                       >
                         <div className="h-full w-[326px]">
                           <AssociationCardEditor
