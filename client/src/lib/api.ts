@@ -39,6 +39,7 @@ import type {
   UpdateSymbolInput,
   UpdateTemplateInput,
 } from '@plan-e/shared';
+import { downscaleImageFile } from './imageResize';
 
 export class ConflictError extends Error {
   constructor(
@@ -129,8 +130,9 @@ export async function updatePerson(
 }
 
 export async function uploadPersonPhoto(id: string, file: File): Promise<Person> {
+  const resizedFile = await downscaleImageFile(file, 512);
   const form = new FormData();
-  form.append('file', file);
+  form.append('file', resizedFile);
   const res = await fetch(`/api/people/${encodeURIComponent(id)}/photo`, {
     method: 'POST',
     body: form,
@@ -314,7 +316,8 @@ export async function createCustomSymbol(params: {
   if (params.translations && Object.keys(params.translations).length > 0) {
     form.append('translations', JSON.stringify(params.translations));
   }
-  form.append('file', params.file);
+  const resizedFile = await downscaleImageFile(params.file, 512);
+  form.append('file', resizedFile);
 
   const res = await fetch('/api/symbols', {
     method: 'POST',
