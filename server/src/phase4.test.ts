@@ -209,7 +209,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
     ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
     const foreSlot = tvPayload.slots.find((s) => s.slot.id === 'slot-forenoon')!;
     expect(foreSlot.slot.title).toBe('Vormittags-Runde');
-    expect(foreSlot.cards[0].symbols[0].symbol.id).toBe('sym-walk');
+    expect(foreSlot.cards[0].symbols[0].symbol!.id).toBe('sym-walk');
     expect(tvPayload.slots.some((s) => s.slot.id === 'slot-afternoon')).toBe(false);
 
     // Guarded delete on basis-tagesplan (in use on 2099-05-01) -> 409 TEMPLATE_IN_USE -> ?force=true removes plan & template
@@ -345,7 +345,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       'slot-wk-duty',
     ]);
     expect(kitchenRender.slots[0].slot.title).toBe('Öğle yemeği');
-    expect(kitchenRender.slots[0].cards[0].symbols[1].symbol.translations.tr).toBe('Makarna');
+    expect(kitchenRender.slots[0].cards[0].symbols[1].symbol!.translations.tr).toBe('Makarna');
     expect(kitchenRender.slots[1].slot.title).toBe('Mutfak nöbeti');
 
     // Test POST /api/displays/:id/preview with unsaved draft plan on basis-tagesplan (English)

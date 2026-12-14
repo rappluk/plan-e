@@ -1,6 +1,7 @@
 import {
   classifyAppointmentOverlap,
   hasClientEndedDayBeforeSlot,
+  isNoteSymbolRef,
   normalizeLanguageCode,
   resolveLocalizedText,
   type AssociationCard,
@@ -242,11 +243,17 @@ export function buildDisplayPayloadForPlan(
   const resolveSymbols = (refs: AssociationCard['symbols']): ProjectedSymbol[] =>
     refs
       .map((ref): ProjectedSymbol | null => {
+        if (isNoteSymbolRef(ref)) {
+          const noteText = ref.noteText?.trim();
+          if (!noteText) return null;
+          return { kind: 'note', role: ref.role, noteText };
+        }
+        if (!ref.symbolId) return null;
         const sym = resolveSymbolById(ref.symbolId);
         if (!sym) return null;
         return ref.customLabel
-          ? { role: ref.role, symbol: sym, customLabel: ref.customLabel }
-          : { role: ref.role, symbol: sym };
+          ? { kind: 'symbol', role: ref.role, symbol: sym, customLabel: ref.customLabel }
+          : { kind: 'symbol', role: ref.role, symbol: sym };
       })
       .filter((x): x is ProjectedSymbol => x !== null);
 
@@ -510,12 +517,14 @@ export function buildDisplayPayloadForPlan(
         const dutyCards: ProjectedCard[] = matchingCards.map((c) => {
           const symId =
             duty?.symbolId ??
-            c.symbols.find((s) => s.role === 'primary')?.symbolId ??
+            c.symbols.find((s) => s.role === 'primary' && s.symbolId)?.symbolId ??
             fallbackSymbolId;
           const resolvedSym = symId ? resolveSymbolById(symId) : undefined;
           return {
             id: c.id,
-            symbols: resolvedSym ? [{ role: 'primary', symbol: resolvedSym }] : [],
+            symbols: resolvedSym
+              ? [{ kind: 'symbol', role: 'primary', symbol: resolvedSym }]
+              : [],
             staff: [],
             clients: c.clientIds
               .filter((cid) => cid !== effectiveTargetClientId)
@@ -539,14 +548,14 @@ export function buildDisplayPayloadForPlan(
       if (slot.slotType === 'meal') {
         const anchorId =
           slot.fixedSymbolId ??
-          rawCards[0]?.symbols.find((s) => s.role === 'primary')?.symbolId ??
+          rawCards[0]?.symbols.find((s) => s.role === 'primary' && s.symbolId)?.symbolId ??
           null;
         const anchorSym = anchorId ? resolveSymbolById(anchorId) : undefined;
         const foodRefs = rawCards.flatMap((c) =>
           c.symbols.filter((s) => s.role === 'food')
         );
         const mealSymbols: ProjectedSymbol[] = [
-          ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
+          ...(anchorSym ? [{ kind: 'symbol' as const, role: 'primary' as const, symbol: anchorSym }] : []),
           ...resolveSymbols(foodRefs),
         ];
         const mealCard: ProjectedCard = {
@@ -655,14 +664,14 @@ export function buildDisplayPayloadForPlan(
       if (slot.slotType === 'meal') {
         const anchorId =
           slot.fixedSymbolId ??
-          rawCards[0]?.symbols.find((s) => s.role === 'primary')?.symbolId ??
+          rawCards[0]?.symbols.find((s) => s.role === 'primary' && s.symbolId)?.symbolId ??
           null;
         const anchorSym = anchorId ? resolveSymbolById(anchorId) : undefined;
         const foodRefs = rawCards.flatMap((c) =>
           c.symbols.filter((s) => s.role === 'food')
         );
         const mealSymbols: ProjectedSymbol[] = [
-          ...(anchorSym ? [{ role: 'primary' as const, symbol: anchorSym }] : []),
+          ...(anchorSym ? [{ kind: 'symbol' as const, role: 'primary' as const, symbol: anchorSym }] : []),
           ...resolveSymbols(foodRefs),
         ];
         const mealCard: ProjectedCard = {
@@ -694,12 +703,14 @@ export function buildDisplayPayloadForPlan(
         const dutyCards: ProjectedCard[] = rawCards.map((c) => {
           const symId =
             duty?.symbolId ??
-            c.symbols.find((s) => s.role === 'primary')?.symbolId ??
+            c.symbols.find((s) => s.role === 'primary' && s.symbolId)?.symbolId ??
             fallbackSymbolId;
           const resolvedSym = symId ? resolveSymbolById(symId) : undefined;
           return {
             id: c.id,
-            symbols: resolvedSym ? [{ role: 'primary', symbol: resolvedSym }] : [],
+            symbols: resolvedSym
+              ? [{ kind: 'symbol', role: 'primary', symbol: resolvedSym }]
+              : [],
             staff: [],
             clients: c.clientIds.map((cid) => ({
               person: resolvePerson(cid, 'client'),

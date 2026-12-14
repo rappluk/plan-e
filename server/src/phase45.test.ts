@@ -4,6 +4,7 @@ import {
   buildTemplateSlotContextKey,
   SPECIAL_APPOINTMENTS_SLOT_KEY,
   type BootstrapPayload,
+  type DisplayRenderPayload,
   type Duty,
   type PortableTemplateFile,
   type SymbolItem,
@@ -21,6 +22,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { BUILTIN_SYMBOLS } from './assets/builtinSymbols.js';
 import {
+  DEFAULT_CLIENT_DISPLAY_ID,
+  DEFAULT_DISPLAY_ID,
   DEFAULT_TEMPLATE_ID,
   ensureBootstrapData,
   WEEKEND_TEMPLATE_ID,
@@ -837,5 +840,141 @@ describe('Phase 4.5 Symbol Picker Overhaul, Usage History & Picker Categories', 
     const afterDel = delImgRes.json() as SymbolLibrary;
     expect(afterDel.categoryMeta.activities?.colorHex).toBe('#ec4899');
     expect(afterDel.categoryMeta.activities?.imageUrl).toBeUndefined();
+  });
+
+  it('persists and projects ad-hoc text-only note cards across slots without creating symbol library entries', async () => {
+    const { app } = await createTestApp();
+    const planDate = '2026-12-14';
+
+    const staff = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/people',
+        payload: { name: 'Sabine', role: 'staff' },
+      })
+    ).json();
+    const client = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/people',
+        payload: { name: 'Lukas', role: 'client' },
+      })
+    ).json();
+
+    const bootBefore = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as {
+      symbols: Array<{ id: string }>;
+    };
+    const symbolCountBefore = bootBefore.symbols.length;
+
+    const saveRes = await app.inject({
+      method: 'PUT',
+      url: `/api/plans/${planDate}`,
+      payload: {
+        status: 'published',
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [client.id],
+        presentStaffIds: [staff.id],
+        specialAppointments: [
+          {
+            id: 'appt-note-1',
+            symbols: [{ kind: 'note', noteText: 'Abholung durch Eltern', role: 'primary' }],
+            staffIds: [],
+            clientIds: [client.id],
+            startTime: '15:15',
+            endTime: '15:30',
+          },
+        ],
+        slotEntries: {
+          'slot-afternoon': [
+            {
+              id: 'card-act-note',
+              symbols: [
+                { kind: 'note', noteText: 'Hochbeet gießen', role: 'primary' },
+                { kind: 'note', noteText: 'Brettspiele drinnen', role: 'alternative' },
+              ],
+              staffIds: [staff.id],
+              clientIds: [client.id],
+            },
+          ],
+          'slot-lunch': [
+            {
+              id: 'card-meal-note',
+              symbols: [
+                { symbolId: 'sym-lunch', role: 'primary' },
+                { kind: 'note', noteText: 'Kürbissuppe mit Brötchen', role: 'food' },
+              ],
+              staffIds: [],
+              clientIds: [],
+            },
+          ],
+          'slot-day-info': [
+            {
+              id: 'card-info-note',
+              symbols: [{ kind: 'note', noteText: 'Heute kommt der Gärtner', role: 'primary' }],
+              staffIds: [],
+              clientIds: [],
+            },
+          ],
+        },
+      },
+    });
+    expect(saveRes.statusCode).toBe(200);
+
+    // No library symbols were created
+    const bootAfter = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as {
+      symbols: Array<{ id: string }>;
+    };
+    expect(bootAfter.symbols).toHaveLength(symbolCountBefore);
+
+    // Group overview projection contains ad-hoc note cards
+    const tvPayload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=${planDate}`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+
+    const afternoon = tvPayload.slots.find((s) => s.slot.id === 'slot-afternoon')!;
+    expect(afternoon.cards[0].symbols).toEqual([
+      { kind: 'note', role: 'primary', noteText: 'Hochbeet gießen' },
+      { kind: 'note', role: 'alternative', noteText: 'Brettspiele drinnen' },
+    ]);
+
+    const lunch = tvPayload.slots.find((s) => s.slot.id === 'slot-lunch')!;
+    expect(lunch.cards[0].symbols[0].symbol?.id).toBe('sym-lunch');
+    expect(lunch.cards[0].symbols[1]).toEqual({
+      kind: 'note',
+      role: 'food',
+      noteText: 'Kürbissuppe mit Brötchen',
+    });
+
+    const dayInfo = tvPayload.slots.find((s) => s.slot.id === 'slot-day-info')!;
+    expect(dayInfo.cards[0].symbols).toEqual([
+      { kind: 'note', role: 'primary', noteText: 'Heute kommt der Gärtner' },
+    ]);
+
+    // Single-client projection also projects ad-hoc notes (including special appointments)
+    await app.inject({
+      method: 'PUT',
+      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}`,
+      payload: { targetClientId: client.id },
+    });
+    const clientPayload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/render?date=${planDate}`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+
+    const clientAfternoon = clientPayload.slots.find((s) => s.slot.id === 'slot-afternoon')!;
+    expect(clientAfternoon.cards[0].symbols).toEqual([
+      { kind: 'note', role: 'primary', noteText: 'Hochbeet gießen' },
+      { kind: 'note', role: 'alternative', noteText: 'Brettspiele drinnen' },
+    ]);
+    expect(clientPayload.specialAppointments[0].symbols[0]).toEqual({
+      kind: 'note',
+      role: 'primary',
+      noteText: 'Abholung durch Eltern',
+    });
   });
 });
