@@ -54,114 +54,114 @@ export function getDefaultSlotPickerCategory(slotType: SlotType): string | null 
 }
 
 const BUILTIN_CATEGORY_THEMES: Record<KnownSymbolCategory, Omit<CategoryTheme, 'key'>> = {
-  // Pink / Rose
+  // Coral-Pink (Sketch 1: Aktivitäten)
   activities: {
-    zoneBg: '#fdf2f8',
-    zoneBorder: '#fbcfe8',
-    subIslandBg: '#fce7f3',
-    subIslandBorder: '#f9a8d4',
-    pillBg: '#fce7f3',
-    pillBorder: '#f472b6',
-    pillText: '#9d174d',
+    zoneBg: '#ffd6df',
+    zoneBorder: '#f9a8bc',
+    subIslandBg: '#ffc2d1',
+    subIslandBorder: '#f47299',
+    pillBg: '#fbcfe8',
+    pillBorder: '#ec4899',
+    pillText: '#831843',
     accentText: '#be185d',
   },
-  // Mint / Green
+  // Mint Green (Sketch 1: Orte)
   places: {
-    zoneBg: '#ecfdf5',
-    zoneBorder: '#a7f3d0',
-    subIslandBg: '#d1fae5',
-    subIslandBorder: '#6ee7b7',
-    pillBg: '#d1fae5',
-    pillBorder: '#34d399',
-    pillText: '#065f46',
+    zoneBg: '#c4f5d3',
+    zoneBorder: '#86e2a5',
+    subIslandBg: '#a7f0be',
+    subIslandBorder: '#4ade80',
+    pillBg: '#bbf7d0',
+    pillBorder: '#22c55e',
+    pillText: '#064e3b',
     accentText: '#047857',
   },
-  // Sky-Blue
+  // Sky-Blue (Sketch 1: Fahrzeuge)
   vehicles: {
-    zoneBg: '#f0f9ff',
-    zoneBorder: '#bae6fd',
-    subIslandBg: '#e0f2fe',
-    subIslandBorder: '#7dd3fc',
-    pillBg: '#e0f2fe',
-    pillBorder: '#38bdf8',
-    pillText: '#075985',
+    zoneBg: '#c2e6ff',
+    zoneBorder: '#7cc6fa',
+    subIslandBg: '#a5dafc',
+    subIslandBorder: '#38bdf8',
+    pillBg: '#bae6fd',
+    pillBorder: '#0ea5e9',
+    pillText: '#0c4a6e',
     accentText: '#0369a1',
   },
-  // Lavender / Purple
+  // Lavender / Purple (Sketch 1: Therapien)
   therapy: {
-    zoneBg: '#f5f3ff',
-    zoneBorder: '#ddd6fe',
-    subIslandBg: '#ede9fe',
-    subIslandBorder: '#c4b5fd',
-    pillBg: '#ede9fe',
-    pillBorder: '#a78bfa',
-    pillText: '#5b21b6',
+    zoneBg: '#e6d4ff',
+    zoneBorder: '#c4a5fa',
+    subIslandBg: '#d8bfff',
+    subIslandBorder: '#a78bfa',
+    pillBg: '#ddd6fe',
+    pillBorder: '#8b5cf6',
+    pillText: '#4c1d95',
     accentText: '#6d28d9',
   },
-  // Warm-Yellow
+  // Warm Sunny Yellow (Sketch 1: Schulisch)
   school: {
-    zoneBg: '#fefce8',
-    zoneBorder: '#fef08a',
-    subIslandBg: '#fef9c3',
-    subIslandBorder: '#fde047',
-    pillBg: '#fef9c3',
-    pillBorder: '#facc15',
-    pillText: '#854d0e',
+    zoneBg: '#fff0a8',
+    zoneBorder: '#f5d55c',
+    subIslandBg: '#ffe885',
+    subIslandBorder: '#eab308',
+    pillBg: '#fef08a',
+    pillBorder: '#eab308',
+    pillText: '#713f12',
     accentText: '#a16207',
   },
-  // Peach / Orange
+  // Peach / Apricot (Termine)
   appointments: {
-    zoneBg: '#fff7ed',
-    zoneBorder: '#fed7aa',
-    subIslandBg: '#ffedd5',
-    subIslandBorder: '#fdba74',
-    pillBg: '#ffedd5',
-    pillBorder: '#fb923c',
-    pillText: '#9a3412',
+    zoneBg: '#ffddb8',
+    zoneBorder: '#f7b474',
+    subIslandBg: '#ffce99',
+    subIslandBorder: '#fb923c',
+    pillBg: '#fed7aa',
+    pillBorder: '#f97316',
+    pillText: '#7c2d12',
     accentText: '#c2410c',
   },
-  // Lime
+  // Fresh Lime (Speisen & Getränke)
   food: {
-    zoneBg: '#f7fee7',
-    zoneBorder: '#d9f99d',
-    subIslandBg: '#ecfccb',
-    subIslandBorder: '#bef264',
-    pillBg: '#ecfccb',
-    pillBorder: '#a3e635',
-    pillText: '#3f6212',
+    zoneBg: '#dcf8b4',
+    zoneBorder: '#a8e163',
+    subIslandBg: '#cdf299',
+    subIslandBorder: '#84cc16',
+    pillBg: '#d9f99d',
+    pillBorder: '#65a30d',
+    pillText: '#365314',
     accentText: '#4d7c0f',
   },
-  // Amber
+  // Warm Amber (Mahlzeiten)
   meals: {
-    zoneBg: '#fffbeb',
-    zoneBorder: '#fde68a',
-    subIslandBg: '#fef3c7',
-    subIslandBorder: '#fcd34d',
-    pillBg: '#fef3c7',
-    pillBorder: '#fbbf24',
-    pillText: '#92400e',
+    zoneBg: '#ffe8b3',
+    zoneBorder: '#f5c45e',
+    subIslandBg: '#ffdc91',
+    subIslandBorder: '#f59e0b',
+    pillBg: '#fde68a',
+    pillBorder: '#d97706',
+    pillText: '#78350f',
     accentText: '#b45309',
   },
-  // Teal
+  // Soft Teal (Dienste)
   duties: {
-    zoneBg: '#f0fdfa',
-    zoneBorder: '#99f6e4',
-    subIslandBg: '#ccfbf1',
-    subIslandBorder: '#5eead4',
-    pillBg: '#ccfbf1',
-    pillBorder: '#2dd4bf',
-    pillText: '#115e59',
+    zoneBg: '#bef5ec',
+    zoneBorder: '#6edfd0',
+    subIslandBg: '#9eece0',
+    subIslandBorder: '#2dd4bf',
+    pillBg: '#99f6e4',
+    pillBorder: '#14b8a6',
+    pillText: '#134e4a',
     accentText: '#0f766e',
   },
-  // Cyan
+  // Soft Cyan (Pflege)
   hygiene: {
-    zoneBg: '#ecfeff',
-    zoneBorder: '#a5f3fc',
-    subIslandBg: '#cffafe',
-    subIslandBorder: '#67e8f9',
-    pillBg: '#cffafe',
-    pillBorder: '#22d3ee',
-    pillText: '#155e75',
+    zoneBg: '#c2f3fa',
+    zoneBorder: '#72dceb',
+    subIslandBg: '#a3ebf6',
+    subIslandBorder: '#22d3ee',
+    pillBg: '#a5f3fc',
+    pillBorder: '#06b6d4',
+    pillText: '#164e63',
     accentText: '#0e7490',
   },
 };
@@ -169,89 +169,89 @@ const BUILTIN_CATEGORY_THEMES: Record<KnownSymbolCategory, Omit<CategoryTheme, '
 const CUSTOM_PASTEL_PALETTES: ReadonlyArray<Omit<CategoryTheme, 'key'>> = [
   // Indigo
   {
-    zoneBg: '#eef2ff',
-    zoneBorder: '#c7d2fe',
-    subIslandBg: '#e0e7ff',
-    subIslandBorder: '#a5b4fc',
-    pillBg: '#e0e7ff',
-    pillBorder: '#818cf8',
-    pillText: '#3730a3',
+    zoneBg: '#d4dcff',
+    zoneBorder: '#98aafb',
+    subIslandBg: '#c2ceff',
+    subIslandBorder: '#818cf8',
+    pillBg: '#c7d2fe',
+    pillBorder: '#6366f1',
+    pillText: '#312e81',
     accentText: '#4338ca',
   },
   // Fuchsia
   {
-    zoneBg: '#fdf4ff',
-    zoneBorder: '#f5d0fe',
-    subIslandBg: '#fae8ff',
-    subIslandBorder: '#f0abfc',
-    pillBg: '#fae8ff',
-    pillBorder: '#e879f9',
-    pillText: '#86198f',
+    zoneBg: '#f6d1ff',
+    zoneBorder: '#e29cf9',
+    subIslandBg: '#efbaff',
+    subIslandBorder: '#d946ef',
+    pillBg: '#f5d0fe',
+    pillBorder: '#c026d3',
+    pillText: '#701a75',
     accentText: '#a21caf',
   },
   // Rose-Coral
   {
-    zoneBg: '#fff1f2',
-    zoneBorder: '#fecdd3',
-    subIslandBg: '#ffe4e6',
-    subIslandBorder: '#fda4af',
-    pillBg: '#ffe4e6',
-    pillBorder: '#fb7185',
-    pillText: '#9f1239',
+    zoneBg: '#ffd4da',
+    zoneBorder: '#fa98a7',
+    subIslandBg: '#ffbfc8',
+    subIslandBorder: '#fb7185',
+    pillBg: '#fecdd3',
+    pillBorder: '#f43f5e',
+    pillText: '#881337',
     accentText: '#be123c',
   },
   // Blue
   {
-    zoneBg: '#eff6ff',
-    zoneBorder: '#bfdbfe',
-    subIslandBg: '#dbeafe',
-    subIslandBorder: '#93c5fd',
-    pillBg: '#dbeafe',
-    pillBorder: '#60a5fa',
-    pillText: '#1e40af',
+    zoneBg: '#cce0ff',
+    zoneBorder: '#8bb8fa',
+    subIslandBg: '#b5d2ff',
+    subIslandBorder: '#60a5fa',
+    pillBg: '#bfdbfe',
+    pillBorder: '#3b82f6',
+    pillText: '#1e3a8a',
     accentText: '#1d4ed8',
   },
   // Green
   {
-    zoneBg: '#f0fdf4',
-    zoneBorder: '#bbf7d0',
-    subIslandBg: '#dcfce7',
-    subIslandBorder: '#86efac',
-    pillBg: '#dcfce7',
-    pillBorder: '#4ade80',
-    pillText: '#166534',
+    zoneBg: '#c8f5d6',
+    zoneBorder: '#84e0a0',
+    subIslandBg: '#b0eeb4',
+    subIslandBorder: '#4ade80',
+    pillBg: '#bbf7d0',
+    pillBorder: '#22c55e',
+    pillText: '#14532d',
     accentText: '#15803d',
   },
   // Purple
   {
-    zoneBg: '#faf5ff',
-    zoneBorder: '#e9d5ff',
-    subIslandBg: '#f3e8ff',
-    subIslandBorder: '#d8b4fe',
-    pillBg: '#f3e8ff',
-    pillBorder: '#c084fc',
-    pillText: '#6b21a8',
+    zoneBg: '#e4d1ff',
+    zoneBorder: '#be9cf9',
+    subIslandBg: '#d6baff',
+    subIslandBorder: '#a855f7',
+    pillBg: '#e9d5ff',
+    pillBorder: '#9333ea',
+    pillText: '#581c87',
     accentText: '#7e22ce',
   },
-  // Warm Stone-Sand
+  // Warm Sand
   {
-    zoneBg: '#fafaf9',
-    zoneBorder: '#e7e5e4',
-    subIslandBg: '#f5f5f4',
-    subIslandBorder: '#d6d3d1',
-    pillBg: '#f5f5f4',
+    zoneBg: '#ede6d8',
+    zoneBorder: '#cfc2ab',
+    subIslandBg: '#e3d8c5',
+    subIslandBorder: '#b8a688',
+    pillBg: '#e7e5e4',
     pillBorder: '#a8a29e',
     pillText: '#44403c',
     accentText: '#57534e',
   },
   // Slate-Blue
   {
-    zoneBg: '#f8fafc',
-    zoneBorder: '#cbd5e1',
-    subIslandBg: '#f1f5f9',
-    subIslandBorder: '#94a3b8',
-    pillBg: '#f1f5f9',
-    pillBorder: '#64748b',
+    zoneBg: '#d8e3ef',
+    zoneBorder: '#9fb6cf',
+    subIslandBg: '#c5d6e8',
+    subIslandBorder: '#64748b',
+    pillBg: '#cbd5e1',
+    pillBorder: '#475569',
     pillText: '#1e293b',
     accentText: '#334155',
   },
@@ -281,4 +281,37 @@ export function getCategoryTheme(categoryKey: string): CategoryTheme {
     key: categoryKey,
     ...CUSTOM_PASTEL_PALETTES[idx],
   };
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = Number.parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function toHexRgb(r: number, g: number, b: number): string {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+
+function mixHex(baseHex: string, targetHex: string, amount: number): string {
+  const [r1, g1, b1] = parseHexRgb(baseHex);
+  const [r2, g2, b2] = parseHexRgb(targetHex);
+  return toHexRgb(r1 + (r2 - r1) * amount, g1 + (g2 - g1) * amount, b1 + (b2 - b1) * amount);
+}
+
+/**
+ * Produces visibly distinct, harmonious pastel shades for Level 1 subcategory
+ * Voronoi regions while staying clearly within the parent category's color family.
+ */
+export function getSubcategoryShade(categoryKey: string, subIndex: number): string {
+  const theme = getCategoryTheme(categoryKey);
+  const variants = [
+    theme.zoneBg,
+    mixHex(theme.zoneBg, '#ffffff', 0.28),
+    mixHex(theme.zoneBg, theme.zoneBorder, 0.34),
+    mixHex(theme.zoneBg, '#fffbeb', 0.32),
+    mixHex(theme.zoneBg, theme.pillBorder, 0.2),
+  ];
+  return variants[((subIndex % variants.length) + variants.length) % variants.length];
 }
