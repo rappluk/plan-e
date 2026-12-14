@@ -1,6 +1,6 @@
 import {
-  getCategoryTheme,
   KNOWN_SYMBOL_CATEGORIES,
+  resolveCategoryAppearance,
   type SymbolItem,
   type SymbolLibrary,
   type SymbolReference,
@@ -14,6 +14,7 @@ import {
   Images,
   Plus,
   Power,
+  RotateCcw,
   Trash2,
   Upload,
   X,
@@ -26,6 +27,7 @@ import {
   createCustomSymbol,
   createLibrary,
   deleteLibrary,
+  deleteLibraryCategoryImage,
   deleteSymbol,
   fetchAllSymbols,
   fetchLibraries,
@@ -35,6 +37,7 @@ import {
   replaceSymbolImage,
   updateLibrary,
   updateSymbol,
+  uploadLibraryCategoryImage,
 } from '../lib/api';
 
 const LANG_SUGGESTIONS = ['en', 'tr', 'uk', 'ar', 'pl', 'fr', 'de-simple'];
@@ -76,6 +79,10 @@ export function LibrariesSetupPage() {
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [conflictRefs, setConflictRefs] = useState<SymbolReference[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDeleteCategoryImage, setPendingDeleteCategoryImage] = useState<{
+    libraryId: string;
+    category: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const [libs, syms] = await Promise.all([fetchLibraries(), fetchAllSymbols()]);
@@ -104,6 +111,26 @@ export function LibrariesSetupPage() {
     const fromSyms = allSymbols.map((s) => s.category);
     return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSyms]));
   }, [allSymbols]);
+
+  const categoriesInSelected = useMemo(() => {
+    if (!selectedLibrary) return [];
+    const set = new Set<string>();
+    for (const s of symbolsInSelected) {
+      if (s.category.trim()) set.add(s.category.trim());
+    }
+    for (const k of Object.keys(selectedLibrary.categoryMeta ?? {})) {
+      if (k.trim()) set.add(k.trim());
+    }
+    const knownSet = new Set<string>(KNOWN_SYMBOL_CATEGORIES);
+    const ordered: string[] = [];
+    for (const known of KNOWN_SYMBOL_CATEGORIES) {
+      if (set.has(known)) ordered.push(known);
+    }
+    const custom = Array.from(set)
+      .filter((c) => !knownSet.has(c))
+      .sort((a, b) => a.localeCompare(b, 'de'));
+    return [...ordered, ...custom];
+  }, [selectedLibrary, symbolsInSelected]);
 
   const uploadSubcategorySuggestions = useMemo(() => {
     const target = symCat.trim();
@@ -330,6 +357,54 @@ export function LibrariesSetupPage() {
       } else {
         setStatusBanner(err instanceof Error ? err.message : 'Error');
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCategoryColorChange = async (
+    libraryId: string,
+    category: string,
+    colorHex: string | null
+  ) => {
+    setBusy(true);
+    try {
+      const updated = await updateLibrary(libraryId, {
+        categoryMeta: {
+          [category]: { colorHex },
+        },
+      });
+      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUploadCategoryImage = async (
+    libraryId: string,
+    category: string,
+    file: File | null
+  ) => {
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const updated = await uploadLibraryCategoryImage(libraryId, category, file);
+      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteCategoryImage = async () => {
+    if (!pendingDeleteCategoryImage || busy) return;
+    setBusy(true);
+    try {
+      const updated = await deleteLibraryCategoryImage(
+        pendingDeleteCategoryImage.libraryId,
+        pendingDeleteCategoryImage.category
+      );
+      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      setPendingDeleteCategoryImage(null);
     } finally {
       setBusy(false);
     }
@@ -667,6 +742,138 @@ export function LibrariesSetupPage() {
               </form>
             )}
 
+            {/* Category Color & Image Customization */}
+            {categoriesInSelected.length > 0 && (
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    {t('libraries.categorySettingsTitle')}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {t('libraries.categorySettingsHint')}
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {categoriesInSelected.map((cat) => {
+                    const catSymbols = symbolsInSelected.filter((s) => s.category === cat);
+                    const appearance = resolveCategoryAppearance(
+                      cat,
+                      [selectedLibrary],
+                      catSymbols
+                    );
+                    const catLabel = t(`symbolPicker.categories.${cat}`, cat);
+                    const activeColor =
+                      appearance.customColorHex ?? appearance.theme.pillBorder;
+
+                    return (
+                      <div
+                        key={cat}
+                        className="flex flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3"
+                        style={{
+                          borderColor: appearance.theme.zoneBorder,
+                          backgroundColor: `${appearance.theme.zoneBg}40`,
+                        }}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                            {appearance.imageUrl ? (
+                              <img
+                                src={appearance.imageUrl}
+                                alt={catLabel}
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <Images className="h-5 w-5 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-black text-slate-900">
+                              {catLabel}
+                            </div>
+                            <div className="text-xs font-semibold text-slate-500">
+                              {t('libraries.symbolCount', { count: catSymbols.length })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                            <input
+                              type="color"
+                              value={activeColor}
+                              disabled={busy}
+                              aria-label={t('libraries.categoryColorAria', { category: catLabel })}
+                              onChange={(e) =>
+                                void handleCategoryColorChange(
+                                  selectedLibrary.id,
+                                  cat,
+                                  e.target.value
+                                )
+                              }
+                              className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                            <span>{t('libraries.categoryColorLabel')}</span>
+                          </label>
+
+                          {appearance.customColorHex && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleCategoryColorChange(selectedLibrary.id, cat, null)
+                              }
+                              title={t('libraries.categoryColorReset')}
+                              aria-label={t('libraries.categoryColorReset')}
+                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+
+                          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100">
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{t('libraries.categoryImageChoose')}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                void handleUploadCategoryImage(
+                                  selectedLibrary.id,
+                                  cat,
+                                  e.target.files?.[0] ?? null
+                                );
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+
+                          {appearance.customImageUrl && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                setPendingDeleteCategoryImage({
+                                  libraryId: selectedLibrary.id,
+                                  category: cat,
+                                })
+                              }
+                              title={t('libraries.categoryImageRemove')}
+                              aria-label={t('libraries.categoryImageRemove')}
+                              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Giant Visual Symbol Grid */}
             {symbolsInSelected.length === 0 ? (
               <div className="py-10 text-center text-slate-500">
@@ -675,7 +882,11 @@ export function LibrariesSetupPage() {
             ) : (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                 {symbolsInSelected.map((sym) => {
-                  const theme = getCategoryTheme(sym.category);
+                  const theme = resolveCategoryAppearance(
+                    sym.category,
+                    [selectedLibrary],
+                    [sym]
+                  ).theme;
                   const catLabel = t(`symbolPicker.categories.${sym.category}`, sym.category);
                   const subLabel = sym.subcategory?.trim();
                   return (
@@ -915,6 +1126,49 @@ export function LibrariesSetupPage() {
               </div>
             </div>
           </form>
+        </div>
+      )}
+      {/* Confirm Category Image Removal Modal */}
+      {pendingDeleteCategoryImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingDeleteCategoryImage(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="text-lg font-black text-slate-900">
+              {t('libraries.categoryImageRemoveConfirmTitle')}
+            </h3>
+            <p className="text-sm text-slate-600">
+              {t('libraries.categoryImageRemoveConfirmBody', {
+                category: t(
+                  `symbolPicker.categories.${pendingDeleteCategoryImage.category}`,
+                  pendingDeleteCategoryImage.category
+                ),
+              })}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteCategoryImage(null)}
+                className="min-h-[44px] rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmDeleteCategoryImage()}
+                className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {t('libraries.categoryImageRemove')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

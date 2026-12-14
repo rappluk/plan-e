@@ -766,6 +766,7 @@ export function DutiesSetupPage() {
       {pickerFor && (
         <SymbolPickerModal
           symbols={boot.symbols}
+          libraries={boot.libraries}
           usageStats={boot.symbolUsage}
           slotType="duty"
           initialCategory={

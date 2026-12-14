@@ -4426,6 +4426,7 @@ export function TemplatesSetupPage() {
       {pickerTarget && (
         <SymbolPickerModal
           symbols={boot.symbols}
+          libraries={boot.libraries}
           usageStats={boot.symbolUsage}
           templateId={editingTemplate?.id}
           slotType={pickerTarget.kind === 'slot_fixed' ? pickerTarget.slotType : undefined}

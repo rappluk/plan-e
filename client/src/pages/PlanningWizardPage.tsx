@@ -6665,6 +6665,7 @@ export function PlanningWizardPage() {
         (pickerTarget.mode === 'appointment_draft' || activePickerCard) && (
         <SymbolPickerModal
           symbols={boot.symbols}
+          libraries={boot.libraries}
           templateId={activeTemplate.id}
           slotId={
             pickerTarget.mode === 'appointment_draft'

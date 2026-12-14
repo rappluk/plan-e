@@ -216,6 +216,36 @@ export async function updateLibrary(
   return checkJson<SymbolLibrary>(res);
 }
 
+export async function uploadLibraryCategoryImage(
+  libraryId: string,
+  category: string,
+  file: File
+): Promise<SymbolLibrary> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await fetch(
+    `/api/libraries/${encodeURIComponent(libraryId)}/categories/${encodeURIComponent(category)}/image`,
+    {
+      method: 'POST',
+      body: fd,
+    }
+  );
+  return checkJson<SymbolLibrary>(res);
+}
+
+export async function deleteLibraryCategoryImage(
+  libraryId: string,
+  category: string
+): Promise<SymbolLibrary> {
+  const res = await fetch(
+    `/api/libraries/${encodeURIComponent(libraryId)}/categories/${encodeURIComponent(category)}/image`,
+    {
+      method: 'DELETE',
+    }
+  );
+  return checkJson<SymbolLibrary>(res);
+}
+
 export async function reorderLibraries(
   orderedLibraryIds: string[]
 ): Promise<SymbolLibrary[]> {

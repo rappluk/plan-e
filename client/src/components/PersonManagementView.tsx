@@ -10,6 +10,7 @@ import {
   type RecurrenceType,
   type RecurringAppointment,
   type SymbolItem,
+  type SymbolLibrary,
   type SymbolUsageStat,
 } from '@plan-e/shared';
 import {
@@ -540,6 +541,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
     RecurringAppointment[]
   >([]);
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
+  const [libraries, setLibraries] = useState<SymbolLibrary[]>([]);
   const [symbolUsage, setSymbolUsage] = useState<SymbolUsageStat[]>([]);
   const [todayDate, setTodayDate] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -554,6 +556,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
     setPeople(boot.people.filter((p) => p.role === role));
     setRecurringAppointments(boot.recurringAppointments ?? []);
     setSymbols(boot.symbols);
+    setLibraries(boot.libraries ?? []);
     setSymbolUsage(boot.symbolUsage ?? []);
     setTodayDate(boot.todayDate);
   }, [role]);
@@ -991,6 +994,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
           person={editingPerson}
           recurringAppointments={recurringByClientId.get(editingPerson.id) ?? []}
           symbols={symbols}
+          libraries={libraries}
           symbolsById={symbolsById}
           symbolUsage={symbolUsage}
           todayDate={todayDate}
@@ -1235,6 +1239,7 @@ function PersonDetailModal({
   person,
   recurringAppointments,
   symbols,
+  libraries,
   symbolsById,
   symbolUsage,
   todayDate,
@@ -1246,6 +1251,7 @@ function PersonDetailModal({
   person: Person;
   recurringAppointments: RecurringAppointment[];
   symbols: SymbolItem[];
+  libraries: SymbolLibrary[];
   symbolsById: Map<string, SymbolItem>;
   symbolUsage: SymbolUsageStat[];
   todayDate: string;
@@ -1929,6 +1935,7 @@ function PersonDetailModal({
       {recPickerOpen && (
         <SymbolPickerModal
           symbols={symbols}
+          libraries={libraries}
           selectedSymbolId={recDraft?.symbolId}
           initialCategory="appointments"
           usageStats={symbolUsage}
