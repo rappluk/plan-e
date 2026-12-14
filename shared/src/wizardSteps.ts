@@ -1,12 +1,14 @@
 import { hasClientEndedDayBeforeSlot } from './appointmentOverlap.js';
-import type {
-  AssociationCard,
-  Duty,
-  PersonRole,
-  SlotSection,
-  SlotType,
-  Template,
-  TemplateSlot,
+import {
+  isNoteSymbolRef,
+  type AssociationCard,
+  type CardSymbolRef,
+  type Duty,
+  type PersonRole,
+  type SlotSection,
+  type SlotType,
+  type Template,
+  type TemplateSlot,
 } from './schemas.js';
 
 export type WizardStep =
@@ -52,20 +54,19 @@ export function slotPrefillsStaffGroups(slotType: SlotType): boolean {
 }
 
 /**
- * Sets or clears a symbol on a card for `'primary'` or `'alternative'` without
- * overwriting symbols assigned to other roles.
+ * Replaces or clears a symbol/note reference on a card for `'primary'` or `'alternative'`
+ * without overwriting entries assigned to other roles.
  */
-export function setCardSymbolByRole(
+function replaceCardRefByRole(
   card: AssociationCard,
   role: 'primary' | 'alternative',
-  symbolId: string | null
+  nextRef: CardSymbolRef | null
 ): AssociationCard {
   const remaining = card.symbols.filter((s) => s.role !== role);
-  if (!symbolId) {
+  if (!nextRef) {
     return { ...card, symbols: remaining };
   }
 
-  const nextRef = { symbolId, role } as const;
   if (role === 'primary') {
     return { ...card, symbols: [nextRef, ...remaining] };
   }
@@ -85,13 +86,47 @@ export function setCardSymbolByRole(
 }
 
 /**
- * Returns true when a card contains symbols beyond the slot's default fixedSymbolId.
+ * Sets or clears a library symbol on a card for `'primary'` or `'alternative'` without
+ * overwriting symbols assigned to other roles.
+ */
+export function setCardSymbolByRole(
+  card: AssociationCard,
+  role: 'primary' | 'alternative',
+  symbolId: string | null
+): AssociationCard {
+  return replaceCardRefByRole(
+    card,
+    role,
+    symbolId ? { symbolId, role } : null
+  );
+}
+
+/**
+ * Sets or clears an ad-hoc text-only note on a card for `'primary'` or `'alternative'`
+ * without overwriting entries assigned to other roles.
+ */
+export function setCardNoteByRole(
+  card: AssociationCard,
+  role: 'primary' | 'alternative',
+  noteText: string | null
+): AssociationCard {
+  const trimmed = noteText?.trim() ?? '';
+  return replaceCardRefByRole(
+    card,
+    role,
+    trimmed ? { kind: 'note', noteText: trimmed, role } : null
+  );
+}
+
+/**
+ * Returns true when a card contains symbols or notes beyond the slot's default fixedSymbolId.
  */
 export function hasNonDefaultSymbols(slot: TemplateSlot, card: AssociationCard): boolean {
   if (card.symbols.length === 0) return false;
   if (
     slot.fixedSymbolId &&
     card.symbols.length === 1 &&
+    !isNoteSymbolRef(card.symbols[0]) &&
     card.symbols[0].symbolId === slot.fixedSymbolId &&
     card.symbols[0].role === 'primary'
   ) {
@@ -540,9 +575,9 @@ export function cleanSpecialAppointmentsForPublish(
 
 /**
  * Builds the ordered step-by-step progression for the daily planning wizard:
- * 1. Employee attendance (`attendance_staff`)
- * 2. Client attendance (`attendance_clients`)
- * 3. Template selection (when multiple templates exist)
+ * 1. Template selection (when multiple templates exist)
+ * 2. Employee attendance (`attendance_staff`)
+ * 3. Client attendance (`attendance_clients`)
  * 4. Special appointments (when enabled on template)
  * 5. One focused step per daily-prompted chronology or plan-info slot
  * 6. Review & publish
@@ -551,14 +586,16 @@ export function buildWizardSteps(
   templates: Template[],
   activeTemplate: Template
 ): WizardStep[] {
-  const steps: WizardStep[] = [
-    { id: 'attendance_staff', kind: 'attendance_staff' },
-    { id: 'attendance_clients', kind: 'attendance_clients' },
-  ];
+  const steps: WizardStep[] = [];
 
   if (templates.length > 1) {
     steps.push({ id: 'template', kind: 'template' });
   }
+
+  steps.push(
+    { id: 'attendance_staff', kind: 'attendance_staff' },
+    { id: 'attendance_clients', kind: 'attendance_clients' }
+  );
 
   if (activeTemplate.enableSpecialAppointments) {
     steps.push({ id: 'special_appointments', kind: 'special_appointments' });
@@ -590,7 +627,7 @@ export function buildWizardSteps(
 /**
  * Returns the starting step index when opening the planning wizard:
  * - If a plan already exists for the target date, jump straight to the final 'review' summary step.
- * - Otherwise start at step 0 (`attendance_staff`, followed by `attendance_clients` at index 1).
+ * - Otherwise start at step 0 (`template` when multiple templates exist, else `attendance_staff`).
  */
 export function getInitialWizardStepIndex(
   steps: WizardStep[],

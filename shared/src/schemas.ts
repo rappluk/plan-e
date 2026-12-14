@@ -357,12 +357,43 @@ export type DutyHistoryResponse = z.infer<typeof DutyHistoryResponseSchema>;
 export const SymbolRefRoleSchema = z.enum(['primary', 'alternative', 'food']);
 export type SymbolRefRole = z.infer<typeof SymbolRefRoleSchema>;
 
-export const CardSymbolRefSchema = z.object({
-  symbolId: z.string().min(1),
-  role: SymbolRefRoleSchema.default('primary'),
-  customLabel: z.string().max(80).optional(),
-});
+export const CardSymbolRefKindSchema = z.enum(['symbol', 'note']);
+export type CardSymbolRefKind = z.infer<typeof CardSymbolRefKindSchema>;
+
+export const CardSymbolRefSchema = z
+  .object({
+    kind: CardSymbolRefKindSchema.optional(),
+    symbolId: z.string().min(1).optional(),
+    noteText: z.string().trim().min(1).max(160).optional(),
+    role: SymbolRefRoleSchema.default('primary'),
+    customLabel: z.string().max(80).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const isNote = val.kind === 'note' || (!val.symbolId && Boolean(val.noteText));
+    if (isNote) {
+      if (!val.noteText?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Note card requires non-empty noteText',
+          path: ['noteText'],
+        });
+      }
+    } else if (!val.symbolId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Symbol reference requires symbolId',
+        path: ['symbolId'],
+      });
+    }
+  });
 export type CardSymbolRef = z.infer<typeof CardSymbolRefSchema>;
+
+export function isNoteSymbolRef(
+  ref: Pick<CardSymbolRef, 'kind' | 'symbolId' | 'noteText'> | null | undefined
+): boolean {
+  if (!ref) return false;
+  return ref.kind === 'note' || (!ref.symbolId && Boolean(ref.noteText?.trim()));
+}
 
 /**
  * Unified AssociationCard primitive shared across all slot types:
@@ -757,11 +788,20 @@ export const PreviewDisplayPlanInputSchema = z.object({
 export type PreviewDisplayPlanInput = z.infer<typeof PreviewDisplayPlanInputSchema>;
 
 export const ProjectedSymbolSchema = z.object({
+  kind: CardSymbolRefKindSchema.optional(),
   role: SymbolRefRoleSchema,
-  symbol: SymbolItemSchema,
+  symbol: SymbolItemSchema.optional(),
+  noteText: z.string().optional(),
   customLabel: z.string().optional(),
 });
 export type ProjectedSymbol = z.infer<typeof ProjectedSymbolSchema>;
+
+export function isProjectedNoteSymbol(
+  ref: ProjectedSymbol | null | undefined
+): boolean {
+  if (!ref) return false;
+  return ref.kind === 'note' || (!ref.symbol && Boolean(ref.noteText?.trim()));
+}
 
 export const EmbeddedAppointmentSchema = z.object({
   id: z.string(),

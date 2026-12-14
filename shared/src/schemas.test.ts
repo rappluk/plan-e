@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AssociationCardSchema,
+  CardSymbolRefSchema,
   CreateDutyInputSchema,
   CreatePersonInputSchema,
   CreateTemplateInputSchema,
@@ -37,6 +38,8 @@ import {
   UpdateDutyInputSchema,
   UpdateSymbolInputSchema,
   UpdateTemplateInputSchema,
+  isNoteSymbolRef,
+  isProjectedNoteSymbol,
   type SymbolItem,
 } from './schemas.js';
 import {
@@ -65,12 +68,14 @@ import {
   cleanSpecialAppointmentsForPublish,
   ensureSlotEntriesForTemplate,
   getInitialWizardStepIndex,
+  hasNonDefaultSymbols,
   isActivityPlanningSlot,
   isCardConfiguredForSlot,
   isSlotConfigured,
   pruneEndedClientsFromSlotEntries,
   removePersonFromCardInSlot,
   resolveSlotWizardHint,
+  setCardNoteByRole,
   setCardSymbolByRole,
   slotAcceptsPeople,
   sortClientsForDutyPool,
@@ -347,7 +352,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     ]);
   });
 
-  it('includes template and special_appointments steps when configured', () => {
+  it('places template selection first when multiple templates exist and includes special_appointments when configured', () => {
     const tplA = {
       id: 'tpl-a',
       name: 'Woche',
@@ -371,13 +376,15 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
 
     const steps = buildWizardSteps([tplA, tplB], tplA);
     expect(steps.map((s) => s.id)).toEqual([
+      'template',
       'attendance_staff',
       'attendance_clients',
-      'template',
       'special_appointments',
       'slot:s1',
       'review',
     ]);
+    expect(steps[getInitialWizardStepIndex(steps, false)].kind).toBe('template');
+    expect(steps[getInitialWizardStepIndex(steps, true)].kind).toBe('review');
   });
 
   it('distinguishes symbol-only slots from person-assigning slots', () => {
@@ -1175,6 +1182,144 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
 
     const clearedAlt = setCardSymbolByRole(updatedPrimary, 'alternative', null);
     expect(clearedAlt.symbols).toEqual([{ symbolId: 'sym-sports', role: 'primary' }]);
+  });
+
+  it('validates ad-hoc text-only note cards, sets note refs by role, and preserves them in slot configuration and publish cleanup', () => {
+    expect(
+      CardSymbolRefSchema.safeParse({ symbolId: 'sym-walk', role: 'primary' }).success
+    ).toBe(true);
+    expect(
+      CardSymbolRefSchema.safeParse({
+        kind: 'note',
+        noteText: '  Gartenarbeit mit Musik  ',
+        role: 'primary',
+      }).success
+    ).toBe(true);
+    expect(
+      CardSymbolRefSchema.safeParse({
+        kind: 'note',
+        noteText: '   ',
+        role: 'primary',
+      }).success
+    ).toBe(false);
+    expect(CardSymbolRefSchema.safeParse({ role: 'primary' }).success).toBe(false);
+
+    expect(
+      isNoteSymbolRef({ kind: 'note', noteText: 'Ausflug' })
+    ).toBe(true);
+    expect(
+      isNoteSymbolRef({ symbolId: 'sym-walk' })
+    ).toBe(false);
+    expect(
+      isProjectedNoteSymbol({ kind: 'note', role: 'primary', noteText: 'Ausflug' })
+    ).toBe(true);
+
+    const baseCard = {
+      id: 'c-note',
+      symbols: [],
+      staffIds: ['st-1'],
+      clientIds: [],
+    };
+    const withNote = setCardNoteByRole(baseCard, 'primary', '  Pause im Hof  ');
+    expect(withNote.symbols).toEqual([
+      { kind: 'note', noteText: 'Pause im Hof', role: 'primary' },
+    ]);
+
+    const withAltNote = setCardNoteByRole(withNote, 'alternative', 'Lesen im Raum');
+    expect(withAltNote.symbols).toEqual([
+      { kind: 'note', noteText: 'Pause im Hof', role: 'primary' },
+      { kind: 'note', noteText: 'Lesen im Raum', role: 'alternative' },
+    ]);
+
+    const replacedWithSym = setCardSymbolByRole(withAltNote, 'primary', 'sym-walk');
+    expect(replacedWithSym.symbols).toEqual([
+      { symbolId: 'sym-walk', role: 'primary' },
+      { kind: 'note', noteText: 'Lesen im Raum', role: 'alternative' },
+    ]);
+
+    const activitySlot = {
+      id: 'slot-act',
+      templateId: 'tpl-1',
+      section: 'chronology' as const,
+      sortOrder: 1,
+      startTime: '14:00',
+      endTime: '15:30',
+      title: 'Nachmittag',
+      slotType: 'activity' as const,
+      fillMode: 'prompt_daily' as const,
+      allowAlternative: true,
+      fixedSymbolId: null,
+      dutyId: null,
+      pickerCategory: null,
+      alternativePickerCategory: null,
+    };
+    const infoSlot = {
+      ...activitySlot,
+      id: 'slot-info',
+      slotType: 'info' as const,
+      allowAlternative: false,
+      fixedSymbolId: 'sym-info',
+    };
+    const mealSlot = {
+      ...activitySlot,
+      id: 'slot-meal',
+      slotType: 'meal' as const,
+      allowAlternative: false,
+      fixedSymbolId: 'sym-lunch',
+    };
+
+    expect(hasNonDefaultSymbols(infoSlot, withNote)).toBe(true);
+    expect(isCardConfiguredForSlot(activitySlot, withNote)).toBe(true);
+    expect(isCardConfiguredForSlot(infoSlot, withNote)).toBe(true);
+
+    const mealCard = {
+      id: 'c-meal',
+      symbols: [
+        { symbolId: 'sym-lunch', role: 'primary' as const },
+        { kind: 'note' as const, noteText: 'Apfelmus extra', role: 'food' as const },
+      ],
+      staffIds: [],
+      clientIds: [],
+    };
+    expect(isCardConfiguredForSlot(mealSlot, mealCard)).toBe(true);
+
+    const template = {
+      id: 'tpl-1',
+      name: 'Standard',
+      description: '',
+      enableSpecialAppointments: true,
+      specialAppointmentsPickerCategory: null,
+      slots: [activitySlot, infoSlot, mealSlot],
+    };
+    const cleanedSlots = cleanSlotEntriesForPublish(
+      template,
+      {
+        'slot-act': [withAltNote],
+        'slot-info': [withNote],
+        'slot-meal': [mealCard],
+      },
+      ['st-1'],
+      ['cl-1']
+    );
+    expect(cleanedSlots['slot-act']).toHaveLength(1);
+    expect(cleanedSlots['slot-act'][0].symbols).toEqual(withAltNote.symbols);
+    expect(cleanedSlots['slot-info'][0].symbols).toEqual(withNote.symbols);
+    expect(cleanedSlots['slot-meal'][0].symbols).toEqual(mealCard.symbols);
+
+    const cleanedAppts = cleanSpecialAppointmentsForPublish(
+      [
+        {
+          id: 'appt-note',
+          symbols: [{ kind: 'note', noteText: 'Abholung durch Tante', role: 'primary' }],
+          staffIds: [],
+          clientIds: ['cl-1'],
+          startTime: '15:00',
+        },
+      ],
+      ['cl-1']
+    );
+    expect(cleanedAppts).toHaveLength(1);
+    expect(cleanedAppts[0].symbols[0].noteText).toBe('Abholung durch Tante');
   });
 
   it('evaluates duty and info configuration and cleans publish payloads including allowAlternative stripping', () => {
