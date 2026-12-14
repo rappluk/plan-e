@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS symbol_libraries (
   description TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   is_builtin INTEGER NOT NULL DEFAULT 0,
-  priority INTEGER NOT NULL DEFAULT 100
+  priority INTEGER NOT NULL DEFAULT 100,
+  category_meta_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS symbols (
@@ -237,6 +238,11 @@ export function createDatabase(dbPath: string): DatabaseContext {
   if (!libCols.includes('priority')) {
     sqlite.exec('ALTER TABLE symbol_libraries ADD COLUMN priority INTEGER NOT NULL DEFAULT 100;');
     sqlite.exec('UPDATE symbol_libraries SET priority = 10 WHERE is_builtin = 1;');
+  }
+  if (!libCols.includes('category_meta_json')) {
+    sqlite.exec(
+      "ALTER TABLE symbol_libraries ADD COLUMN category_meta_json TEXT NOT NULL DEFAULT '{}';"
+    );
   }
 
   const symbolCols = (

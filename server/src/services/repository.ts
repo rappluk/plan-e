@@ -10,6 +10,7 @@ import {
   type PlannedAbsence,
   type RecurringAppointment,
   type SlotSection,
+  type SymbolCategoryMeta,
   type SymbolItem,
   type SymbolLibrary,
   type SymbolUsageHistoryEntry,
@@ -140,20 +141,27 @@ export function purgeExpiredOneDayPeople(
   return expired.length;
 }
 
+export function mapLibraryRow(
+  r: typeof symbolLibrariesTable.$inferSelect
+): SymbolLibrary {
+  return {
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    enabled: r.enabled,
+    isBuiltin: r.isBuiltin,
+    priority: r.priority,
+    categoryMeta: safeJsonParse<Record<string, SymbolCategoryMeta>>(r.categoryMetaJson, {}),
+  };
+}
+
 export function listLibraries(db: AppDb): SymbolLibrary[] {
   return db
     .select()
     .from(symbolLibrariesTable)
     .orderBy(desc(symbolLibrariesTable.priority), asc(symbolLibrariesTable.name))
     .all()
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      description: r.description,
-      enabled: r.enabled,
-      isBuiltin: r.isBuiltin,
-      priority: r.priority,
-    }));
+    .map(mapLibraryRow);
 }
 
 export function listEnabledSymbols(

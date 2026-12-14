@@ -7,6 +7,7 @@ import {
   type Duty,
   type PortableTemplateFile,
   type SymbolItem,
+  type SymbolLibrary,
   type SymbolUsageHistoryEntry,
   type SymbolUsageStat,
   type Template,
@@ -737,5 +738,104 @@ describe('Phase 4.5 Symbol Picker Overhaul, Usage History & Picker Categories', 
         (u) => u.symbolId === 'sym-walk' && u.contextKey === 'global'
       )?.useCount
     ).toBe(38);
+  });
+
+  it('persists library categoryMeta color & image and round-trips them across .zip export/import', async () => {
+    const { app } = await createTestApp();
+
+    // 1. Create a custom library
+    const createLibRes = await app.inject({
+      method: 'POST',
+      url: '/api/libraries',
+      payload: { name: 'Kategorie-Test', description: 'Color & Image test' },
+    });
+    expect(createLibRes.statusCode).toBe(201);
+    const createdLib = createLibRes.json() as SymbolLibrary;
+    expect(createdLib.categoryMeta).toEqual({});
+
+    // 2. Add a symbol so export has a symbol too
+    const symMp = buildMultipart(
+      { libraryId: createdLib.id, label: 'Test-Objekt', category: 'activities' },
+      { fieldName: 'file', filename: 'obj.png', contentType: 'image/png', data: TINY_PNG }
+    );
+    const createSymRes = await app.inject({
+      method: 'POST',
+      url: '/api/symbols',
+      headers: { 'content-type': symMp.contentType },
+      payload: symMp.body,
+    });
+    expect(createSymRes.statusCode).toBe(201);
+
+    // 3. Set category color via PUT /api/libraries/:id
+    const colorRes = await app.inject({
+      method: 'PUT',
+      url: `/api/libraries/${createdLib.id}`,
+      payload: {
+        categoryMeta: {
+          activities: { colorHex: '#ec4899' },
+        },
+      },
+    });
+    expect(colorRes.statusCode).toBe(200);
+    const afterColor = colorRes.json() as SymbolLibrary;
+    expect(afterColor.categoryMeta.activities?.colorHex).toBe('#ec4899');
+
+    // 4. Upload category image via POST /api/libraries/:id/categories/:category/image
+    const catImgMp = buildMultipart(
+      {},
+      { fieldName: 'file', filename: 'cat-act.png', contentType: 'image/png', data: TINY_PNG }
+    );
+    const uploadImgRes = await app.inject({
+      method: 'POST',
+      url: `/api/libraries/${createdLib.id}/categories/activities/image`,
+      headers: { 'content-type': catImgMp.contentType },
+      payload: catImgMp.body,
+    });
+    expect(uploadImgRes.statusCode).toBe(200);
+    const afterImg = uploadImgRes.json() as SymbolLibrary;
+    expect(afterImg.categoryMeta.activities?.colorHex).toBe('#ec4899');
+    expect(afterImg.categoryMeta.activities?.imageUrl).toMatch(
+      new RegExp(`^/media/uploads/libraries/${createdLib.id}/cat-activities-`)
+    );
+
+    // 5. Export as .zip and re-import as a new library
+    const exportRes = await app.inject({
+      method: 'GET',
+      url: `/api/libraries/${createdLib.id}/export`,
+    });
+    expect(exportRes.statusCode).toBe(200);
+
+    const importMp = buildMultipart(
+      {},
+      {
+        fieldName: 'file',
+        filename: 'kategorie-test.plan-e-lib.zip',
+        contentType: 'application/zip',
+        data: exportRes.rawPayload,
+      }
+    );
+    const importRes = await app.inject({
+      method: 'POST',
+      url: '/api/libraries/import',
+      headers: { 'content-type': importMp.contentType },
+      payload: importMp.body,
+    });
+    expect(importRes.statusCode).toBe(201);
+    const imported = importRes.json() as { library: SymbolLibrary; symbolCount: number };
+    expect(imported.symbolCount).toBe(1);
+    expect(imported.library.categoryMeta.activities?.colorHex).toBe('#ec4899');
+    expect(imported.library.categoryMeta.activities?.imageUrl).toMatch(
+      new RegExp(`^/media/uploads/libraries/${imported.library.id}/cat-activities-`)
+    );
+
+    // 6. Delete category image via DELETE /api/libraries/:id/categories/:category/image
+    const delImgRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/libraries/${createdLib.id}/categories/activities/image`,
+    });
+    expect(delImgRes.statusCode).toBe(200);
+    const afterDel = delImgRes.json() as SymbolLibrary;
+    expect(afterDel.categoryMeta.activities?.colorHex).toBe('#ec4899');
+    expect(afterDel.categoryMeta.activities?.imageUrl).toBeUndefined();
   });
 });

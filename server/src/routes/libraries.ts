@@ -5,6 +5,7 @@ import {
   ReorderLibrariesInputSchema,
   UpdateLibraryInputSchema,
   UpdateSymbolInputSchema,
+  type SymbolCategoryMeta,
   type SymbolReference,
 } from '@plan-e/shared';
 import { eq } from 'drizzle-orm';
@@ -25,6 +26,7 @@ import {
   listEnabledSymbols,
   listLibraries,
   listSymbolUsageHistory,
+  mapLibraryRow,
   mapSymbolRow,
   safeJsonParse,
 } from '../services/repository.js';
@@ -74,9 +76,15 @@ export function registerLibraryAndSymbolRoutes(
       enabled: true,
       isBuiltin: false,
       priority: getNextLibraryPriority(dbCtx),
+      categoryMetaJson: '{}',
     };
     dbCtx.db.insert(symbolLibrariesTable).values(lib).run();
-    return reply.code(201).send(lib);
+    const created = dbCtx.db
+      .select()
+      .from(symbolLibrariesTable)
+      .where(eq(symbolLibrariesTable.id, lib.id))
+      .get();
+    return reply.code(201).send(mapLibraryRow(created!));
   });
 
   app.post('/api/libraries/reorder', async (req, reply) => {
@@ -116,23 +124,163 @@ export function registerLibraryAndSymbolRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
+    let nextCategoryMetaJson = existing.categoryMetaJson;
+    if (parsed.data.categoryMeta !== undefined) {
+      const currentMeta = safeJsonParse<Record<string, SymbolCategoryMeta>>(
+        existing.categoryMetaJson,
+        {}
+      );
+      const nextMeta: Record<string, SymbolCategoryMeta> = { ...currentMeta };
+      for (const [rawCat, patch] of Object.entries(parsed.data.categoryMeta)) {
+        const cat = rawCat.trim();
+        if (!cat) continue;
+        const prev = nextMeta[cat] ?? {};
+        const colorHex =
+          patch.colorHex === undefined ? prev.colorHex : patch.colorHex;
+        const imageUrl =
+          patch.imageUrl === undefined ? prev.imageUrl : patch.imageUrl;
+        if (!colorHex && !imageUrl) {
+          delete nextMeta[cat];
+        } else {
+          nextMeta[cat] = {
+            ...(colorHex ? { colorHex } : {}),
+            ...(imageUrl ? { imageUrl } : {}),
+          };
+        }
+      }
+      nextCategoryMetaJson = JSON.stringify(nextMeta);
+    }
+
     dbCtx.db
       .update(symbolLibrariesTable)
       .set({
         name: parsed.data.name ?? existing.name,
         description: parsed.data.description ?? existing.description,
         enabled: parsed.data.enabled ?? existing.enabled,
+        categoryMetaJson: nextCategoryMetaJson,
       })
       .where(eq(symbolLibrariesTable.id, existing.id))
       .run();
 
     hub.broadcastAllDisplays();
-    return dbCtx.db
+    const updated = dbCtx.db
       .select()
       .from(symbolLibrariesTable)
       .where(eq(symbolLibrariesTable.id, existing.id))
       .get();
+    return mapLibraryRow(updated!);
   });
+
+  app.post<{ Params: { id: string; category: string } }>(
+    '/api/libraries/:id/categories/:category/image',
+    async (req, reply) => {
+      const existing = dbCtx.db
+        .select()
+        .from(symbolLibrariesTable)
+        .where(eq(symbolLibrariesTable.id, req.params.id))
+        .get();
+      if (!existing) {
+        return reply.code(404).send({ error: 'Library not found' });
+      }
+
+      const category = decodeURIComponent(req.params.category).trim();
+      if (!category) {
+        return reply.code(400).send({ error: 'Category is required' });
+      }
+
+      const { file } = await parseMultipartRequest(req);
+      if (!file || file.buffer.length === 0) {
+        return reply.code(400).send({ error: 'Image file is required' });
+      }
+      const ext = validateImageExtension(file.filename);
+      if (!ext) {
+        return reply.code(400).send({ error: 'Unsupported image format' });
+      }
+
+      const slug =
+        category
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'category';
+      const targetDir = path.join(uploadsDir, 'libraries', existing.id);
+      fs.mkdirSync(targetDir, { recursive: true });
+      const filename = `cat-${slug}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
+      fs.writeFileSync(path.join(targetDir, filename), file.buffer);
+
+      const currentMeta = safeJsonParse<Record<string, SymbolCategoryMeta>>(
+        existing.categoryMetaJson,
+        {}
+      );
+      unlinkUploadIfOwned(uploadsDir, currentMeta[category]?.imageUrl);
+
+      const nextMeta: Record<string, SymbolCategoryMeta> = {
+        ...currentMeta,
+        [category]: {
+          ...(currentMeta[category]?.colorHex
+            ? { colorHex: currentMeta[category].colorHex }
+            : {}),
+          imageUrl: `/media/uploads/libraries/${existing.id}/${filename}`,
+        },
+      };
+
+      dbCtx.db
+        .update(symbolLibrariesTable)
+        .set({ categoryMetaJson: JSON.stringify(nextMeta) })
+        .where(eq(symbolLibrariesTable.id, existing.id))
+        .run();
+
+      hub.broadcastAllDisplays();
+      const updated = dbCtx.db
+        .select()
+        .from(symbolLibrariesTable)
+        .where(eq(symbolLibrariesTable.id, existing.id))
+        .get();
+      return mapLibraryRow(updated!);
+    }
+  );
+
+  app.delete<{ Params: { id: string; category: string } }>(
+    '/api/libraries/:id/categories/:category/image',
+    async (req, reply) => {
+      const existing = dbCtx.db
+        .select()
+        .from(symbolLibrariesTable)
+        .where(eq(symbolLibrariesTable.id, req.params.id))
+        .get();
+      if (!existing) {
+        return reply.code(404).send({ error: 'Library not found' });
+      }
+
+      const category = decodeURIComponent(req.params.category).trim();
+      const currentMeta = safeJsonParse<Record<string, SymbolCategoryMeta>>(
+        existing.categoryMetaJson,
+        {}
+      );
+      const prevEntry = currentMeta[category];
+      unlinkUploadIfOwned(uploadsDir, prevEntry?.imageUrl);
+
+      const nextMeta: Record<string, SymbolCategoryMeta> = { ...currentMeta };
+      if (prevEntry?.colorHex) {
+        nextMeta[category] = { colorHex: prevEntry.colorHex };
+      } else {
+        delete nextMeta[category];
+      }
+
+      dbCtx.db
+        .update(symbolLibrariesTable)
+        .set({ categoryMetaJson: JSON.stringify(nextMeta) })
+        .where(eq(symbolLibrariesTable.id, existing.id))
+        .run();
+
+      hub.broadcastAllDisplays();
+      const updated = dbCtx.db
+        .select()
+        .from(symbolLibrariesTable)
+        .where(eq(symbolLibrariesTable.id, existing.id))
+        .get();
+      return mapLibraryRow(updated!);
+    }
+  );
 
   app.delete<{ Params: { id: string } }>('/api/libraries/:id', async (req, reply) => {
     const existing = dbCtx.db
@@ -199,7 +347,7 @@ export function registerLibraryAndSymbolRoutes(
         .where(eq(symbolLibrariesTable.id, result.libraryId))
         .get();
       return reply.code(201).send({
-        library,
+        library: mapLibraryRow(library!),
         symbolCount: result.symbolCount,
       });
     } catch (err) {

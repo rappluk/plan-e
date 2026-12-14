@@ -5,6 +5,7 @@ import {
   type AssociationCard,
   type LibraryZipManifest,
   type RecordSymbolUsageInput,
+  type SymbolCategoryMeta,
   type SymbolItem,
   type SymbolReference,
   type SymbolUsageStat,
@@ -312,20 +313,20 @@ export function syncPlanSymbolUsageHistory(
   }
 }
 
-function resolveSymbolImageBuffer(
-  sym: SymbolItem,
+function resolveMediaUrlBuffer(
+  imageUrl: string,
   uploadsDir: string
 ): { buffer: Buffer; ext: string } | null {
-  if (sym.imageUrl.startsWith('/media/builtin/')) {
-    const slug = sym.imageUrl.slice('/media/builtin/'.length).replace(/\.svg$/i, '');
+  if (imageUrl.startsWith('/media/builtin/')) {
+    const slug = imageUrl.slice('/media/builtin/'.length).replace(/\.svg$/i, '');
     const builtin = BUILTIN_SYMBOLS.find((b) => b.slug === slug);
     const svg = builtin ? renderBuiltinSvg(builtin.slug) : null;
     if (!svg) return null;
     return { buffer: Buffer.from(svg, 'utf-8'), ext: 'svg' };
   }
 
-  if (sym.imageUrl.startsWith('/media/uploads/')) {
-    const rel = sym.imageUrl.slice('/media/uploads/'.length);
+  if (imageUrl.startsWith('/media/uploads/')) {
+    const rel = imageUrl.slice('/media/uploads/'.length);
     const resolvedRoot = path.resolve(uploadsDir);
     const fullPath = path.resolve(resolvedRoot, rel);
     if (
@@ -337,6 +338,13 @@ function resolveSymbolImageBuffer(
     }
   }
   return null;
+}
+
+function resolveSymbolImageBuffer(
+  sym: SymbolItem,
+  uploadsDir: string
+): { buffer: Buffer; ext: string } | null {
+  return resolveMediaUrlBuffer(sym.imageUrl, uploadsDir);
 }
 
 function sanitizeSlug(name: string): string {
@@ -382,11 +390,37 @@ export function exportLibraryZip(
     });
   });
 
+  const categoryMeta = safeJsonParse<Record<string, SymbolCategoryMeta>>(
+    lib.categoryMetaJson,
+    {}
+  );
+  const manifestCategories: NonNullable<LibraryZipManifest['categories']> = {};
+  for (const [catKey, meta] of Object.entries(categoryMeta)) {
+    const entry: { colorHex?: string; imageFile?: string } = {};
+    if (meta.colorHex) {
+      entry.colorHex = meta.colorHex;
+    }
+    if (meta.imageUrl) {
+      const resolved = resolveMediaUrlBuffer(meta.imageUrl, uploadsDir);
+      if (resolved) {
+        const catFileRel = `categories/${sanitizeSlug(catKey)}.${resolved.ext}`;
+        files[catFileRel] = new Uint8Array(resolved.buffer);
+        entry.imageFile = catFileRel;
+      }
+    }
+    if (entry.colorHex || entry.imageFile) {
+      manifestCategories[catKey] = entry;
+    }
+  }
+
   const manifest: LibraryZipManifest = {
     format: 'plan-e-symbol-library-v1',
     name: lib.name,
     description: lib.description,
     exportedAt: new Date().toISOString(),
+    ...(Object.keys(manifestCategories).length > 0
+      ? { categories: manifestCategories }
+      : {}),
     symbols: manifestSymbols,
   };
 
@@ -472,6 +506,40 @@ export function importLibraryZip(
       });
     });
 
+    const importedCategoryMeta: Record<string, SymbolCategoryMeta> = {};
+    if (manifest.categories) {
+      for (const [rawCat, catDef] of Object.entries(manifest.categories)) {
+        const catKey = rawCat.trim();
+        if (!catKey) continue;
+        const entry: SymbolCategoryMeta = {};
+        if (catDef.colorHex) {
+          entry.colorHex = catDef.colorHex;
+        }
+        if (catDef.imageFile) {
+          const normalizedRel = catDef.imageFile.replace(/^\.\//, '').replace(/\\/g, '/');
+          if (normalizedRel.includes('..')) {
+            throw new Error(`Unsafe archive path: ${catDef.imageFile}`);
+          }
+          const imgBytes = entries[normalizedRel];
+          if (!imgBytes) {
+            throw new Error(`Missing category image in archive: ${catDef.imageFile}`);
+          }
+          const ext = validateImageExtension(normalizedRel);
+          if (!ext) {
+            throw new Error(
+              `Unsupported category image extension in archive: ${catDef.imageFile}`
+            );
+          }
+          const outName = `cat-${sanitizeSlug(catKey)}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
+          fs.writeFileSync(path.join(targetDir, outName), Buffer.from(imgBytes));
+          entry.imageUrl = `/media/uploads/libraries/${newLibId}/${outName}`;
+        }
+        if (entry.colorHex || entry.imageUrl) {
+          importedCategoryMeta[catKey] = entry;
+        }
+      }
+    }
+
     const nextPriority = getNextLibraryPriority(dbCtx);
     const tx = dbCtx.sqlite.transaction(() => {
       dbCtx.db
@@ -483,6 +551,7 @@ export function importLibraryZip(
           enabled: true,
           isBuiltin: false,
           priority: nextPriority,
+          categoryMetaJson: JSON.stringify(importedCategoryMeta),
         })
         .run();
 

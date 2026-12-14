@@ -37,6 +37,7 @@ export const symbolLibrariesTable = sqliteTable('symbol_libraries', {
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   isBuiltin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
   priority: integer('priority').notNull().default(100),
+  categoryMetaJson: text('category_meta_json').notNull().default('{}'),
 });
 
 export const symbolsTable = sqliteTable('symbols', {
