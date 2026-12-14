@@ -3,15 +3,17 @@
 ## 1. Always Read `big_picture.md` First
 - At the beginning of every conversation or task in this repository, always read `big_picture.md` first to understand the project vision, domain concepts, UX/accessibility principles, and overall goals.
 
-## 2. Reference `implementation_plan.md` Before Building or Asking Questions
-- Whenever building features, making code or design changes, or asking clarifying questions, read and reference `implementation_plan.md` first to check what architectural, technical, UX, and domain decisions have already been made.
+## 2. Reference `implementation_plan.md` & Relevant Phase Docs Before Building or Asking Questions
+- Whenever building features, making code or design changes, or asking clarifying questions, read and reference `implementation_plan.md` first for the architecture, core domain rules, and phase index.
+- Detailed per-phase specifications live in `docs/phases/phase-*.md`. To save tokens, read **only the phase file(s) that seem relevant** to the current task — you can always come back and read additional phase files later if something seems unclear.
 - Respect already-decided choices and avoid re-asking or contradicting settled decisions unless the user explicitly wants to revisit them.
 
-## 3. Keep `big_picture.md` and `implementation_plan.md` Up to Date
+## 3. Keep `big_picture.md`, `implementation_plan.md`, and `docs/phases/` Up to Date
 - Any changes that are decided or implemented during chats and agent sessions must always be reflected back into these markdown files:
   - Update `big_picture.md` whenever the product vision, domain concepts, user workflows, or high-level feature scope changes.
-  - Update `implementation_plan.md` whenever technical/architectural decisions, data models, conventions, phase plans, or implementation details/status change.
-- Treat both files as living sources of truth; do not leave decided or implemented changes undocumented in them.
+  - Update `implementation_plan.md` whenever technical/architectural decisions, core domain rules, conventions, or the phase index/status change.
+  - Update the relevant `docs/phases/phase-*.md` file(s) (or add a new phase file linked in the index) whenever phase-specific plans or implementation details change.
+- Treat these files as living sources of truth; do not leave decided or implemented changes undocumented in them.
 
 ## 4. Offer Structured, Topic-Specific Commits After Changes
 - After implementing a feature, bug fix, refactor, or other code/documentation change, always offer to create git commits for the changes.
