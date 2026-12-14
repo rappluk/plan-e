@@ -1,6 +1,7 @@
 import {
   buildChronologyTimeline,
   buildSingleClientTimeline,
+  computeBalancedPeoplePerRow,
   isProjectedNoteSymbol,
   resolveDisplayIntlLocale,
   resolveLocalizedSymbolLabel,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useMemo, useRef } from 'react';
 import { createDisplayTranslator } from '../i18n/displayLocales';
+import { AdaptiveGroupCollection } from './AdaptiveGroupCollection';
 import { AutoFitContainer } from './AutoFitContainer';
 import { FittedCardLabel } from './FittedCardLabel';
 import { PersonAvatar } from './PersonAvatar';
@@ -343,6 +345,7 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      adaptiveScale?: boolean;
       singleCard?: boolean;
       cardCount?: number;
       hideAppointmentHeader?: boolean;
@@ -351,161 +354,184 @@ export function DisplayViewRenderer({
     const compact = Boolean(options.compact);
     const tvLayout = Boolean(options.tvLayout);
     const focusLayout = Boolean(options.focusLayout);
+    const adaptiveScale = Boolean(options.adaptiveScale);
     const singleCard = Boolean(options.singleCard);
     const cardCount = options.cardCount ?? 1;
-    const isDenseTv = tvLayout && cardCount >= 4;
-    const isVeryDenseTv = tvLayout && cardCount >= 6;
+    const isDenseTv = !adaptiveScale && tvLayout && cardCount >= 4;
+    const isVeryDenseTv = !adaptiveScale && tvLayout && cardCount >= 6;
     const hideAppointmentHeader = Boolean(options.hideAppointmentHeader);
     const isSpecial = Boolean(card.isSpecialAppointment);
     const primaryRef = card.symbols.find((s) => s.role === 'primary');
     const altRef = card.symbols.find((s) => s.role === 'alternative');
     const hasAltPair = Boolean(primaryRef && altRef && !isSpecial);
 
-    const avatarSize: 'sm' | 'md' | 'lg' = tvLayout
-      ? singleCard && !compact
-        ? 'md'
-        : 'sm'
-      : focusLayout
-        ? singleCard
-          ? 'lg'
-          : 'md'
-        : compact
-          ? 'sm'
-          : singleCard
+    const avatarSize: 'sm' | 'md' | 'lg' = adaptiveScale
+      ? 'lg'
+      : tvLayout
+        ? singleCard && !compact
+          ? 'md'
+          : 'sm'
+        : focusLayout
+          ? singleCard
             ? 'lg'
-            : 'md';
+            : 'md'
+          : compact
+            ? 'sm'
+            : singleCard
+              ? 'lg'
+              : 'md';
 
-    const altTileConfig = focusLayout
+    const altTileConfig = adaptiveScale
       ? {
-          cardClass: 'w-36 min-w-0 shrink rounded-2xl p-2.5 gap-1.5',
-          baseFontPx: 17,
+          cardClass: 'w-36 shrink-0 rounded-2xl p-2 gap-1',
+          baseFontPx: 16,
+          minFontPx: 10.5,
+          labelHeightPx: 30,
+          imageFrameClass: 'rounded-xl bg-white',
+        }
+      : focusLayout
+        ? {
+            cardClass: 'w-36 min-w-0 shrink rounded-2xl p-2.5 gap-1.5',
+            baseFontPx: 17,
+            minFontPx: 11,
+            labelHeightPx: 34,
+            imageFrameClass: 'rounded-xl bg-white',
+          }
+        : tvLayout
+          ? isVeryDenseTv
+            ? {
+                cardClass: 'w-18 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
+                baseFontPx: 11,
+                minFontPx: 8.5,
+                labelHeightPx: 20,
+                imageFrameClass: 'rounded-lg bg-white',
+              }
+            : isDenseTv
+              ? {
+                  cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1.5 gap-0.5',
+                  baseFontPx: 12,
+                  minFontPx: 8.5,
+                  labelHeightPx: 22,
+                  imageFrameClass: 'rounded-lg bg-white',
+                }
+              : compact
+                ? {
+                    cardClass: 'w-22 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                    baseFontPx: 12.5,
+                    minFontPx: 9,
+                    labelHeightPx: 24,
+                    imageFrameClass: 'rounded-lg bg-white',
+                  }
+                : {
+                    cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                    baseFontPx: 13,
+                    minFontPx: 9,
+                    labelHeightPx: 24,
+                    imageFrameClass: 'rounded-lg bg-white',
+                  }
+          : compact
+            ? {
+                cardClass: 'w-26 min-w-0 shrink rounded-2xl p-2 gap-1',
+                baseFontPx: 13,
+                minFontPx: 9.5,
+                labelHeightPx: 26,
+                imageFrameClass: 'rounded-lg bg-white',
+              }
+            : {
+                cardClass: 'w-32 min-w-0 shrink rounded-2xl p-2 gap-1',
+                baseFontPx: 15,
+                minFontPx: 10,
+                labelHeightPx: 28,
+                imageFrameClass: 'rounded-xl bg-white',
+              };
+
+    const singleTileConfig = adaptiveScale
+      ? {
+          cardClass: 'w-40 shrink-0 rounded-2xl p-2.5 gap-1.5',
+          baseFontPx: 18,
           minFontPx: 11,
           labelHeightPx: 34,
           imageFrameClass: 'rounded-xl bg-white',
         }
-      : tvLayout
-        ? isVeryDenseTv
-          ? {
-              cardClass: 'w-18 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
-              baseFontPx: 11,
-              minFontPx: 8.5,
-              labelHeightPx: 20,
-              imageFrameClass: 'rounded-lg bg-white',
-            }
-          : isDenseTv
+      : focusLayout
+        ? {
+            cardClass: 'w-44 rounded-2xl p-3 gap-1.5',
+            baseFontPx: 20,
+            minFontPx: 12,
+            labelHeightPx: 40,
+            imageFrameClass: 'rounded-xl bg-white',
+          }
+        : tvLayout
+          ? isVeryDenseTv
             ? {
-                cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1.5 gap-0.5',
-                baseFontPx: 12,
+                cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
+                baseFontPx: 11,
                 minFontPx: 8.5,
-                labelHeightPx: 22,
+                labelHeightPx: 20,
                 imageFrameClass: 'rounded-lg bg-white',
               }
-            : compact
+            : isDenseTv
               ? {
-                  cardClass: 'w-22 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
-                  baseFontPx: 12.5,
-                  minFontPx: 9,
-                  labelHeightPx: 24,
-                  imageFrameClass: 'rounded-lg bg-white',
-                }
-              : {
                   cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
-                  baseFontPx: 13,
+                  baseFontPx: 12,
                   minFontPx: 9,
-                  labelHeightPx: 24,
+                  labelHeightPx: 22,
                   imageFrameClass: 'rounded-lg bg-white',
                 }
-        : compact
-          ? {
-              cardClass: 'w-26 min-w-0 shrink rounded-2xl p-2 gap-1',
-              baseFontPx: 13,
-              minFontPx: 9.5,
-              labelHeightPx: 26,
-              imageFrameClass: 'rounded-lg bg-white',
-            }
-          : {
-              cardClass: 'w-32 min-w-0 shrink rounded-2xl p-2 gap-1',
-              baseFontPx: 15,
-              minFontPx: 10,
-              labelHeightPx: 28,
-              imageFrameClass: 'rounded-xl bg-white',
-            };
+              : compact
+                ? {
+                    cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
+                    baseFontPx: 13,
+                    minFontPx: 9,
+                    labelHeightPx: 24,
+                    imageFrameClass: 'rounded-lg bg-white',
+                  }
+                : {
+                    cardClass: 'w-28 min-w-0 max-w-full shrink rounded-2xl p-2 gap-1',
+                    baseFontPx: 14,
+                    minFontPx: 9.5,
+                    labelHeightPx: 26,
+                    imageFrameClass: 'rounded-lg bg-white',
+                  }
+          : compact
+            ? {
+                cardClass: 'w-28 rounded-2xl p-2 gap-1',
+                baseFontPx: 14,
+                minFontPx: 9.5,
+                labelHeightPx: 26,
+                imageFrameClass: 'rounded-lg bg-white',
+              }
+            : {
+                cardClass: 'w-36 rounded-2xl p-2.5 gap-1.5',
+                baseFontPx: 16,
+                minFontPx: 10.5,
+                labelHeightPx: 32,
+                imageFrameClass: 'rounded-xl bg-white',
+              };
 
-    const singleTileConfig = focusLayout
-      ? {
-          cardClass: 'w-44 rounded-2xl p-3 gap-1.5',
-          baseFontPx: 20,
-          minFontPx: 12,
-          labelHeightPx: 40,
-          imageFrameClass: 'rounded-xl bg-white',
-        }
+    const cardPadding = adaptiveScale
+      ? 'p-4'
       : tvLayout
         ? isVeryDenseTv
-          ? {
-              cardClass: 'w-20 min-w-0 max-w-full shrink rounded-xl p-1 gap-0.5',
-              baseFontPx: 11,
-              minFontPx: 8.5,
-              labelHeightPx: 20,
-              imageFrameClass: 'rounded-lg bg-white',
-            }
+          ? 'p-1.5'
           : isDenseTv
-            ? {
-                cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
-                baseFontPx: 12,
-                minFontPx: 9,
-                labelHeightPx: 22,
-                imageFrameClass: 'rounded-lg bg-white',
-              }
-            : compact
-              ? {
-                  cardClass: 'w-24 min-w-0 max-w-full shrink rounded-2xl p-1.5 gap-1',
-                  baseFontPx: 13,
-                  minFontPx: 9,
-                  labelHeightPx: 24,
-                  imageFrameClass: 'rounded-lg bg-white',
-                }
-              : {
-                  cardClass: 'w-28 min-w-0 max-w-full shrink rounded-2xl p-2 gap-1',
-                  baseFontPx: 14,
-                  minFontPx: 9.5,
-                  labelHeightPx: 26,
-                  imageFrameClass: 'rounded-lg bg-white',
-                }
+            ? 'p-2'
+            : 'p-2.5 sm:p-3'
         : compact
-          ? {
-              cardClass: 'w-28 rounded-2xl p-2 gap-1',
-              baseFontPx: 14,
-              minFontPx: 9.5,
-              labelHeightPx: 26,
-              imageFrameClass: 'rounded-lg bg-white',
-            }
-          : {
-              cardClass: 'w-36 rounded-2xl p-2.5 gap-1.5',
-              baseFontPx: 16,
-              minFontPx: 10.5,
-              labelHeightPx: 32,
-              imageFrameClass: 'rounded-xl bg-white',
-            };
+          ? 'p-3.5'
+          : focusLayout
+            ? 'p-5 sm:p-6'
+            : 'p-4 sm:p-5';
 
-    const cardPadding = tvLayout
-      ? isVeryDenseTv
-        ? 'p-1.5'
-        : isDenseTv
-          ? 'p-2'
-          : 'p-2.5 sm:p-3'
-      : compact
-        ? 'p-3.5'
-        : focusLayout
-          ? 'p-5 sm:p-6'
-          : 'p-4 sm:p-5';
-
-    const cardGap = tvLayout
-      ? isVeryDenseTv
-        ? 'gap-1.5'
-        : isDenseTv
-          ? 'gap-2'
-          : 'gap-2.5 sm:gap-3'
-      : 'gap-3';
+    const cardGap = adaptiveScale
+      ? 'gap-3.5'
+      : tvLayout
+        ? isVeryDenseTv
+          ? 'gap-1.5'
+          : isDenseTv
+            ? 'gap-2'
+            : 'gap-2.5 sm:gap-3'
+        : 'gap-3';
 
     const apptTileConfig =
       avatarSize === 'sm'
@@ -529,11 +555,35 @@ export function DisplayViewRenderer({
               labelHeightPx: 28,
             };
 
+    // For adaptive-scaled cards, wrap unusually large person lists into symmetric
+    // rows so one large group never squeezes neighboring groups horizontally.
+    const lgTilePx = 144;
+    const lgGapPx = 10;
+    const staffPerRow = adaptiveScale
+      ? computeBalancedPeoplePerRow(card.staff.length, cardCount)
+      : card.staff.length;
+    const staffWraps = adaptiveScale && card.staff.length > staffPerRow;
+    const staffRowMaxWidth = staffWraps
+      ? staffPerRow * lgTilePx + Math.max(0, staffPerRow - 1) * lgGapPx
+      : undefined;
+
+    const clientsPerRow = adaptiveScale
+      ? computeBalancedPeoplePerRow(card.clients.length, cardCount)
+      : card.clients.length;
+    const clientsWrap = adaptiveScale && card.clients.length > clientsPerRow;
+    const clientRowMaxWidth = clientsWrap
+      ? clientsPerRow * lgTilePx + Math.max(0, clientsPerRow - 1) * lgGapPx
+      : undefined;
+
     return (
       <div
         key={card.id}
         className={`flex flex-col items-center rounded-3xl border-2 text-center ${cardGap} ${cardPadding} ${
-          tvLayout ? 'w-fit min-w-0 max-w-full shrink grow-0 basis-auto' : ''
+          adaptiveScale
+            ? 'w-fit shrink-0'
+            : tvLayout
+              ? 'w-fit min-w-0 max-w-full shrink grow-0 basis-auto'
+              : ''
         } ${
           isSpecial ? 'border-amber-400 bg-amber-50/50' : 'border-slate-200 bg-slate-50'
         }`}
@@ -541,9 +591,16 @@ export function DisplayViewRenderer({
         {/* Row 1: Employees (or Special Appointment Time/Badge) */}
         {!isSpecial && card.staff.length > 0 && (
           <div
-            className={`flex max-w-full min-w-0 flex-wrap items-start justify-center [&>*]:max-w-full ${
-              isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+            className={`flex items-start justify-center ${
+              adaptiveScale
+                ? staffWraps
+                  ? 'flex-wrap gap-2.5'
+                  : 'flex-nowrap gap-2.5'
+                : `max-w-full min-w-0 flex-wrap [&>*]:max-w-full ${
+                    isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+                  }`
             }`}
+            style={staffRowMaxWidth ? { maxWidth: `${staffRowMaxWidth}px` } : undefined}
           >
             {card.staff.map((s) => (
               <PersonAvatar key={s.id} person={s} size={avatarSize} lang={displayLang} />
@@ -556,14 +613,22 @@ export function DisplayViewRenderer({
             {card.startTime && (
               <span
                 className={`rounded-xl bg-slate-900 font-black text-white tabular-nums ${
-                  isVeryDenseTv ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm'
+                  adaptiveScale
+                    ? 'px-3 py-1 text-base'
+                    : isVeryDenseTv
+                      ? 'px-2 py-0.5 text-xs'
+                      : 'px-2.5 py-1 text-sm'
                 }`}
               >
                 {card.startTime}
                 {card.endTime ? ` – ${card.endTime}` : ''}
               </span>
             )}
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-amber-200 px-2.5 py-1 text-[11px] font-black tracking-wide text-amber-950 uppercase">
+            <span
+              className={`inline-flex max-w-full items-center gap-1 rounded-full bg-amber-200 font-black tracking-wide text-amber-950 uppercase ${
+                adaptiveScale ? 'px-3 py-1 text-xs' : 'px-2.5 py-1 text-[11px]'
+              }`}
+            >
               <CalendarClock className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{dt('specialAppointmentBadge')}</span>
             </span>
@@ -573,8 +638,12 @@ export function DisplayViewRenderer({
         {/* Row 2: Compact Activity Symbol(s) */}
         {hasAltPair && primaryRef && altRef ? (
           <div
-            className={`flex max-w-full min-w-0 flex-wrap items-center justify-center ${
-              isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
+            className={`flex items-center justify-center ${
+              adaptiveScale
+                ? 'flex-nowrap gap-2.5'
+                : `max-w-full min-w-0 flex-wrap ${
+                    isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
+                  }`
             }`}
           >
             {renderProjectedSymbolTile(primaryRef, 'primary', {
@@ -592,20 +661,22 @@ export function DisplayViewRenderer({
               title={dt('alternativeBadge')}
               aria-label={dt('alternativeBadge')}
               className={`flex shrink-0 items-center justify-center rounded-full border border-amber-300 bg-amber-100 text-amber-800 shadow-2xs ${
-                focusLayout
-                  ? 'h-10 w-10'
-                  : isVeryDenseTv
-                    ? 'h-5 w-5'
-                    : isDenseTv
-                      ? 'h-6 w-6'
-                      : tvLayout || compact
-                        ? 'h-7 w-7'
-                        : 'h-8 w-8'
+                adaptiveScale
+                  ? 'h-9 w-9'
+                  : focusLayout
+                    ? 'h-10 w-10'
+                    : isVeryDenseTv
+                      ? 'h-5 w-5'
+                      : isDenseTv
+                        ? 'h-6 w-6'
+                        : tvLayout || compact
+                          ? 'h-7 w-7'
+                          : 'h-8 w-8'
               }`}
             >
               <CloudRain
                 className={
-                  focusLayout
+                  adaptiveScale || focusLayout
                     ? 'h-5 w-5'
                     : isVeryDenseTv
                       ? 'h-3 w-3'
@@ -630,8 +701,12 @@ export function DisplayViewRenderer({
         ) : (
           card.symbols.length > 0 && (
             <div
-              className={`flex max-w-full min-w-0 flex-wrap items-center justify-center ${
-                isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
+              className={`flex items-center justify-center ${
+                adaptiveScale
+                  ? 'flex-nowrap gap-2.5'
+                  : `max-w-full min-w-0 flex-wrap ${
+                      isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
+                    }`
               }`}
             >
               {card.symbols.map((symRef, idx) =>
@@ -660,13 +735,15 @@ export function DisplayViewRenderer({
           <div
             lang={displayLang}
             className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-extrabold text-slate-900 ${
-              isVeryDenseTv
-                ? 'text-xs'
-                : isDenseTv
-                  ? 'text-sm'
-                  : focusLayout
-                    ? 'text-xl'
-                    : 'text-base'
+              adaptiveScale
+                ? 'max-w-[360px] text-lg'
+                : isVeryDenseTv
+                  ? 'text-xs'
+                  : isDenseTv
+                    ? 'text-sm'
+                    : focusLayout
+                      ? 'text-xl'
+                      : 'text-base'
             }`}
           >
             {card.label}
@@ -676,14 +753,23 @@ export function DisplayViewRenderer({
         {/* Row 3: Clients (with optional appointments directly underneath) */}
         {card.clients.length > 0 && (
           <div
-            className={`flex max-w-full min-w-0 flex-wrap items-start justify-center ${
-              isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+            className={`flex items-start justify-center ${
+              adaptiveScale
+                ? clientsWrap
+                  ? 'flex-wrap gap-2.5'
+                  : 'flex-nowrap gap-2.5'
+                : `max-w-full min-w-0 flex-wrap ${
+                    isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+                  }`
             }`}
+            style={clientRowMaxWidth ? { maxWidth: `${clientRowMaxWidth}px` } : undefined}
           >
             {card.clients.map(({ person, embeddedAppointments }) => (
               <div
                 key={person.id}
-                className="flex max-w-full min-w-0 flex-col items-center gap-1.5 [&>*]:max-w-full"
+                className={`flex flex-col items-center gap-1.5 ${
+                  adaptiveScale ? 'shrink-0' : 'max-w-full min-w-0 [&>*]:max-w-full'
+                }`}
               >
                 <PersonAvatar person={person} size={avatarSize} lang={displayLang} />
                 {embeddedAppointments.map((appt) => {
@@ -722,7 +808,11 @@ export function DisplayViewRenderer({
                         />
                       )}
                       {appt.startTime && (
-                        <span className="text-xs font-black text-amber-900 tabular-nums">
+                        <span
+                          className={`font-black text-amber-900 tabular-nums ${
+                            adaptiveScale ? 'text-sm' : 'text-xs'
+                          }`}
+                        >
                           {appt.startTime}
                           {appt.endTime ? `–${appt.endTime}` : ''}
                         </span>
@@ -744,23 +834,42 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      fillHeight?: boolean;
     } = {}
   ) => {
-    if (options.tvLayout) {
+    if (options.tvLayout || options.focusLayout) {
+      const fillHeight = Boolean(options.fillHeight);
+      const layoutKey = `${displayLang}:${fillHeight ? 'fill' : 'auto'}:${cardsToRender
+        .map(
+          (c) =>
+            `${c.id}:${c.staff.length}:${c.clients.length}:${c.symbols.length}:${c.clients.reduce(
+              (acc, cl) => acc + cl.embeddedAppointments.length,
+              0
+            )}:${c.label ?? ''}`
+        )
+        .join(',')}`;
+
       return (
-        <div
-          className={`flex flex-nowrap items-start justify-evenly min-w-0 max-w-full ${
-            cardsToRender.length >= 6 ? 'gap-2' : 'gap-3'
-          }`}
-        >
-          {cardsToRender.map((card) =>
-            renderActivityOrAppointmentCard(card, {
+        <AdaptiveGroupCollection
+          fillHeight={fillHeight}
+          gapX={24}
+          gapY={24}
+          minScale={0.2}
+          maxScale={options.focusLayout ? 1.35 : fillHeight ? 1.25 : 0.9}
+          comfortScale={0.65}
+          autoWrapTargetScale={0.65}
+          minHeightFloorPx={options.compact ? 175 : 210}
+          layoutKey={layoutKey}
+          items={cardsToRender.map((card) => ({
+            key: card.id,
+            node: renderActivityOrAppointmentCard(card, {
               ...options,
+              adaptiveScale: true,
               singleCard: cardsToRender.length === 1,
               cardCount: cardsToRender.length,
-            })
-          )}
-        </div>
+            }),
+          }))}
+        />
       );
     }
 
@@ -791,7 +900,8 @@ export function DisplayViewRenderer({
     cards: ProjectedCard[],
     compact = false,
     tvLayout = false,
-    focusLayout = false
+    focusLayout = false,
+    fillHeight = false
   ) => {
     const mealCard = cards[0];
     if (!mealCard) return null;
@@ -844,10 +954,12 @@ export function DisplayViewRenderer({
             labelHeightPx: 36,
           };
 
+    const useFlexFill = fillHeight && extraApptCards.length > 0;
+
     return (
-      <div className="space-y-4">
+      <div className={useFlexFill ? 'flex min-h-0 flex-1 flex-col gap-4' : 'space-y-4'}>
         <div
-          className={`flex flex-wrap items-center gap-4 rounded-3xl border-2 border-amber-200 bg-amber-50/45 ${
+          className={`flex shrink-0 flex-wrap items-center gap-4 rounded-3xl border-2 border-amber-200 bg-amber-50/45 ${
             tvLayout
               ? 'justify-center p-3.5'
               : isSlim
@@ -899,6 +1011,7 @@ export function DisplayViewRenderer({
             compact,
             tvLayout,
             focusLayout,
+            fillHeight: useFlexFill,
           })}
       </div>
     );
@@ -985,6 +1098,7 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      fillHeight?: boolean;
     } = {}
   ) => {
     const { slot, cards, isFreeTime } = projSlot;
@@ -993,8 +1107,8 @@ export function DisplayViewRenderer({
       return (
         <div
           className={`flex items-center gap-4 rounded-3xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-5 ${
-            options.tvLayout ? 'justify-center text-center' : ''
-          }`}
+            options.tvLayout || options.focusLayout ? 'justify-center text-center' : ''
+          } ${options.fillHeight ? 'my-auto' : ''}`}
         >
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-200 text-slate-600">
             <Coffee className="h-9 w-9" />
@@ -1013,8 +1127,8 @@ export function DisplayViewRenderer({
       return (
         <div
           className={`py-3 text-lg font-medium text-slate-400 ${
-            options.tvLayout ? 'text-center' : ''
-          }`}
+            options.tvLayout || options.focusLayout ? 'text-center' : ''
+          } ${options.fillHeight ? 'my-auto' : ''}`}
         >
           {dt('emptySlot')}
         </div>
@@ -1026,7 +1140,8 @@ export function DisplayViewRenderer({
         cards,
         Boolean(options.compact),
         Boolean(options.tvLayout),
-        Boolean(options.focusLayout)
+        Boolean(options.focusLayout),
+        Boolean(options.fillHeight)
       );
     }
 
@@ -1037,14 +1152,11 @@ export function DisplayViewRenderer({
       cards[0].clients.length === 0;
 
     if (isSinglePersonlessCard) {
+      if (options.focusLayout || options.tvLayout) {
+        return renderCardCollection(cards, options);
+      }
       return (
-        <div
-          className={
-            options.focusLayout || options.tvLayout
-              ? 'flex min-w-0 max-w-full justify-center'
-              : 'flex min-w-0 max-w-full justify-start'
-          }
-        >
+        <div className="flex min-w-0 max-w-full justify-start">
           {renderActivityOrAppointmentCard(cards[0], {
             ...options,
             singleCard: true,
@@ -1311,9 +1423,10 @@ export function DisplayViewRenderer({
                   </div>
                 </div>
 
-                <div className="flex-1">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   {renderSlotContent(focalSlot, {
                     focusLayout: true,
+                    fillHeight: true,
                   })}
                 </div>
               </section>
@@ -1396,7 +1509,7 @@ export function DisplayViewRenderer({
             return (
               <section
                 key={`${kind}-${projSlot.slot.id}`}
-                className={`flex min-w-0 flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
+                className={`flex min-h-0 min-w-0 flex-col rounded-3xl border-4 bg-white p-4 sm:p-5 ${sizeClass} ${
                   isNow
                     ? `${weekdayTheme.border} ring-4 ring-amber-300 shadow-lg`
                     : 'border-slate-300 shadow-xs'
@@ -1432,10 +1545,17 @@ export function DisplayViewRenderer({
                   </span>
                 </div>
 
-                <div className={sizeClass === 'shrink-0' ? 'min-w-0' : 'min-w-0 flex-1'}>
+                <div
+                  className={
+                    sizeClass === 'shrink-0'
+                      ? 'min-w-0'
+                      : 'flex min-h-0 min-w-0 flex-1 flex-col'
+                  }
+                >
                   {renderSlotContent(projSlot, {
                     compact: !isNow,
                     tvLayout: true,
+                    fillHeight: sizeClass !== 'shrink-0',
                   })}
                 </div>
               </section>
@@ -1949,6 +2069,7 @@ export function DisplayViewRenderer({
 
                         {renderSlotContent(item.slot, {
                           tvLayout: payload.view.viewType === 'group_overview',
+                          fillHeight: false,
                         })}
                       </section>
                     );
