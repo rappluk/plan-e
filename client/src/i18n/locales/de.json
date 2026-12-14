@@ -832,6 +832,9 @@
     "allOverviewOption": "Alle Kategorien (Nachbarschafts-Übersicht)",
     "directCategoryPrefix": "Direkt in Kategorie:",
     "recenterCloud": "Zentrieren",
+    "allCategoriesMenuBtn": "Kategorien",
+    "zoomInAria": "Vergrößern",
+    "zoomOutAria": "Verkleinern",
     "categories": {
       "appointments": "Termine",
       "meals": "Mahlzeiten",

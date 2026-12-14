@@ -831,6 +831,9 @@
     "allOverviewOption": "All Categories (Neighborhood Board)",
     "directCategoryPrefix": "Direct in category:",
     "recenterCloud": "Recenter",
+    "allCategoriesMenuBtn": "Categories",
+    "zoomInAria": "Zoom in",
+    "zoomOutAria": "Zoom out",
     "categories": {
       "appointments": "Appointments",
       "meals": "Meals",
