@@ -787,7 +787,7 @@ export function SymbolPickerModal({
                       <h2 className="text-xs font-black tracking-wide text-slate-700 uppercase">
                         {t('symbolPicker.frequentCategoriesSectionTitle')}
                       </h2>
-                      <div className="flex flex-col gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {frequentCategorySections.map((section) => {
                           const appearance = resolveCategoryAppearance(
                             section.category,
@@ -800,20 +800,20 @@ export function SymbolPickerModal({
                               key={section.category}
                               type="button"
                               onClick={() => handleSelectRailItem(section.category)}
-                              className="group flex min-h-[58px] w-full items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left shadow-xs transition select-none [-webkit-user-select:none] hover:brightness-95 hover:shadow-md focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none active:scale-[0.99]"
+                              className="group flex min-h-[54px] w-full items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-2 text-left shadow-xs transition select-none [-webkit-user-select:none] hover:brightness-95 hover:shadow-md focus-visible:ring-3 focus-visible:ring-blue-700 focus-visible:outline-none active:scale-[0.99]"
                               style={{
                                 backgroundColor: appearance.theme.zoneBg,
                                 borderColor: appearance.theme.pillBorder,
                                 color: appearance.theme.pillText,
                               }}
                             >
-                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
                                 <span
                                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                                   style={{ backgroundColor: appearance.theme.pillBorder }}
                                   aria-hidden="true"
                                 />
-                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/85 p-1 shadow-2xs">
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/85 p-1 shadow-2xs">
                                   {appearance.imageUrl ? (
                                     <img
                                       src={appearance.imageUrl}
@@ -825,14 +825,14 @@ export function SymbolPickerModal({
                                     <LayoutGrid className="h-5 w-5 opacity-60" />
                                   )}
                                 </div>
-                                <span className="truncate text-sm font-black sm:text-base">
+                                <span className="line-clamp-2 text-sm leading-tight font-black">
                                   {catLabel}
                                 </span>
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-2">
+                              <div className="flex shrink-0 items-center gap-1.5">
                                 <span
-                                  className="rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums"
+                                  className="rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums"
                                   style={{
                                     backgroundColor: appearance.theme.pillBg,
                                     color: appearance.theme.pillText,

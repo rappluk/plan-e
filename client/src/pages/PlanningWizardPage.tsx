@@ -631,7 +631,7 @@ const WizardDragOverlay = memo(function WizardDragOverlay({
       {overlaySymbolDrag ? (
         overlaySymbolDrag.noteText ? (
           <div
-            className={`pointer-events-none flex h-24 w-48 flex-col items-center justify-center gap-1 rounded-xl border-2 px-3 py-2 text-center shadow-lg select-none ${
+            className={`pointer-events-none flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center shadow-lg select-none ${
               isOverTrash
                 ? 'scale-90 border-rose-500 bg-rose-50 opacity-85 ring-4 ring-rose-500/80'
                 : overlaySymbolDrag.symbolRole === 'alternative'
@@ -639,7 +639,7 @@ const WizardDragOverlay = memo(function WizardDragOverlay({
                   : 'rotate-1 border-amber-400 bg-white'
             }`}
           >
-            <span className="line-clamp-3 text-xs font-black text-slate-900">
+            <span className="line-clamp-3 text-[11px] leading-tight font-black text-slate-900">
               {overlaySymbolDrag.noteText}
             </span>
           </div>
@@ -1086,7 +1086,6 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
   symbol,
   noteText,
   compact,
-  spanTwoCols = false,
   placeholderLabel,
   onPick,
 }: {
@@ -1096,7 +1095,6 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
   symbol?: SymbolItem;
   noteText?: string;
   compact: boolean;
-  spanTwoCols?: boolean;
   placeholderLabel: string;
   onPick: () => void;
 }) {
@@ -1184,10 +1182,8 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
       onContextMenu={hasContent ? (e) => e.preventDefault() : undefined}
       onDragStart={hasContent ? (e) => e.preventDefault() : undefined}
       className={`relative flex h-24 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl ${
-        hasNote ? 'border-2 border-solid px-3 py-2' : 'border-2 border-dashed'
-      } text-center transition ${
-        !hasNote ? (compact ? 'p-1.5' : 'p-2') : ''
-      } ${spanTwoCols ? 'col-span-2' : ''} ${baseTone} ${
+        hasNote ? 'border-2 border-solid' : 'border-2 border-dashed'
+      } text-center transition ${compact ? 'p-1.5' : 'p-2'} ${baseTone} ${
         hasContent ? 'touch-drag-item cursor-grab active:cursor-grabbing' : ''
       } ${isDragging ? 'scale-95 opacity-35' : ''}`}
     >
@@ -1219,10 +1215,10 @@ const ActivitySymbolSlotBox = memo(function ActivitySymbolSlotBox({
             <FittedCardLabel
               text={noteText!.trim()}
               lang={i18n.language}
-              baseFontPx={14}
-              minFontPx={9.5}
+              baseFontPx={compact ? 11.5 : 13}
+              minFontPx={8}
               maxHeightPx={56}
-              maxLines={3}
+              maxLines={4}
               className={`font-black ${
                 isAlternative ? 'text-amber-950' : 'text-slate-900'
               }`}
@@ -1486,12 +1482,11 @@ const AssociationCardEditor = memo(function AssociationCardEditor({
               symbol={primarySymbol}
               noteText={primaryNoteText}
               compact
-              spanTwoCols={Boolean(primaryNoteText)}
               placeholderLabel={t('wizard.primaryActivityLabel')}
               onPick={handlePickPrimary}
             />
 
-            <div className={`relative ${altNoteText ? 'col-span-2' : ''}`}>
+            <div className="relative">
               <ActivitySymbolSlotBox
                 slotId={slotId}
                 cardId={card.id}
@@ -2316,10 +2311,10 @@ function SpecialAppointmentModal({
                   ? onEditDraftNote
                   : onOpenSymbolPicker
               }
-              className={`flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-3 text-center transition ${
+              className={`flex min-h-[144px] w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-3 text-center transition sm:w-40 ${
                 trimmedDraftNote
-                  ? 'border-2 border-amber-400 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50 sm:w-80'
-                  : 'border-2 border-dashed border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50 sm:w-40'
+                  ? 'border-2 border-amber-400 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50'
+                  : 'border-2 border-dashed border-amber-300 bg-amber-50/50 hover:border-amber-500 hover:bg-amber-50'
               }`}
             >
               {draftSym ? (
@@ -2343,10 +2338,10 @@ function SpecialAppointmentModal({
                     <FittedCardLabel
                       text={trimmedDraftNote}
                       lang={i18n.language}
-                      baseFontPx={16}
-                      minFontPx={10}
+                      baseFontPx={13}
+                      minFontPx={8.5}
                       maxHeightPx={88}
-                      maxLines={3}
+                      maxLines={4}
                       className="font-black text-slate-900"
                     />
                   </div>
@@ -2905,13 +2900,13 @@ function SpecialAppointmentsStep({
                           className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 p-1 object-contain"
                         />
                       ) : isNote && firstRef?.noteText ? (
-                        <div className="flex h-14 w-28 items-center justify-center rounded-xl border-2 border-amber-300 bg-amber-50/70 px-2 py-1">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-xl border-2 border-amber-300 bg-amber-50/70 px-1 py-0.5">
                           <FittedCardLabel
                             text={firstRef.noteText}
                             lang={i18n.language}
-                            baseFontPx={12}
-                            minFontPx={9}
-                            maxHeightPx={44}
+                            baseFontPx={10}
+                            minFontPx={7.5}
+                            maxHeightPx={46}
                             maxLines={3}
                             className="font-black text-slate-900"
                           />
@@ -3844,7 +3839,7 @@ function MealSlotEditor({
                 return (
                   <div
                     key={`note-${idx}`}
-                    className="relative flex h-32 w-64 max-w-full flex-col justify-between rounded-2xl border-2 border-amber-300 bg-white p-2.5 shadow-xs"
+                    className="relative flex h-32 w-32 flex-col justify-between rounded-2xl border-2 border-amber-300 bg-white p-2 shadow-xs"
                   >
                     <button
                       type="button"
@@ -3859,7 +3854,7 @@ function MealSlotEditor({
                       type="button"
                       onClick={() => onReplaceFood(idx)}
                       title={t('symbolPicker.noteModalEditTitle')}
-                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-center transition hover:bg-amber-50/70"
+                      className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-center transition hover:bg-amber-50/70"
                     >
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900 uppercase">
                         <StickyNote className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -3869,10 +3864,10 @@ function MealSlotEditor({
                         <FittedCardLabel
                           text={noteText}
                           lang={i18n.language}
-                          baseFontPx={15}
-                          minFontPx={10}
+                          baseFontPx={12}
+                          minFontPx={8}
                           maxHeightPx={76}
-                          maxLines={3}
+                          maxLines={4}
                           className="font-black text-slate-900"
                         />
                       </div>
@@ -3962,10 +3957,10 @@ function InfoSlotEditor({
         <button
           type="button"
           onClick={onPickSymbol}
-          className={`flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition ${
+          className={`flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-2.5 text-center transition sm:w-36 ${
             primaryNoteText
-              ? 'border-2 border-amber-300 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50 sm:w-72'
-              : 'border-2 border-dashed border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50 sm:w-36'
+              ? 'border-2 border-amber-300 bg-amber-50/60 hover:border-amber-500 hover:bg-amber-50'
+              : 'border-2 border-dashed border-slate-300 bg-slate-50 hover:border-blue-500 hover:bg-blue-50'
           }`}
         >
           {primarySymbol ? (
@@ -3990,10 +3985,10 @@ function InfoSlotEditor({
                 <FittedCardLabel
                   text={primaryNoteText}
                   lang={i18n.language}
-                  baseFontPx={16}
-                  minFontPx={10}
+                  baseFontPx={13}
+                  minFontPx={8.5}
                   maxHeightPx={80}
-                  maxLines={3}
+                  maxLines={4}
                   className="font-black text-slate-900"
                 />
               </div>
