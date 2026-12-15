@@ -1,6 +1,6 @@
 # Phase 4.9 — Visual Design Specification & Agent Implementation Prompt
 
-> **Status:** Spec Finalized — Ready for Implementation
+> **Status:** Completed
 > **Interactive Reference Board:** [`docs/design/phase-4.9-final-design-board.html`](../design/phase-4.9-final-design-board.html)
 > **Previous 5-Concept Archive:** [`docs/design/phase-4.9-visual-identities.html`](../design/phase-4.9-visual-identities.html)
 > **Design Identity:** **„Wohnzimmer × Magnettafel“** — warm residential typography & calm surfaces paired with tactile, laminated TEACCH magnetic-board cards, dotted work canvases, and Nordic low-cognitive-load layouts.
