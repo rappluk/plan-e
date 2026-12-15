@@ -5,6 +5,7 @@
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",
+    "close": "Schließen",
     "back": "Zurück",
     "backToHome": "Startseite",
     "next": "Weiter",

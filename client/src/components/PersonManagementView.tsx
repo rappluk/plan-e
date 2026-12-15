@@ -17,7 +17,9 @@ import {
   Calendar,
   Camera,
   Check,
+  Clock,
   ImagePlus,
+  LogOut,
   Pencil,
   Plus,
   Repeat,
@@ -26,10 +28,8 @@ import {
   UserCheck,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   createPerson,
@@ -45,6 +45,18 @@ import {
 import { AdminHeader } from './AdminHeader';
 import { PersonAvatar } from './PersonAvatar';
 import { SymbolPickerModal } from './SymbolPickerModal';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  FormField,
+  ModalShell,
+  NoticeBanner,
+  RadioOptionCard,
+  SegmentedTabs,
+  TextInput,
+  TimeInput,
+} from './ui';
 
 interface PersonManagementViewProps {
   role: PersonRole;
@@ -180,353 +192,193 @@ function PersonScheduleBoxes({
   onChangeEphemeralUntilDate: (date: string) => void;
 }) {
   const { t } = useTranslation();
-  const activeBorder = isStaff
-    ? 'border-emerald-600 bg-emerald-50/70'
-    : 'border-blue-600 bg-blue-50/70';
-  const activeRadio = isStaff ? 'accent-emerald-600' : 'accent-blue-600';
 
   return (
     <div className="space-y-5">
       {/* 1. Zugehörigkeit (Affiliation) */}
-      <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+      <Card variant="well" padding="sm" className="space-y-3">
         <div>
-          <div className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
+          <div className="text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--ink-secondary)] uppercase">
             {t('people.affiliationLabel')}
           </div>
-          <p className="text-xs text-slate-500">{t('people.affiliationHint')}</p>
+          <p className="mt-0.5 text-[13px] font-medium text-[var(--ink-muted)]">
+            {t('people.affiliationHint')}
+          </p>
         </div>
 
-        <div className="space-y-2">
-          {/* Core */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onChangeAffiliation('core')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onChangeAffiliation('core');
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-              affiliation === 'core'
-                ? activeBorder
-                : 'border-slate-200 bg-white hover:border-slate-300'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <input
-                type="radio"
-                checked={affiliation === 'core'}
-                onChange={() => onChangeAffiliation('core')}
-                className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
-              />
-              <div className="min-w-0">
-                <div className="text-sm font-black text-slate-900">
-                  {t(
-                    isStaff
-                      ? 'people.affiliationCoreStaffTitle'
-                      : 'people.affiliationCoreClientTitle'
-                  )}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {t(
-                    isStaff
-                      ? 'people.affiliationCoreStaffDesc'
-                      : 'people.affiliationCoreClientDesc'
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
+        <div className="space-y-2.5">
+          <RadioOptionCard
+            name="person-affiliation"
+            value="core"
+            tone="petrol"
+            checked={affiliation === 'core'}
+            onChange={() => onChangeAffiliation('core')}
+            title={t(
+              isStaff
+                ? 'people.affiliationCoreStaffTitle'
+                : 'people.affiliationCoreClientTitle'
+            )}
+            description={t(
+              isStaff
+                ? 'people.affiliationCoreStaffDesc'
+                : 'people.affiliationCoreClientDesc'
+            )}
+          />
 
-          {/* Adjacent */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onChangeAffiliation('adjacent')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onChangeAffiliation('adjacent');
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-              affiliation === 'adjacent'
-                ? 'border-indigo-600 bg-indigo-50/70'
-                : 'border-slate-200 bg-white hover:border-slate-300'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <input
-                type="radio"
-                checked={affiliation === 'adjacent'}
-                onChange={() => onChangeAffiliation('adjacent')}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
-              />
-              <div className="min-w-0">
-                <div className="text-sm font-black text-slate-900">
-                  {t(
-                    isStaff
-                      ? 'people.affiliationAdjacentStaffTitle'
-                      : 'people.affiliationAdjacentClientTitle'
-                  )}
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {t(
-                    isStaff
-                      ? 'people.affiliationAdjacentStaffDesc'
-                      : 'people.affiliationAdjacentClientDesc'
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
+          <RadioOptionCard
+            name="person-affiliation"
+            value="adjacent"
+            tone="indigo"
+            checked={affiliation === 'adjacent'}
+            onChange={() => onChangeAffiliation('adjacent')}
+            title={t(
+              isStaff
+                ? 'people.affiliationAdjacentStaffTitle'
+                : 'people.affiliationAdjacentClientTitle'
+            )}
+            description={t(
+              isStaff
+                ? 'people.affiliationAdjacentStaffDesc'
+                : 'people.affiliationAdjacentClientDesc'
+            )}
+          />
 
-          {/* Ephemeral (only in Add modal) */}
           {allowEphemeral && (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => onChangeAffiliation('ephemeral')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onChangeAffiliation('ephemeral');
-                }
-              }}
-              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-                affiliation === 'ephemeral'
-                  ? 'border-amber-500 bg-amber-50/70'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <input
-                  type="radio"
-                  checked={affiliation === 'ephemeral'}
-                  onChange={() => onChangeAffiliation('ephemeral')}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
-                />
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div>
-                    <div className="text-sm font-black text-slate-900">
-                      {t('people.affiliationEphemeralTitle')}
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      {t('people.affiliationEphemeralDesc')}
-                    </p>
-                  </div>
+            <div className="space-y-2">
+              <RadioOptionCard
+                name="person-affiliation"
+                value="ephemeral"
+                tone="amber"
+                checked={affiliation === 'ephemeral'}
+                onChange={() => onChangeAffiliation('ephemeral')}
+                title={t('people.affiliationEphemeralTitle')}
+                description={t('people.affiliationEphemeralDesc')}
+              />
 
-                  {affiliation === 'ephemeral' && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="space-y-2.5 pt-1"
+              {affiliation === 'ephemeral' && (
+                <div className="space-y-2.5 rounded-[13px] border-[1.5px] border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] p-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField label={t('people.affiliationEphemeralDateLabel')} required>
+                      <TextInput
+                        type="date"
+                        required
+                        value={ephemeralDate}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          onChangeEphemeralDate(next);
+                          if (ephemeralUntilDate && next && ephemeralUntilDate < next) {
+                            onChangeEphemeralUntilDate('');
+                          }
+                        }}
+                        className="font-mono tabular-nums"
+                      />
+                    </FormField>
+
+                    <FormField
+                      label={t('people.affiliationEphemeralUntilLabel')}
+                      hint={
+                        ephemeralUntilDate ? (
+                          <button
+                            type="button"
+                            onClick={() => onChangeEphemeralUntilDate('')}
+                            className="cursor-pointer font-bold text-[var(--sem-danger-deep)] hover:underline"
+                          >
+                            {t('people.affiliationEphemeralUntilClear')}
+                          </button>
+                        ) : undefined
+                      }
                     >
-                      <div className="flex flex-wrap gap-2">
-                        <label className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
-                          <span className="text-xs font-bold text-slate-700">
-                            {t('people.affiliationEphemeralDateLabel')}
-                          </span>
-                          <input
-                            type="date"
-                            required
-                            value={ephemeralDate}
-                            onChange={(e) => {
-                              const next = e.target.value;
-                              onChangeEphemeralDate(next);
-                              if (ephemeralUntilDate && next && ephemeralUntilDate < next) {
-                                onChangeEphemeralUntilDate('');
-                              }
-                            }}
-                            className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
-                          />
-                        </label>
-
-                        <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
-                          <label className="inline-flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-slate-700">
-                              {t('people.affiliationEphemeralUntilLabel')}
-                            </span>
-                            <input
-                              type="date"
-                              min={ephemeralDate}
-                              value={ephemeralUntilDate}
-                              onChange={(e) => onChangeEphemeralUntilDate(e.target.value)}
-                              className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
-                            />
-                          </label>
-                          {ephemeralUntilDate && (
-                            <button
-                              type="button"
-                              onClick={() => onChangeEphemeralUntilDate('')}
-                              className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                            >
-                              {t('people.affiliationEphemeralUntilClear')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="text-[11px] font-medium leading-relaxed text-slate-600">
-                        {t('people.affiliationEphemeralUntilHint')}
-                      </p>
-                    </div>
-                  )}
+                      <TextInput
+                        type="date"
+                        min={ephemeralDate}
+                        value={ephemeralUntilDate}
+                        onChange={(e) => onChangeEphemeralUntilDate(e.target.value)}
+                        className="font-mono tabular-nums"
+                      />
+                    </FormField>
+                  </div>
+                  <p className="text-[12.5px] font-medium leading-relaxed text-[var(--ink-secondary)]">
+                    {t('people.affiliationEphemeralUntilHint')}
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* 2. Anwesenheit (Attendance Schedule — only for Core affiliation) */}
       {affiliation === 'core' && (
-        <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+        <Card variant="well" padding="sm" className="space-y-3">
           <div>
-            <div className="text-xs font-extrabold tracking-wide text-slate-700 uppercase">
+            <div className="text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--ink-secondary)] uppercase">
               {t('people.attendanceSectionLabel')}
             </div>
-            <p className="text-xs text-slate-500">{t('people.attendanceSectionHint')}</p>
+            <p className="mt-0.5 text-[13px] font-medium text-[var(--ink-muted)]">
+              {t('people.attendanceSectionHint')}
+            </p>
           </div>
 
-          <div className="space-y-2">
-            {/* Daily */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => onChangeAttendance('daily')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onChangeAttendance('daily');
-                }
-              }}
-              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-                attendance === 'daily'
-                  ? activeBorder
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <input
-                  type="radio"
-                  checked={attendance === 'daily'}
-                  onChange={() => onChangeAttendance('daily')}
-                  className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
-                />
-                <div className="min-w-0">
-                  <div className="text-sm font-black text-slate-900">
-                    {t('people.attendanceDailyTitle')}
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {t('people.attendanceDailyDesc')}
-                  </p>
+          <div className="space-y-2.5">
+            <RadioOptionCard
+              name="person-attendance"
+              value="daily"
+              tone="petrol"
+              checked={attendance === 'daily'}
+              onChange={() => onChangeAttendance('daily')}
+              title={t('people.attendanceDailyTitle')}
+              description={t('people.attendanceDailyDesc')}
+            />
+
+            <div className="space-y-2">
+              <RadioOptionCard
+                name="person-attendance"
+                value="weekdays"
+                tone="petrol"
+                checked={attendance === 'weekdays'}
+                onChange={() => onChangeAttendance('weekdays')}
+                title={t('people.attendanceWeekdaysTitle')}
+                description={t('people.attendanceWeekdaysDesc')}
+              />
+
+              {attendance === 'weekdays' && (
+                <div className="flex flex-wrap gap-2 rounded-[13px] border-[1.5px] border-[var(--brand-petrol-border)] bg-[var(--bg-card)] p-3">
+                  {ISO_WEEKDAYS.map((day) => {
+                    const active = weekdays.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => onToggleWeekday(day)}
+                        className={`min-h-[40px] min-w-[46px] cursor-pointer rounded-[9px] border-[1.5px] px-3 py-1.5 text-[13.5px] font-bold transition-all ${
+                          active
+                            ? isStaff
+                              ? 'border-[#105A41] bg-[#187958] text-[#FFFDF8] shadow-[0_2px_0_#105A41]'
+                              : 'border-[#184B82] bg-[#2162A8] text-[#FFFDF8] shadow-[0_2px_0_#184B82]'
+                            : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {t(`people.weekdaysShort.${day}`)}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Specific Weekdays (inputs inside box) */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => onChangeAttendance('weekdays')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onChangeAttendance('weekdays');
-                }
-              }}
-              className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-                attendance === 'weekdays'
-                  ? activeBorder
-                  : 'border-slate-200 bg-white hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <input
-                  type="radio"
-                  checked={attendance === 'weekdays'}
-                  onChange={() => onChangeAttendance('weekdays')}
-                  className={`mt-0.5 h-4 w-4 shrink-0 ${activeRadio}`}
-                />
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div>
-                    <div className="text-sm font-black text-slate-900">
-                      {t('people.attendanceWeekdaysTitle')}
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      {t('people.attendanceWeekdaysDesc')}
-                    </p>
-                  </div>
-
-                  {attendance === 'weekdays' && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex flex-wrap gap-1.5 pt-0.5"
-                    >
-                      {ISO_WEEKDAYS.map((day) => {
-                        const active = weekdays.includes(day);
-                        return (
-                          <button
-                            key={day}
-                            type="button"
-                            onClick={() => onToggleWeekday(day)}
-                            className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition ${
-                              active
-                                ? isStaff
-                                  ? 'border-emerald-600 bg-emerald-600 text-white'
-                                  : 'border-blue-600 bg-blue-600 text-white'
-                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {t(`people.weekdaysShort.${day}`)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Springer (Staff only) */}
             {isStaff && (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => onChangeAttendance('irregular')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onChangeAttendance('irregular');
-                  }
-                }}
-                className={`cursor-pointer rounded-2xl border-2 p-3.5 transition ${
-                  attendance === 'irregular'
-                    ? 'border-amber-500 bg-amber-50/70'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <input
-                    type="radio"
-                    checked={attendance === 'irregular'}
-                    onChange={() => onChangeAttendance('irregular')}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-slate-900">
-                      {t('people.attendanceIrregularTitle')}
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      {t('people.attendanceIrregularDesc')}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <RadioOptionCard
+                name="person-attendance"
+                value="irregular"
+                tone="amber"
+                checked={attendance === 'irregular'}
+                onChange={() => onChangeAttendance('irregular')}
+                title={t('people.attendanceIrregularTitle')}
+                description={t('people.attendanceIrregularDesc')}
+              />
             )}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );
@@ -550,6 +402,9 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [pendingDeletePerson, setPendingDeletePerson] = useState<Person | null>(null);
+  const [pendingDeletePhotoPerson, setPendingDeletePhotoPerson] = useState<Person | null>(
+    null
+  );
 
   const load = useCallback(async () => {
     const boot = await fetchBootstrap();
@@ -568,18 +423,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   useEffect(() => {
     setActiveTab('core');
     setPendingDeletePerson(null);
+    setPendingDeletePhotoPerson(null);
   }, [role]);
-
-  useEffect(() => {
-    if (!pendingDeletePerson) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
-        setPendingDeletePerson(null);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [pendingDeletePerson, busy]);
 
   const symbolsById = useMemo(
     () => new Map(symbols.map((s) => [s.id, s])),
@@ -646,6 +491,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
     setBusy(true);
     try {
       await deletePersonPhoto(personId);
+      setPendingDeletePhotoPerson(null);
       await load();
     } finally {
       setBusy(false);
@@ -660,20 +506,12 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
       if (editingPersonId === id) {
         setEditingPersonId(null);
       }
+      setPendingDeletePerson(null);
       await load();
     } finally {
       setBusy(false);
     }
   };
-
-  const pageBg = isStaff ? 'bg-emerald-50/35' : 'bg-sky-50/35';
-  const listBorder = isStaff ? 'border-emerald-200' : 'border-blue-200';
-  const addTileColors = isStaff
-    ? 'border-emerald-400 bg-gradient-to-br from-emerald-50 via-white to-teal-50 hover:border-emerald-500'
-    : 'border-blue-400 bg-gradient-to-br from-sky-50 via-white to-indigo-50 hover:border-blue-500';
-  const addIconColors = isStaff
-    ? 'bg-emerald-600 text-white'
-    : 'bg-blue-600 text-white';
 
   const formatWeekdaySummary = (days: IsoWeekday[] | null | undefined) => {
     if (!days || days.length === 0) return null;
@@ -681,7 +519,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   };
 
   return (
-    <div className={`flex h-dvh flex-col overflow-hidden ${pageBg}`}>
+    <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
       <AdminHeader
         backTo="/admin/people-duties"
         backLabel={t('dashboard.backToPeopleDuties')}
@@ -689,93 +527,71 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         subtitle={t(isStaff ? 'people.staffPageSubtitle' : 'people.clientsPageSubtitle')}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
-        {/* Big Popup Add Button (mirrors Special Appointments flow) */}
-        <button
-          type="button"
-          onClick={() => setAddModalOpen(true)}
-          className={`group flex min-h-[100px] w-full items-center justify-center gap-4 rounded-3xl border-3 border-dashed px-6 py-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${addTileColors}`}
-        >
-          <div
-            className={`flex h-14 w-14 shrink-0 items-center justify-center shadow-sm transition group-hover:scale-105 ${
-              isStaff ? 'rounded-2xl' : 'rounded-full'
-            } ${addIconColors}`}
-          >
-            {isStaff ? <UserPlus className="h-7 w-7" /> : <Users className="h-7 w-7" />}
-          </div>
-          <div className="min-w-0">
-            <div className="text-lg font-black text-slate-900 sm:text-xl">
-              {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
+      <div className="pe-scroll min-h-0 flex-1 overscroll-y-contain">
+        <main className="mx-auto max-w-5xl space-y-6 px-5 py-7 sm:px-6 sm:py-8">
+          {/* Top Header Row: Fraunces Title/Intro + Primary Add Button */}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <div
+                className="mb-1 text-[11.5px] font-extrabold tracking-[0.09em] uppercase"
+                style={{ color: isStaff ? 'var(--role-staff)' : 'var(--role-client)' }}
+              >
+                {t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
+              </div>
+              <h2 className="font-display text-[26px] sm:text-[30px] font-semibold leading-[1.16] tracking-[-0.02em] text-[var(--ink-primary)]">
+                {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
+              </h2>
+              <p className="mt-1 text-[14.5px] font-medium leading-[1.45] text-[var(--ink-secondary)]">
+                {t(isStaff ? 'people.addStaffTileDesc' : 'people.addClientTileDesc')}
+              </p>
             </div>
-            <div className="text-sm font-medium text-slate-600">
-              {t(isStaff ? 'people.addStaffTileDesc' : 'people.addClientTileDesc')}
-            </div>
-          </div>
-        </button>
 
-        {/* People Grid */}
-        <section className={`rounded-3xl border-2 ${listBorder} bg-white p-5 shadow-xs`}>
-          <div className="mb-5 flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-600">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-            <span>{t('people.dsgvoHint')}</span>
-          </div>
-
-          {people.length > 0 && (
-            <div
-              role="tablist"
-              aria-label={t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
-              className="mb-5 flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/80 p-1.5"
+            <Button
+              variant="primary"
+              size="lg"
+              iconLeft={<Plus className="h-5 w-5" />}
+              onClick={() => setAddModalOpen(true)}
+              className="shrink-0"
             >
-              {tabs.map((tab) => {
-                const isSelected = activeTab === tab.id;
-                const activeTabStyle = isStaff
-                  ? 'bg-white text-emerald-800 shadow-xs ring-1 ring-emerald-200'
-                  : 'bg-white text-blue-800 shadow-xs ring-1 ring-blue-200';
-                const badgeStyle = isSelected
-                  ? isStaff
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-blue-100 text-blue-800'
-                  : 'bg-slate-200/80 text-slate-600';
+              {t(isStaff ? 'people.addStaffButton' : 'people.addClientButton')}
+            </Button>
+          </div>
 
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-extrabold transition ${
-                      isSelected
-                        ? activeTabStyle
-                        : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
-                    }`}
-                  >
-                    <span className="truncate">{tab.label}</span>
-                    <span
-                      className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-black tabular-nums ${badgeStyle}`}
-                    >
-                      {tab.people.length}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          <NoticeBanner tone="info" icon={<ShieldAlert className="h-[18px] w-[18px]" />}>
+            {t('people.dsgvoHint')}
+          </NoticeBanner>
+
+          {/* Segmented Affiliation Tabs */}
+          {people.length > 0 && (
+            <SegmentedTabs
+              value={activeTab}
+              onChange={setActiveTab}
+              fullWidth
+              ariaLabel={t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
+              options={tabs.map((tab) => ({
+                value: tab.id,
+                label: tab.label,
+                count: tab.people.length,
+              }))}
+            />
           )}
 
+          {/* Responsive Card Grid */}
           {currentTab.people.length === 0 ? (
-            <div
+            <Card
+              variant="dashed"
+              padding="md"
               role="tabpanel"
-              className={`rounded-2xl border-2 border-dashed ${listBorder} p-10 text-center text-sm font-semibold text-slate-500`}
+              className="py-12 text-center text-[15px] font-semibold text-[var(--ink-muted)]"
             >
               {people.length === 0
                 ? t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')
                 : currentTab.emptyText}
-            </div>
+            </Card>
           ) : (
             <div
               role="tabpanel"
-              className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
             >
               {currentTab.people.map((person) => {
                 const weekdayChip = formatWeekdaySummary(person.regularWeekdays);
@@ -785,26 +601,29 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                 const recurringCount = (recurringByClientId.get(person.id) ?? []).length;
 
                 return (
-                  <div
+                  <Card
                     key={person.id}
-                    className="relative flex flex-col items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 pt-4"
+                    variant="paper"
+                    padding="sm"
+                    className="relative flex flex-col items-center gap-3 pt-5"
                   >
+                    {/* Top-right danger-soft Trash2 delete button */}
                     <button
                       type="button"
                       onClick={() => setPendingDeletePerson(person)}
                       aria-label={t('people.deletePersonAria', { name: person.name })}
                       title={t('people.deletePersonAria', { name: person.name })}
-                      className="absolute top-2.5 right-2.5 z-10 flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 active:bg-rose-100"
+                      className="absolute top-3 right-3 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[11px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_2px_0_#DF9B97] transition-all hover:bg-[#FADDDD] active:translate-y-[1px]"
                     >
-                      <Trash2 className="h-5 w-5" />
+                      <Trash2 className="h-4.5 w-4.5" />
                     </button>
 
                     <PersonAvatar person={person} size="lg" />
 
-                    {/* Admin-only compact summary chips */}
-                    <div className="flex min-h-6 flex-wrap items-center justify-center gap-1">
+                    {/* Schedule / Absence Hint Line */}
+                    <div className="flex min-h-[26px] flex-wrap items-center justify-center gap-1.5 text-center">
                       {person.validForDate && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                        <span className="font-mono tabular-nums rounded-[9px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--accent-honey-deep)]">
                           {person.validUntilDate
                             ? t('people.ephemeralUntilBadge', {
                                 date: formatLocalizedShortDate(
@@ -818,22 +637,22 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                         </span>
                       )}
                       {person.presenceMode === 'irregular' && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                        <span className="rounded-[9px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--accent-honey-deep)]">
                           {t('people.staffModeIrregularBadge')}
                         </span>
                       )}
                       {person.presenceMode === 'adjacent' && (
-                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                        <span className="rounded-[9px] border border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--accent-endsday)]">
                           {t('people.clientModeAdjacentBadge')}
                         </span>
                       )}
                       {person.presenceMode === 'regular' && weekdayChip && (
-                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                        <span className="font-mono tabular-nums rounded-[9px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
                           {weekdayChip}
                         </span>
                       )}
                       {activeAbsence && (
-                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                        <span className="font-mono tabular-nums rounded-[9px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--sem-danger-deep)]">
                           {t('people.absenceChipUntil', {
                             date: formatLocalizedShortDate(
                               activeAbsence.endDate,
@@ -843,8 +662,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                         </span>
                       )}
                       {!isStaff && recurringCount > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-extrabold text-blue-800">
-                          <Repeat className="h-2.5 w-2.5" />
+                        <span className="inline-flex items-center gap-1 rounded-[9px] border border-[var(--role-client-border)] bg-[var(--role-client-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--role-client-deep)]">
+                          <Repeat className="h-3 w-3" />
                           <span>
                             {t('people.recurringCountChip', { count: recurringCount })}
                           </span>
@@ -852,12 +671,13 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                       )}
                     </div>
 
+                    {/* Full-width Magnettafel Action Buttons */}
                     <div className="mt-auto flex w-full flex-col gap-2 pt-1">
                       {person.photoUrl ? (
-                        <div className="flex min-h-[44px] w-full items-stretch overflow-hidden rounded-xl border border-slate-300 bg-white">
-                          <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200">
-                            <Camera className="h-4 w-4 shrink-0" />
-                            <span>{t('people.changePhoto')}</span>
+                        <div className="flex min-h-[44px] w-full items-stretch overflow-hidden rounded-[12px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] shadow-[var(--shadow-btn-secondary)]">
+                          <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 px-3 py-2 text-[14px] font-bold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-card-sub)]">
+                            <Camera className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" />
+                            <span className="truncate">{t('people.changePhoto')}</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -871,20 +691,20 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                               }}
                             />
                           </label>
-                          <div className="w-px bg-slate-200" />
+                          <div className="w-[1.5px] bg-[var(--border-hairline)]" />
                           <button
                             type="button"
-                            onClick={() => void handleRemoveExistingPhoto(person.id)}
+                            onClick={() => setPendingDeletePhotoPerson(person)}
                             title={t('people.removePhoto')}
                             aria-label={t('people.removePhoto')}
-                            className="flex min-w-[44px] shrink-0 items-center justify-center px-3 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 active:bg-rose-100"
+                            className="flex min-w-[44px] shrink-0 cursor-pointer items-center justify-center bg-[var(--sem-danger-soft)]/50 px-3 text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger-soft)]"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       ) : (
-                        <label className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200">
-                          <Camera className="h-4 w-4 shrink-0" />
+                        <label className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3 py-2 text-[14px] font-bold text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-colors hover:bg-[var(--bg-card-sub)]">
+                          <Camera className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" />
                           <span>{t('people.changePhoto')}</span>
                           <input
                             type="file"
@@ -901,22 +721,21 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                         </label>
                       )}
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        fullWidth
+                        iconLeft={<Pencil className="h-4 w-4" />}
                         onClick={() => setEditingPersonId(person.id)}
                         title={t('people.editPerson')}
-                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 active:bg-slate-200"
                       >
-                        <Pencil className="h-4 w-4 shrink-0" />
-                        <span>{t('people.editPerson')}</span>
-                      </button>
+                        {t('people.editPerson')}
+                      </Button>
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
             </div>
           )}
-        </section>
         </main>
       </div>
 
@@ -932,64 +751,51 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
         />
       )}
 
-      {pendingDeletePerson &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-person-dialog-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !busy) {
-                setPendingDeletePerson(null);
-              }
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
-          >
-            <div className="max-h-[90%] w-[90vw] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
-              <div className="flex flex-col items-center text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
-                  <Trash2 className="h-8 w-8" />
-                </div>
-                <h2
-                  id="delete-person-dialog-title"
-                  className="text-2xl font-black text-slate-900"
-                >
-                  {t('people.deleteConfirmTitle', { name: pendingDeletePerson.name })}
-                </h2>
-                <p className="mt-2 text-sm font-medium text-slate-600">
-                  {t('people.deleteConfirmDesc', { name: pendingDeletePerson.name })}
-                </p>
-              </div>
+      <ConfirmDialog
+        open={pendingDeletePerson !== null}
+        title={
+          pendingDeletePerson
+            ? t('people.deleteConfirmTitle', { name: pendingDeletePerson.name })
+            : ''
+        }
+        message={
+          pendingDeletePerson
+            ? t('people.deleteConfirmDesc', { name: pendingDeletePerson.name })
+            : ''
+        }
+        confirmLabel={t('people.deleteConfirmButton')}
+        cancelLabel={t('common.cancel')}
+        loading={busy}
+        onCancel={() => {
+          if (!busy) setPendingDeletePerson(null);
+        }}
+        onConfirm={() => {
+          if (pendingDeletePerson) {
+            void handleDelete(pendingDeletePerson.id);
+          }
+        }}
+      />
 
-              <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setPendingDeletePerson(null)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const targetId = pendingDeletePerson.id;
-                    void handleDelete(targetId).then(() => {
-                      setPendingDeletePerson(null);
-                    });
-                  }}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  <span>{t('people.deleteConfirmButton')}</span>
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <ConfirmDialog
+        open={pendingDeletePhotoPerson !== null}
+        title={t('people.removePhoto')}
+        message={
+          pendingDeletePhotoPerson
+            ? `Soll das Foto von „${pendingDeletePhotoPerson.name}“ wirklich entfernt werden?`
+            : ''
+        }
+        confirmLabel={t('people.removePhoto')}
+        cancelLabel={t('common.cancel')}
+        loading={busy}
+        onCancel={() => {
+          if (!busy) setPendingDeletePhotoPerson(null);
+        }}
+        onConfirm={() => {
+          if (pendingDeletePhotoPerson) {
+            void handleRemoveExistingPhoto(pendingDeletePhotoPerson.id);
+          }
+        }}
+      />
 
       {editingPerson && (
         <PersonDetailModal
@@ -1043,14 +849,6 @@ function AddPersonModal({
     };
   }, [photoPreview]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [saving, onClose]);
-
   const handleSelectPhoto = (file: File | null) => {
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoFile(file);
@@ -1072,7 +870,11 @@ function AddPersonModal({
       setErrorMsg('Bitte mindestens einen Wochentag auswählen.');
       return;
     }
-    if (affiliation === 'ephemeral' && ephemeralUntilDate && ephemeralUntilDate < ephemeralDate) {
+    if (
+      affiliation === 'ephemeral' &&
+      ephemeralUntilDate &&
+      ephemeralUntilDate < ephemeralDate
+    ) {
       setErrorMsg('Das Ablaufdatum darf nicht vor dem Besuchsdatum liegen.');
       return;
     }
@@ -1106,134 +908,98 @@ function AddPersonModal({
     }
   };
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+  return (
+    <ModalShell
+      open
+      onClose={() => {
+        if (!saving) onClose();
       }}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+      size="md"
+      title={t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
+      headerIcon={isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />}
+      headerIconTone={isStaff ? 'staff' : 'client'}
+      closeLabel={t('common.cancel')}
+      footer={
+        <>
+          <Button variant="secondary" disabled={saving} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form="add-person-form"
+            variant="primary"
+            iconLeft={<UserPlus className="h-4 w-4" />}
+            loading={saving}
+            disabled={!name.trim()}
+          >
+            {t(isStaff ? 'people.addStaffButton' : 'people.addClientButton')}
+          </Button>
+        </>
+      }
     >
       <form
+        id="add-person-form"
         onSubmit={(e) => void handleSubmit(e)}
-        className="flex max-h-[90%] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+        className="space-y-5 p-5 sm:p-6"
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-10 w-10 items-center justify-center text-white ${
-                isStaff ? 'rounded-xl bg-emerald-600' : 'rounded-full bg-blue-600'
-              }`}
-            >
-              {isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />}
-            </div>
-            <h3 className="text-lg font-black text-slate-900">
-              {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
-            aria-label={t('common.cancel')}
+        {errorMsg && <NoticeBanner tone="danger">{errorMsg}</NoticeBanner>}
+
+        <div className="flex flex-wrap items-end gap-4">
+          <FormField
+            label={t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
+            required
+            className="min-w-52 flex-1"
           >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          {errorMsg && (
-            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
-              {errorMsg}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="min-w-52 flex-1 space-y-1.5">
-              <span className="text-xs font-extrabold tracking-wide text-slate-600 uppercase">
-                {t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
-              </span>
-              <input
-                type="text"
-                required
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t(
-                  isStaff ? 'people.staffNamePlaceholder' : 'people.clientNamePlaceholder'
-                )}
-                className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
-              />
-            </label>
-
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-              {photoPreview ? (
-                <img
-                  src={photoPreview}
-                  alt=""
-                  className={`h-7 w-7 object-cover ${
-                    isStaff ? 'rounded-lg' : 'rounded-full'
-                  }`}
-                />
-              ) : (
-                <Camera className="h-4 w-4 text-slate-500" />
+            <TextInput
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t(
+                isStaff ? 'people.staffNamePlaceholder' : 'people.clientNamePlaceholder'
               )}
-              <span>{t('people.choosePhoto')}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+            />
+          </FormField>
+
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[12px] border-2 border-dashed border-[#BFB29A] bg-[#FAF6EE] px-4 py-2 text-[14px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)] hover:text-[var(--brand-petrol-deep)]">
+            {photoPreview ? (
+              <img
+                src={photoPreview}
+                alt=""
+                className="h-7 w-7 rounded-full border-2 object-cover"
+                style={{
+                  borderColor: isStaff ? 'var(--role-staff)' : 'var(--role-client)',
+                }}
               />
-            </label>
-          </div>
-
-          <PersonScheduleBoxes
-            isStaff={isStaff}
-            allowEphemeral
-            affiliation={affiliation}
-            attendance={attendance}
-            weekdays={weekdays}
-            ephemeralDate={ephemeralDate}
-            ephemeralUntilDate={ephemeralUntilDate}
-            onChangeAffiliation={setAffiliation}
-            onChangeAttendance={setAttendance}
-            onToggleWeekday={toggleWeekday}
-            onChangeEphemeralDate={setEphemeralDate}
-            onChangeEphemeralUntilDate={setEphemeralUntilDate}
-          />
+            ) : (
+              <Camera className="h-4 w-4" />
+            )}
+            <span>{t('people.choosePhoto')}</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+            />
+          </label>
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={!name.trim() || saving}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-extrabold text-white disabled:opacity-40 ${
-              isStaff
-                ? 'bg-emerald-600 hover:bg-emerald-700'
-                : 'bg-blue-600 hover:bg-blue-700'
-            }`}
-          >
-            <UserPlus className="h-4 w-4" />
-            <span>
-              {t(isStaff ? 'people.addStaffButton' : 'people.addClientButton')}
-            </span>
-          </button>
-        </div>
+        <PersonScheduleBoxes
+          isStaff={isStaff}
+          allowEphemeral
+          affiliation={affiliation}
+          attendance={attendance}
+          weekdays={weekdays}
+          ephemeralDate={ephemeralDate}
+          ephemeralUntilDate={ephemeralUntilDate}
+          onChangeAffiliation={setAffiliation}
+          onChangeAttendance={setAttendance}
+          onToggleWeekday={toggleWeekday}
+          onChangeEphemeralDate={setEphemeralDate}
+          onChangeEphemeralUntilDate={setEphemeralUntilDate}
+        />
       </form>
-    </div>,
-    document.body
+    </ModalShell>
   );
 }
 
@@ -1285,6 +1051,13 @@ function PersonDetailModal({
   const [absStart, setAbsStart] = useState(todayDate || '');
   const [absEnd, setAbsEnd] = useState(todayDate || '');
   const [absReason, setAbsReason] = useState('');
+
+  // Pending delete confirmations
+  const [pendingDeleteAbsence, setPendingDeleteAbsence] = useState<PlannedAbsence | null>(
+    null
+  );
+  const [pendingDeleteRecurring, setPendingDeleteRecurring] =
+    useState<RecurringAppointment | null>(null);
 
   // Recurring appointment inline editor (clients only)
   const [recDraft, setRecDraft] = useState<RecurringDraft | null>(null);
@@ -1432,6 +1205,7 @@ function PersonDetailModal({
     setSaving(true);
     try {
       await deleteRecurringAppointment(id);
+      setPendingDeleteRecurring(null);
       await onChanged();
     } finally {
       setSaving(false);
@@ -1440,57 +1214,58 @@ function PersonDetailModal({
 
   const selectedRecSymbol = recDraft?.symbolId ? symbolsById.get(recDraft.symbolId) : undefined;
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90%] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+  return (
+    <>
+      <ModalShell
+        open
+        onClose={() => {
+          if (!saving) onClose();
+        }}
+        size="lg"
+        title={t('people.editPersonModalTitle')}
+        subtitle={person.name}
+        headerIcon={
+          isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />
+        }
+        headerIconTone={isStaff ? 'staff' : 'client'}
+        closeLabel={t('common.cancel')}
+        footer={
+          <>
+            <Button variant="secondary" disabled={saving} onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              iconLeft={<Check className="h-4 w-4" />}
+              loading={saving}
+              disabled={!name.trim()}
+              onClick={() => void handleSavePerson()}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <PersonAvatar person={person} size="sm" />
-            <h3 className="text-lg font-black text-slate-900">
-              {t('people.editPersonModalTitle')}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-2 text-slate-500 hover:bg-slate-100"
-            aria-label={t('common.cancel')}
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-          {errorMsg && (
-            <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-800">
-              {errorMsg}
-            </div>
-          )}
+        <div className="space-y-6 p-5 sm:p-6">
+          {errorMsg && <NoticeBanner tone="danger">{errorMsg}</NoticeBanner>}
 
           {/* Name & Photo */}
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="min-w-52 flex-1 space-y-1">
-              <span className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
-              </span>
-              <input
-                type="text"
+          <div className="flex flex-wrap items-center gap-4">
+            <PersonAvatar person={person} size="sm" showLabel={false} />
+
+            <FormField
+              label={t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
+              required
+              className="min-w-52 flex-1"
+            >
+              <TextInput
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border-2 border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none"
               />
-            </label>
+            </FormField>
 
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-              <Camera className="h-4 w-4" />
+            <label className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[12px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-4 py-2 text-[14px] font-bold text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-colors hover:bg-[var(--bg-card-sub)]">
+              <Camera className="h-4 w-4 text-[var(--ink-secondary)]" />
               <span>{t('people.changePhoto')}</span>
               <input
                 type="file"
@@ -1508,47 +1283,46 @@ function PersonDetailModal({
           </div>
 
           {person.validForDate ? (
-            <div className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4">
+            <div className="space-y-3 rounded-[16px] border-[1.5px] border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] p-4">
               <div>
-                <div className="text-sm font-black text-slate-900">
+                <div className="text-[15px] font-bold text-[var(--ink-primary)]">
                   {t('people.affiliationEphemeralTitle')}
                 </div>
-                <p className="mt-0.5 text-xs text-slate-600">
+                <p className="mt-0.5 text-[13px] font-medium text-[var(--ink-secondary)]">
                   {t('people.affiliationEphemeralDesc')}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold text-slate-700">
-                  {t('people.affiliationEphemeralDateLabel')}:{' '}
-                  <span className="font-black text-slate-900 tabular-nums">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label={t('people.affiliationEphemeralDateLabel')}>
+                  <div className="font-mono tabular-nums flex min-h-[44px] items-center rounded-[11px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-3.5 text-[14.5px] font-semibold text-[var(--ink-primary)]">
                     {formatLocalizedShortDate(person.validForDate, i18n.language)}
-                  </span>
-                </div>
-                <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5">
-                  <label className="inline-flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-slate-700">
-                      {t('people.affiliationEphemeralUntilLabel')}
-                    </span>
-                    <input
-                      type="date"
-                      min={person.validForDate}
-                      value={ephemeralUntilDate}
-                      onChange={(e) => setEphemeralUntilDate(e.target.value)}
-                      className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-900 tabular-nums"
-                    />
-                  </label>
-                  {ephemeralUntilDate && (
-                    <button
-                      type="button"
-                      onClick={() => setEphemeralUntilDate('')}
-                      className="text-xs font-bold text-slate-500 hover:text-rose-600"
-                    >
-                      {t('people.affiliationEphemeralUntilClear')}
-                    </button>
-                  )}
-                </div>
+                  </div>
+                </FormField>
+
+                <FormField
+                  label={t('people.affiliationEphemeralUntilLabel')}
+                  hint={
+                    ephemeralUntilDate ? (
+                      <button
+                        type="button"
+                        onClick={() => setEphemeralUntilDate('')}
+                        className="cursor-pointer font-bold text-[var(--sem-danger-deep)] hover:underline"
+                      >
+                        {t('people.affiliationEphemeralUntilClear')}
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  <TextInput
+                    type="date"
+                    min={person.validForDate}
+                    value={ephemeralUntilDate}
+                    onChange={(e) => setEphemeralUntilDate(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                </FormField>
               </div>
-              <p className="text-xs font-medium leading-relaxed text-slate-600">
+              <p className="text-[12.5px] font-medium leading-relaxed text-[var(--ink-secondary)]">
                 {t('people.affiliationEphemeralUntilHint')}
               </p>
             </div>
@@ -1570,107 +1344,106 @@ function PersonDetailModal({
           )}
 
           {/* Planned Absences */}
-          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-              <Calendar className="h-3.5 w-3.5" />
+          <Card variant="well" padding="sm" className="space-y-3">
+            <div className="flex items-center gap-2 text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--ink-secondary)] uppercase">
+              <Calendar className="h-4 w-4" />
               <span>{t('people.absencesTitle')}</span>
             </div>
 
             {plannedAbsences.length === 0 ? (
-              <p className="text-xs text-slate-500">{t('people.absencesEmpty')}</p>
+              <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
+                {t('people.absencesEmpty')}
+              </p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {plannedAbsences.map((abs) => (
                   <div
                     key={abs.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-3 rounded-[12px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-3.5 py-2.5"
                   >
-                    <div className="font-bold text-rose-900">
-                      {formatLocalizedShortDate(abs.startDate, i18n.language)} –{' '}
-                      {formatLocalizedShortDate(abs.endDate, i18n.language)}
+                    <div className="min-w-0 text-[13.5px] font-bold text-[var(--sem-danger-deep)]">
+                      <span className="font-mono tabular-nums">
+                        {formatLocalizedShortDate(abs.startDate, i18n.language)} –{' '}
+                        {formatLocalizedShortDate(abs.endDate, i18n.language)}
+                      </span>
                       {abs.reason && (
-                        <span className="ml-2 font-semibold text-rose-700">
+                        <span className="ml-2 font-semibold text-[var(--ink-secondary)]">
                           ({abs.reason})
                         </span>
                       )}
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPlannedAbsences((prev) => prev.filter((a) => a.id !== abs.id))
-                      }
-                      className="rounded-lg p-1 text-rose-700 hover:bg-rose-100"
+                      onClick={() => setPendingDeleteAbsence(abs)}
+                      aria-label={t('common.delete')}
+                      className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--sem-danger-border)] bg-[#FFFFFF] text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="flex flex-wrap items-end gap-2 pt-1">
-              <label className="space-y-1">
-                <span className="block text-[11px] font-bold text-slate-600">
-                  {t('people.absenceFrom')}
-                </span>
-                <input
+            <div className="flex flex-wrap items-end gap-2.5 pt-1">
+              <FormField label={t('people.absenceFrom')} className="w-[155px]">
+                <TextInput
                   type="date"
                   value={absStart}
                   onChange={(e) => setAbsStart(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"
+                  className="font-mono tabular-nums"
                 />
-              </label>
-              <label className="space-y-1">
-                <span className="block text-[11px] font-bold text-slate-600">
-                  {t('people.absenceTo')}
-                </span>
-                <input
+              </FormField>
+              <FormField label={t('people.absenceTo')} className="w-[155px]">
+                <TextInput
                   type="date"
                   value={absEnd}
                   onChange={(e) => setAbsEnd(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"
+                  className="font-mono tabular-nums"
                 />
-              </label>
-              <input
-                type="text"
-                value={absReason}
-                onChange={(e) => setAbsReason(e.target.value)}
-                placeholder={t('people.absenceReasonPlaceholder')}
-                className="min-w-36 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
-              />
-              <button
-                type="button"
+              </FormField>
+              <FormField label={t('people.absenceReasonPlaceholder')} className="min-w-40 flex-1">
+                <TextInput
+                  value={absReason}
+                  onChange={(e) => setAbsReason(e.target.value)}
+                  placeholder={t('people.absenceReasonPlaceholder')}
+                />
+              </FormField>
+              <Button
+                variant="secondary"
+                iconLeft={<Plus className="h-4 w-4" />}
                 onClick={handleAddAbsence}
                 disabled={!absStart || !absEnd}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-slate-900 disabled:opacity-40"
               >
                 {t('people.absenceAddBtn')}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
 
           {/* Recurring Appointments (Clients only) */}
           {!isStaff && (
-            <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/40 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-blue-900 uppercase">
-                  <Repeat className="h-3.5 w-3.5" />
+            <Card variant="well" padding="sm" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--role-client-deep)] uppercase">
+                  <Repeat className="h-4 w-4" />
                   <span>{t('people.recurringTitle')}</span>
                 </div>
                 {!recDraft && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    iconLeft={<Plus className="h-4 w-4" />}
                     onClick={() => setRecDraft(emptyRecurringDraft())}
-                    className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-blue-700"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{t('people.recurringAddBtn')}</span>
-                  </button>
+                    {t('people.recurringAddBtn')}
+                  </Button>
                 )}
               </div>
 
               {recurringAppointments.length === 0 && !recDraft && (
-                <p className="text-xs text-slate-500">{t('people.recurringEmpty')}</p>
+                <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
+                  {t('people.recurringEmpty')}
+                </p>
               )}
 
               {recurringAppointments.map((rule) => {
@@ -1678,10 +1451,10 @@ function PersonDetailModal({
                 return (
                   <div
                     key={rule.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-white p-2.5"
+                    className="flex items-center justify-between gap-3 rounded-[13px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] p-3 shadow-[0_2px_0_#D4C8B3]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-1 shadow-[0_2px_0_#D4C8B3]">
                         {sym && (
                           <img
                             src={sym.imageUrl}
@@ -1690,16 +1463,18 @@ function PersonDetailModal({
                           />
                         )}
                       </div>
-                      <div>
-                        <div className="text-xs font-black text-slate-900">
+                      <div className="min-w-0">
+                        <div className="truncate text-[14.5px] font-bold text-[var(--ink-primary)]">
                           {rule.label || sym?.label || rule.symbolId}
                         </div>
-                        <div className="text-[11px] font-bold text-slate-600 tabular-nums">
-                          {rule.endsDay
-                            ? t('wizard.appointmentEndsDayBadge', { time: rule.startTime })
-                            : rule.endTime
-                              ? `${rule.startTime}–${rule.endTime}`
-                              : rule.startTime}
+                        <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--ink-secondary)]">
+                          <span className="font-mono tabular-nums">
+                            {rule.endsDay
+                              ? t('wizard.appointmentEndsDayBadge', { time: rule.startTime })
+                              : rule.endTime
+                                ? `${rule.startTime}–${rule.endTime}`
+                                : rule.startTime}
+                          </span>
                           {' · '}
                           {rule.recurrenceType === 'daily'
                             ? t('people.recurringDaily')
@@ -1709,9 +1484,11 @@ function PersonDetailModal({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={t('people.editPerson')}
                         onClick={() =>
                           setRecDraft({
                             id: rule.id,
@@ -1724,141 +1501,132 @@ function PersonDetailModal({
                             weekdays: rule.weekdays,
                           })
                         }
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteRecurring(rule.id)}
-                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="danger-soft"
+                        size="sm"
+                        aria-label={t('common.delete')}
+                        onClick={() => setPendingDeleteRecurring(rule)}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 );
               })}
 
               {recDraft && (
-                <div className="space-y-3 rounded-2xl border-2 border-blue-300 bg-white p-4">
-                  <div className="flex flex-wrap items-start gap-3">
+                <Card variant="paper" padding="sm" className="space-y-4">
+                  <div className="flex flex-wrap items-start gap-4">
                     <button
                       type="button"
                       onClick={() => setRecPickerOpen(true)}
-                      className="flex h-20 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-1.5 text-center hover:border-blue-500"
+                      className="flex h-24 w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[12px] border-2 border-dashed border-[#BFB29A] bg-[#FFFFFF] p-2 text-center shadow-[0_2px_0_#D4C8B3] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]"
                     >
                       {selectedRecSymbol ? (
                         <>
                           <img
                             src={selectedRecSymbol.imageUrl}
                             alt={selectedRecSymbol.label}
-                            className="h-11 w-11 object-contain"
+                            className="h-14 w-14 object-contain"
                           />
-                          <span className="line-clamp-1 text-[10px] font-bold text-slate-800">
+                          <span className="line-clamp-1 text-[11px] font-bold text-[var(--ink-primary)]">
                             {selectedRecSymbol.label}
                           </span>
                         </>
                       ) : (
                         <>
-                          <ImagePlus className="h-6 w-6 text-slate-400" />
-                          <span className="text-[10px] font-bold text-slate-600">
+                          <ImagePlus className="h-6 w-6 text-[var(--ink-muted)]" />
+                          <span className="text-[11px] font-bold text-[var(--ink-secondary)]">
                             {t('wizard.pickSymbol')}
                           </span>
                         </>
                       )}
                     </button>
 
-                    <div className="min-w-48 flex-1 space-y-2">
-                      <input
-                        type="text"
-                        value={recDraft.label}
-                        onChange={(e) =>
-                          setRecDraft({ ...recDraft, label: e.target.value })
-                        }
-                        placeholder={t('people.recurringLabelPlaceholder')}
-                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold"
-                      />
+                    <div className="min-w-52 flex-1 space-y-3">
+                      <FormField label={t('people.recurringLabelPlaceholder')}>
+                        <TextInput
+                          value={recDraft.label}
+                          onChange={(e) =>
+                            setRecDraft({ ...recDraft, label: e.target.value })
+                          }
+                          placeholder={t('people.recurringLabelPlaceholder')}
+                        />
+                      </FormField>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-700">
-                          <input
-                            type="radio"
-                            checked={!recDraft.endsDay}
-                            onChange={() => setRecDraft({ ...recDraft, endsDay: false })}
-                          />
-                          <span>{t('wizard.appointmentModeTimeRangeTitle')}</span>
-                        </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-700">
-                          <input
-                            type="radio"
-                            checked={recDraft.endsDay}
-                            onChange={() => setRecDraft({ ...recDraft, endsDay: true })}
-                          />
-                          <span>{t('wizard.appointmentEndsDayLabel')}</span>
-                        </label>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <RadioOptionCard
+                          name="recurring-mode"
+                          value="range"
+                          tone="amber"
+                          checked={!recDraft.endsDay}
+                          onChange={() => setRecDraft({ ...recDraft, endsDay: false })}
+                          icon={<Clock className="h-4 w-4" />}
+                          title={t('wizard.appointmentModeTimeRangeTitle')}
+                          className="min-h-[52px] py-2.5"
+                        />
+                        <RadioOptionCard
+                          name="recurring-mode"
+                          value="endsDay"
+                          tone="indigo"
+                          checked={recDraft.endsDay}
+                          onChange={() => setRecDraft({ ...recDraft, endsDay: true })}
+                          icon={<LogOut className="h-4 w-4" />}
+                          title={t('wizard.appointmentEndsDayLabel')}
+                          className="min-h-[52px] py-2.5"
+                        />
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="time"
-                          step={300}
-                          value={recDraft.startTime}
-                          onChange={(e) =>
-                            setRecDraft({ ...recDraft, startTime: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold"
-                        />
-                        {!recDraft.endsDay && (
-                          <input
-                            type="time"
+                      <div className="flex flex-wrap items-center gap-3">
+                        <FormField label="Beginn" className="w-36">
+                          <TimeInput
                             step={300}
-                            value={recDraft.endTime}
+                            value={recDraft.startTime}
                             onChange={(e) =>
-                              setRecDraft({ ...recDraft, endTime: e.target.value })
+                              setRecDraft({ ...recDraft, startTime: e.target.value })
                             }
-                            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold"
                           />
+                        </FormField>
+                        {!recDraft.endsDay && (
+                          <FormField label="Ende" className="w-36">
+                            <TimeInput
+                              step={300}
+                              value={recDraft.endTime}
+                              onChange={(e) =>
+                                setRecDraft({ ...recDraft, endTime: e.target.value })
+                              }
+                            />
+                          </FormField>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRecDraft({ ...recDraft, recurrenceType: 'daily' })
-                      }
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
-                        recDraft.recurrenceType === 'daily'
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {t('people.recurringDaily')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <SegmentedTabs<RecurrenceType>
+                      size="sm"
+                      value={recDraft.recurrenceType}
+                      onChange={(nextType) =>
                         setRecDraft({
                           ...recDraft,
-                          recurrenceType: 'weekly',
+                          recurrenceType: nextType,
                           weekdays:
-                            recDraft.weekdays.length > 0 ? recDraft.weekdays : [1],
+                            nextType === 'weekly' && recDraft.weekdays.length === 0
+                              ? [1]
+                              : recDraft.weekdays,
                         })
                       }
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
-                        recDraft.recurrenceType === 'weekly'
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {t('people.recurringWeekly')}
-                    </button>
+                      options={[
+                        { value: 'daily', label: t('people.recurringDaily') },
+                        { value: 'weekly', label: t('people.recurringWeekly') },
+                      ]}
+                    />
 
                     {recDraft.recurrenceType === 'weekly' && (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {ISO_WEEKDAYS.map((day) => {
                           const active = recDraft.weekdays.includes(day);
                           return (
@@ -1873,10 +1641,10 @@ function PersonDetailModal({
                                     : [...recDraft.weekdays, day].sort((a, b) => a - b),
                                 })
                               }
-                              className={`rounded-lg border px-2 py-1 text-[11px] font-extrabold ${
+                              className={`min-h-[38px] min-w-[42px] cursor-pointer rounded-[9px] border-[1.5px] px-2.5 py-1 text-[12.5px] font-bold transition-all ${
                                 active
-                                  ? 'border-blue-600 bg-blue-100 text-blue-900'
-                                  : 'border-slate-200 bg-slate-50 text-slate-600'
+                                  ? 'border-[#184B82] bg-[#2162A8] text-[#FFFDF8] shadow-[0_2px_0_#184B82]'
+                                  : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
                               }`}
                             >
                               {t(`people.weekdaysShort.${day}`)}
@@ -1887,52 +1655,82 @@ function PersonDetailModal({
                     )}
                   </div>
 
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
+                  <div className="flex justify-end gap-2 pt-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setRecDraft(null)}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700"
                     >
                       {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!recDraft.symbolId || saving}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={!recDraft.symbolId}
+                      loading={saving}
                       onClick={() => void handleSaveRecurring()}
-                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-extrabold text-white disabled:opacity-40"
                     >
                       {t('people.recurringSaveBtn')}
-                    </button>
+                    </Button>
                   </div>
-                </div>
+                </Card>
               )}
-            </div>
+            </Card>
           )}
         </div>
+      </ModalShell>
 
-        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            disabled={!name.trim() || saving}
-            onClick={() => void handleSavePerson()}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-extrabold text-white disabled:opacity-40 ${
-              isStaff
-                ? 'bg-emerald-600 hover:bg-emerald-700'
-                : 'bg-blue-600 hover:bg-blue-700'
-            }`}
-          >
-            <Check className="h-4 w-4" />
-            <span>{t('common.save')}</span>
-          </button>
-        </div>
-      </div>
+      <ConfirmDialog
+        open={pendingDeleteAbsence !== null}
+        title={t('people.absencesTitle')}
+        message={
+          pendingDeleteAbsence
+            ? `Soll die geplante Abwesenheit (${formatLocalizedShortDate(
+                pendingDeleteAbsence.startDate,
+                i18n.language
+              )} – ${formatLocalizedShortDate(
+                pendingDeleteAbsence.endDate,
+                i18n.language
+              )}) wirklich entfernt werden?`
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setPendingDeleteAbsence(null)}
+        onConfirm={() => {
+          if (pendingDeleteAbsence) {
+            setPlannedAbsences((prev) =>
+              prev.filter((a) => a.id !== pendingDeleteAbsence.id)
+            );
+            setPendingDeleteAbsence(null);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteRecurring !== null}
+        title={t('people.recurringTitle')}
+        message={
+          pendingDeleteRecurring
+            ? `Soll der Serientermin „${
+                pendingDeleteRecurring.label ||
+                symbolsById.get(pendingDeleteRecurring.symbolId)?.label ||
+                pendingDeleteRecurring.symbolId
+              }“ wirklich dauerhaft gelöscht werden?`
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        loading={saving}
+        onCancel={() => {
+          if (!saving) setPendingDeleteRecurring(null);
+        }}
+        onConfirm={() => {
+          if (pendingDeleteRecurring) {
+            void handleDeleteRecurring(pendingDeleteRecurring.id);
+          }
+        }}
+      />
 
       {recPickerOpen && (
         <SymbolPickerModal
@@ -1950,7 +1748,6 @@ function PersonDetailModal({
           onClose={() => setRecPickerOpen(false)}
         />
       )}
-    </div>,
-    document.body
+    </>
   );
 }

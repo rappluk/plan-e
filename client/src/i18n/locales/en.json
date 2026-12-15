@@ -5,6 +5,7 @@
   "common": {
     "save": "Save",
     "cancel": "Cancel",
+    "close": "Close",
     "back": "Back",
     "backToHome": "Home",
     "next": "Next",
@@ -491,6 +492,7 @@
     "stepAttendanceClientsShort": "Attendance: Clients",
     "stepTemplateShort": "Template",
     "stepTemplateTitle": "Which schedule template is used today?",
+    "stepTemplateSubtitle": "Schedule templates are configured by the administrator. Here you can choose which schedule template is used today.",
     "templateShowDetails": "Show details",
     "templateHideDetails": "Hide",
     "templateIncludesHeading": "Includes:",

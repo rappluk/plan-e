@@ -66,7 +66,6 @@ import {
   Upload,
   Users,
   Utensils,
-  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -79,6 +78,22 @@ import {
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  FloatingToast,
+  FormField,
+  ICON_TONE_CLASSES,
+  ModalShell,
+  NoticeBanner,
+  SegmentedTabs,
+  SelectField,
+  TextInput,
+  TimeInput,
+  type CardIconTone,
+  type SegmentedTabOption,
+} from '../components/ui';
 import {
   commitTemplateImport,
   createTemplate,
@@ -241,80 +256,102 @@ function formatAxisTick(tickMinutes: number): string {
   return formatMinutesToTime(tickMinutes);
 }
 
-function getSlotVisualMeta(slotType: SlotType) {
+function getSlotVisualMeta(slotType: SlotType): {
+  Icon: typeof Utensils;
+  iconTone: CardIconTone;
+  bg: string;
+  border: string;
+  badgeClass: string;
+  iconColor: string;
+  dotColor: string;
+} {
   switch (slotType) {
     case 'meal':
       return {
         Icon: Utensils,
-        bg: 'bg-amber-50',
-        border: 'border-amber-200',
-        badgeBg: 'bg-amber-100 text-amber-900',
-        iconColor: 'text-amber-700',
-        dotColor: 'bg-amber-500',
-        accentBorder: 'border-l-amber-400',
+        iconTone: 'honey',
+        bg: 'bg-[var(--accent-honey-soft)]',
+        border: 'border-[var(--accent-honey-border)]',
+        badgeClass:
+          'border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]',
+        iconColor: 'text-[var(--accent-honey-deep)]',
+        dotColor: 'bg-[var(--accent-honey)]',
       };
     case 'activity':
       return {
         Icon: Users,
-        bg: 'bg-sky-50',
-        border: 'border-sky-200',
-        badgeBg: 'bg-sky-100 text-sky-900',
-        iconColor: 'text-sky-700',
-        dotColor: 'bg-sky-500',
-        accentBorder: 'border-l-sky-500',
+        iconTone: 'petrol',
+        bg: 'bg-[var(--brand-petrol-soft)]',
+        border: 'border-[var(--brand-petrol-border)]',
+        badgeClass:
+          'border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]',
+        iconColor: 'text-[var(--brand-petrol-deep)]',
+        dotColor: 'bg-[var(--brand-petrol)]',
       };
     case 'duty':
       return {
         Icon: ClipboardCheck,
-        bg: 'bg-teal-50',
-        border: 'border-teal-200',
-        badgeBg: 'bg-teal-100 text-teal-900',
-        iconColor: 'text-teal-700',
-        dotColor: 'bg-teal-500',
-        accentBorder: 'border-l-teal-500',
+        iconTone: 'due',
+        bg: 'bg-[var(--role-due-soft)]',
+        border: 'border-[var(--role-due-border)]',
+        badgeClass:
+          'border border-[var(--role-due-border)] bg-[var(--role-due-soft)] text-[var(--role-due-deep)]',
+        iconColor: 'text-[var(--role-due-deep)]',
+        dotColor: 'bg-[var(--role-due)]',
       };
     case 'info':
       return {
         Icon: Info,
-        bg: 'bg-violet-50',
-        border: 'border-violet-200',
-        badgeBg: 'bg-violet-100 text-violet-900',
-        iconColor: 'text-violet-700',
-        dotColor: 'bg-violet-500',
-        accentBorder: 'border-l-violet-500',
+        iconTone: 'terracotta',
+        bg: 'bg-[var(--accent-terracotta-soft)]',
+        border: 'border-[var(--accent-terracotta-border)]',
+        badgeClass:
+          'border border-[var(--accent-terracotta-border)] bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-deep)]',
+        iconColor: 'text-[var(--accent-terracotta-deep)]',
+        dotColor: 'bg-[var(--accent-terracotta)]',
       };
   }
 }
 
-function getViewVisualMeta(viewType: ViewType) {
+function getViewVisualMeta(viewType: ViewType): {
+  Icon: typeof Tv;
+  iconTone: CardIconTone;
+  bg: string;
+  border: string;
+  iconColor: string;
+} {
   switch (viewType) {
     case 'group_overview':
       return {
         Icon: Tv,
-        bg: 'bg-indigo-50',
-        border: 'border-indigo-200',
-        iconColor: 'text-indigo-700',
+        iconTone: 'petrol',
+        bg: 'bg-[var(--brand-petrol-soft)]',
+        border: 'border-[var(--brand-petrol-border)]',
+        iconColor: 'text-[var(--brand-petrol-deep)]',
       };
     case 'single_client':
       return {
         Icon: Tablet,
-        bg: 'bg-sky-50',
-        border: 'border-sky-200',
-        iconColor: 'text-sky-700',
+        iconTone: 'client',
+        bg: 'bg-[var(--role-client-soft)]',
+        border: 'border-[var(--role-client-border)]',
+        iconColor: 'text-[var(--role-client-deep)]',
       };
     case 'current_item_focus':
       return {
         Icon: Maximize2,
-        bg: 'bg-amber-50',
-        border: 'border-amber-200',
-        iconColor: 'text-amber-700',
+        iconTone: 'honey',
+        bg: 'bg-[var(--accent-honey-soft)]',
+        border: 'border-[var(--accent-honey-border)]',
+        iconColor: 'text-[var(--accent-honey-deep)]',
       };
     case 'custom_sections':
       return {
         Icon: LayoutGrid,
-        bg: 'bg-violet-50',
-        border: 'border-violet-200',
-        iconColor: 'text-violet-700',
+        iconTone: 'terracotta',
+        bg: 'bg-[var(--accent-terracotta-soft)]',
+        border: 'border-[var(--accent-terracotta-border)]',
+        iconColor: 'text-[var(--accent-terracotta-deep)]',
       };
   }
 }
@@ -1192,7 +1229,7 @@ export function TemplatesSetupPage() {
 
   if (!boot) {
     return (
-      <div className="flex h-dvh items-center justify-center text-slate-600">
+      <div className="bg-magnet-dots flex h-dvh items-center justify-center font-medium text-[var(--ink-secondary)]">
         {t('common.loading')}
       </div>
     );
@@ -1207,8 +1244,31 @@ export function TemplatesSetupPage() {
   const editingView =
     draft && editingViewId ? (draft.views.find((v) => v.id === editingViewId) ?? null) : null;
 
+  const editorTabOptions: Array<SegmentedTabOption<SetupTab>> = draft
+    ? [
+        {
+          value: 'chronology',
+          label: t('templates.tabTimeline'),
+          count: chronologySlots.length,
+          icon: <CalendarClock className="h-5 w-5" />,
+        },
+        {
+          value: 'plan_info',
+          label: t('templates.tabPlanInfo'),
+          count: planInfoSlots.length,
+          icon: <ClipboardCheck className="h-5 w-5" />,
+        },
+        {
+          value: 'views',
+          label: t('templates.tabViews'),
+          count: draft.views.length,
+          icon: <Tv className="h-5 w-5" />,
+        },
+      ]
+    : [];
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
       <AdminHeader
         backTo="/admin/system"
         backLabel={t('dashboard.backToAdminArea')}
@@ -1226,72 +1286,68 @@ export function TemplatesSetupPage() {
 
       <div
         ref={scrollContainerRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
+        className="pe-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
       >
         <main className="mx-auto max-w-5xl space-y-6 px-4 pt-6 pb-24 sm:px-6">
-        {/* Global Status / Toast / Error Bar when in Overview (or sticky in Edit mode below) */}
-        {!draft && (toastMsg || errorMsg) && (
-          <div
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-xs ${
-              errorMsg ? 'border-rose-300 bg-rose-50' : 'border-emerald-300 bg-emerald-50'
-            }`}
-          >
-            {errorMsg ? (
-              <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
-            ) : (
-              <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
-                <Check className="h-4 w-4" />
-                <span>{toastMsg}</span>
-              </p>
-            )}
-          </div>
+        {/* Global Status / Toast / Error Bar when in Overview */}
+        {!draft && errorMsg && (
+          <NoticeBanner tone="danger">{errorMsg}</NoticeBanner>
+        )}
+        {!draft && !errorMsg && toastMsg && (
+          <NoticeBanner tone="success">{toastMsg}</NoticeBanner>
         )}
 
         {/* SCREEN 1: Template Selection Overview */}
         {!editingTemplateId || !draft ? (
           <section className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-              <div>
-                <h2 className="text-xl font-black text-slate-900">{t('templates.pageTitle')}</h2>
-                <p className="text-sm font-medium text-slate-500">
+            <Card
+              variant="paper"
+              padding="md"
+              className="flex flex-wrap items-center justify-between gap-4 sm:p-6"
+            >
+              <div className="min-w-0">
+                <h2 className="font-display text-[22px] font-semibold leading-tight tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[24px]">
+                  {t('templates.pageTitle')}
+                </h2>
+                <p className="mt-1 text-[14px] font-medium text-[var(--ink-secondary)]">
                   {t('templates.selectionSubtitle')}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   disabled={busyAction}
+                  iconLeft={<Upload className="h-4 w-4" />}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  <Upload className="h-4 w-4" />
-                  <span>{t('templates.importFileBtn')}</span>
-                </button>
+                  {t('templates.importFileBtn')}
+                </Button>
 
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={busyAction}
+                  iconLeft={<Plus className="h-4 w-4" />}
                   onClick={() => void handleCreateTemplate()}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-50"
                 >
-                  <Plus className="h-4 w-4" />
-                  <span>{t('templates.newTemplateBtn')}</span>
-                </button>
+                  {t('templates.newTemplateBtn')}
+                </Button>
               </div>
-            </div>
+            </Card>
 
             <div className="space-y-3.5">
               {boot.templates.map((tpl) => {
                 const activeToday = boot.todayPlan?.templateId === tpl.id;
-                const issueCount =
-                  (tpl.unresolvedIssues?.missingDuties.length ?? 0) +
-                  (tpl.unresolvedIssues?.missingSymbols.length ?? 0);
+                const missingDutyCount = tpl.unresolvedIssues?.missingDuties.length ?? 0;
+                const missingSymbolCount = tpl.unresolvedIssues?.missingSymbols.length ?? 0;
+                const issueCount = missingDutyCount + missingSymbolCount;
                 const viewCount = boot.views.filter((v) => v.templateId === tpl.id).length;
 
                 return (
                   <div key={tpl.id} className="flex items-stretch gap-2.5 sm:gap-3">
-                    <div
+                    <Card
+                      variant="paper"
+                      padding="md"
                       role="button"
                       tabIndex={0}
                       onClick={() => openTemplateForEditing(tpl)}
@@ -1301,75 +1357,87 @@ export function TemplatesSetupPage() {
                           openTemplateForEditing(tpl);
                         }
                       }}
-                      className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs transition hover:border-violet-400 hover:shadow-md sm:p-6"
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3.5 transition-[border-color,transform] duration-120 hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-6"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xl font-black text-slate-900">{tpl.name}</span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-display text-[20px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
+                              {tpl.name}
+                            </span>
                             {activeToday && (
-                              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
-                                {t('templates.activeTodayBadge')}
+                              <span className="inline-flex items-center gap-1 rounded-[9px] border border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--sem-success-deep)]">
+                                <Check className="h-3.5 w-3.5 text-[var(--sem-success)]" />
+                                <span>{t('templates.activeTodayBadge')}</span>
                               </span>
-                            )}
-                            {issueCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openResolveModalForTemplate(tpl);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 hover:bg-amber-200"
-                              >
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                                <span>{t('templates.resolveNowBtn')}</span>
-                              </button>
                             )}
                           </div>
                           {tpl.description && (
-                            <p className="text-sm font-medium text-slate-500">{tpl.description}</p>
+                            <p className="text-[14px] font-medium text-[var(--ink-secondary)]">
+                              {tpl.description}
+                            </p>
                           )}
                         </div>
 
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={busyAction}
+                          iconLeft={<Copy className="h-4 w-4" />}
                           onClick={(e) => {
                             e.stopPropagation();
                             void handleDuplicate(tpl.id);
                           }}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
                         >
-                          <Copy className="h-4 w-4" />
-                          <span>{t('templates.duplicateBtn')}</span>
-                        </button>
+                          {t('templates.duplicateBtn')}
+                        </Button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-                          {t('templates.slotCount', { count: tpl.slots.length })}
-                        </span>
-                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-                          {t('templates.viewCount', { count: viewCount })}
-                        </span>
-                      </div>
-                    </div>
+                      {issueCount > 0 && (
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <NoticeBanner
+                            tone="warning"
+                            title={t('templates.unresolvedBannerTitle')}
+                            action={
+                              <Button
+                                variant="warm"
+                                size="sm"
+                                iconLeft={<Sparkles className="h-3.5 w-3.5" />}
+                                onClick={() => openResolveModalForTemplate(tpl)}
+                              >
+                                {t('templates.resolveNowBtn')}
+                              </Button>
+                            }
+                          >
+                            {t('templates.unresolvedBannerDesc', {
+                              duties: missingDutyCount,
+                              symbols: missingSymbolCount,
+                            })}
+                          </NoticeBanner>
+                        </div>
+                      )}
 
-                    {/* External Full-Height Blue Edit Button */}
-                    <button
-                      type="button"
+                      <div className="font-mono tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold text-[var(--ink-muted)]">
+                        <span>{t('templates.slotCount', { count: tpl.slots.length })}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t('templates.viewCount', { count: viewCount })}</span>
+                      </div>
+                    </Card>
+
+                    {/* External Equal-Height Primary Edit Button */}
+                    <Button
+                      variant="primary"
                       onClick={() => openTemplateForEditing(tpl)}
                       aria-label={t('templates.editItemAria', { title: tpl.name })}
                       title={t('templates.editTemplateBtn')}
-                      className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
-                    >
-                      <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
-                    </button>
+                      iconLeft={<Pencil className="h-5 w-5" />}
+                      className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                    />
 
-                    {/* External Full-Height Rose Delete Button */}
+                    {/* External Equal-Height Danger-Soft Trashbin Delete Button */}
                     {canDeleteTemplate && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger-soft"
                         onClick={() =>
                           setPendingDelete({
                             kind: 'template',
@@ -1381,10 +1449,9 @@ export function TemplatesSetupPage() {
                         }
                         aria-label={t('common.delete')}
                         title={t('common.delete')}
-                        className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
-                      >
-                        <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                      </button>
+                        iconLeft={<Trash2 className="h-5 w-5" />}
+                        className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                      />
                     )}
                   </div>
                 );
@@ -1394,54 +1461,55 @@ export function TemplatesSetupPage() {
         ) : (
           /* SCREEN 2: Focused Edit Mode for Single Selected Template */
           <>
-            <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+            <Card variant="paper" padding="md" className="space-y-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  iconLeft={<ArrowLeft className="h-4 w-4" />}
                   onClick={handleBackToSelection}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-2 text-sm font-extrabold text-slate-800 transition hover:border-slate-300 hover:bg-slate-100"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>{t('templates.backToSelectionBtn')}</span>
-                </button>
+                  {t('templates.backToSelectionBtn')}
+                </Button>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={getTemplateExportUrl(draft.id)}
                     download={`${draft.id}.json`}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                    className="inline-flex min-h-[40px] select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3.5 text-sm font-bold leading-none text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-[transform,background-color,border-color,box-shadow] duration-100 ease-out hover:border-[#B9AA8F] hover:bg-[var(--bg-card-sub)] active:translate-y-[1.5px] active:shadow-[0_0.5px_0_#CFC2AB]"
                   >
-                    <Download className="h-4 w-4" />
+                    <Download className="h-4 w-4 shrink-0" />
                     <span>{t('templates.exportFileBtn')}</span>
                   </a>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={busyAction}
+                    iconLeft={<Copy className="h-4 w-4" />}
                     onClick={() => void handleDuplicate(draft.id)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    <Copy className="h-4 w-4" />
-                    <span>{t('templates.duplicateBtn')}</span>
-                  </button>
+                    {t('templates.duplicateBtn')}
+                  </Button>
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    iconLeft={<Code2 className="h-4 w-4" />}
                     onClick={openJsonModal}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                   >
-                    <Code2 className="h-4 w-4" />
-                    <span>{t('templates.jsonCodeBtn')}</span>
-                  </button>
+                    {t('templates.jsonCodeBtn')}
+                  </Button>
 
                   {!canDeleteTemplate ? (
-                    <span className="px-2 text-xs font-semibold text-slate-400">
+                    <span className="px-2 text-xs font-semibold text-[var(--ink-muted)]">
                       {t('templates.lastTemplateHint')}
                     </span>
                   ) : (
                     editingTemplate && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger-soft"
+                        size="sm"
+                        iconLeft={<Trash2 className="h-4 w-4" />}
                         onClick={() =>
                           setPendingDelete({
                             kind: 'template',
@@ -1451,188 +1519,117 @@ export function TemplatesSetupPage() {
                             error: null,
                           })
                         }
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-rose-50/70 px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-100"
                       >
-                        <Trash2 className="h-4 w-4" />
-                        <span>{t('templates.deleteBtn')}</span>
-                      </button>
+                        {t('templates.deleteBtn')}
+                      </Button>
                     )
                   )}
                 </div>
               </div>
 
               {/* Template Name & Description */}
-              <div className="grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.metaNameLabel')}
-                  </label>
-                  <input
-                    type="text"
+              <div className="grid gap-3.5 border-t border-[var(--border-hairline)] pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+                <FormField label={t('templates.metaNameLabel')} htmlFor="template-meta-name">
+                  <TextInput
+                    id="template-meta-name"
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-lg font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                    className="font-display text-[18px] font-semibold"
                   />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.metaDescLabel')}
-                  </label>
-                  <input
-                    type="text"
+                </FormField>
+                <FormField label={t('templates.metaDescLabel')} htmlFor="template-meta-desc">
+                  <TextInput
+                    id="template-meta-desc"
                     value={draft.description}
                     placeholder={t('templates.metaDescPlaceholder')}
                     onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
                   />
-                </div>
+                </FormField>
               </div>
-            </section>
+            </Card>
 
-            {/* Unresolved Issues Amber Banner */}
+            {/* Unresolved Issues Warning Banner */}
             {hasUnresolvedIssues && editingTemplate && (
-              <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-amber-400 bg-amber-50 px-5 py-4 shadow-xs">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-200 text-amber-900">
-                    <AlertTriangle className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-black text-amber-950">
-                      {t('templates.unresolvedBannerTitle')}
-                    </h2>
-                    <p className="text-sm font-semibold text-amber-900">
-                      {t('templates.unresolvedBannerDesc', {
-                        duties: unresolvedMissingDuties.length,
-                        symbols: unresolvedMissingSymbols.length,
-                      })}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => openResolveModalForTemplate(editingTemplate)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition hover:bg-amber-700"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>{t('templates.resolveNowBtn')}</span>
-                </button>
-              </section>
+              <NoticeBanner
+                tone="warning"
+                title={t('templates.unresolvedBannerTitle')}
+                action={
+                  <Button
+                    variant="warm"
+                    size="sm"
+                    iconLeft={<Sparkles className="h-4 w-4" />}
+                    onClick={() => openResolveModalForTemplate(editingTemplate)}
+                  >
+                    {t('templates.resolveNowBtn')}
+                  </Button>
+                }
+              >
+                {t('templates.unresolvedBannerDesc', {
+                  duties: unresolvedMissingDuties.length,
+                  symbols: unresolvedMissingSymbols.length,
+                })}
+              </NoticeBanner>
             )}
 
             {/* Sticky Dirty Save / Status Bar */}
             {(isDirty || toastMsg || errorMsg) && (
-              <div
-                className={`sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 shadow-md ${
-                  errorMsg
-                    ? 'border-rose-300 bg-rose-50'
-                    : toastMsg && !isDirty
-                      ? 'border-emerald-300 bg-emerald-50'
-                      : 'border-amber-400 bg-amber-50'
-                }`}
-              >
-                <div className="space-y-0.5">
-                  {errorMsg ? (
-                    <p className="text-sm font-bold text-rose-800">{errorMsg}</p>
-                  ) : toastMsg && !isDirty ? (
-                    <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-900">
-                      <Check className="h-4 w-4" />
-                      <span>{toastMsg}</span>
-                    </p>
-                  ) : (
-                    <>
-                      <div className="text-sm font-black text-amber-950">
-                        {t('templates.unsavedChanges')}
+              <div className="sticky top-3 z-20">
+                <NoticeBanner
+                  tone={errorMsg ? 'danger' : toastMsg && !isDirty ? 'success' : 'warning'}
+                  className="shadow-[var(--shadow-card)]"
+                  title={
+                    !errorMsg && !(toastMsg && !isDirty)
+                      ? t('templates.unsavedChanges')
+                      : undefined
+                  }
+                  action={
+                    isDirty ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={saving}
+                          iconLeft={<RotateCcw className="h-4 w-4" />}
+                          onClick={handleDiscard}
+                        >
+                          {t('templates.discardBtn')}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={saving}
+                          iconLeft={<Save className="h-4 w-4" />}
+                          onClick={() => void handleSaveDraft(false)}
+                        >
+                          {saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}
+                        </Button>
                       </div>
-                      {isUsedToday && (
-                        <div className="inline-flex items-center gap-1 text-xs font-bold text-amber-900">
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>{t('templates.liveRolloutHint')}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {isDirty && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleDiscard}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                      <span>{t('templates.discardBtn')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void handleSaveDraft(false)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
-                    >
-                      <Save className="h-4 w-4" />
-                      <span>
-                        {saving ? t('templates.savingBtn') : t('templates.saveChangesBtn')}
-                      </span>
-                    </button>
-                  </div>
-                )}
+                    ) : undefined
+                  }
+                >
+                  {errorMsg ? (
+                    errorMsg
+                  ) : toastMsg && !isDirty ? (
+                    toastMsg
+                  ) : isUsedToday ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t('templates.liveRolloutHint')}</span>
+                    </span>
+                  ) : null}
+                </NoticeBanner>
               </div>
             )}
 
-            {/* 3 Large, Tablet-Friendly Category Tabs */}
-            <nav aria-label={t('templates.pageTitle')} className="grid gap-2.5 sm:grid-cols-3">
-              {(
-                [
-                  {
-                    key: 'chronology' as SetupTab,
-                    label: t('templates.tabTimeline'),
-                    count: chronologySlots.length,
-                    Icon: CalendarClock,
-                  },
-                  {
-                    key: 'plan_info' as SetupTab,
-                    label: t('templates.tabPlanInfo'),
-                    count: planInfoSlots.length,
-                    Icon: ClipboardCheck,
-                  },
-                  {
-                    key: 'views' as SetupTab,
-                    label: t('templates.tabViews'),
-                    count: draft.views.length,
-                    Icon: Tv,
-                  },
-                ] as const
-              ).map((tab) => {
-                const active = activeTab === tab.key;
-                const TabIcon = tab.Icon;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`flex min-h-[48px] items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3 text-left transition ${
-                      active
-                        ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 text-base font-black">
-                      <TabIcon className="h-5 w-5 shrink-0" />
-                      <span>{tab.label}</span>
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${
-                        active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
+            {/* 3 Large, Tablet-Friendly Category Segmented Tabs (min-h-[48px]) */}
+            <SegmentedTabs
+              options={editorTabOptions}
+              value={activeTab}
+              onChange={setActiveTab}
+              fullWidth
+              ariaLabel={t('templates.pageTitle')}
+              className="[&>button]:min-h-[48px]"
+            />
 
             {/* Tab 1: Tagesverlauf (Besondere Termine Switch + Dynamic ±1.5h 15-Min Scale Timeline) */}
             {activeTab === 'chronology' &&
@@ -1699,17 +1696,20 @@ export function TemplatesSetupPage() {
                 return (
                   <section className="space-y-5">
                     {/* Prominent Besondere Termine Toggle Switch Card */}
-                    <div className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+                    <Card variant="paper" padding="md" className="sm:p-6">
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex items-start gap-3.5">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-violet-200 bg-violet-50 text-violet-700">
-                            <CalendarClock className="h-6 w-6" />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="text-base font-black text-slate-900 sm:text-lg">
+                          <span
+                            aria-hidden="true"
+                            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] ${ICON_TONE_CLASSES.petrol}`}
+                          >
+                            <CalendarClock className="h-5 w-5" />
+                          </span>
+                          <div className="space-y-0.5">
+                            <div className="font-display text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
                               {t('templates.metaSpecialAppts')}
                             </div>
-                            <p className="text-sm font-medium text-slate-500">
+                            <p className="text-[14px] font-medium text-[var(--ink-secondary)]">
                               {t('templates.metaSpecialApptsDesc')}
                             </p>
                           </div>
@@ -1725,14 +1725,14 @@ export function TemplatesSetupPage() {
                               enableSpecialAppointments: !draft.enableSpecialAppointments,
                             })
                           }
-                          className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
+                          className={`relative inline-flex min-h-[44px] w-16 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
                             draft.enableSpecialAppointments
-                              ? 'border-violet-600 bg-violet-600'
-                              : 'border-slate-300 bg-slate-200'
+                              ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)]'
+                              : 'border-[var(--border-strong)] bg-[var(--bg-well)]'
                           }`}
                         >
                           <span
-                            className={`inline-block h-7 w-7 rounded-full bg-white shadow-sm transition ${
+                            className={`inline-block h-7 w-7 rounded-full bg-[#FFFDF8] shadow-sm transition-transform ${
                               draft.enableSpecialAppointments ? 'translate-x-7' : 'translate-x-0'
                             }`}
                           />
@@ -1740,44 +1740,47 @@ export function TemplatesSetupPage() {
                       </div>
 
                       {draft.enableSpecialAppointments && (
-                        <div className="mt-4 border-t border-slate-100 pt-4">
-                          <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
-                            {t('templates.specialApptsPickerCategoryLabel')}
-                          </label>
-                          <select
-                            value={draft.specialAppointmentsPickerCategory ?? ''}
-                            onChange={(e) =>
-                              setDraft({
-                                ...draft,
-                                specialAppointmentsPickerCategory: e.target.value || null,
-                              })
-                            }
-                            className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none sm:max-w-md"
+                        <div className="mt-4 border-t border-[var(--border-hairline)] pt-4">
+                          <FormField
+                            label={t('templates.specialApptsPickerCategoryLabel')}
+                            htmlFor="special-appts-picker-cat"
+                            className="sm:max-w-md"
                           >
-                            <option value="">{t('symbolPicker.allOverviewOption')}</option>
-                            {availablePickerCategories.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {t('symbolPicker.directCategoryPrefix')}{' '}
-                                {t(`symbolPicker.categories.${cat}`, cat)}
-                              </option>
-                            ))}
-                          </select>
+                            <SelectField
+                              id="special-appts-picker-cat"
+                              value={draft.specialAppointmentsPickerCategory ?? ''}
+                              onChange={(e) =>
+                                setDraft({
+                                  ...draft,
+                                  specialAppointmentsPickerCategory: e.target.value || null,
+                                })
+                              }
+                            >
+                              <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                              {availablePickerCategories.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {t('symbolPicker.directCategoryPrefix')}{' '}
+                                  {t(`symbolPicker.categories.${cat}`, cat)}
+                                </option>
+                              ))}
+                            </SelectField>
+                          </FormField>
                         </div>
                       )}
-                    </div>
+                    </Card>
 
                     {/* Realistic-Scale 15-Minute Timeline Card */}
-                    <div className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+                    <Card variant="paper" padding="md" className="space-y-5 sm:p-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
-                          <h2 className="text-xl font-black text-slate-900">
+                          <h2 className="font-display text-[21px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink-primary)]">
                             {t('templates.boardChronologyTitle')}
                           </h2>
-                          <p className="text-sm font-medium text-slate-500">
+                          <p className="text-[14px] font-medium text-[var(--ink-secondary)]">
                             {t('templates.boardChronologySubtitle')}
                           </p>
                           {timedChronologySlots.length > 0 && (
-                            <p className="text-xs font-semibold text-slate-400">
+                            <p className="text-[12.5px] font-medium text-[var(--ink-muted)]">
                               {t('templates.timelineHint')}
                             </p>
                           )}
@@ -1785,72 +1788,53 @@ export function TemplatesSetupPage() {
 
                         <div className="flex flex-wrap items-center gap-2">
                           {highDetailScale && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               onClick={() => setHighDetailScale(false)}
-                              className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border-2 border-violet-200 bg-violet-50 px-3.5 py-1.5 text-xs font-extrabold text-violet-900 transition hover:border-violet-300 hover:bg-violet-100"
                             >
-                              <span>{t('templates.sub15ResetScaleBtn')}</span>
-                            </button>
+                              {t('templates.sub15ResetScaleBtn')}
+                            </Button>
                           )}
 
-                          <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700">
+                          <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[12px] border-[1.5px] border-[#D7CCB7] bg-[var(--bg-well)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)]">
                             <span>{t('templates.timelineStepLabel')}</span>
-                            <select
+                            <SelectField
                               value={safeStepMin}
                               onChange={(e) => setTimelineStepMin(Number(e.target.value))}
-                              className="min-h-[34px] cursor-pointer rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-sm font-black text-slate-900 focus:border-violet-500 focus:outline-none"
+                              className="font-mono tabular-nums !min-h-[34px] !w-auto cursor-pointer !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] font-semibold"
                             >
                               {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
                                 <option key={stepOpt} value={stepOpt}>
                                   {t(`templates.timelineSteps.${stepOpt}`)}
                                 </option>
                               ))}
-                            </select>
+                            </SelectField>
                           </label>
                         </div>
                       </div>
 
-                      {/* Floating Bottom Sub-15-Min Warning Popup */}
-                      {sub15Slots.length > 0 && !highDetailScale && !sub15WarningDismissed && (
-                        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-                          <div
-                            role="status"
-                            className="pointer-events-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50/95 px-4 py-3 shadow-2xl backdrop-blur-xs"
-                          >
-                            <div className="flex min-w-0 flex-1 items-start gap-3">
-                              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="text-sm font-black text-amber-950">
-                                  {t('templates.sub15WarningTitle')}
-                                </div>
-                                <p className="text-xs font-medium text-amber-900">
-                                  {t('templates.sub15WarningDesc')}
-                                </p>
-                              </div>
+                      {/* Floating Bottom Sub-15-Min Zoom Suggestion Toast */}
+                      <FloatingToast
+                        open={
+                          sub15Slots.length > 0 && !highDetailScale && !sub15WarningDismissed
+                        }
+                        icon={<AlertTriangle className="h-5 w-5" />}
+                        message={
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-[#FFFDF8]">
+                              {t('templates.sub15WarningTitle')}
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setHighDetailScale(true)}
-                                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white shadow-xs transition hover:bg-amber-700 sm:text-sm"
-                              >
-                                <Maximize2 className="h-4 w-4" />
-                                <span>{t('templates.sub15IncreaseScaleBtn')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setSub15WarningDismissed(true)}
-                                aria-label={t('common.close')}
-                                title={t('common.close')}
-                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-amber-300 bg-white/85 text-amber-900 transition hover:bg-amber-100"
-                              >
-                                <X className="h-5 w-5" />
-                              </button>
+                            <div className="text-[12.5px] text-[#DED5C7]">
+                              {t('templates.sub15WarningDesc')}
                             </div>
                           </div>
-                        </div>
-                      )}
+                        }
+                        actionLabel={t('templates.sub15IncreaseScaleBtn')}
+                        onAction={() => setHighDetailScale(true)}
+                        onClose={() => setSub15WarningDismissed(true)}
+                        closeLabel={t('common.close')}
+                      />
 
                       <div className="pt-2">
                         <div className="flex items-stretch gap-2 sm:gap-3">
@@ -1880,12 +1864,12 @@ export function TemplatesSetupPage() {
                                   {showLabel && (
                                     <div
                                       style={{ top: topPx }}
-                                      className={`absolute right-6 -translate-y-1/2 text-right tabular-nums ${layoutTransitionClass} ${
+                                      className={`font-mono tabular-nums absolute right-6 -translate-y-1/2 text-right ${layoutTransitionClass} ${
                                         isHour
-                                          ? 'text-xs font-extrabold text-slate-700 sm:text-sm'
+                                          ? 'text-xs font-semibold text-[var(--ink-primary)] sm:text-[13px]'
                                           : isHalf
-                                            ? 'text-[11px] font-bold text-slate-500 sm:text-xs'
-                                            : 'text-[10px] font-semibold text-slate-400'
+                                            ? 'text-[11px] font-medium text-[var(--ink-secondary)] sm:text-xs'
+                                            : 'text-[10.5px] font-medium text-[var(--ink-muted)]'
                                       }`}
                                     >
                                       {formatAxisTick(tick)}
@@ -1897,12 +1881,12 @@ export function TemplatesSetupPage() {
                                     style={{ top: topPx }}
                                     className={`pointer-events-none absolute right-2 -translate-y-1/2 ${layoutTransitionClass} ${
                                       isHour
-                                        ? 'h-0.5 w-3.5 bg-slate-500'
+                                        ? 'h-0.5 w-3.5 bg-[var(--ink-secondary)]'
                                         : isHalf
-                                          ? 'h-0.5 w-2.5 bg-slate-400'
+                                          ? 'h-0.5 w-2.5 bg-[var(--border-strong)]'
                                           : isQuarter
-                                            ? 'h-px w-2 bg-slate-300'
-                                            : 'h-px w-1.5 bg-slate-200'
+                                            ? 'h-px w-2 bg-[var(--border-default)]'
+                                            : 'h-px w-1.5 bg-[var(--border-hairline)]'
                                     }`}
                                   />
                                 </div>
@@ -1910,7 +1894,7 @@ export function TemplatesSetupPage() {
                             })}
 
                             {/* Continuous Vertical Rail */}
-                            <div className="absolute top-0 right-1.5 bottom-0 w-1 rounded-full bg-slate-300" />
+                            <div className="absolute top-0 right-1.5 bottom-0 w-1 rounded-full bg-[var(--border-strong)]" />
 
                             {/* Slot Span Markers & Active Hover/Drag Bracket on Rail */}
                             {overlapEntries.map((entry) => {
@@ -1929,10 +1913,10 @@ export function TemplatesSetupPage() {
                                   <div
                                     key={`rail-${entry.item.id}`}
                                     style={{ top: topPx, height: spanPx }}
-                                    className={`pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-violet-600 py-0.5 shadow-sm ${layoutTransitionClass}`}
+                                    className={`pointer-events-none absolute right-0.5 z-20 flex w-3 flex-col items-center justify-between rounded-full bg-[var(--brand-petrol)] py-0.5 shadow-sm ${layoutTransitionClass}`}
                                   >
-                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
-                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-violet-900" />
+                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-[var(--brand-petrol-deep)]" />
+                                    <span className="-mx-1 h-1.5 w-3 rounded-full bg-[var(--brand-petrol-deep)]" />
                                   </div>
                                 );
                               }
@@ -1941,24 +1925,24 @@ export function TemplatesSetupPage() {
                                 <div
                                   key={`rail-${entry.item.id}`}
                                   style={{ top: topPx, height: spanPx }}
-                                  className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-55 ${meta.dotColor} ${layoutTransitionClass}`}
+                                  className={`pointer-events-none absolute right-1 z-10 w-2 rounded-full opacity-65 ${meta.dotColor} ${layoutTransitionClass}`}
                                 />
                               );
                             })}
                           </div>
 
-                          {/* Right Timeline Canvas */}
+                          {/* Right Timeline Canvas — L0 Dotted Magnetic Board */}
                           <div
-                            className={`relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50/30 ${layoutTransitionClass}`}
+                            className={`bg-magnet-dots relative min-w-0 flex-1 overflow-hidden rounded-[16px] border-[1.5px] border-[var(--border-default)] ${layoutTransitionClass}`}
                             style={{ height: canvasHeightPx }}
                           >
                             {/* Visual Highlight for Expanded Top Buffer Zone */}
                             {topExpandedPx > 0 && (
                               <div
                                 style={{ top: 0, height: topExpandedPx }}
-                                className="pointer-events-none absolute inset-x-0 z-0 flex items-start justify-end border-b-2 border-dashed border-violet-300 bg-violet-50/75 p-2"
+                                className="pointer-events-none absolute inset-x-0 z-0 flex items-start justify-end border-b-2 border-dashed border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)]/75 p-2"
                               >
-                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                                <span className="rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand-petrol-deep)]">
                                   {t('templates.timelineRangeExpanded')}
                                 </span>
                               </div>
@@ -1968,9 +1952,9 @@ export function TemplatesSetupPage() {
                             {bottomExpandedPx > 0 && (
                               <div
                                 style={{ top: bottomExpandedTopPx, height: bottomExpandedPx }}
-                                className="pointer-events-none absolute inset-x-0 z-0 flex items-end justify-end border-t-2 border-dashed border-violet-300 bg-violet-50/75 p-2"
+                                className="pointer-events-none absolute inset-x-0 z-0 flex items-end justify-end border-t-2 border-dashed border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)]/75 p-2"
                               >
-                                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800">
+                                <span className="rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand-petrol-deep)]">
                                   {t('templates.timelineRangeExpanded')}
                                 </span>
                               </div>
@@ -1983,12 +1967,12 @@ export function TemplatesSetupPage() {
                               const mod = tick % 60;
                               const lineClass =
                                 mod === 0
-                                  ? 'border-t border-slate-200'
+                                  ? 'border-t border-[var(--border-strong)]/80'
                                   : mod === 30
-                                    ? 'border-t border-dashed border-slate-200/80'
+                                    ? 'border-t border-dashed border-[var(--border-default)]'
                                     : mod === 15 || mod === 45
-                                      ? 'border-t border-slate-100'
-                                      : 'border-t border-slate-100/60';
+                                      ? 'border-t border-[var(--border-hairline)]'
+                                      : 'border-t border-[var(--border-hairline)]/60';
                               return (
                                 <div
                                   key={`grid-${tick}`}
@@ -2010,14 +1994,15 @@ export function TemplatesSetupPage() {
                                 }}
                                 className="absolute inset-x-4 z-10 flex -translate-y-1/2 justify-center"
                               >
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="dashed"
+                                  size="lg"
+                                  iconLeft={<Plus className="h-5 w-5" />}
                                   onClick={() => setAddModalSection('chronology')}
-                                  className="inline-flex min-h-[56px] items-center gap-2.5 rounded-2xl border-2 border-dashed border-violet-400 bg-white/95 px-6 py-3.5 text-base font-black text-violet-900 shadow-sm transition hover:border-violet-600 hover:bg-violet-50 hover:shadow-md"
+                                  className="min-h-[56px] bg-[var(--bg-card)]/95 shadow-[var(--shadow-card)]"
                                 >
-                                  <Plus className="h-5 w-5" />
-                                  <span>{t('templates.emptyTimelineAddBtn')}</span>
-                                </button>
+                                  {t('templates.emptyTimelineAddBtn')}
+                                </Button>
                               </div>
                             )}
 
@@ -2075,12 +2060,12 @@ export function TemplatesSetupPage() {
                                       : 'transition-[top,height,left,width] duration-300 ease-out'
                                   } ${isDraggingThis ? 'z-30' : isHovered ? 'z-20' : 'z-10'}`}
                                 >
-                                  {/* Main Slot Card with Left Drag Grip + Top/Bottom Pull Resizers */}
+                                  {/* Main Magnettafel Laminated Slot Card with Left Drag Grip + Top/Bottom Pull Resizers */}
                                   <div
-                                    className={`relative flex min-w-0 flex-1 items-stretch overflow-hidden rounded-2xl border-2 border-l-4 ${meta.accentBorder} bg-white transition ${
+                                    className={`relative flex min-w-0 flex-1 items-stretch overflow-hidden rounded-[14px] border-[1.5px] bg-[#FFFDF8] transition-[border-color,box-shadow] ${
                                       isDraggingThis
-                                        ? 'border-violet-500 shadow-xl ring-2 ring-violet-400'
-                                        : 'border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md'
+                                        ? 'border-[var(--brand-petrol)] shadow-[var(--shadow-modal)] ring-2 ring-[var(--brand-petrol)]/30'
+                                        : 'border-[var(--border-default)] shadow-[var(--shadow-card)] hover:border-[var(--brand-petrol)]'
                                     }`}
                                   >
                                     {/* Top-Edge Pull Resizer */}
@@ -2147,14 +2132,14 @@ export function TemplatesSetupPage() {
                                           finishTimelineGesture(false);
                                         }
                                       }}
-                                      className={`absolute inset-x-0 top-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70 ${
+                                      className={`absolute inset-x-0 top-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-[var(--brand-petrol-soft)]/80 ${
                                         veryShort ? 'h-2' : 'h-3.5'
                                       }`}
                                     >
-                                      <span className="h-0.5 w-8 rounded-full bg-slate-300" />
+                                      <span className="h-0.5 w-8 rounded-full bg-[var(--border-strong)]" />
                                     </div>
 
-                                    {/* Left Drag Grip Strip (Move) */}
+                                    {/* Left Tactile Drag Grip Strip (Move) */}
                                     <div
                                       role="slider"
                                       aria-label={t('templates.dragToMove')}
@@ -2222,7 +2207,7 @@ export function TemplatesSetupPage() {
                                           finishTimelineGesture(false);
                                         }
                                       }}
-                                      className="relative z-10 flex min-w-[34px] shrink-0 cursor-grab items-center justify-center border-r border-slate-100 bg-slate-50/90 text-slate-400 transition select-none hover:bg-violet-50 hover:text-violet-600 active:cursor-grabbing sm:min-w-[40px]"
+                                      className="relative z-10 flex min-w-[34px] shrink-0 cursor-grab items-center justify-center border-r border-[var(--border-hairline)] bg-[var(--bg-well)]/80 text-[var(--ink-muted)] transition select-none hover:bg-[var(--brand-petrol-soft)] hover:text-[var(--brand-petrol)] active:cursor-grabbing sm:min-w-[40px]"
                                     >
                                       <GripVertical className="h-5 w-5" />
                                     </div>
@@ -2248,7 +2233,11 @@ export function TemplatesSetupPage() {
                                       }`}
                                     >
                                       <div
-                                        className={`flex shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1 ${
+                                        className={`flex shrink-0 items-center justify-center rounded-[10px] border-[1.5px] p-1 shadow-[var(--shadow-tile)] ${
+                                          sym
+                                            ? 'border-[var(--border-default)] bg-[#FFFFFF]'
+                                            : `${meta.border} ${meta.bg}`
+                                        } ${
                                           veryShort
                                             ? 'h-8 w-8 sm:h-9 sm:w-9'
                                             : compact
@@ -2277,16 +2266,16 @@ export function TemplatesSetupPage() {
 
                                       <div
                                         className={`min-w-0 flex-1 ${
-                                          veryShort ? 'space-y-0' : 'space-y-0.5'
+                                          veryShort ? 'space-y-0' : 'space-y-1'
                                         }`}
                                       >
                                         <div
-                                          className={`truncate font-black text-slate-900 ${
+                                          className={`truncate font-bold text-[var(--ink-primary)] ${
                                             veryShort
                                               ? 'text-xs leading-tight sm:text-sm'
                                               : compact
                                                 ? 'text-sm sm:text-base'
-                                                : 'text-base sm:text-lg'
+                                                : 'text-base sm:text-[17px]'
                                           }`}
                                         >
                                           {slot.title}
@@ -2298,7 +2287,7 @@ export function TemplatesSetupPage() {
                                           }`}
                                         >
                                           <span
-                                            className={`shrink-0 rounded-full px-2 font-extrabold ${meta.badgeBg} ${
+                                            className={`shrink-0 rounded-[7px] px-2 font-bold ${meta.badgeClass} ${
                                               veryShort ? 'py-0 text-[10px]' : 'py-0.5 text-[11px]'
                                             }`}
                                           >
@@ -2306,12 +2295,12 @@ export function TemplatesSetupPage() {
                                           </span>
 
                                           <span
-                                            className={`shrink-0 rounded-full px-2 font-bold ${
+                                            className={`shrink-0 rounded-[7px] border px-2 font-semibold ${
                                               veryShort ? 'py-0 text-[10px]' : 'py-0.5 text-[11px]'
                                             } ${
                                               slot.fillMode === 'prompt_daily'
-                                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                                : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                                ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
+                                                : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                                             }`}
                                           >
                                             {slot.fillMode === 'prompt_daily'
@@ -2322,21 +2311,21 @@ export function TemplatesSetupPage() {
                                           {!veryShort &&
                                             slot.slotType === 'activity' &&
                                             slot.allowAlternative && (
-                                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200">
+                                              <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-petrol-deep)]">
                                                 <CloudRain className="h-3 w-3" />
                                                 {t('templates.allowAltBadge')}
                                               </span>
                                             )}
 
                                           {hasMissingDuty && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--sem-warning-deep)]">
                                               <AlertTriangle className="h-3 w-3" />
                                               {t('templates.unresolvedDutyBadge')}
                                             </span>
                                           )}
 
                                           {hasMissingSymbol && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--sem-warning-deep)]">
                                               <AlertTriangle className="h-3 w-3" />
                                               {t('templates.unresolvedSymbolBadge')}
                                             </span>
@@ -2347,7 +2336,7 @@ export function TemplatesSetupPage() {
 
                                     {/* Floating Live Time Badge During Drag / Resize */}
                                     {isDraggingThis && (
-                                      <span className="pointer-events-none absolute top-2 right-2 z-20 rounded-lg bg-violet-700 px-2 py-0.5 text-xs font-black text-white shadow-sm tabular-nums">
+                                      <span className="font-mono tabular-nums pointer-events-none absolute top-2 right-2 z-20 rounded-[8px] bg-[var(--brand-petrol)] px-2 py-0.5 text-xs font-semibold text-[#FFFDF8] shadow-sm">
                                         {liveTimeLabel}
                                       </span>
                                     )}
@@ -2413,38 +2402,36 @@ export function TemplatesSetupPage() {
                                           finishTimelineGesture(false);
                                         }
                                       }}
-                                      className={`absolute inset-x-0 bottom-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-violet-100/70 ${
+                                      className={`absolute inset-x-0 bottom-0 z-10 flex cursor-ns-resize items-center justify-center bg-transparent transition select-none hover:bg-[var(--brand-petrol-soft)]/80 ${
                                         veryShort ? 'h-2' : 'h-3.5'
                                       }`}
                                     >
-                                      <span className="h-0.5 w-8 rounded-full bg-slate-300" />
+                                      <span className="h-0.5 w-8 rounded-full bg-[var(--border-strong)]" />
                                     </div>
                                   </div>
 
-                                  {/* External Full-Height Blue Edit Button */}
-                                  <button
-                                    type="button"
+                                  {/* External Equal-Height Primary Edit Button */}
+                                  <Button
+                                    variant="primary"
                                     onClick={() => {
                                       setSlotAdvancedOpen(false);
                                       setEditingSlotId(slot.id);
                                     }}
                                     aria-label={t('templates.editItemAria', { title: slot.title })}
                                     title={t('templates.editTemplateBtn')}
-                                    className={`flex ${sideBtnWidth} shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700`}
-                                  >
-                                    <Pencil className="h-4 w-4 sm:h-5 sm:w-5" />
-                                  </button>
+                                    iconLeft={<Pencil className="h-4 w-4 sm:h-5 sm:w-5" />}
+                                    className={`${sideBtnWidth} shrink-0 self-stretch !min-h-0 rounded-[14px] !px-0`}
+                                  />
 
-                                  {/* External Full-Height Rose Delete Button (Confirmation Guarded) */}
-                                  <button
-                                    type="button"
+                                  {/* External Equal-Height Danger-Soft Trashbin Delete Button */}
+                                  <Button
+                                    variant="danger-soft"
                                     onClick={() => setPendingDelete({ kind: 'slot', slot })}
                                     aria-label={t('common.delete')}
                                     title={t('common.delete')}
-                                    className={`flex ${sideBtnWidth} shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700`}
-                                  >
-                                    <Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />
-                                  </button>
+                                    iconLeft={<Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />}
+                                    className={`${sideBtnWidth} shrink-0 self-stretch !min-h-0 rounded-[14px] !px-0`}
+                                  />
                                 </div>
                               );
                             })}
@@ -2455,10 +2442,10 @@ export function TemplatesSetupPage() {
                         <div className="flex items-start gap-2 sm:gap-3">
                           <div className="relative flex w-20 shrink-0 justify-end sm:w-24">
                             <div className="-mr-1 flex flex-col items-center">
-                              <div className="h-4 w-1 bg-slate-300" />
+                              <div className="h-4 w-1 bg-[var(--border-strong)]" />
                               <svg
                                 viewBox="0 0 24 16"
-                                className="-mt-0.5 h-4 w-6 text-slate-400"
+                                className="-mt-0.5 h-4 w-6 text-[var(--border-strong)]"
                                 fill="currentColor"
                                 aria-hidden="true"
                               >
@@ -2472,8 +2459,8 @@ export function TemplatesSetupPage() {
 
                       {/* Untimed Chronology Slots Strip (below timeline arrow) */}
                       {untimedChronologySlots.length > 0 && (
-                        <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                          <div className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                        <Card variant="well" padding="sm" className="space-y-3">
+                          <div className="text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--ink-secondary)] uppercase">
                             {t('templates.untimedSlots', {
                               count: untimedChronologySlots.length,
                             })}
@@ -2493,7 +2480,9 @@ export function TemplatesSetupPage() {
 
                               return (
                                 <div key={slot.id} className="flex items-stretch gap-2">
-                                  <div
+                                  <Card
+                                    variant="paper"
+                                    padding="none"
                                     role="button"
                                     tabIndex={0}
                                     onClick={() => {
@@ -2507,10 +2496,14 @@ export function TemplatesSetupPage() {
                                         setEditingSlotId(slot.id);
                                       }
                                     }}
-                                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-3.5 transition hover:border-violet-400 hover:shadow-md`}
+                                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] p-3.5 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
                                   >
                                     <div
-                                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 ${meta.border} ${meta.bg} p-1.5`}
+                                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] border-[1.5px] p-1.5 shadow-[var(--shadow-tile)] ${
+                                        sym
+                                          ? 'border-[var(--border-default)] bg-[#FFFFFF]'
+                                          : `${meta.border} ${meta.bg}`
+                                      }`}
                                     >
                                       {sym ? (
                                         <img
@@ -2522,76 +2515,80 @@ export function TemplatesSetupPage() {
                                         <TypeIcon className={`h-6 w-6 ${meta.iconColor}`} />
                                       )}
                                     </div>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="truncate text-base font-black text-slate-900">
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      <div className="truncate text-base font-bold text-[var(--ink-primary)]">
                                         {slot.title}
                                       </div>
                                       <span
-                                        className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeBg}`}
+                                        className={`inline-block rounded-[7px] px-2 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
                                       >
                                         {t(`templates.slotTypes.${slot.slotType}`)}
                                       </span>
                                     </div>
-                                  </div>
+                                  </Card>
 
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="primary"
                                     onClick={() => {
                                       setSlotAdvancedOpen(false);
                                       setEditingSlotId(slot.id);
                                     }}
                                     aria-label={t('templates.editItemAria', { title: slot.title })}
                                     title={t('templates.editTemplateBtn')}
-                                    className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-14"
-                                  >
-                                    <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
-                                  </button>
+                                    iconLeft={<Pencil className="h-5 w-5" />}
+                                    className="w-12 shrink-0 self-stretch rounded-[14px] !px-0 sm:w-14"
+                                  />
 
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="danger-soft"
                                     onClick={() => setPendingDelete({ kind: 'slot', slot })}
                                     aria-label={t('common.delete')}
                                     title={t('common.delete')}
-                                    className="flex w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-14"
-                                  >
-                                    <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                                  </button>
+                                    iconLeft={<Trash2 className="h-5 w-5" />}
+                                    className="w-12 shrink-0 self-stretch rounded-[14px] !px-0 sm:w-14"
+                                  />
                                 </div>
                               );
                             })}
                           </div>
-                        </div>
+                        </Card>
                       )}
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="dashed"
+                        fullWidth
+                        size="lg"
+                        iconLeft={<Plus className="h-5 w-5" />}
                         onClick={() => setAddModalSection('chronology')}
-                        className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/70 px-5 py-4 text-base font-black text-violet-900 transition hover:border-violet-500 hover:bg-violet-100"
+                        className="min-h-[56px]"
                       >
-                        <Plus className="h-5 w-5" />
-                        <span>{t('templates.addChronologySlotBtn')}</span>
-                      </button>
-                    </div>
+                        {t('templates.addChronologySlotBtn')}
+                      </Button>
+                    </Card>
                   </section>
                 );
               })()}
 
-            {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout with External Edit + Rose Delete Buttons) */}
+            {/* Tab 2: Ganztags-Infos & Dienste (Single-Column Layout with External Edit + Danger-Soft Delete) */}
             {activeTab === 'plan_info' && (
-              <section className="space-y-4 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <Card variant="paper" padding="md" className="space-y-4 sm:p-6">
                 <div>
-                  <h2 className="text-xl font-black text-slate-900">
+                  <h2 className="font-display text-[21px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink-primary)]">
                     {t('templates.boardPlanInfoTitle')}
                   </h2>
-                  <p className="text-sm font-medium text-slate-500">
+                  <p className="mt-1 text-[14px] font-medium text-[var(--ink-secondary)]">
                     {t('templates.boardPlanInfoSubtitle')}
                   </p>
                 </div>
 
                 {planInfoSlots.length === 0 ? (
-                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                  <Card
+                    variant="dashed"
+                    padding="md"
+                    className="p-10 text-center text-sm font-medium text-[var(--ink-muted)]"
+                  >
                     {t('templates.emptyPlanInfoHint')}
-                  </div>
+                  </Card>
                 ) : (
                   <div className="space-y-3">
                     {planInfoSlots.map((slot, idx) => {
@@ -2608,7 +2605,9 @@ export function TemplatesSetupPage() {
 
                       return (
                         <div key={slot.id} className="flex items-stretch gap-2.5 sm:gap-3">
-                          <div
+                          <Card
+                            variant="paper"
+                            padding="sm"
                             role="button"
                             tabIndex={0}
                             onClick={() => {
@@ -2622,11 +2621,15 @@ export function TemplatesSetupPage() {
                                 setEditingSlotId(slot.id);
                               }
                             }}
-                            className={`flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-l-4 ${meta.accentBorder} border-slate-200 bg-white p-4 transition hover:border-violet-400 hover:shadow-md`}
+                            className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-4">
                               <div
-                                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 sm:h-20 sm:w-20 ${meta.border} ${meta.bg} p-2`}
+                                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] p-2 shadow-[var(--shadow-tile)] sm:h-[72px] sm:w-[72px] ${
+                                  sym
+                                    ? 'border-[var(--border-default)] bg-[#FFFFFF]'
+                                    : `${meta.border} ${meta.bg}`
+                                }`}
                               >
                                 {sym ? (
                                   <img
@@ -2636,26 +2639,26 @@ export function TemplatesSetupPage() {
                                   />
                                 ) : (
                                   <TypeIcon
-                                    className={`h-8 w-8 sm:h-10 sm:w-10 ${meta.iconColor}`}
+                                    className={`h-8 w-8 sm:h-9 sm:w-9 ${meta.iconColor}`}
                                   />
                                 )}
                               </div>
 
                               <div className="min-w-0 flex-1 space-y-2">
-                                <div className="truncate text-lg font-black text-slate-900 sm:text-xl">
+                                <div className="font-display truncate text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)] sm:text-[20px]">
                                   {slot.title}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span
-                                    className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeBg}`}
+                                    className={`rounded-[8px] px-2.5 py-0.5 text-xs font-bold ${meta.badgeClass}`}
                                   >
                                     {t(`templates.slotTypes.${slot.slotType}`)}
                                   </span>
                                   <span
-                                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                    className={`rounded-[8px] border px-2.5 py-0.5 text-xs font-semibold ${
                                       slot.fillMode === 'prompt_daily'
-                                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                                        : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                                        ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
+                                        : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                                     }`}
                                   >
                                     {slot.fillMode === 'prompt_daily'
@@ -2663,13 +2666,13 @@ export function TemplatesSetupPage() {
                                       : t('templates.fillFixedShort')}
                                   </span>
                                   {hasMissingDuty && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                    <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--sem-warning-deep)]">
                                       <AlertTriangle className="h-3 w-3" />
                                       {t('templates.unresolvedDutyBadge')}
                                     </span>
                                   )}
                                   {hasMissingSymbol && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                                    <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--sem-warning-deep)]">
                                       <AlertTriangle className="h-3 w-3" />
                                       {t('templates.unresolvedSymbolBadge')}
                                     </span>
@@ -2682,92 +2685,86 @@ export function TemplatesSetupPage() {
                               className="flex shrink-0 items-center gap-1.5"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <button
-                                type="button"
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 disabled={idx === 0}
                                 onClick={() => moveSlotInSection('plan_info', slot.id, -1)}
                                 aria-label={t('templates.moveUp')}
-                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                              >
-                                <ArrowUp className="h-5 w-5" />
-                              </button>
-                              <button
-                                type="button"
+                                iconLeft={<ArrowUp className="h-4 w-4" />}
+                                className="min-h-[44px] min-w-[44px] !px-0"
+                              />
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 disabled={idx === planInfoSlots.length - 1}
                                 onClick={() => moveSlotInSection('plan_info', slot.id, 1)}
                                 aria-label={t('templates.moveDown')}
-                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-                              >
-                                <ArrowDown className="h-5 w-5" />
-                              </button>
+                                iconLeft={<ArrowDown className="h-4 w-4" />}
+                                className="min-h-[44px] min-w-[44px] !px-0"
+                              />
                             </div>
-                          </div>
+                          </Card>
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
                             onClick={() => {
                               setSlotAdvancedOpen(false);
                               setEditingSlotId(slot.id);
                             }}
                             aria-label={t('templates.editItemAria', { title: slot.title })}
                             title={t('templates.editTemplateBtn')}
-                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
-                          >
-                            <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
-                          </button>
+                            iconLeft={<Pencil className="h-5 w-5" />}
+                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                          />
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger-soft"
                             onClick={() => setPendingDelete({ kind: 'slot', slot })}
                             aria-label={t('common.delete')}
                             title={t('common.delete')}
-                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
-                          >
-                            <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                          </button>
+                            iconLeft={<Trash2 className="h-5 w-5" />}
+                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                          />
                         </div>
                       );
                     })}
                   </div>
                 )}
 
-                <button
-                  type="button"
+                <Button
+                  variant="dashed"
+                  fullWidth
+                  size="lg"
+                  iconLeft={<Plus className="h-5 w-5" />}
                   onClick={() => setAddModalSection('plan_info')}
-                  className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/70 px-5 py-4 text-base font-black text-teal-900 transition hover:border-teal-500 hover:bg-teal-100"
+                  className="min-h-[56px]"
                 >
-                  <Plus className="h-5 w-5" />
-                  <span>{t('templates.addPlanInfoSlotBtn')}</span>
-                </button>
-              </section>
+                  {t('templates.addPlanInfoSlotBtn')}
+                </Button>
+              </Card>
             )}
 
-            {/* Tab 3: Ansichten (Displays) */}
+            {/* Tab 3: Ansichten (Client-Agnostic Display Presets) */}
             {activeTab === 'views' && (
-              <section className="space-y-5 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900">
-                      {t('templates.viewsSectionTitle')}
-                    </h2>
-                    <p className="text-sm font-medium text-slate-500">
-                      {t('templates.viewsSectionSubtitle')}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={addNewView}
-                    className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>{t('templates.addViewBtn')}</span>
-                  </button>
+              <Card variant="paper" padding="md" className="space-y-5 sm:p-6">
+                <div>
+                  <h2 className="font-display text-[21px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink-primary)]">
+                    {t('templates.viewsSectionTitle')}
+                  </h2>
+                  <p className="mt-1 text-[14px] font-medium text-[var(--ink-secondary)]">
+                    {t('templates.viewsSectionSubtitle')}
+                  </p>
                 </div>
 
                 {draft.views.length === 0 ? (
-                  <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm font-semibold text-slate-500">
+                  <Card
+                    variant="dashed"
+                    padding="md"
+                    className="p-10 text-center text-sm font-medium text-[var(--ink-muted)]"
+                  >
                     {t('templates.emptyViewsHint')}
-                  </div>
+                  </Card>
                 ) : (
                   <div className="space-y-3.5">
                     {draft.views.map((view) => {
@@ -2780,7 +2777,9 @@ export function TemplatesSetupPage() {
 
                       return (
                         <div key={view.id} className="flex items-stretch gap-2.5 sm:gap-3">
-                          <div
+                          <Card
+                            variant="paper"
+                            padding="sm"
                             role="button"
                             tabIndex={0}
                             onClick={() => setEditingViewId(view.id)}
@@ -2790,82 +2789,92 @@ export function TemplatesSetupPage() {
                                 setEditingViewId(view.id);
                               }
                             }}
-                            className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/40 p-4 transition hover:border-violet-400 hover:bg-white hover:shadow-md sm:p-5"
+                            className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-5"
                           >
                             <div className="flex min-w-0 items-center gap-3.5">
-                              <div
-                                className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 ${meta.border} ${meta.bg}`}
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-13 w-13 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] ${ICON_TONE_CLASSES[meta.iconTone]}`}
                               >
-                                <DeviceIcon className={`h-7 w-7 ${meta.iconColor}`} />
-                              </div>
+                                <DeviceIcon className="h-6 w-6" />
+                              </span>
                               <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="truncate text-lg font-black text-slate-900">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-display truncate text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
                                     {view.name}
                                   </span>
                                   {view.isDefault && (
-                                    <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-extrabold text-violet-800">
+                                    <span className="rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--brand-petrol-deep)]">
                                       {t('templates.defaultViewBadge')}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-xs font-bold text-slate-500">
+                                <div className="text-[13px] font-semibold text-[var(--ink-secondary)]">
                                   {t(`displaysPage.viewTypes.${view.viewType}`)}
                                 </div>
                               </div>
                             </div>
 
-                            {/* Miniature Layout / Window Badges */}
+                            {/* Compact Configuration Summary Tags */}
                             <div className="flex flex-wrap gap-2">
-                              <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                              <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
                                 {t(`displaysPage.layouts.${view.config.layoutMode}`)}
                               </span>
-                              <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
+                              <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
                                 {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
                               </span>
                               {focusSlot && (
-                                <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+                                <span className="rounded-[8px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-honey-deep)]">
                                   {focusSlot.title}
                                 </span>
                               )}
                               {view.config.showCardLabels === false && (
-                                <span className="rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">
+                                <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
                                   {t('displaysPage.cardLabelsHiddenBadge')}
                                 </span>
                               )}
                               {customSlotCount > 0 && (
-                                <span className="rounded-lg bg-violet-100 px-2.5 py-1 text-xs font-bold text-violet-900">
+                                <span className="font-mono tabular-nums rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-petrol-deep)]">
                                   {t('templates.slotCount', { count: customSlotCount })}
                                 </span>
                               )}
                             </div>
-                          </div>
+                          </Card>
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
                             onClick={() => setEditingViewId(view.id)}
                             aria-label={t('templates.editItemAria', { title: view.name })}
                             title={t('templates.editTemplateBtn')}
-                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-blue-200 bg-blue-50/70 text-blue-600 shadow-xs transition hover:border-blue-400 hover:bg-blue-100 hover:text-blue-700 sm:w-16"
-                          >
-                            <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
-                          </button>
+                            iconLeft={<Pencil className="h-5 w-5" />}
+                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                          />
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger-soft"
                             onClick={() => setPendingDelete({ kind: 'view', view })}
                             aria-label={t('templates.viewDeleteBtn')}
                             title={t('templates.viewDeleteBtn')}
-                            className="flex w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50/70 text-rose-600 shadow-xs transition hover:border-rose-400 hover:bg-rose-100 hover:text-rose-700 sm:w-16"
-                          >
-                            <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
-                          </button>
+                            iconLeft={<Trash2 className="h-5 w-5" />}
+                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                          />
                         </div>
                       );
                     })}
                   </div>
                 )}
-              </section>
+
+                <Button
+                  variant="dashed"
+                  fullWidth
+                  size="lg"
+                  iconLeft={<Plus className="h-5 w-5" />}
+                  onClick={addNewView}
+                  className="min-h-[56px]"
+                >
+                  {t('templates.addViewBtn')}
+                </Button>
+              </Card>
             )}
           </>
         )}
@@ -2873,443 +2882,453 @@ export function TemplatesSetupPage() {
       </div>
 
       {/* 4-Tile Big Visual "Add Slot" Modal */}
-      {addModalSection && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => setAddModalSection(null)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
-                <h2 className="text-xl font-black text-slate-900">
-                  {t('templates.addModalTitle')}
-                </h2>
-                <p className="text-sm font-medium text-slate-500">
-                  {t('templates.addModalSubtitle')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAddModalSection(null)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalShell
+        open={addModalSection !== null}
+        onClose={() => setAddModalSection(null)}
+        size="md"
+        title={t('templates.addModalTitle')}
+        subtitle={t('templates.addModalSubtitle')}
+        headerIcon={<Plus className="h-5 w-5" />}
+        headerIconTone="petrol"
+        closeLabel={t('common.close')}
+      >
+        {addModalSection && (
+          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((slotType) => {
+              const meta = getSlotVisualMeta(slotType);
+              const TileIcon = meta.Icon;
+              const recommended =
+                addModalSection === 'plan_info' && (slotType === 'duty' || slotType === 'info');
 
-            <div className="grid gap-4 overflow-y-auto p-6 sm:grid-cols-2">
-              {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((slotType) => {
-                const meta = getSlotVisualMeta(slotType);
-                const TileIcon = meta.Icon;
-                const recommended =
-                  addModalSection === 'plan_info' && (slotType === 'duty' || slotType === 'info');
-
-                return (
-                  <button
-                    key={slotType}
-                    type="button"
-                    onClick={() => createSlotOfType(addModalSection, slotType)}
-                    className={`flex flex-col items-start gap-3 rounded-3xl border-2 ${meta.border} ${meta.bg} p-6 text-left transition hover:scale-[1.01] hover:shadow-lg`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs">
-                        <TileIcon className={`h-8 w-8 ${meta.iconColor}`} />
-                      </div>
-                      {recommended && (
-                        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-extrabold text-slate-700 shadow-xs">
-                          {t('templates.recommendedForSidebar')}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <div className="text-lg font-black text-slate-900">
-                        {t(`templates.addTiles.${slotType}.title`)}
-                      </div>
-                      <p className="mt-1 text-sm font-medium text-slate-600">
-                        {t(`templates.addTiles.${slotType}.desc`)}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Calm Slot Edit Modal */}
-      {editingSlot && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => setEditingSlotId(null)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <h2 className="text-xl font-black text-slate-900">
-                {t('templates.editModalTitle')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditingSlotId(null)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-5 overflow-y-auto p-6">
-              {/* Slot Type Pills */}
-              <div>
-                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.slotTypeLabel')}
-                </label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
-                    const meta = getSlotVisualMeta(typeOption);
-                    const TypeIcon = meta.Icon;
-                    const active = editingSlot.slotType === typeOption;
-                    return (
-                      <button
-                        key={typeOption}
-                        type="button"
-                        onClick={() =>
-                          updateSlot(editingSlot.id, (prev) => {
-                            const keepCustomPicker =
-                              prev.pickerCategory !==
-                              getDefaultSlotPickerCategory(prev.slotType);
-                            const nextPicker = keepCustomPicker
-                              ? prev.pickerCategory
-                              : getDefaultSlotPickerCategory(typeOption);
-                            if (typeOption === 'duty') {
-                              const duty =
-                                duties.find((d) => d.id === prev.dutyId) ?? duties[0];
-                              return {
-                                ...prev,
-                                slotType: 'duty',
-                                dutyId: duty?.id ?? null,
-                                fixedSymbolId: null,
-                                allowAlternative: false,
-                                pickerCategory: nextPicker,
-                                alternativePickerCategory: null,
-                                title: duty ? duty.name : prev.title,
-                              };
-                            }
-                            return {
-                              ...prev,
-                              slotType: typeOption,
-                              dutyId: null,
-                              allowAlternative:
-                                typeOption === 'activity' ? prev.allowAlternative : false,
-                              pickerCategory: nextPicker,
-                              alternativePickerCategory:
-                                typeOption === 'activity'
-                                  ? prev.alternativePickerCategory
-                                  : null,
-                            };
-                          })
-                        }
-                        className={`flex min-h-[44px] items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-xs font-extrabold transition ${
-                          active
-                            ? 'border-violet-600 bg-violet-50 text-violet-950'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <TypeIcon className={`h-4 w-4 shrink-0 ${meta.iconColor}`} />
-                        <span className="truncate">{t(`templates.slotTypes.${typeOption}`)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Title */}
-              <div>
-                <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.slotTitleLabel')}
-                </label>
-                <input
-                  type="text"
-                  value={editingSlot.title}
-                  onChange={(e) =>
-                    updateSlot(editingSlot.id, (prev) => ({ ...prev, title: e.target.value }))
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
-                />
-              </div>
-
-              {/* Time Inputs (Chronology only — Start & End) */}
-              {editingSlot.section === 'chronology' && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.slotStartLabel')}
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="time"
-                        value={editingSlot.startTime ?? ''}
-                        onChange={(e) =>
-                          updateSlot(editingSlot.id, (prev) => ({
-                            ...prev,
-                            startTime: e.target.value || null,
-                          }))
-                        }
-                        className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
-                      />
-                      {editingSlot.startTime && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateSlot(editingSlot.id, (prev) => ({ ...prev, startTime: null }))
-                          }
-                          title={t('templates.clearTimeBtn')}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.slotEndLabel')}
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="time"
-                        value={editingSlot.endTime ?? ''}
-                        onChange={(e) =>
-                          updateSlot(editingSlot.id, (prev) => ({
-                            ...prev,
-                            endTime: e.target.value || null,
-                          }))
-                        }
-                        className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold text-slate-900 tabular-nums"
-                      />
-                      {editingSlot.endTime && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateSlot(editingSlot.id, (prev) => ({ ...prev, endTime: null }))
-                          }
-                          title={t('templates.clearTimeBtn')}
-                          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Daily Planning Toggle */}
-              <div>
-                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.fillModeQuestion')}
-                </label>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(
-                    [
-                      {
-                        mode: 'prompt_daily' as SlotFillMode,
-                        title: t('templates.fillPromptDaily'),
-                        desc: t('templates.fillPromptDailyDesc'),
-                      },
-                      {
-                        mode: 'fixed' as SlotFillMode,
-                        title: t('templates.fillFixed'),
-                        desc: t('templates.fillFixedDesc'),
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = editingSlot.fillMode === opt.mode;
-                    return (
-                      <button
-                        key={opt.mode}
-                        type="button"
-                        onClick={() =>
-                          updateSlot(editingSlot.id, (prev) => ({
-                            ...prev,
-                            fillMode: opt.mode,
-                          }))
-                        }
-                        className={`min-h-[44px] rounded-2xl border-2 p-3.5 text-left transition ${
-                          selected
-                            ? 'border-violet-600 bg-violet-50'
-                            : 'border-slate-200 bg-white hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-black text-slate-900">{opt.title}</span>
-                          {selected && <Check className="h-4 w-4 text-violet-700" />}
-                        </div>
-                        <p className="mt-1 text-xs font-medium text-slate-600">{opt.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Rain / Alternative Switch (when activity) */}
-              {editingSlot.slotType === 'activity' && (
-                <div className="flex items-center justify-between gap-4 rounded-2xl border-2 border-sky-200 bg-sky-50/70 p-4">
-                  <div className="flex items-start gap-3">
-                    <CloudRain className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
-                    <div>
-                      <div className="text-sm font-black text-slate-900">
-                        {t('templates.allowAlternativeLabel')}
-                      </div>
-                      <p className="text-xs font-medium text-slate-600">
-                        {t('templates.allowAlternativeDesc')}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={editingSlot.allowAlternative}
-                    onClick={() =>
-                      updateSlot(editingSlot.id, (prev) => ({
-                        ...prev,
-                        allowAlternative: !prev.allowAlternative,
-                      }))
+              return (
+                <Card
+                  key={slotType}
+                  variant="interactive"
+                  padding="md"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => createSlotOfType(addModalSection, slotType)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      createSlotOfType(addModalSection, slotType);
                     }
-                    className={`relative inline-flex min-h-[44px] w-14 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition ${
-                      editingSlot.allowAlternative
-                        ? 'border-sky-600 bg-sky-600'
-                        : 'border-slate-300 bg-slate-200'
-                    }`}
-                  >
+                  }}
+                  className="flex cursor-pointer flex-col items-start gap-3.5 text-left sm:p-6"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
                     <span
-                      className={`inline-block h-6 w-6 rounded-full bg-white shadow-sm transition ${
-                        editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-              )}
-
-              {/* Duty Selector (when duty) */}
-              {editingSlot.slotType === 'duty' && (
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.slotDutyLabel')}
-                  </label>
-                  {duties.length === 0 ? (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-900">
-                      {t('templates.noDutiesHint')}
-                    </div>
-                  ) : (
-                    <select
-                      value={editingSlot.dutyId ?? ''}
-                      onChange={(e) => {
-                        const duty = duties.find((d) => d.id === e.target.value);
-                        updateSlot(editingSlot.id, (prev) => ({
-                          ...prev,
-                          dutyId: e.target.value || null,
-                          title: duty ? duty.name : prev.title,
-                          titleTranslations: duty
-                            ? { ...(duty.nameTranslations ?? {}) }
-                            : prev.titleTranslations,
-                        }));
-                      }}
-                      className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900"
+                      aria-hidden="true"
+                      className={`inline-flex h-13 w-13 items-center justify-center rounded-[13px] border-[1.5px] ${ICON_TONE_CLASSES[meta.iconTone]}`}
                     >
-                      {duties.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              )}
-
-              {/* Symbol Picker (for meal or info) */}
-              {(editingSlot.slotType === 'meal' || editingSlot.slotType === 'info') && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {editingSlot.fillMode === 'fixed' || editingSlot.slotType === 'meal'
-                      ? t('templates.slotSymbolLabel')
-                      : t('templates.slotSymbolOptionalLabel')}
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPickerTarget({
-                          kind: 'slot_fixed',
-                          slotId: editingSlot.id,
-                          slotType: editingSlot.slotType,
-                        })
-                      }
-                      className="inline-flex min-h-[48px] items-center gap-3 rounded-2xl border-2 border-slate-300 bg-slate-50 px-4 py-2 text-sm font-bold text-slate-900 transition hover:border-violet-400 hover:bg-white"
-                    >
-                      {editingSlot.fixedSymbolId && symbolsById.get(editingSlot.fixedSymbolId) ? (
-                        <>
-                          <img
-                            src={symbolsById.get(editingSlot.fixedSymbolId)!.imageUrl}
-                            alt={symbolsById.get(editingSlot.fixedSymbolId)!.label}
-                            className="h-10 w-10 object-contain"
-                          />
-                          <span>{symbolsById.get(editingSlot.fixedSymbolId)!.label}</span>
-                          <span className="text-xs font-semibold text-violet-700">
-                            ({t('templates.slotChangeSymbol')})
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <ImagePlus className="h-6 w-6 text-slate-500" />
-                          <span>{t('templates.slotPickSymbol')}</span>
-                        </>
-                      )}
-                    </button>
-
-                    {editingSlot.fixedSymbolId && editingSlot.slotType === 'info' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSlot(editingSlot.id, (prev) => ({
-                            ...prev,
-                            fixedSymbolId: null,
-                          }))
-                        }
-                        className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
-                      >
-                        {t('templates.slotClearSymbol')}
-                      </button>
+                      <TileIcon className="h-7 w-7" />
+                    </span>
+                    {recommended && (
+                      <span className="rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--brand-petrol-deep)]">
+                        {t('templates.recommendedForSidebar')}
+                      </span>
                     )}
                   </div>
-                </div>
-              )}
+                  <div>
+                    <div className="font-display text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
+                      {t(`templates.addTiles.${slotType}.title`)}
+                    </div>
+                    <p className="mt-1 text-[13.5px] font-medium leading-[1.45] text-[var(--ink-secondary)]">
+                      {t(`templates.addTiles.${slotType}.desc`)}
+                    </p>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </ModalShell>
 
-              {/* Symbol Picker Start Category (for prompt_daily meal, activity, info) */}
-              {editingSlot.fillMode === 'prompt_daily' &&
-                (editingSlot.slotType === 'meal' ||
-                  editingSlot.slotType === 'activity' ||
-                  editingSlot.slotType === 'info') && (
-                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
-                        {t('templates.slotPickerCategoryLabel')}
-                      </label>
-                      <select
-                        value={editingSlot.pickerCategory ?? ''}
+      {/* Calm Slot Edit Modal */}
+      <ModalShell
+        open={editingSlot !== null}
+        onClose={() => setEditingSlotId(null)}
+        size="md"
+        zIndexClass="z-[60]"
+        closeOnEscape={!pickerTarget && !pendingDelete}
+        title={t('templates.editModalTitle')}
+        headerIcon={<Pencil className="h-5 w-5" />}
+        headerIconTone="petrol"
+        closeLabel={t('common.close')}
+        footer={
+          editingSlot ? (
+            <>
+              <Button
+                variant="danger-soft"
+                iconLeft={<Trash2 className="h-4 w-4" />}
+                onClick={() => setPendingDelete({ kind: 'slot', slot: editingSlot })}
+              >
+                {t('common.delete')}
+              </Button>
+              <Button variant="primary" onClick={() => setEditingSlotId(null)}>
+                {t('templates.doneEditingBtn')}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {editingSlot && (
+          <div className="space-y-5 p-5 sm:p-6">
+            {/* Slot Type Selector */}
+            <FormField label={t('templates.slotTypeLabel')}>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
+                  const meta = getSlotVisualMeta(typeOption);
+                  const TypeIcon = meta.Icon;
+                  const active = editingSlot.slotType === typeOption;
+                  return (
+                    <button
+                      key={typeOption}
+                      type="button"
+                      onClick={() =>
+                        updateSlot(editingSlot.id, (prev) => {
+                          const keepCustomPicker =
+                            prev.pickerCategory !== getDefaultSlotPickerCategory(prev.slotType);
+                          const nextPicker = keepCustomPicker
+                            ? prev.pickerCategory
+                            : getDefaultSlotPickerCategory(typeOption);
+                          if (typeOption === 'duty') {
+                            const duty = duties.find((d) => d.id === prev.dutyId) ?? duties[0];
+                            return {
+                              ...prev,
+                              slotType: 'duty',
+                              dutyId: duty?.id ?? null,
+                              fixedSymbolId: null,
+                              allowAlternative: false,
+                              pickerCategory: nextPicker,
+                              alternativePickerCategory: null,
+                              title: duty ? duty.name : prev.title,
+                            };
+                          }
+                          return {
+                            ...prev,
+                            slotType: typeOption,
+                            dutyId: null,
+                            allowAlternative:
+                              typeOption === 'activity' ? prev.allowAlternative : false,
+                            pickerCategory: nextPicker,
+                            alternativePickerCategory:
+                              typeOption === 'activity' ? prev.alternativePickerCategory : null,
+                          };
+                        })
+                      }
+                      className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
+                        active
+                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)] shadow-[0_2px_0_#9EC7D0]'
+                          : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
+                      }`}
+                    >
+                      <TypeIcon className={`h-4 w-4 shrink-0 ${meta.iconColor}`} />
+                      <span className="truncate">{t(`templates.slotTypes.${typeOption}`)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </FormField>
+
+            {/* Title */}
+            <FormField label={t('templates.slotTitleLabel')} htmlFor="slot-edit-title">
+              <TextInput
+                id="slot-edit-title"
+                value={editingSlot.title}
+                onChange={(e) =>
+                  updateSlot(editingSlot.id, (prev) => ({ ...prev, title: e.target.value }))
+                }
+                className="font-bold"
+              />
+            </FormField>
+
+            {/* Time Inputs (Chronology only — Start & End) */}
+            {editingSlot.section === 'chronology' && (
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <FormField label={t('templates.slotStartLabel')} htmlFor="slot-edit-start">
+                  <div className="flex items-center gap-1.5">
+                    <TimeInput
+                      id="slot-edit-start"
+                      value={editingSlot.startTime ?? ''}
+                      onChange={(e) =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          startTime: e.target.value || null,
+                        }))
+                      }
+                    />
+                    {editingSlot.startTime && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          updateSlot(editingSlot.id, (prev) => ({ ...prev, startTime: null }))
+                        }
+                        title={t('templates.clearTimeBtn')}
+                        aria-label={t('templates.clearTimeBtn')}
+                        iconLeft={<RotateCcw className="h-4 w-4" />}
+                        className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
+                      />
+                    )}
+                  </div>
+                </FormField>
+
+                <FormField label={t('templates.slotEndLabel')} htmlFor="slot-edit-end">
+                  <div className="flex items-center gap-1.5">
+                    <TimeInput
+                      id="slot-edit-end"
+                      value={editingSlot.endTime ?? ''}
+                      onChange={(e) =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          endTime: e.target.value || null,
+                        }))
+                      }
+                    />
+                    {editingSlot.endTime && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          updateSlot(editingSlot.id, (prev) => ({ ...prev, endTime: null }))
+                        }
+                        title={t('templates.clearTimeBtn')}
+                        aria-label={t('templates.clearTimeBtn')}
+                        iconLeft={<RotateCcw className="h-4 w-4" />}
+                        className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
+                      />
+                    )}
+                  </div>
+                </FormField>
+              </div>
+            )}
+
+            {/* Daily Planning Toggle */}
+            <FormField label={t('templates.fillModeQuestion')}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      mode: 'prompt_daily' as SlotFillMode,
+                      title: t('templates.fillPromptDaily'),
+                      desc: t('templates.fillPromptDailyDesc'),
+                    },
+                    {
+                      mode: 'fixed' as SlotFillMode,
+                      title: t('templates.fillFixed'),
+                      desc: t('templates.fillFixedDesc'),
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = editingSlot.fillMode === opt.mode;
+                  return (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      onClick={() =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          fillMode: opt.mode,
+                        }))
+                      }
+                      className={`min-h-[44px] cursor-pointer rounded-[14px] border-2 p-3.5 text-left transition ${
+                        selected
+                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                          : 'border-[var(--border-default)] bg-[#FAF7F1] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[var(--ink-primary)]">
+                          {opt.title}
+                        </span>
+                        {selected && <Check className="h-4 w-4 text-[var(--brand-petrol)]" />}
+                      </div>
+                      <p className="mt-1 text-xs font-medium text-[var(--ink-secondary)]">
+                        {opt.desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </FormField>
+
+            {/* Rain / Alternative Switch (when activity) */}
+            {editingSlot.slotType === 'activity' && (
+              <div className="flex items-center justify-between gap-4 rounded-[14px] border-[1.5px] border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)]/70 p-4">
+                <div className="flex items-start gap-3">
+                  <CloudRain className="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand-petrol)]" />
+                  <div>
+                    <div className="text-sm font-bold text-[var(--ink-primary)]">
+                      {t('templates.allowAlternativeLabel')}
+                    </div>
+                    <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t('templates.allowAlternativeDesc')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={editingSlot.allowAlternative}
+                  onClick={() =>
+                    updateSlot(editingSlot.id, (prev) => ({
+                      ...prev,
+                      allowAlternative: !prev.allowAlternative,
+                    }))
+                  }
+                  className={`relative inline-flex min-h-[44px] w-14 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
+                    editingSlot.allowAlternative
+                      ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-well)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-6 w-6 rounded-full bg-[#FFFDF8] shadow-sm transition-transform ${
+                      editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
+            {/* Duty Selector (when duty) */}
+            {editingSlot.slotType === 'duty' && (
+              <FormField label={t('templates.slotDutyLabel')} htmlFor="slot-edit-duty">
+                {duties.length === 0 ? (
+                  <NoticeBanner tone="warning">{t('templates.noDutiesHint')}</NoticeBanner>
+                ) : (
+                  <SelectField
+                    id="slot-edit-duty"
+                    value={editingSlot.dutyId ?? ''}
+                    onChange={(e) => {
+                      const duty = duties.find((d) => d.id === e.target.value);
+                      updateSlot(editingSlot.id, (prev) => ({
+                        ...prev,
+                        dutyId: e.target.value || null,
+                        title: duty ? duty.name : prev.title,
+                        titleTranslations: duty
+                          ? { ...(duty.nameTranslations ?? {}) }
+                          : prev.titleTranslations,
+                      }));
+                    }}
+                  >
+                    {duties.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+              </FormField>
+            )}
+
+            {/* Symbol Picker (for meal or info) */}
+            {(editingSlot.slotType === 'meal' || editingSlot.slotType === 'info') && (
+              <FormField
+                label={
+                  editingSlot.fillMode === 'fixed' || editingSlot.slotType === 'meal'
+                    ? t('templates.slotSymbolLabel')
+                    : t('templates.slotSymbolOptionalLabel')
+                }
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPickerTarget({
+                        kind: 'slot_fixed',
+                        slotId: editingSlot.id,
+                        slotType: editingSlot.slotType,
+                      })
+                    }
+                    className="inline-flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-4 py-2 text-sm font-bold text-[var(--ink-primary)] shadow-[var(--shadow-tile)] transition hover:border-[var(--brand-petrol)]"
+                  >
+                    {editingSlot.fixedSymbolId && symbolsById.get(editingSlot.fixedSymbolId) ? (
+                      <>
+                        <img
+                          src={symbolsById.get(editingSlot.fixedSymbolId)!.imageUrl}
+                          alt={symbolsById.get(editingSlot.fixedSymbolId)!.label}
+                          className="h-10 w-10 object-contain"
+                        />
+                        <span>{symbolsById.get(editingSlot.fixedSymbolId)!.label}</span>
+                        <span className="text-xs font-semibold text-[var(--brand-petrol)]">
+                          ({t('templates.slotChangeSymbol')})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="h-6 w-6 text-[var(--ink-muted)]" />
+                        <span>{t('templates.slotPickSymbol')}</span>
+                      </>
+                    )}
+                  </button>
+
+                  {editingSlot.fixedSymbolId && editingSlot.slotType === 'info' && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          fixedSymbolId: null,
+                        }))
+                      }
+                    >
+                      {t('templates.slotClearSymbol')}
+                    </Button>
+                  )}
+                </div>
+              </FormField>
+            )}
+
+            {/* Symbol Picker Start Category (for prompt_daily meal, activity, info) */}
+            {editingSlot.fillMode === 'prompt_daily' &&
+              (editingSlot.slotType === 'meal' ||
+                editingSlot.slotType === 'activity' ||
+                editingSlot.slotType === 'info') && (
+                <Card variant="well" padding="sm" className="space-y-3.5">
+                  <FormField
+                    label={t('templates.slotPickerCategoryLabel')}
+                    htmlFor="slot-edit-picker-cat"
+                  >
+                    <SelectField
+                      id="slot-edit-picker-cat"
+                      value={editingSlot.pickerCategory ?? ''}
+                      onChange={(e) =>
+                        updateSlot(editingSlot.id, (prev) => ({
+                          ...prev,
+                          pickerCategory: e.target.value || null,
+                        }))
+                      }
+                    >
+                      <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                      {availablePickerCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {t('symbolPicker.directCategoryPrefix')}{' '}
+                          {t(`symbolPicker.categories.${cat}`, cat)}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t('templates.slotPickerCategoryHelp')}
+                    </p>
+                  </FormField>
+
+                  {editingSlot.slotType === 'activity' && editingSlot.allowAlternative && (
+                    <FormField
+                      label={t('templates.slotAltPickerCategoryLabel')}
+                      htmlFor="slot-edit-alt-picker-cat"
+                    >
+                      <SelectField
+                        id="slot-edit-alt-picker-cat"
+                        value={editingSlot.alternativePickerCategory ?? ''}
                         onChange={(e) =>
                           updateSlot(editingSlot.id, (prev) => ({
                             ...prev,
-                            pickerCategory: e.target.value || null,
+                            alternativePickerCategory: e.target.value || null,
                           }))
                         }
-                        className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
                       >
                         <option value="">{t('symbolPicker.allOverviewOption')}</option>
                         {availablePickerCategories.map((cat) => (
@@ -3318,1185 +3337,987 @@ export function TemplatesSetupPage() {
                             {t(`symbolPicker.categories.${cat}`, cat)}
                           </option>
                         ))}
-                      </select>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {t('templates.slotPickerCategoryHelp')}
-                      </p>
-                    </div>
-
-                    {editingSlot.slotType === 'activity' && editingSlot.allowAlternative && (
-                      <div>
-                        <label className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase">
-                          {t('templates.slotAltPickerCategoryLabel')}
-                        </label>
-                        <select
-                          value={editingSlot.alternativePickerCategory ?? ''}
-                          onChange={(e) =>
-                            updateSlot(editingSlot.id, (prev) => ({
-                              ...prev,
-                              alternativePickerCategory: e.target.value || null,
-                            }))
-                          }
-                          className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
-                        >
-                          <option value="">{t('symbolPicker.allOverviewOption')}</option>
-                          {availablePickerCategories.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {t('symbolPicker.directCategoryPrefix')}{' '}
-                              {t(`symbolPicker.categories.${cat}`, cat)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-              {/* Collapsed "Erweitert (Übersetzungen & Planungs-Hinweis)" Accordion */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70">
-                <button
-                  type="button"
-                  onClick={() => setSlotAdvancedOpen((v) => !v)}
-                  className="flex min-h-[48px] w-full items-center justify-between px-4 py-3 text-left text-sm font-extrabold text-slate-700"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <Languages className="h-4 w-4 text-slate-500" />
-                    {t('templates.advancedAccordionTitle')}
-                  </span>
-                  {slotAdvancedOpen ? (
-                    <ChevronDown className="h-4 w-4 text-slate-500" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4 text-slate-500" />
+                      </SelectField>
+                    </FormField>
                   )}
-                </button>
+                </Card>
+              )}
 
-                {slotAdvancedOpen && (
-                  <div className="space-y-4 border-t border-slate-200 p-4">
-                    <div>
-                      <div className="mb-2 text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                        {t('templates.slotTitleTranslations')}
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {FOREIGN_LANGS.map((lang) => (
-                          <div key={lang.code} className="flex items-center gap-2">
-                            <span className="w-8 shrink-0 text-xs font-black text-slate-500 uppercase">
-                              {lang.code}
-                            </span>
-                            <input
-                              type="text"
-                              placeholder={lang.nativeName}
-                              value={editingSlot.titleTranslations?.[lang.code] ?? ''}
-                              onChange={(e) =>
-                                updateSlot(editingSlot.id, (prev) => ({
-                                  ...prev,
-                                  titleTranslations: {
-                                    ...(prev.titleTranslations ?? {}),
-                                    [lang.code]: e.target.value,
-                                  },
-                                }))
-                              }
-                              className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {editingSlot.fillMode === 'prompt_daily' && (
-                      <div className="space-y-1.5">
-                        <label className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-amber-950 uppercase">
-                          <StickyNote className="h-3.5 w-3.5 text-amber-700" />
-                          <span>{t('templates.slotWizardHintLabel')}</span>
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={240}
-                          placeholder={t('templates.slotWizardHintPlaceholder')}
-                          value={editingSlot.wizardHint ?? ''}
-                          onChange={(e) =>
-                            updateSlot(editingSlot.id, (prev) => ({
-                              ...prev,
-                              wizardHint: e.target.value,
-                            }))
-                          }
-                          className="min-h-[44px] w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
-                        />
-                        <p className="text-xs text-slate-500">{t('templates.slotWizardHintHelp')}</p>
-                      </div>
-                    )}
-                  </div>
+            {/* Collapsible "Erweitert (Übersetzungen & Planungs-Hinweis)" Section */}
+            <Card variant="well" padding="none">
+              <button
+                type="button"
+                aria-expanded={slotAdvancedOpen}
+                onClick={() => setSlotAdvancedOpen((v) => !v)}
+                className="flex min-h-[48px] w-full cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-bold text-[var(--ink-primary)] transition hover:text-[var(--brand-petrol-deep)]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Languages className="h-4 w-4 text-[var(--ink-secondary)]" />
+                  <span>{t('templates.advancedAccordionTitle')}</span>
+                </span>
+                {slotAdvancedOpen ? (
+                  <ChevronDown className="h-4 w-4 text-[var(--ink-secondary)]" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-secondary)]" />
                 )}
-              </div>
-            </div>
+              </button>
 
-            <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setPendingDelete({ kind: 'slot', slot: editingSlot })}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>{t('common.delete')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingSlotId(null)}
-                className="min-h-[44px] rounded-xl bg-slate-900 px-6 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
-              >
-                {t('templates.doneEditingBtn')}
-              </button>
-            </div>
+              {slotAdvancedOpen && (
+                <div className="space-y-4 border-t border-[#D7CCB7] p-4">
+                  <FormField label={t('templates.slotTitleTranslations')}>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {FOREIGN_LANGS.map((lang) => (
+                        <div key={lang.code} className="flex items-center gap-2">
+                          <span className="font-mono w-8 shrink-0 text-xs font-semibold text-[var(--ink-secondary)] uppercase">
+                            {lang.code}
+                          </span>
+                          <TextInput
+                            placeholder={lang.nativeName}
+                            value={editingSlot.titleTranslations?.[lang.code] ?? ''}
+                            onChange={(e) =>
+                              updateSlot(editingSlot.id, (prev) => ({
+                                ...prev,
+                                titleTranslations: {
+                                  ...(prev.titleTranslations ?? {}),
+                                  [lang.code]: e.target.value,
+                                },
+                              }))
+                            }
+                            className="min-w-0 flex-1 !text-[13.5px]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </FormField>
+
+                  {editingSlot.fillMode === 'prompt_daily' && (
+                    <FormField
+                      label={
+                        <span className="inline-flex items-center gap-1.5 text-[var(--accent-honey-deep)]">
+                          <StickyNote className="h-3.5 w-3.5" />
+                          <span>{t('templates.slotWizardHintLabel')}</span>
+                        </span>
+                      }
+                      htmlFor="slot-edit-wizard-hint"
+                    >
+                      <TextInput
+                        id="slot-edit-wizard-hint"
+                        maxLength={240}
+                        placeholder={t('templates.slotWizardHintPlaceholder')}
+                        value={editingSlot.wizardHint ?? ''}
+                        onChange={(e) =>
+                          updateSlot(editingSlot.id, (prev) => ({
+                            ...prev,
+                            wizardHint: e.target.value,
+                          }))
+                        }
+                      />
+                      <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                        {t('templates.slotWizardHintHelp')}
+                      </p>
+                    </FormField>
+                  )}
+                </div>
+              )}
+            </Card>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* View Edit Modal */}
-      {editingView && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => setEditingViewId(null)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <h2 className="text-xl font-black text-slate-900">
-                {t('templates.viewEditModalTitle')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setEditingViewId(null)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+      <ModalShell
+        open={editingView !== null}
+        onClose={() => setEditingViewId(null)}
+        size="md"
+        zIndexClass="z-[60]"
+        closeOnEscape={!pendingDelete}
+        title={t('templates.viewEditModalTitle')}
+        headerIcon={<Tv className="h-5 w-5" />}
+        headerIconTone="petrol"
+        closeLabel={t('common.close')}
+        footer={
+          editingView ? (
+            <>
+              <Button
+                variant="danger-soft"
+                iconLeft={<Trash2 className="h-4 w-4" />}
+                onClick={() => setPendingDelete({ kind: 'view', view: editingView })}
               >
-                <X className="h-5 w-5" />
-              </button>
+                {t('common.delete')}
+              </Button>
+              <Button variant="primary" onClick={() => setEditingViewId(null)}>
+                {t('templates.doneEditingBtn')}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {editingView && (
+          <div className="space-y-5 p-5 sm:p-6">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label={t('templates.viewNameLabel')} htmlFor="view-edit-name">
+                <TextInput
+                  id="view-edit-name"
+                  value={editingView.name}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({ ...prev, name: e.target.value }))
+                  }
+                />
+              </FormField>
+
+              <FormField label={t('templates.viewTypeLabel')} htmlFor="view-edit-type">
+                <SelectField
+                  id="view-edit-type"
+                  value={editingView.viewType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as ViewType;
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      viewType: nextType,
+                      config: {
+                        ...getDefaultViewConfig(nextType),
+                        showCardLabels: prev.config.showCardLabels,
+                      },
+                    }));
+                  }}
+                >
+                  <option value="group_overview">
+                    {t('displaysPage.viewTypes.group_overview')}
+                  </option>
+                  <option value="single_client">
+                    {t('displaysPage.viewTypes.single_client')}
+                  </option>
+                  <option value="current_item_focus">
+                    {t('displaysPage.viewTypes.current_item_focus')}
+                  </option>
+                  <option value="custom_sections">
+                    {t('displaysPage.viewTypes.custom_sections')}
+                  </option>
+                </SelectField>
+              </FormField>
             </div>
 
-            <div className="space-y-5 overflow-y-auto p-6">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewNameLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    value={editingView.name}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({ ...prev, name: e.target.value }))
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold text-slate-900"
-                  />
-                </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField label={t('templates.viewLayoutLabel')} htmlFor="view-edit-layout">
+                <SelectField
+                  id="view-edit-layout"
+                  value={editingView.config.layoutMode}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: {
+                        ...prev.config,
+                        layoutMode: e.target.value as ViewLayoutMode,
+                      },
+                    }))
+                  }
+                >
+                  <option value="standard">{t('displaysPage.layouts.standard')}</option>
+                  <option value="tv_landscape">{t('displaysPage.layouts.tv_landscape')}</option>
+                  <option value="tablet_portrait">
+                    {t('displaysPage.layouts.tablet_portrait')}
+                  </option>
+                </SelectField>
+              </FormField>
 
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewTypeLabel')}
-                  </label>
-                  <select
-                    value={editingView.viewType}
-                    onChange={(e) => {
-                      const nextType = e.target.value as ViewType;
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        viewType: nextType,
-                        config: {
-                          ...getDefaultViewConfig(nextType),
-                          showCardLabels: prev.config.showCardLabels,
-                        },
-                      }));
-                    }}
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
-                  >
-                    <option value="group_overview">
-                      {t('displaysPage.viewTypes.group_overview')}
-                    </option>
-                    <option value="single_client">
-                      {t('displaysPage.viewTypes.single_client')}
-                    </option>
-                    <option value="current_item_focus">
-                      {t('displaysPage.viewTypes.current_item_focus')}
-                    </option>
-                    <option value="custom_sections">
-                      {t('displaysPage.viewTypes.custom_sections')}
-                    </option>
-                  </select>
-                </div>
+              <FormField label={t('templates.viewWindowLabel')} htmlFor="view-edit-window">
+                <SelectField
+                  id="view-edit-window"
+                  value={editingView.config.chronologyWindowMode}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: {
+                        ...prev.config,
+                        chronologyWindowMode: e.target.value as ChronologyWindowMode,
+                      },
+                    }))
+                  }
+                >
+                  <option value="full">{t('displaysPage.windows.full')}</option>
+                  <option value="current_and_next">
+                    {t('displaysPage.windows.current_and_next')}
+                  </option>
+                </SelectField>
+              </FormField>
+
+              <FormField label={t('templates.viewColorModeLabel')} htmlFor="view-edit-colormode">
+                <SelectField
+                  id="view-edit-colormode"
+                  value={editingView.config.colorMode}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: {
+                        ...prev.config,
+                        colorMode: e.target.value as 'weekday' | 'client' | 'none',
+                      },
+                    }))
+                  }
+                >
+                  <option value="weekday">{t('templates.viewColorModes.weekday')}</option>
+                  <option value="client">{t('templates.viewColorModes.client')}</option>
+                  <option value="none">{t('templates.viewColorModes.none')}</option>
+                </SelectField>
+              </FormField>
+            </div>
+
+            {/* Included Sections */}
+            <FormField label={t('templates.viewSectionsLabel')}>
+              <div className="flex flex-wrap gap-3">
+                {(
+                  [
+                    { id: 'chronology' as SlotSection, label: t('wizard.sectionChronology') },
+                    { id: 'plan_info' as SlotSection, label: t('wizard.sectionPlanInfo') },
+                  ] as const
+                ).map((sec) => {
+                  const checked = editingView.config.includedSections.includes(sec.id);
+                  return (
+                    <label
+                      key={sec.id}
+                      className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-4 py-2 text-sm font-bold transition ${
+                        checked
+                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
+                          : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          updateView(editingView.id, (prev) => ({
+                            ...prev,
+                            config: {
+                              ...prev.config,
+                              includedSections: e.target.checked
+                                ? [...prev.config.includedSections, sec.id]
+                                : prev.config.includedSections.filter((s) => s !== sec.id),
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[var(--brand-petrol)]"
+                      />
+                      <span>{sec.label}</span>
+                    </label>
+                  );
+                })}
               </div>
+            </FormField>
 
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewLayoutLabel')}
-                  </label>
-                  <select
-                    value={editingView.config.layoutMode}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: {
-                          ...prev.config,
-                          layoutMode: e.target.value as ViewLayoutMode,
-                        },
-                      }))
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    <option value="standard">{t('displaysPage.layouts.standard')}</option>
-                    <option value="tv_landscape">{t('displaysPage.layouts.tv_landscape')}</option>
-                    <option value="tablet_portrait">
-                      {t('displaysPage.layouts.tablet_portrait')}
+            {/* Focus Slot Selector (for current_item_focus) */}
+            {editingView.viewType === 'current_item_focus' && (
+              <FormField label={t('templates.viewFocusSlotLabel')} htmlFor="view-edit-focus-slot">
+                <SelectField
+                  id="view-edit-focus-slot"
+                  value={editingView.config.focusSlotId ?? ''}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: { ...prev.config, focusSlotId: e.target.value || null },
+                    }))
+                  }
+                >
+                  <option value="">{t('templates.viewFocusAuto')}</option>
+                  {chronologySlots.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.startTime ? `${s.startTime} · ` : ''}
+                      {s.title}
                     </option>
-                  </select>
-                </div>
+                  ))}
+                </SelectField>
+              </FormField>
+            )}
 
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewWindowLabel')}
-                  </label>
-                  <select
-                    value={editingView.config.chronologyWindowMode}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: {
-                          ...prev.config,
-                          chronologyWindowMode: e.target.value as ChronologyWindowMode,
-                        },
-                      }))
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    <option value="full">{t('displaysPage.windows.full')}</option>
-                    <option value="current_and_next">
-                      {t('displaysPage.windows.current_and_next')}
-                    </option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewColorModeLabel')}
-                  </label>
-                  <select
-                    value={editingView.config.colorMode}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: {
-                          ...prev.config,
-                          colorMode: e.target.value as 'weekday' | 'client' | 'none',
-                        },
-                      }))
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    <option value="weekday">{t('templates.viewColorModes.weekday')}</option>
-                    <option value="client">{t('templates.viewColorModes.client')}</option>
-                    <option value="none">{t('templates.viewColorModes.none')}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Included Sections */}
-              <div>
-                <label className="mb-2 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.viewSectionsLabel')}
-                </label>
-                <div className="flex flex-wrap gap-3">
-                  {(
-                    [
-                      { id: 'chronology' as SlotSection, label: t('wizard.sectionChronology') },
-                      { id: 'plan_info' as SlotSection, label: t('wizard.sectionPlanInfo') },
-                    ] as const
-                  ).map((sec) => {
-                    const checked = editingView.config.includedSections.includes(sec.id);
+            {/* Included Slots (for custom_sections) */}
+            {editingView.viewType === 'custom_sections' && draft && (
+              <FormField
+                label={t('templates.viewIncludedSlotsLabel')}
+                hint={t('templates.viewIncludedSlotsHint')}
+              >
+                <div className="flex flex-wrap gap-2">
+                  {draft.slots.map((s) => {
+                    const checked = (editingView.config.includedSlotIds ?? []).includes(s.id);
                     return (
-                      <label
-                        key={sec.id}
-                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border-2 px-4 py-2 text-xs font-extrabold ${
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() =>
+                          updateView(editingView.id, (prev) => ({
+                            ...prev,
+                            config: {
+                              ...prev.config,
+                              includedSlotIds: checked
+                                ? (prev.config.includedSlotIds ?? []).filter((id) => id !== s.id)
+                                : [...(prev.config.includedSlotIds ?? []), s.id],
+                            },
+                          }))
+                        }
+                        className={`min-h-[44px] cursor-pointer rounded-[10px] border-[1.5px] px-3.5 py-2 text-xs font-bold transition ${
                           checked
-                            ? 'border-violet-600 bg-violet-50 text-violet-950'
-                            : 'border-slate-200 bg-white text-slate-700'
+                            ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
+                            : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            updateView(editingView.id, (prev) => ({
-                              ...prev,
-                              config: {
-                                ...prev.config,
-                                includedSections: e.target.checked
-                                  ? [...prev.config.includedSections, sec.id]
-                                  : prev.config.includedSections.filter((s) => s !== sec.id),
-                              },
-                            }))
-                          }
-                          className="accent-violet-600"
-                        />
-                        <span>{sec.label}</span>
-                      </label>
+                        {s.startTime && (
+                          <span className="font-mono tabular-nums mr-1.5">{s.startTime}</span>
+                        )}
+                        <span>{s.title}</span>
+                      </button>
                     );
                   })}
                 </div>
-              </div>
+              </FormField>
+            )}
 
-              {/* Focus Slot Selector (for current_item_focus) */}
-              {editingView.viewType === 'current_item_focus' && (
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewFocusSlotLabel')}
-                  </label>
-                  <select
-                    value={editingView.config.focusSlotId ?? ''}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: { ...prev.config, focusSlotId: e.target.value || null },
-                      }))
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900"
-                  >
-                    <option value="">{t('templates.viewFocusAuto')}</option>
-                    {chronologySlots.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.startTime ? `${s.startTime} · ` : ''}
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+            {/* Checkboxes: showNowIndicator, showCardLabels & isDefault */}
+            <div className="flex flex-wrap gap-4 border-t border-[var(--border-hairline)] pt-4">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                <input
+                  type="checkbox"
+                  checked={editingView.config.showNowIndicator}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: { ...prev.config, showNowIndicator: e.target.checked },
+                    }))
+                  }
+                  className="h-5 w-5 accent-[var(--brand-petrol)]"
+                />
+                <span>{t('templates.viewShowNowLabel')}</span>
+              </label>
 
-              {/* Included Slots (for custom_sections) */}
-              {editingView.viewType === 'custom_sections' && draft && (
-                <div>
-                  <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                    {t('templates.viewIncludedSlotsLabel')}
-                  </label>
-                  <p className="mb-2 text-xs text-slate-500">
-                    {t('templates.viewIncludedSlotsHint')}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {draft.slots.map((s) => {
-                      const checked = (editingView.config.includedSlotIds ?? []).includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() =>
-                            updateView(editingView.id, (prev) => ({
-                              ...prev,
-                              config: {
-                                ...prev.config,
-                                includedSlotIds: checked
-                                  ? (prev.config.includedSlotIds ?? []).filter((id) => id !== s.id)
-                                  : [...(prev.config.includedSlotIds ?? []), s.id],
-                              },
-                            }))
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                <input
+                  type="checkbox"
+                  checked={editingView.config.showCardLabels ?? true}
+                  onChange={(e) =>
+                    updateView(editingView.id, (prev) => ({
+                      ...prev,
+                      config: { ...prev.config, showCardLabels: e.target.checked },
+                    }))
+                  }
+                  className="h-5 w-5 accent-[var(--brand-petrol)]"
+                />
+                <span>{t('templates.viewShowCardLabelsLabel')}</span>
+              </label>
+
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                <input
+                  type="checkbox"
+                  checked={editingView.isDefault}
+                  onChange={(e) => {
+                    const nextDefault = e.target.checked;
+                    setDraft((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            views: prev.views.map((v) =>
+                              v.id === editingView.id
+                                ? { ...v, isDefault: nextDefault }
+                                : nextDefault
+                                  ? { ...v, isDefault: false }
+                                  : v
+                            ),
                           }
-                          className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
-                            checked
-                              ? 'border-violet-600 bg-violet-100 text-violet-950'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          {s.startTime ? `${s.startTime} ` : ''}
-                          {s.title}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Checkboxes: showNowIndicator & isDefault */}
-              <div className="flex flex-wrap gap-4 border-t border-slate-100 pt-4">
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={editingView.config.showNowIndicator}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: { ...prev.config, showNowIndicator: e.target.checked },
-                      }))
-                    }
-                    className="h-5 w-5 accent-violet-600"
-                  />
-                  <span>{t('templates.viewShowNowLabel')}</span>
-                </label>
-
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={editingView.config.showCardLabels ?? true}
-                    onChange={(e) =>
-                      updateView(editingView.id, (prev) => ({
-                        ...prev,
-                        config: { ...prev.config, showCardLabels: e.target.checked },
-                      }))
-                    }
-                    className="h-5 w-5 accent-violet-600"
-                  />
-                  <span>{t('templates.viewShowCardLabelsLabel')}</span>
-                </label>
-
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={editingView.isDefault}
-                    onChange={(e) => {
-                      const nextDefault = e.target.checked;
-                      setDraft((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              views: prev.views.map((v) =>
-                                v.id === editingView.id
-                                  ? { ...v, isDefault: nextDefault }
-                                  : nextDefault
-                                    ? { ...v, isDefault: false }
-                                    : v
-                              ),
-                            }
-                          : prev
-                      );
-                    }}
-                    className="h-5 w-5 accent-violet-600"
-                  />
-                  <span>{t('templates.viewIsDefaultLabel')}</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => setPendingDelete({ kind: 'view', view: editingView })}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>{t('common.delete')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingViewId(null)}
-                className="min-h-[44px] rounded-xl bg-slate-900 px-6 py-2 text-sm font-extrabold text-white hover:bg-slate-800"
-              >
-                {t('templates.doneEditingBtn')}
-              </button>
+                        : prev
+                    );
+                  }}
+                  className="h-5 w-5 accent-[var(--brand-petrol)]"
+                />
+                <span>{t('templates.viewIsDefaultLabel')}</span>
+              </label>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
-      {/* Unsaved Changes Leave-Edit-Mode Confirmation Modal */}
-      {leaveDirtyModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => !saving && setLeaveDirtyModal(false)}
-        >
-          <div
-            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-xl font-black text-slate-900">{t('templates.leaveDirtyTitle')}</h2>
-            <p className="text-sm font-medium text-slate-600">{t('templates.leaveDirtyDesc')}</p>
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={async () => {
-                  const ok = await handleSaveDraft(true);
-                  if (ok) setLeaveDirtyModal(false);
-                }}
-                className="min-h-[48px] w-full rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
-              >
-                {saving ? t('templates.savingBtn') : t('templates.leaveSaveBtn')}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={exitEditModeImmediately}
-                className="min-h-[48px] w-full rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-extrabold text-rose-700 hover:bg-rose-100"
-              >
-                {t('templates.leaveDiscardBtn')}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setLeaveDirtyModal(false)}
-                className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                {t('templates.leaveStayBtn')}
-              </button>
-            </div>
+      {/* Unsaved Changes Leave-Edit-Mode Confirmation Dialog */}
+      <ConfirmDialog
+        open={leaveDirtyModal}
+        title={t('templates.leaveDirtyTitle')}
+        destructive
+        loading={saving}
+        cancelLabel={t('templates.leaveStayBtn')}
+        confirmLabel={t('templates.leaveDiscardBtn')}
+        onCancel={() => {
+          if (!saving) setLeaveDirtyModal(false);
+        }}
+        onConfirm={exitEditModeImmediately}
+        message={
+          <div className="space-y-3.5">
+            <p>{t('templates.leaveDirtyDesc')}</p>
+            <Button
+              variant="primary"
+              fullWidth
+              loading={saving}
+              iconLeft={<Save className="h-4 w-4" />}
+              onClick={async () => {
+                const ok = await handleSaveDraft(true);
+                if (ok) setLeaveDirtyModal(false);
+              }}
+            >
+              {saving ? t('templates.savingBtn') : t('templates.leaveSaveBtn')}
+            </Button>
           </div>
-        </div>
-      )}
+        }
+      />
 
-      {/* Universal Delete Confirmation Modal */}
-      {pendingDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => {
-            if (pendingDelete.kind === 'template' && pendingDelete.busy) return;
-            setPendingDelete(null);
-          }}
-        >
-          <div
-            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {pendingDelete.kind === 'template' ? (
-              <>
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
-                    <Trash2 className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900">
-                      {t('templates.deleteTemplateModalTitle')}
-                    </h2>
-                    <p className="mt-1 text-sm font-medium text-slate-600">
-                      {t('templates.deleteTemplateModalDesc', {
-                        name: pendingDelete.template.name,
-                      })}
-                    </p>
-                  </div>
-                </div>
+      {/* Universal Delete Confirmation Dialog (Slot, View, Template + 409 force=true) */}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        destructive
+        loading={pendingDelete?.kind === 'template' ? pendingDelete.busy : false}
+        title={
+          pendingDelete?.kind === 'template'
+            ? t('templates.deleteTemplateModalTitle')
+            : t('templates.deleteItemModalTitle')
+        }
+        cancelLabel={t('common.cancel')}
+        confirmLabel={
+          pendingDelete?.kind === 'template'
+            ? pendingDelete.inUseDates
+              ? t('templates.deleteForceConfirm')
+              : t('common.delete')
+            : t('templates.deleteItemConfirmBtn')
+        }
+        onCancel={() => {
+          if (pendingDelete?.kind === 'template' && pendingDelete.busy) return;
+          setPendingDelete(null);
+        }}
+        onConfirm={() =>
+          void handleConfirmPendingDelete(
+            pendingDelete?.kind === 'template' && Boolean(pendingDelete.inUseDates)
+          )
+        }
+        message={
+          pendingDelete ? (
+            pendingDelete.kind === 'template' ? (
+              <div className="space-y-3">
+                <p>
+                  {t('templates.deleteTemplateModalDesc', {
+                    name: pendingDelete.template.name,
+                  })}
+                </p>
 
                 {pendingDelete.inUseDates && (
-                  <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-3.5 text-xs font-bold text-rose-900">
+                  <NoticeBanner tone="danger">
                     {t('templates.deleteInUseWarning')}{' '}
-                    {pendingDelete.inUseDates
-                      .map((d) => formatLocalizedDate(d, i18n.language))
-                      .join(', ')}
-                  </div>
+                    <span className="font-mono tabular-nums font-bold">
+                      {pendingDelete.inUseDates
+                        .map((d) => formatLocalizedDate(d, i18n.language))
+                        .join(', ')}
+                    </span>
+                  </NoticeBanner>
                 )}
 
                 {pendingDelete.error && (
-                  <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-800">
-                    {pendingDelete.error}
-                  </div>
+                  <NoticeBanner tone="danger">{pendingDelete.error}</NoticeBanner>
                 )}
-
-                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    disabled={pendingDelete.busy}
-                    onClick={() => setPendingDelete(null)}
-                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  {pendingDelete.inUseDates ? (
-                    <button
-                      type="button"
-                      disabled={pendingDelete.busy}
-                      onClick={() => void handleConfirmPendingDelete(true)}
-                      className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
-                    >
-                      {t('templates.deleteForceConfirm')}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={pendingDelete.busy}
-                      onClick={() => void handleConfirmPendingDelete(false)}
-                      className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
-                    >
-                      {t('common.delete')}
-                    </button>
-                  )}
-                </div>
-              </>
+              </div>
             ) : (
-              <>
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
-                    <Trash2 className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900">
-                      {t('templates.deleteItemModalTitle')}
-                    </h2>
-                    <p className="mt-1 text-sm font-medium text-slate-600">
-                      {t('templates.deleteItemModalDesc', {
-                        title:
-                          pendingDelete.kind === 'slot'
-                            ? pendingDelete.slot.title
-                            : pendingDelete.view.name,
-                        kind:
-                          pendingDelete.kind === 'view'
-                            ? t('templates.deleteKindView')
-                            : pendingDelete.slot.section === 'plan_info'
-                              ? t('templates.deleteKindPlanInfo')
-                              : t('templates.deleteKindChronology'),
-                      })}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setPendingDelete(null)}
-                    className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleConfirmPendingDelete(false)}
-                    className="min-h-[44px] rounded-xl bg-rose-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-rose-700"
-                  >
-                    {t('templates.deleteItemConfirmBtn')}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+              <p>
+                {t('templates.deleteItemModalDesc', {
+                  title:
+                    pendingDelete.kind === 'slot'
+                      ? pendingDelete.slot.title
+                      : pendingDelete.view.name,
+                  kind:
+                    pendingDelete.kind === 'view'
+                      ? t('templates.deleteKindView')
+                      : pendingDelete.slot.section === 'plan_info'
+                        ? t('templates.deleteKindPlanInfo')
+                        : t('templates.deleteKindChronology'),
+                })}
+              </p>
+            )
+          ) : null
+        }
+      />
 
       {/* Raw JSON Inspect / Edit Modal */}
-      {jsonModalOpen && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => setJsonModalOpen(false)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-[90vw] max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <FileJson className="h-6 w-6 text-violet-600" />
-                <div>
-                  <h2 className="text-xl font-black text-slate-900">
-                    {t('templates.jsonModalTitle')}
-                  </h2>
-                  <p className="text-xs font-medium text-slate-500">
-                    {t('templates.jsonModalSubtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setJsonModalOpen(false)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+      <ModalShell
+        open={jsonModalOpen}
+        onClose={() => setJsonModalOpen(false)}
+        size="lg"
+        title={t('templates.jsonModalTitle')}
+        subtitle={t('templates.jsonModalSubtitle')}
+        headerIcon={<FileJson className="h-5 w-5" />}
+        headerIconTone="petrol"
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              iconLeft={jsonCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              onClick={() => void handleCopyJson()}
+            >
+              {jsonCopied ? t('templates.jsonCopiedBtn') : t('templates.jsonCopyBtn')}
+            </Button>
+
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setJsonModalOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                loading={jsonApplying}
+                onClick={() => void handleApplyJson()}
               >
-                <X className="h-5 w-5" />
-              </button>
+                {jsonApplying ? t('templates.jsonApplyingBtn') : t('templates.jsonApplyBtn')}
+              </Button>
             </div>
-
-            <div className="flex-1 space-y-3 overflow-y-auto p-6">
-              {jsonEditorError && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800">
-                  {jsonEditorError}
-                </div>
-              )}
-              <textarea
-                value={jsonEditorText}
-                onChange={(e) => setJsonEditorText(e.target.value)}
-                spellCheck={false}
-                className="h-[55dvh] w-full rounded-2xl border border-slate-300 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-100 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                onClick={() => void handleCopyJson()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                <Copy className="h-4 w-4" />
-                <span>{jsonCopied ? t('templates.jsonCopiedBtn') : t('templates.jsonCopyBtn')}</span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setJsonModalOpen(false)}
-                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  disabled={jsonApplying}
-                  onClick={() => void handleApplyJson()}
-                  className="min-h-[44px] rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-60"
-                >
-                  {jsonApplying ? t('templates.jsonApplyingBtn') : t('templates.jsonApplyBtn')}
-                </button>
-              </div>
-            </div>
-          </div>
+          </>
+        }
+      >
+        <div className="space-y-3.5 p-5 sm:p-6">
+          {jsonEditorError && <NoticeBanner tone="danger">{jsonEditorError}</NoticeBanner>}
+          <textarea
+            value={jsonEditorText}
+            onChange={(e) => setJsonEditorText(e.target.value)}
+            spellCheck={false}
+            className="font-mono h-[55dvh] w-full rounded-[14px] border-[1.5px] border-[var(--border-strong)] bg-[#23201B] p-4 text-xs leading-relaxed text-[#F3EDE2] focus:border-[var(--brand-petrol)] focus:ring-2 focus:ring-[var(--brand-petrol)]/30 focus:outline-none"
+          />
         </div>
-      )}
+      </ModalShell>
 
-      {/* Transparent Import & Resolution Modal */}
-      {resolutionModal && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/60 p-4"
-          onClick={() => !resolutionModal.submitting && setResolutionModal(null)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-[90vw] max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <h2 className="text-xl font-black text-slate-900">
-                {resolutionModal.mode === 'import'
-                  ? t('templates.importModalTitle')
-                  : t('templates.resolveModalTitle')}
-              </h2>
-              <button
-                type="button"
+      {/* Transparent Import & Unresolved-References Resolution Modal */}
+      <ModalShell
+        open={resolutionModal !== null}
+        onClose={() => {
+          if (resolutionModal && !resolutionModal.submitting) {
+            setResolutionModal(null);
+          }
+        }}
+        size="lg"
+        zIndexClass="z-[60]"
+        closeOnBackdrop={!resolutionModal?.submitting}
+        closeOnEscape={!pickerTarget && !resolutionModal?.submitting}
+        title={
+          resolutionModal?.mode === 'import'
+            ? t('templates.importModalTitle')
+            : t('templates.resolveModalTitle')
+        }
+        headerIcon={<Sparkles className="h-5 w-5" />}
+        headerIconTone="honey"
+        closeLabel={t('common.close')}
+        footer={
+          resolutionModal ? (
+            <>
+              <Button
+                variant="secondary"
                 disabled={resolutionModal.submitting}
                 onClick={() => setResolutionModal(null)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-5 overflow-y-auto p-6">
-              {/* Summary Card */}
-              <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 p-4">
-                <div className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  {t('templates.importSummaryTitle')}
-                </div>
-                <div className="mt-1 text-lg font-black text-slate-900">
-                  {resolutionModal.mode === 'import'
-                    ? resolutionModal.preview.name
-                    : resolutionModal.templateName}
-                </div>
-                {resolutionModal.mode === 'import' && resolutionModal.preview.description && (
-                  <p className="mt-0.5 text-sm text-slate-600">
-                    {resolutionModal.preview.description}
-                  </p>
-                )}
-                <div className="mt-2 text-xs font-bold text-slate-600">
-                  {t('templates.importSummaryCounts', {
-                    slots:
-                      resolutionModal.mode === 'import'
-                        ? resolutionModal.preview.slotCount
-                        : resolutionModal.slotCount,
-                    views:
-                      resolutionModal.mode === 'import'
-                        ? resolutionModal.preview.viewCount
-                        : resolutionModal.viewCount,
-                  })}
-                </div>
-              </div>
-
-              {/* Validation Errors (import mode) */}
-              {resolutionModal.mode === 'import' && !resolutionModal.preview.valid && (
-                <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4">
-                  <div className="text-sm font-black text-rose-900">
-                    {t('templates.importErrorsTitle')}
-                  </div>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs font-semibold text-rose-800">
-                    {resolutionModal.preview.errors.map((err, i) => (
-                      <li key={i}>{err}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Slug / Overwrite Options (import mode) */}
-              {resolutionModal.mode === 'import' && resolutionModal.preview.valid && (
-                <div className="space-y-3 rounded-2xl border border-slate-200 p-4">
-                  <div>
-                    <label className="mb-1 block text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                      {t('templates.importSlugLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={resolutionModal.targetId}
-                      onChange={(e) =>
-                        setResolutionModal((prev) =>
-                          prev && prev.mode === 'import'
-                            ? { ...prev, targetId: e.target.value, error: null }
-                            : prev
-                        )
-                      }
-                      className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm font-bold text-slate-900"
-                    />
-                    <p className="mt-1 text-xs text-slate-500">{t('templates.importSlugHint')}</p>
-                  </div>
-
-                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={resolutionModal.overwrite}
-                      onChange={(e) =>
-                        setResolutionModal((prev) =>
-                          prev && prev.mode === 'import'
-                            ? { ...prev, overwrite: e.target.checked, error: null }
-                            : prev
-                        )
-                      }
-                      className="h-5 w-5 accent-violet-600"
-                    />
-                    <span>{t('templates.importOverwriteLabel')}</span>
-                  </label>
-                </div>
-              )}
-
-              {/* Missing Duties & Symbols Lists */}
-              {(() => {
-                const missingDutiesList =
-                  resolutionModal.mode === 'import'
-                    ? resolutionModal.preview.missingDuties
-                    : resolutionModal.missingDuties;
-                const missingSymbolsList =
-                  resolutionModal.mode === 'import'
-                    ? resolutionModal.preview.missingSymbols
-                    : resolutionModal.missingSymbols;
-
-                return (
-                  <>
-                    {resolutionModal.mode === 'import' &&
-                      resolutionModal.preview.valid &&
-                      missingDutiesList.length === 0 &&
-                      missingSymbolsList.length === 0 && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
-                          <Check className="h-5 w-5 shrink-0" />
-                          <span>{t('templates.importAllGoodHint')}</span>
-                        </div>
-                      )}
-
-                    {missingDutiesList.length > 0 && (
-                      <div className="space-y-3">
-                        <div>
-                          <h3 className="text-base font-black text-slate-900">
-                            {t('templates.missingDutiesTitle', {
-                              count: missingDutiesList.length,
-                            })}
-                          </h3>
-                          <p className="text-xs font-medium text-slate-600">
-                            {t('templates.missingDutiesHint')}
-                          </p>
-                        </div>
-
-                        {missingDutiesList.map((issue) => {
-                          const choice =
-                            resolutionModal.dutyChoices[issue.slotId] ?? { action: 'create' };
-                          return (
-                            <div
-                              key={issue.slotId}
-                              className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/40 p-4"
-                            >
-                              <div className="text-sm font-black text-slate-900">
-                                {t('templates.missingDutySlotInfo', {
-                                  slot: issue.slotTitle,
-                                  duty: issue.dutySpec.name,
-                                  count: issue.dutySpec.assigneeCount ?? 1,
-                                })}
-                              </div>
-
-                              <div className="space-y-2">
-                                <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
-                                  <input
-                                    type="radio"
-                                    name={`duty-res-${issue.slotId}`}
-                                    checked={choice.action === 'create'}
-                                    onChange={() =>
-                                      setResolutionModal((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              dutyChoices: {
-                                                ...prev.dutyChoices,
-                                                [issue.slotId]: { action: 'create' },
-                                              },
-                                            }
-                                          : prev
-                                      )
-                                    }
-                                    className="mt-1 accent-violet-600"
-                                  />
-                                  <div>
-                                    <div className="text-sm font-extrabold text-slate-900">
-                                      {t('templates.dutyActionCreate', {
-                                        name: issue.dutySpec.name,
-                                      })}
-                                    </div>
-                                    <div className="text-xs text-slate-500">
-                                      {t('templates.dutyActionCreateHint')}
-                                    </div>
-                                  </div>
-                                </label>
-
-                                <div className="rounded-xl border border-slate-200 bg-white p-3">
-                                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5">
-                                    <input
-                                      type="radio"
-                                      name={`duty-res-${issue.slotId}`}
-                                      disabled={duties.length === 0}
-                                      checked={choice.action === 'map'}
-                                      onChange={() => {
-                                        if (duties.length === 0) return;
-                                        setResolutionModal((prev) =>
-                                          prev
-                                            ? {
-                                                ...prev,
-                                                dutyChoices: {
-                                                  ...prev.dutyChoices,
-                                                  [issue.slotId]: {
-                                                    action: 'map',
-                                                    dutyId: duties[0].id,
-                                                  },
-                                                },
-                                              }
-                                            : prev
-                                        );
-                                      }}
-                                      className="accent-violet-600"
-                                    />
-                                    <span className="text-sm font-extrabold text-slate-900">
-                                      {duties.length === 0
-                                        ? t('templates.dutyActionMapNoDuties')
-                                        : t('templates.dutyActionMap')}
-                                    </span>
-                                  </label>
-
-                                  {choice.action === 'map' && duties.length > 0 && (
-                                    <select
-                                      value={choice.dutyId}
-                                      onChange={(e) =>
-                                        setResolutionModal((prev) =>
-                                          prev
-                                            ? {
-                                                ...prev,
-                                                dutyChoices: {
-                                                  ...prev.dutyChoices,
-                                                  [issue.slotId]: {
-                                                    action: 'map',
-                                                    dutyId: e.target.value,
-                                                  },
-                                                },
-                                              }
-                                            : prev
-                                        )
-                                      }
-                                      className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-slate-900"
-                                    >
-                                      {duties.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                          {d.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  )}
-                                </div>
-
-                                <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
-                                  <input
-                                    type="radio"
-                                    name={`duty-res-${issue.slotId}`}
-                                    checked={choice.action === 'remove'}
-                                    onChange={() =>
-                                      setResolutionModal((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              dutyChoices: {
-                                                ...prev.dutyChoices,
-                                                [issue.slotId]: { action: 'remove' },
-                                              },
-                                            }
-                                          : prev
-                                      )
-                                    }
-                                    className="mt-1 accent-rose-600"
-                                  />
-                                  <div>
-                                    <div className="text-sm font-extrabold text-rose-800">
-                                      {t('templates.dutyActionRemove')}
-                                    </div>
-                                    <div className="text-xs text-slate-500">
-                                      {t('templates.dutyActionRemoveHint')}
-                                    </div>
-                                  </div>
-                                </label>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {missingSymbolsList.length > 0 && (
-                      <div className="space-y-3">
-                        <div>
-                          <h3 className="text-base font-black text-slate-900">
-                            {t('templates.missingSymbolsTitle', {
-                              count: missingSymbolsList.length,
-                            })}
-                          </h3>
-                          <p className="text-xs font-medium text-slate-600">
-                            {t('templates.missingSymbolsHint')}
-                          </p>
-                        </div>
-
-                        {missingSymbolsList.map((issue) => {
-                          const chosenId = resolutionModal.symbolChoices[issue.slotId];
-                          const chosenSym = chosenId ? symbolsById.get(chosenId) : undefined;
-                          return (
-                            <div
-                              key={issue.slotId}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50/40 p-4"
-                            >
-                              <div className="space-y-1">
-                                <div className="text-sm font-black text-slate-900">
-                                  {t('templates.missingSymbolSlotInfo', {
-                                    slot: issue.slotTitle,
-                                  })}
-                                </div>
-                                <div className="text-xs font-semibold text-slate-600">
-                                  {t('templates.missingSymbolRefLabel', {
-                                    ref: issue.symbolRef,
-                                  })}
-                                </div>
-                                {!chosenSym && (
-                                  <div className="text-xs font-medium text-amber-800">
-                                    {t('templates.missingSymbolPendingHint')}
-                                  </div>
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPickerTarget({
-                                    kind: 'resolution_symbol',
-                                    slotId: issue.slotId,
-                                  })
-                                }
-                                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:border-violet-400"
-                              >
-                                {chosenSym ? (
-                                  <>
-                                    <img
-                                      src={chosenSym.imageUrl}
-                                      alt={chosenSym.label}
-                                      className="h-7 w-7 object-contain"
-                                    />
-                                    <span>
-                                      {t('templates.missingSymbolChosen', {
-                                        label: chosenSym.label,
-                                      })}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ImagePlus className="h-4 w-4 text-violet-600" />
-                                    <span>{t('templates.missingSymbolPickBtn')}</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-
-              {resolutionModal.error && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">
-                  {resolutionModal.error}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                disabled={resolutionModal.submitting}
-                onClick={() => setResolutionModal(null)}
-                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
               >
                 {t('common.cancel')}
-              </button>
+              </Button>
               {!(resolutionModal.mode === 'import' && !resolutionModal.preview.valid) && (
-                <button
-                  type="button"
-                  disabled={resolutionModal.submitting}
+                <Button
+                  variant="primary"
+                  loading={resolutionModal.submitting}
                   onClick={() => void handleResolutionSubmit()}
-                  className="min-h-[44px] rounded-xl bg-violet-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 disabled:opacity-60"
                 >
                   {resolutionModal.submitting
                     ? t('templates.importCommitSaving')
                     : resolutionModal.mode === 'import'
                       ? t('templates.importCommitBtn')
                       : t('templates.resolveCommitBtn')}
-                </button>
+                </Button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          ) : undefined
+        }
+      >
+        {resolutionModal && (
+          <div className="space-y-5 p-5 sm:p-6">
+            {/* Summary Card */}
+            <Card variant="well" padding="sm">
+              <div className="text-[11px] font-extrabold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
+                {t('templates.importSummaryTitle')}
+              </div>
+              <div className="font-display mt-1 text-[20px] font-semibold leading-snug text-[var(--ink-primary)]">
+                {resolutionModal.mode === 'import'
+                  ? resolutionModal.preview.name
+                  : resolutionModal.templateName}
+              </div>
+              {resolutionModal.mode === 'import' && resolutionModal.preview.description && (
+                <p className="mt-0.5 text-sm font-medium text-[var(--ink-secondary)]">
+                  {resolutionModal.preview.description}
+                </p>
+              )}
+              <div className="font-mono tabular-nums mt-2 text-xs font-semibold text-[var(--ink-secondary)]">
+                {t('templates.importSummaryCounts', {
+                  slots:
+                    resolutionModal.mode === 'import'
+                      ? resolutionModal.preview.slotCount
+                      : resolutionModal.slotCount,
+                  views:
+                    resolutionModal.mode === 'import'
+                      ? resolutionModal.preview.viewCount
+                      : resolutionModal.viewCount,
+                })}
+              </div>
+            </Card>
 
-      {/* Symbol Picker Modal (z-50 sits above all z-40 setup modals) */}
-      {pickerTarget && (
-        <SymbolPickerModal
-          symbols={boot.symbols}
-          libraries={boot.libraries}
-          usageStats={boot.symbolUsage}
-          templateId={editingTemplate?.id}
-          slotType={pickerTarget.kind === 'slot_fixed' ? pickerTarget.slotType : undefined}
-          initialCategory={
-            pickerTarget.kind === 'slot_fixed' && pickerTarget.slotType === 'meal'
-              ? 'meals'
-              : undefined
-          }
-          onSymbolCreated={(sym: SymbolItem) =>
-            setBoot((prev) =>
-              prev ? { ...prev, symbols: [...prev.symbols, sym] } : prev
-            )
-          }
-          onUsageRecorded={(nextStats) =>
-            setBoot((prev) =>
-              prev ? { ...prev, symbolUsage: nextStats } : prev
-            )
-          }
-          onSelect={(sym) => {
-            if (pickerTarget.kind === 'slot_fixed') {
-              updateSlot(pickerTarget.slotId, (prev) => ({
-                ...prev,
-                fixedSymbolId: sym.id,
-              }));
-            } else {
-              setResolutionModal((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      symbolChoices: {
-                        ...prev.symbolChoices,
-                        [pickerTarget.slotId]: sym.id,
-                      },
+            {/* Validation Errors (import mode) */}
+            {resolutionModal.mode === 'import' && !resolutionModal.preview.valid && (
+              <NoticeBanner tone="danger" title={t('templates.importErrorsTitle')}>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs font-semibold">
+                  {resolutionModal.preview.errors.map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </NoticeBanner>
+            )}
+
+            {/* Slug / Overwrite Options (import mode) */}
+            {resolutionModal.mode === 'import' && resolutionModal.preview.valid && (
+              <Card variant="paper" padding="sm" className="space-y-3">
+                <FormField label={t('templates.importSlugLabel')} htmlFor="import-template-slug">
+                  <TextInput
+                    id="import-template-slug"
+                    value={resolutionModal.targetId}
+                    onChange={(e) =>
+                      setResolutionModal((prev) =>
+                        prev && prev.mode === 'import'
+                          ? { ...prev, targetId: e.target.value, error: null }
+                          : prev
+                      )
                     }
-                  : prev
+                    className="font-mono font-semibold"
+                  />
+                  <p className="text-xs font-medium text-[var(--ink-muted)]">
+                    {t('templates.importSlugHint')}
+                  </p>
+                </FormField>
+
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={resolutionModal.overwrite}
+                    onChange={(e) =>
+                      setResolutionModal((prev) =>
+                        prev && prev.mode === 'import'
+                          ? { ...prev, overwrite: e.target.checked, error: null }
+                          : prev
+                      )
+                    }
+                    className="h-5 w-5 accent-[var(--brand-petrol)]"
+                  />
+                  <span>{t('templates.importOverwriteLabel')}</span>
+                </label>
+              </Card>
+            )}
+
+            {/* Missing Duties & Symbols Lists */}
+            {(() => {
+              const missingDutiesList =
+                resolutionModal.mode === 'import'
+                  ? resolutionModal.preview.missingDuties
+                  : resolutionModal.missingDuties;
+              const missingSymbolsList =
+                resolutionModal.mode === 'import'
+                  ? resolutionModal.preview.missingSymbols
+                  : resolutionModal.missingSymbols;
+
+              return (
+                <>
+                  {resolutionModal.mode === 'import' &&
+                    resolutionModal.preview.valid &&
+                    missingDutiesList.length === 0 &&
+                    missingSymbolsList.length === 0 && (
+                      <NoticeBanner tone="success">{t('templates.importAllGoodHint')}</NoticeBanner>
+                    )}
+
+                  {missingDutiesList.length > 0 && (
+                    <div className="space-y-3">
+                      <div>
+                        <h3 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
+                          {t('templates.missingDutiesTitle', {
+                            count: missingDutiesList.length,
+                          })}
+                        </h3>
+                        <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                          {t('templates.missingDutiesHint')}
+                        </p>
+                      </div>
+
+                      {missingDutiesList.map((issue) => {
+                        const choice =
+                          resolutionModal.dutyChoices[issue.slotId] ?? { action: 'create' };
+                        return (
+                          <div
+                            key={issue.slotId}
+                            className="space-y-3 rounded-[16px] border-[1.5px] border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)]/50 p-4"
+                          >
+                            <div className="text-sm font-bold text-[var(--ink-primary)]">
+                              {t('templates.missingDutySlotInfo', {
+                                slot: issue.slotTitle,
+                                duty: issue.dutySpec.name,
+                                count: issue.dutySpec.assigneeCount ?? 1,
+                              })}
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-3">
+                                <input
+                                  type="radio"
+                                  name={`duty-res-${issue.slotId}`}
+                                  checked={choice.action === 'create'}
+                                  onChange={() =>
+                                    setResolutionModal((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            dutyChoices: {
+                                              ...prev.dutyChoices,
+                                              [issue.slotId]: { action: 'create' },
+                                            },
+                                          }
+                                        : prev
+                                    )
+                                  }
+                                  className="mt-1 accent-[var(--brand-petrol)]"
+                                />
+                                <div>
+                                  <div className="text-sm font-bold text-[var(--ink-primary)]">
+                                    {t('templates.dutyActionCreate', {
+                                      name: issue.dutySpec.name,
+                                    })}
+                                  </div>
+                                  <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                                    {t('templates.dutyActionCreateHint')}
+                                  </div>
+                                </div>
+                              </label>
+
+                              <div className="rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-3">
+                                <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5">
+                                  <input
+                                    type="radio"
+                                    name={`duty-res-${issue.slotId}`}
+                                    disabled={duties.length === 0}
+                                    checked={choice.action === 'map'}
+                                    onChange={() => {
+                                      if (duties.length === 0) return;
+                                      setResolutionModal((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              dutyChoices: {
+                                                ...prev.dutyChoices,
+                                                [issue.slotId]: {
+                                                  action: 'map',
+                                                  dutyId: duties[0].id,
+                                                },
+                                              },
+                                            }
+                                          : prev
+                                      );
+                                    }}
+                                    className="accent-[var(--brand-petrol)]"
+                                  />
+                                  <span className="text-sm font-bold text-[var(--ink-primary)]">
+                                    {duties.length === 0
+                                      ? t('templates.dutyActionMapNoDuties')
+                                      : t('templates.dutyActionMap')}
+                                  </span>
+                                </label>
+
+                                {choice.action === 'map' && duties.length > 0 && (
+                                  <SelectField
+                                    value={choice.dutyId}
+                                    onChange={(e) =>
+                                      setResolutionModal((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              dutyChoices: {
+                                                ...prev.dutyChoices,
+                                                [issue.slotId]: {
+                                                  action: 'map',
+                                                  dutyId: e.target.value,
+                                                },
+                                              },
+                                            }
+                                          : prev
+                                      )
+                                    }
+                                    className="mt-2"
+                                  >
+                                    {duties.map((d) => (
+                                      <option key={d.id} value={d.id}>
+                                        {d.name}
+                                      </option>
+                                    ))}
+                                  </SelectField>
+                                )}
+                              </div>
+
+                              <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-3">
+                                <input
+                                  type="radio"
+                                  name={`duty-res-${issue.slotId}`}
+                                  checked={choice.action === 'remove'}
+                                  onChange={() =>
+                                    setResolutionModal((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            dutyChoices: {
+                                              ...prev.dutyChoices,
+                                              [issue.slotId]: { action: 'remove' },
+                                            },
+                                          }
+                                        : prev
+                                    )
+                                  }
+                                  className="mt-1 accent-[var(--sem-danger)]"
+                                />
+                                <div>
+                                  <div className="text-sm font-bold text-[var(--sem-danger-deep)]">
+                                    {t('templates.dutyActionRemove')}
+                                  </div>
+                                  <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                                    {t('templates.dutyActionRemoveHint')}
+                                  </div>
+                                </div>
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {missingSymbolsList.length > 0 && (
+                    <div className="space-y-3">
+                      <div>
+                        <h3 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
+                          {t('templates.missingSymbolsTitle', {
+                            count: missingSymbolsList.length,
+                          })}
+                        </h3>
+                        <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                          {t('templates.missingSymbolsHint')}
+                        </p>
+                      </div>
+
+                      {missingSymbolsList.map((issue) => {
+                        const chosenId = resolutionModal.symbolChoices[issue.slotId];
+                        const chosenSym = chosenId ? symbolsById.get(chosenId) : undefined;
+                        return (
+                          <div
+                            key={issue.slotId}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border-[1.5px] border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)]/50 p-4"
+                          >
+                            <div className="space-y-1">
+                              <div className="text-sm font-bold text-[var(--ink-primary)]">
+                                {t('templates.missingSymbolSlotInfo', {
+                                  slot: issue.slotTitle,
+                                })}
+                              </div>
+                              <div className="font-mono text-xs font-semibold text-[var(--ink-secondary)]">
+                                {t('templates.missingSymbolRefLabel', {
+                                  ref: issue.symbolRef,
+                                })}
+                              </div>
+                              {!chosenSym && (
+                                <div className="text-xs font-semibold text-[var(--sem-warning-deep)]">
+                                  {t('templates.missingSymbolPendingHint')}
+                                </div>
+                              )}
+                            </div>
+
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setPickerTarget({
+                                  kind: 'resolution_symbol',
+                                  slotId: issue.slotId,
+                                })
+                              }
+                              iconLeft={
+                                chosenSym ? (
+                                  <img
+                                    src={chosenSym.imageUrl}
+                                    alt={chosenSym.label}
+                                    className="h-7 w-7 object-contain"
+                                  />
+                                ) : (
+                                  <ImagePlus className="h-4 w-4 text-[var(--brand-petrol)]" />
+                                )
+                              }
+                            >
+                              {chosenSym
+                                ? t('templates.missingSymbolChosen', {
+                                    label: chosenSym.label,
+                                  })
+                                : t('templates.missingSymbolPickBtn')}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               );
+            })()}
+
+            {resolutionModal.error && (
+              <NoticeBanner tone="danger">{resolutionModal.error}</NoticeBanner>
+            )}
+          </div>
+        )}
+      </ModalShell>
+
+      {/* Symbol Picker Modal (z-[85] sits above z-[60] setup modals and below z-[90] ConfirmDialog) */}
+      {pickerTarget && (
+        <div className="relative z-[85]">
+          <SymbolPickerModal
+            symbols={boot.symbols}
+            libraries={boot.libraries}
+            usageStats={boot.symbolUsage}
+            templateId={editingTemplate?.id}
+            slotType={pickerTarget.kind === 'slot_fixed' ? pickerTarget.slotType : undefined}
+            initialCategory={
+              pickerTarget.kind === 'slot_fixed' && pickerTarget.slotType === 'meal'
+                ? 'meals'
+                : undefined
             }
-            setPickerTarget(null);
-          }}
-          onClose={() => setPickerTarget(null)}
-        />
+            onSymbolCreated={(sym: SymbolItem) =>
+              setBoot((prev) =>
+                prev ? { ...prev, symbols: [...prev.symbols, sym] } : prev
+              )
+            }
+            onUsageRecorded={(nextStats) =>
+              setBoot((prev) =>
+                prev ? { ...prev, symbolUsage: nextStats } : prev
+              )
+            }
+            onSelect={(sym) => {
+              if (pickerTarget.kind === 'slot_fixed') {
+                updateSlot(pickerTarget.slotId, (prev) => ({
+                  ...prev,
+                  fixedSymbolId: sym.id,
+                }));
+              } else {
+                setResolutionModal((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        symbolChoices: {
+                          ...prev.symbolChoices,
+                          [pickerTarget.slotId]: sym.id,
+                        },
+                      }
+                    : prev
+                );
+              }
+              setPickerTarget(null);
+            }}
+            onClose={() => setPickerTarget(null)}
+          />
+        </div>
       )}
     </div>
   );

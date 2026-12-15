@@ -13,6 +13,8 @@ import {
 import {
   Ban,
   Check,
+  ChevronDown,
+  ChevronUp,
   History,
   ImagePlus,
   Minus,
@@ -20,13 +22,22 @@ import {
   Plus,
   Trash2,
   Users,
-  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  FormField,
+  ModalShell,
+  NoticeBanner,
+  SelectField,
+  TextInput,
+} from '../components/ui';
 import {
   ConflictError,
   createDuty,
@@ -54,6 +65,97 @@ function emptyDutyForm(): DutyFormState {
     assigneeCount: 1,
     excludedClientIds: [],
   };
+}
+
+function DutyHistoryPanel({
+  duty,
+  clients,
+  clientsById,
+  history,
+  loading,
+}: {
+  duty: Duty;
+  clients: Person[];
+  clientsById: Map<string, Person>;
+  history: DutyHistoryResponse | undefined;
+  loading: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+
+  if (loading) {
+    return (
+      <div className="py-3 text-[13.5px] font-medium text-[var(--ink-muted)]">
+        {t('common.loading')}
+      </div>
+    );
+  }
+
+  if (!history) return null;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-2 text-[11px] font-extrabold tracking-[0.08em] text-[var(--ink-muted)] uppercase">
+          {t('duties.lastAssignedPerClient')}
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          {clients.map((client) => {
+            const lastDate = history.lastAssignedByClientId[client.id] ?? null;
+            const isExcluded = duty.excludedClientIds.includes(client.id);
+            return (
+              <div
+                key={client.id}
+                className="flex flex-col items-center gap-1.5 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] p-2 shadow-[0_2px_0_#D4C8B3]"
+              >
+                <PersonAvatar person={client} size="sm" />
+                <span className="font-mono tabular-nums text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  {isExcluded
+                    ? t('duties.excludedBadge')
+                    : lastDate
+                      ? formatLocalizedDate(lastDate, i18n.language)
+                      : t('duties.neverDone')}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-2 text-[11px] font-extrabold tracking-[0.08em] text-[var(--ink-muted)] uppercase">
+          {t('duties.recentHistoryTitle')}
+        </div>
+        {history.recentAssignments.length === 0 ? (
+          <div className="text-[13.5px] font-medium text-[var(--ink-muted)]">
+            {t('duties.noHistoryYet')}
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)]">
+            <table className="w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-well)] text-[11px] font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
+                  <th className="px-3.5 py-2">Datum</th>
+                  <th className="px-3.5 py-2">Klient</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {history.recentAssignments.slice(0, 14).map((rec) => (
+                  <tr key={rec.id} className="hover:bg-[var(--bg-card-sub)]/60">
+                    <td className="font-mono tabular-nums px-3.5 py-2 font-semibold text-[var(--ink-secondary)]">
+                      {formatLocalizedDate(rec.date, i18n.language)}
+                    </td>
+                    <td className="px-3.5 py-2 font-bold text-[var(--ink-primary)]">
+                      {clientsById.get(rec.clientId)?.name ?? t('common.unknownPerson')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function DutyFormFields({
@@ -86,11 +188,12 @@ function DutyFormFields({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        {/* Square Laminated SymbolTile Picker Trigger */}
         <button
           type="button"
           onClick={onOpenSymbolPicker}
-          className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center transition hover:border-teal-500 hover:bg-teal-50 sm:w-36"
+          className="flex aspect-square h-32 w-32 shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2.5 text-center shadow-[0_2px_0_#D4C8B3] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/40"
         >
           {selectedSym ? (
             <>
@@ -99,14 +202,14 @@ function DutyFormFields({
                 alt={selectedSym.label}
                 className="h-20 w-20 object-contain"
               />
-              <span className="line-clamp-1 text-xs font-black text-slate-800">
+              <span className="line-clamp-1 text-[12px] font-bold text-[var(--ink-primary)]">
                 {selectedSym.label}
               </span>
             </>
           ) : (
             <>
-              <ImagePlus className="h-8 w-8 text-slate-400" />
-              <span className="text-xs font-bold text-slate-600">
+              <ImagePlus className="h-8 w-8 text-[var(--ink-muted)]" />
+              <span className="text-[12px] font-bold text-[var(--ink-secondary)]">
                 {t('wizard.pickSymbol')}
               </span>
             </>
@@ -114,125 +217,115 @@ function DutyFormFields({
         </button>
 
         <div className="flex-1 space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-sm font-extrabold text-slate-700">
-              {t('duties.nameLabel')}
-            </label>
-            <input
-              type="text"
+          <FormField label={t('duties.nameLabel')} required>
+            <TextInput
               required
+              autoFocus
               value={value.name}
               onChange={(e) => onChange({ ...value, name: e.target.value })}
               placeholder={t('duties.namePlaceholder')}
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-base font-semibold focus:border-teal-600 focus:outline-none"
             />
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <label className="block text-sm font-extrabold text-slate-700">
-              {t('duties.descriptionLabel')}
-            </label>
-            <input
-              type="text"
+          <FormField label={t('duties.descriptionLabel')} hint={t('duties.descriptionHelp')}>
+            <TextInput
               maxLength={240}
               value={value.description}
               onChange={(e) => onChange({ ...value, description: e.target.value })}
               placeholder={t('duties.descriptionPlaceholder')}
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold focus:border-teal-600 focus:outline-none"
             />
-            <p className="text-xs text-slate-500">{t('duties.descriptionHelp')}</p>
-          </div>
+          </FormField>
 
-          <div className="space-y-1.5">
-            <label className="block text-sm font-extrabold text-slate-700">
-              {t('duties.pickerCategoryLabel')}
-            </label>
-            <select
-              value={value.pickerCategory ?? ''}
-              onChange={(e) =>
-                onChange({
-                  ...value,
-                  pickerCategory: e.target.value || null,
-                })
-              }
-              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-teal-600 focus:outline-none"
-            >
-              <option value="">{t('symbolPicker.allOverviewOption')}</option>
-              {availableCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {t('symbolPicker.directCategoryPrefix')}{' '}
-                  {t(`symbolPicker.categories.${cat}`, cat)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-extrabold text-slate-700">
-              {t('duties.assigneeCountLabel')}
-            </span>
-            <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1">
-              <button
-                type="button"
-                onClick={() =>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={t('duties.pickerCategoryLabel')}>
+              <SelectField
+                value={value.pickerCategory ?? ''}
+                onChange={(e) =>
                   onChange({
                     ...value,
-                    assigneeCount: Math.max(1, value.assigneeCount - 1),
+                    pickerCategory: e.target.value || null,
                   })
                 }
-                disabled={value.assigneeCount <= 1}
-                aria-label={t('duties.decreaseCount')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-40"
               >
-                <Minus className="h-4 w-4" />
-              </button>
-              <span className="min-w-8 text-center text-lg font-black text-slate-900 tabular-nums">
-                {value.assigneeCount}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...value,
-                    assigneeCount: Math.min(20, value.assigneeCount + 1),
-                  })
-                }
-                disabled={value.assigneeCount >= 20}
-                aria-label={t('duties.increaseCount')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs transition hover:bg-slate-100 disabled:opacity-40"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
+                <option value="">{t('symbolPicker.allOverviewOption')}</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {t('symbolPicker.directCategoryPrefix')}{' '}
+                    {t(`symbolPicker.categories.${cat}`, cat)}
+                  </option>
+                ))}
+              </SelectField>
+            </FormField>
+
+            <FormField label={t('duties.assigneeCountLabel')}>
+              <div className="inline-flex min-h-[44px] w-fit items-center gap-2 rounded-[12px] border-[1.5px] border-[#D7CCB7] bg-[var(--bg-well)] p-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      assigneeCount: Math.max(1, value.assigneeCount - 1),
+                    })
+                  }
+                  disabled={value.assigneeCount <= 1}
+                  aria-label={t('duties.decreaseCount')}
+                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_1.5px_0_#CFC2AB] transition-colors hover:bg-[var(--bg-card-sub)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span className="font-mono tabular-nums min-w-9 text-center text-[17px] font-semibold text-[var(--ink-primary)]">
+                  {value.assigneeCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      assigneeCount: Math.min(20, value.assigneeCount + 1),
+                    })
+                  }
+                  disabled={value.assigneeCount >= 20}
+                  aria-label={t('duties.increaseCount')}
+                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[9px] border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_1.5px_0_#CFC2AB] transition-colors hover:bg-[var(--bg-card-sub)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            </FormField>
           </div>
         </div>
       </div>
 
-      <div className="space-y-2">
-        <div className="space-y-1">
-          <span className="block text-sm font-extrabold text-slate-700">
-            {t('duties.excludedClientsLabel')}
-          </span>
-          <p className="text-xs text-slate-500">
-            {t('duties.excludedClientsHint')
-              .split(/(\*\*[^*]+\*\*)/g)
-              .map((part, idx) =>
-                part.startsWith('**') && part.endsWith('**') ? (
-                  <strong key={idx} className="font-bold text-slate-700">
-                    {part.slice(2, -2)}
-                  </strong>
-                ) : (
-                  <span key={idx}>{part}</span>
-                )
-              )}
-          </p>
+      {/* Client Eligibility Toggles */}
+      <div className="space-y-3">
+        <div className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+          {t('duties.excludedClientsLabel')}
         </div>
+
+        <NoticeBanner tone="info">
+          {t('duties.excludedClientsHint')
+            .split(/(\*\*[^*]+\*\*)/g)
+            .map((part, idx) =>
+              part.startsWith('**') && part.endsWith('**') ? (
+                <strong key={idx} className="font-extrabold">
+                  {part.slice(2, -2)}
+                </strong>
+              ) : (
+                <span key={idx}>{part}</span>
+              )
+            )}
+        </NoticeBanner>
+
         {clients.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-500">
+          <Card
+            variant="dashed"
+            padding="sm"
+            className="text-center text-[14px] font-medium text-[var(--ink-muted)]"
+          >
             {t('people.noClientsYet')}
-          </div>
+          </Card>
         ) : (
-          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+          <Card variant="well" padding="sm" className="flex flex-wrap gap-2.5">
             {clients.map((client) => {
               const excluded = value.excludedClientIds.includes(client.id);
               return (
@@ -240,25 +333,25 @@ function DutyFormFields({
                   key={client.id}
                   type="button"
                   onClick={() => toggleExcluded(client.id)}
-                  className={`flex flex-col items-center gap-1 rounded-2xl p-1.5 transition ${
+                  className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] border-[1.5px] p-2 transition-all ${
                     excluded
-                      ? 'bg-rose-100/80 opacity-85 ring-2 ring-rose-500'
-                      : 'bg-emerald-50/70 ring-1 ring-emerald-200 hover:bg-emerald-50'
+                      ? 'border-[var(--sem-danger)] bg-[var(--sem-danger-soft)] opacity-85'
+                      : 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] hover:border-[var(--sem-success)]'
                   }`}
                 >
                   <div className={`relative ${excluded ? 'grayscale' : ''}`}>
                     <PersonAvatar person={client} size="sm" />
                     {!excluded && (
-                      <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs ring-2 ring-white">
+                      <span className="absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs ring-2 ring-[#FFFFFF]">
                         <Check className="h-3.5 w-3.5 stroke-[3]" />
                       </span>
                     )}
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${
+                    className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-[11px] font-extrabold ${
                       excluded
-                        ? 'border-rose-600 bg-rose-600 text-white'
-                        : 'border-emerald-200 bg-emerald-100 text-emerald-800'
+                        ? 'border-[var(--sem-danger-deep)] bg-[var(--sem-danger)] text-[#FFFDF8]'
+                        : 'border-[var(--sem-success-border)] bg-[#FFFFFF] text-[var(--sem-success-deep)]'
                     }`}
                   >
                     {excluded ? (
@@ -271,7 +364,7 @@ function DutyFormFields({
                 </button>
               );
             })}
-          </div>
+          </Card>
         )}
       </div>
     </div>
@@ -279,7 +372,7 @@ function DutyFormFields({
 }
 
 export function DutiesSetupPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState<DutyFormState>(emptyDutyForm);
@@ -288,9 +381,12 @@ export function DutiesSetupPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<DutyFormState | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editModalHistoryOpen, setEditModalHistoryOpen] = useState(false);
 
   const [pickerFor, setPickerFor] = useState<'create' | 'edit' | null>(null);
 
+  const [pendingDeleteDuty, setPendingDeleteDuty] = useState<Duty | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [deleteErrorById, setDeleteErrorById] = useState<
     Record<string, { message: string; references?: SymbolReference[] }>
   >({});
@@ -331,6 +427,21 @@ export function DutiesSetupPage() {
     return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSymbols]));
   }, [boot?.symbols]);
 
+  const editingDuty = useMemo(
+    () => (boot?.duties ?? []).find((d) => d.id === editingId) ?? null,
+    [boot?.duties, editingId]
+  );
+
+  const ensureHistoryLoaded = useCallback(async (dutyId: string) => {
+    setLoadingHistoryId(dutyId);
+    try {
+      const hist = await fetchDutyHistory(dutyId);
+      setHistoryByDutyId((prev) => ({ ...prev, [dutyId]: hist }));
+    } finally {
+      setLoadingHistoryId(null);
+    }
+  }, []);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!createForm.name.trim() || creating) return;
@@ -354,6 +465,7 @@ export function DutiesSetupPage() {
 
   const startEdit = (duty: Duty) => {
     setEditingId(duty.id);
+    setEditModalHistoryOpen(false);
     setEditForm({
       name: duty.name,
       description: duty.description ?? '',
@@ -386,6 +498,7 @@ export function DutiesSetupPage() {
   };
 
   const handleDelete = async (dutyId: string) => {
+    setDeleting(true);
     setDeleteErrorById((prev) => {
       const next = { ...prev };
       delete next[dutyId];
@@ -393,8 +506,10 @@ export function DutiesSetupPage() {
     });
     try {
       await deleteDuty(dutyId);
+      setPendingDeleteDuty(null);
       await load();
     } catch (err) {
+      setPendingDeleteDuty(null);
       if (err instanceof ConflictError) {
         setDeleteErrorById((prev) => ({
           ...prev,
@@ -411,6 +526,8 @@ export function DutiesSetupPage() {
           },
         }));
       }
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -420,25 +537,27 @@ export function DutiesSetupPage() {
       return;
     }
     setOpenHistoryId(dutyId);
-    setLoadingHistoryId(dutyId);
-    try {
-      const hist = await fetchDutyHistory(dutyId);
-      setHistoryByDutyId((prev) => ({ ...prev, [dutyId]: hist }));
-    } finally {
-      setLoadingHistoryId(null);
+    await ensureHistoryLoaded(dutyId);
+  };
+
+  const toggleEditModalHistory = async (dutyId: string) => {
+    const next = !editModalHistoryOpen;
+    setEditModalHistoryOpen(next);
+    if (next && !historyByDutyId[dutyId]) {
+      await ensureHistoryLoaded(dutyId);
     }
   };
 
   if (!boot) {
     return (
-      <div className="flex h-dvh items-center justify-center text-slate-600">
+      <div className="bg-magnet-dots flex h-dvh items-center justify-center text-[15px] font-semibold text-[var(--ink-secondary)]">
         {t('common.loading')}
       </div>
     );
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
       <AdminHeader
         title={t('duties.pageTitle')}
         subtitle={t('duties.pageSubtitle')}
@@ -446,324 +565,339 @@ export function DutiesSetupPage() {
         backLabel={t('dashboard.backToPeopleDuties')}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-        {/* Big Popup Add Button */}
-        <button
-          type="button"
-          onClick={() => setAddModalOpen(true)}
-          className="group flex min-h-[100px] w-full items-center justify-center gap-4 rounded-3xl border-3 border-dashed border-teal-300 bg-teal-50/60 px-6 py-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500 hover:bg-teal-50 hover:shadow-md"
-        >
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm transition group-hover:scale-105">
-            <Plus className="h-7 w-7" />
+      <div className="pe-scroll min-h-0 flex-1 overscroll-y-contain">
+        <main className="mx-auto max-w-5xl space-y-6 px-5 py-7 sm:px-6 sm:py-8">
+          {/* Top Header Row */}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <div className="mb-1 text-[11.5px] font-extrabold tracking-[0.09em] text-[var(--role-due)] uppercase">
+                {t('duties.pageTitle')}
+              </div>
+              <h2 className="font-display text-[26px] sm:text-[30px] font-semibold leading-[1.16] tracking-[-0.02em] text-[var(--ink-primary)]">
+                {t('duties.createTitle')}
+              </h2>
+              <p className="mt-1 text-[14.5px] font-medium leading-[1.45] text-[var(--ink-secondary)]">
+                {t('duties.createTileDesc')}
+              </p>
+            </div>
+
+            <Button
+              variant="primary"
+              size="lg"
+              iconLeft={<Plus className="h-5 w-5" />}
+              onClick={() => setAddModalOpen(true)}
+              className="shrink-0"
+            >
+              {t('duties.createButton')}
+            </Button>
           </div>
-          <div className="min-w-0">
-            <div className="text-lg font-black text-slate-900 sm:text-xl">
-              {t('duties.createTitle')}
-            </div>
-            <div className="text-sm font-medium text-slate-600">
-              {t('duties.createTileDesc')}
-            </div>
-          </div>
-        </button>
 
-        {/* Existing Duties List */}
-        <section className="space-y-4">
-          {boot.duties.length === 0 ? (
-            <div className="rounded-3xl border-2 border-dashed border-slate-200 bg-white p-10 text-center text-slate-500">
-              {t('duties.noDutiesYet')}
-            </div>
-          ) : (
-            boot.duties.map((duty) => {
-              const sym = duty.symbolId ? symbolsById.get(duty.symbolId) : undefined;
-              const isEditing = editingId === duty.id && editForm !== null;
-              const deleteErr = deleteErrorById[duty.id];
-              const isHistoryOpen = openHistoryId === duty.id;
-              const history = historyByDutyId[duty.id];
+          {/* Stacked Paper Card List */}
+          <section className="space-y-4">
+            {boot.duties.length === 0 ? (
+              <Card
+                variant="dashed"
+                padding="md"
+                className="py-12 text-center text-[15px] font-semibold text-[var(--ink-muted)]"
+              >
+                {t('duties.noDutiesYet')}
+              </Card>
+            ) : (
+              boot.duties.map((duty) => {
+                const sym = duty.symbolId ? symbolsById.get(duty.symbolId) : undefined;
+                const deleteErr = deleteErrorById[duty.id];
+                const isHistoryOpen = openHistoryId === duty.id;
+                const history = historyByDutyId[duty.id];
 
-              return (
-                <div
-                  key={duty.id}
-                  className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-xs"
-                >
-                  {isEditing && editForm ? (
-                    <form
-                      onSubmit={(e) => void handleSaveEdit(e)}
-                      className="space-y-5"
-                    >
-                      <DutyFormFields
-                        value={editForm}
-                        clients={eligibleClients}
-                        symbolsById={symbolsById}
-                        availableCategories={availablePickerCategories}
-                        onChange={setEditForm}
-                        onOpenSymbolPicker={() => setPickerFor('edit')}
-                      />
-                      <div className="flex flex-wrap justify-end gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(null);
-                            setEditForm(null);
-                          }}
-                          className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                        >
-                          {t('common.cancel')}
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={savingEdit || !editForm.name.trim()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-5 py-2 text-sm font-extrabold text-white hover:bg-teal-700 disabled:opacity-50"
-                        >
-                          <Check className="h-4 w-4" />
-                          <span>{t('common.save')}</span>
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-4">
-                          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border-2 border-teal-200 bg-teal-50/50 p-2">
-                            {sym ? (
-                              <img
-                                src={sym.imageUrl}
-                                alt={sym.label}
-                                className="h-20 w-20 object-contain"
-                              />
-                            ) : (
-                              <Users className="h-10 w-10 text-teal-600" />
-                            )}
-                          </div>
-                          <div className="space-y-1.5">
-                            <h3 className="text-2xl font-black text-slate-900">
-                              {duty.name}
-                            </h3>
-                            {duty.description && (
-                              <p className="text-sm font-medium text-slate-600">
-                                {duty.description}
-                              </p>
-                            )}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-3 py-0.5 text-xs font-extrabold text-teal-900">
-                                <Users className="h-3.5 w-3.5" />
-                                {t('duties.capacityBadge', {
-                                  count: duty.assigneeCount,
-                                })}
-                              </span>
-                              {duty.excludedClientIds.length > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-3 py-0.5 text-xs font-extrabold text-rose-800">
-                                  <Ban className="h-3.5 w-3.5" />
-                                  {t('duties.excludedCountBadge', {
-                                    count: duty.excludedClientIds.length,
-                                  })}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void toggleHistory(duty.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-bold transition ${
-                              isHistoryOpen
-                                ? 'border-teal-500 bg-teal-50 text-teal-800'
-                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            <History className="h-4 w-4" />
-                            <span>{t('duties.historyButton')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => startEdit(duty)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                          >
-                            <Pencil className="h-4 w-4" />
-                            <span>{t('wizard.editStep')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(duty.id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-bold text-rose-700 hover:bg-rose-100"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            <span>{t('common.delete')}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {duty.excludedClientIds.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-rose-100 bg-rose-50/50 p-3">
-                          <span className="text-xs font-extrabold tracking-wider text-rose-800 uppercase">
-                            {t('duties.excludedClientsLabel')}:
-                          </span>
-                          {duty.excludedClientIds.map((cid) => {
-                            const client = clientsById.get(cid);
-                            if (!client) return null;
-                            return (
-                              <span
-                                key={cid}
-                                className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-rose-200"
-                              >
-                                {client.name}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {deleteErr && (
-                        <div className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">
-                          <div>{deleteErr.message}</div>
-                          {deleteErr.references && deleteErr.references.length > 0 && (
-                            <div className="mt-1 text-xs font-semibold text-rose-700">
-                              {deleteErr.references.map((r) => r.label).join(', ')}
-                            </div>
+                return (
+                  <Card key={duty.id} variant="paper" padding="md" className="space-y-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-4">
+                        {/* Square Laminated SymbolTile */}
+                        <div className="flex aspect-square h-20 w-20 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2 shadow-[0_2px_0_#D4C8B3]">
+                          {sym ? (
+                            <img
+                              src={sym.imageUrl}
+                              alt={sym.label}
+                              className="h-full w-full object-contain"
+                            />
+                          ) : (
+                            <Users className="h-9 w-9 text-[var(--role-due)]" />
                           )}
                         </div>
-                      )}
 
-                      {isHistoryOpen && (
-                        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                          {loadingHistoryId === duty.id ? (
-                            <div className="text-sm text-slate-500">
-                              {t('common.loading')}
-                            </div>
-                          ) : history ? (
-                            <>
-                              <div>
-                                <div className="mb-2 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
-                                  {t('duties.lastAssignedPerClient')}
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {clients.map((client) => {
-                                    const lastDate =
-                                      history.lastAssignedByClientId[client.id] ?? null;
-                                    const isExcluded =
-                                      duty.excludedClientIds.includes(client.id);
-                                    return (
-                                      <div
-                                        key={client.id}
-                                        className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2"
-                                      >
-                                        <PersonAvatar person={client} size="sm" />
-                                        <span className="text-[11px] font-bold text-slate-600 tabular-nums">
-                                          {isExcluded
-                                            ? t('duties.excludedBadge')
-                                            : lastDate
-                                              ? formatLocalizedDate(lastDate, i18n.language)
-                                              : t('duties.neverDone')}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div>
-                                <div className="mb-2 text-xs font-extrabold tracking-wider text-slate-500 uppercase">
-                                  {t('duties.recentHistoryTitle')}
-                                </div>
-                                {history.recentAssignments.length === 0 ? (
-                                  <div className="text-sm text-slate-500">
-                                    {t('duties.noHistoryYet')}
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-wrap gap-2">
-                                    {history.recentAssignments.slice(0, 14).map((rec) => (
-                                      <span
-                                        key={rec.id}
-                                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums"
-                                      >
-                                        {formatLocalizedDate(rec.date, i18n.language)}:{' '}
-                                        {clientsById.get(rec.clientId)?.name ??
-                                          t('common.unknownPerson')}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </>
-                          ) : null}
+                        <div className="min-w-0 space-y-1">
+                          <h3 className="font-display text-[21px] sm:text-[23px] font-semibold leading-tight tracking-[-0.015em] text-[var(--ink-primary)]">
+                            {duty.name}
+                          </h3>
+                          {duty.description && (
+                            <p className="text-[14px] font-medium leading-snug text-[var(--ink-secondary)]">
+                              {duty.description}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <span className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--role-due-border)] bg-[var(--role-due-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--role-due-deep)]">
+                              <Users className="h-3.5 w-3.5" />
+                              {t('duties.capacityBadge', {
+                                count: duty.assigneeCount,
+                              })}
+                            </span>
+                            {duty.excludedClientIds.length > 0 && (
+                              <span className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--sem-danger-deep)]">
+                                <Ban className="h-3.5 w-3.5" />
+                                {t('duties.excludedCountBadge', {
+                                  count: duty.excludedClientIds.length,
+                                })}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      )}
+                      </div>
+
+                      {/* Equal-height External Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="md"
+                          iconLeft={<History className="h-4 w-4" />}
+                          iconRight={
+                            isHistoryOpen ? (
+                              <ChevronUp className="h-4 w-4" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" />
+                            )
+                          }
+                          onClick={() => void toggleHistory(duty.id)}
+                        >
+                          {t('duties.historyButton')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          iconLeft={<Pencil className="h-4 w-4" />}
+                          onClick={() => startEdit(duty)}
+                        >
+                          {t('wizard.editStep')}
+                        </Button>
+                        <Button
+                          variant="danger-soft"
+                          size="md"
+                          iconLeft={<Trash2 className="h-4 w-4" />}
+                          onClick={() => setPendingDeleteDuty(duty)}
+                        >
+                          {t('common.delete')}
+                        </Button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </section>
+
+                    {duty.excludedClientIds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--sem-danger-border)]/70 bg-[var(--sem-danger-soft)]/60 px-3.5 py-2.5">
+                        <span className="text-[11px] font-extrabold tracking-[0.07em] text-[var(--sem-danger-deep)] uppercase">
+                          {t('duties.excludedClientsLabel')}:
+                        </span>
+                        {duty.excludedClientIds.map((cid) => {
+                          const client = clientsById.get(cid);
+                          if (!client) return null;
+                          return (
+                            <span
+                              key={cid}
+                              className="rounded-[8px] border border-[var(--sem-danger-border)] bg-[#FFFFFF] px-2.5 py-0.5 text-[12px] font-bold text-[var(--ink-primary)]"
+                            >
+                              {client.name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {deleteErr && (
+                      <NoticeBanner tone="danger" title={deleteErr.message}>
+                        {deleteErr.references && deleteErr.references.length > 0 && (
+                          <div className="mt-1 text-[12.5px] font-semibold">
+                            {deleteErr.references.map((r) => r.label).join(', ')}
+                          </div>
+                        )}
+                      </NoticeBanner>
+                    )}
+
+                    {isHistoryOpen && (
+                      <Card variant="well" padding="sm">
+                        <DutyHistoryPanel
+                          duty={duty}
+                          clients={clients}
+                          clientsById={clientsById}
+                          history={history}
+                          loading={loadingHistoryId === duty.id}
+                        />
+                      </Card>
+                    )}
+                  </Card>
+                );
+              })
+            )}
+          </section>
         </main>
       </div>
 
-      {addModalOpen && (
-        <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => {
-            if (!creating) setAddModalOpen(false);
-          }}
+      {/* Create Duty Modal */}
+      <ModalShell
+        open={addModalOpen}
+        onClose={() => {
+          if (!creating) setAddModalOpen(false);
+        }}
+        size="lg"
+        title={t('duties.createTitle')}
+        headerIcon={<Plus className="h-5 w-5" />}
+        headerIconTone="due"
+        closeLabel={t('common.cancel')}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={creating}
+              onClick={() => setAddModalOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="create-duty-form"
+              variant="primary"
+              iconLeft={<Plus className="h-4 w-4" />}
+              loading={creating}
+              disabled={!createForm.name.trim()}
+            >
+              {t('duties.createButton')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="create-duty-form"
+          onSubmit={(e) => void handleCreate(e)}
+          className="p-5 sm:p-6"
         >
+          <DutyFormFields
+            value={createForm}
+            clients={eligibleClients}
+            symbolsById={symbolsById}
+            availableCategories={availablePickerCategories}
+            onChange={setCreateForm}
+            onOpenSymbolPicker={() => setPickerFor('create')}
+          />
+        </form>
+      </ModalShell>
+
+      {/* Edit Duty Modal */}
+      <ModalShell
+        open={editingDuty !== null && editForm !== null}
+        onClose={() => {
+          if (!savingEdit) {
+            setEditingId(null);
+            setEditForm(null);
+          }
+        }}
+        size="lg"
+        title={editingDuty?.name ?? t('wizard.editStep')}
+        subtitle={t('duties.pageTitle')}
+        headerIcon={<Pencil className="h-5 w-5" />}
+        headerIconTone="due"
+        closeLabel={t('common.cancel')}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={savingEdit}
+              onClick={() => {
+                setEditingId(null);
+                setEditForm(null);
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="edit-duty-form"
+              variant="primary"
+              iconLeft={<Check className="h-4 w-4" />}
+              loading={savingEdit}
+              disabled={!editForm?.name.trim()}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        {editingDuty && editForm && (
           <form
-            onSubmit={(e) => void handleCreate(e)}
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-[90vw] max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            id="edit-duty-form"
+            onSubmit={(e) => void handleSaveEdit(e)}
+            className="space-y-6 p-5 sm:p-6"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
-                  <Plus className="h-5 w-5" />
-                </div>
-                <h3 className="text-lg font-black text-slate-900">
-                  {t('duties.createTitle')}
-                </h3>
-              </div>
+            <DutyFormFields
+              value={editForm}
+              clients={eligibleClients}
+              symbolsById={symbolsById}
+              availableCategories={availablePickerCategories}
+              onChange={setEditForm}
+              onOpenSymbolPicker={() => setPickerFor('edit')}
+            />
+
+            {/* Calm Collapsible Assignment History Table inside Edit Modal */}
+            <div className="border-t border-[var(--border-hairline)] pt-4">
               <button
                 type="button"
-                disabled={creating}
-                onClick={() => setAddModalOpen(false)}
-                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-                aria-label={t('common.cancel')}
+                onClick={() => void toggleEditModalHistory(editingDuty.id)}
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card-sub)] px-4 py-2.5 text-left text-[14px] font-bold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)]"
               >
-                <X className="h-5 w-5" />
+                <span className="inline-flex items-center gap-2">
+                  <History className="h-4 w-4 text-[var(--role-due)]" />
+                  <span>{t('duties.historyButton')}</span>
+                </span>
+                {editModalHistoryOpen ? (
+                  <ChevronUp className="h-4 w-4 text-[var(--ink-secondary)]" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-[var(--ink-secondary)]" />
+                )}
               </button>
-            </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              <DutyFormFields
-                value={createForm}
-                clients={eligibleClients}
-                symbolsById={symbolsById}
-                availableCategories={availablePickerCategories}
-                onChange={setCreateForm}
-                onOpenSymbolPicker={() => setPickerFor('create')}
-              />
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 px-6 py-4">
-              <button
-                type="button"
-                disabled={creating}
-                onClick={() => setAddModalOpen(false)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={creating || !createForm.name.trim()}
-                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2 text-sm font-extrabold text-white shadow-xs transition hover:bg-teal-700 disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t('duties.createButton')}</span>
-              </button>
+              {editModalHistoryOpen && (
+                <Card variant="well" padding="sm" className="mt-3">
+                  <DutyHistoryPanel
+                    duty={editingDuty}
+                    clients={clients}
+                    clientsById={clientsById}
+                    history={historyByDutyId[editingDuty.id]}
+                    loading={loadingHistoryId === editingDuty.id}
+                  />
+                </Card>
+              )}
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalShell>
+
+      {/* Delete Duty Confirmation Dialog */}
+      <ConfirmDialog
+        open={pendingDeleteDuty !== null}
+        title={t('common.delete')}
+        message={
+          pendingDeleteDuty
+            ? `Soll der Dienst „${pendingDeleteDuty.name}“ wirklich gelöscht werden?`
+            : ''
+        }
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        loading={deleting}
+        onCancel={() => {
+          if (!deleting) setPendingDeleteDuty(null);
+        }}
+        onConfirm={() => {
+          if (pendingDeleteDuty) {
+            void handleDelete(pendingDeleteDuty.id);
+          }
+        }}
+      />
 
       {pickerFor && (
         <SymbolPickerModal
