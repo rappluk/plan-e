@@ -2620,20 +2620,25 @@ export function PlanningWizardPage() {
             dutyFooterCard!.clientIds.every((id) => longestSinceClientIds.has(id));
 
           const dutyActionButtons = dutyFooterSlot ? (
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant={dueSelected ? 'primary' : 'secondary'}
+                variant="secondary"
                 size="sm"
                 disabled={dutyBusy !== null}
                 loading={dutyBusy === 'longest_since'}
                 iconLeft={
                   dueSelected ? (
-                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <Check className="h-4 w-4 text-[#0A5C5F]" aria-hidden="true" />
                   ) : (
                     <Sparkles className="h-4 w-4 text-[var(--role-due)]" aria-hidden="true" />
                   )
                 }
                 onClick={() => void handleDutySuggest(dutyFooterSlot, 'longest_since')}
+                className={
+                  dueSelected
+                    ? '!border-[#0F7B7F] !bg-[#E6F5F5] !text-[#0A5C5F]'
+                    : ''
+                }
               >
                 Fällig vorschlagen
               </Button>
@@ -2647,6 +2652,10 @@ export function PlanningWizardPage() {
               >
                 {t('wizard.dutyRandomBtn')}
               </Button>
+              <span
+                aria-hidden="true"
+                className="mx-1 hidden h-6 w-px bg-[var(--border-hairline)] sm:inline-block"
+              />
             </div>
           ) : null;
 
@@ -2660,7 +2669,7 @@ export function PlanningWizardPage() {
               ].join(' ')}
             >
               {isEditingFromReview ? (
-                <>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
                   {dutyActionButtons}
                   <Button
                     variant="primary"
@@ -2668,11 +2677,10 @@ export function PlanningWizardPage() {
                     loading={saving}
                     iconLeft={<Check className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => void handleSaveAndReturnToReview()}
-                    className={dutyActionButtons ? 'ml-auto' : ''}
                   >
                     {saving ? t('wizard.saving') : t('wizard.saveAndReturnToOverview')}
                   </Button>
-                </>
+                </div>
               ) : (
                 <>
                   {safeStepIndex > 0 ? (
@@ -2693,18 +2701,19 @@ export function PlanningWizardPage() {
                     </Button>
                   )}
 
-                  {dutyActionButtons}
-
                   {!isLastStep ? (
-                    <Button
-                      variant="primary"
-                      iconRight={
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      }
-                      onClick={() => setStepIndex(safeStepIndex + 1)}
-                    >
-                      {t('common.next')}
-                    </Button>
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {dutyActionButtons}
+                      <Button
+                        variant="primary"
+                        iconRight={
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        }
+                        onClick={() => setStepIndex(safeStepIndex + 1)}
+                      >
+                        {t('common.next')}
+                      </Button>
+                    </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2.5">
                       {boot.displays.length > 0 && (

@@ -388,11 +388,11 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       )}
 
       {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-start justify-center gap-3 px-3 pr-5 xl:justify-between">
+      <div className="flex flex-wrap items-start justify-center gap-3 px-3 pr-5 sm:justify-between">
         {/* Left Cluster: Staff directly on warm paper */}
         <div
           className={[
-            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-2.5 rounded-[12px] transition-all xl:justify-start',
+            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-2.5 rounded-[12px] transition-all sm:justify-start',
             isStaffDropOver
               ? 'bg-[var(--role-staff-soft)] ring-4 ring-[var(--role-staff-border)]/70'
               : '',
@@ -436,7 +436,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
 
         {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt */}
-        <div className="flex shrink-0 items-center justify-center gap-2 xl:ml-auto">
+        <div className="flex shrink-0 items-center justify-center gap-2 sm:ml-auto">
           <ActivitySymbolTile
             slotId={slotId}
             cardId={card.id}
@@ -1122,14 +1122,14 @@ export function ActivityPinboardStep({
               <AlwaysVisibleScrollArea
                 scrollbarSize="lg"
                 className="min-h-0 flex-1"
-                viewportClassName="p-2.5"
+                viewportClassName="p-3"
               >
                 <div
                   className={[
                     'grid justify-items-center',
                     clientPagination.cols === 3
-                      ? 'grid-cols-3 gap-1.5'
-                      : 'grid-cols-2 gap-2.5',
+                      ? 'grid-cols-3 gap-x-2.5 gap-y-2.5'
+                      : 'grid-cols-2 gap-3',
                   ].join(' ')}
                 >
                   {sortedPoolClients.ordered.map((person) => {
@@ -1137,17 +1137,13 @@ export function ActivityPinboardStep({
                     const isDisabled = meta?.disabled ?? false;
                     const isAssigned = currentSlotAssignedClientSet.has(person.id);
                     const sizeBoxClass =
-                      clientPagination.tileScaleMode === 'normal'
-                        ? 'h-[82px] w-[82px]'
-                        : clientPagination.tileScaleMode === 'medium'
-                          ? 'h-[72px] w-[72px]'
-                          : 'h-[66px] w-[66px]';
+                      clientPagination.cols === 3
+                        ? 'h-[72px] w-[72px]'
+                        : 'h-[82px] w-[82px]';
                     const scaleClass =
-                      clientPagination.tileScaleMode === 'normal'
-                        ? 'scale-[0.92]'
-                        : clientPagination.tileScaleMode === 'medium'
-                          ? 'scale-[0.80]'
-                          : 'scale-[0.73]';
+                      clientPagination.cols === 3
+                        ? 'scale-[0.80]'
+                        : 'scale-[0.92]';
 
                     return (
                       <div

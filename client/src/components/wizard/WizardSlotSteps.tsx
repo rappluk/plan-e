@@ -815,7 +815,7 @@ export function DutyStepWorkspace({
       <aside
         ref={setPoolDropRef}
         className={[
-          'relative flex shrink-0 flex-col overflow-hidden border-b border-[#D7CCB7] transition-colors md:w-[290px] md:border-r md:border-b-0 lg:w-[320px]',
+          'relative flex shrink-0 flex-col overflow-hidden border-b border-[#D7CCB7] transition-colors md:w-[46%] md:border-r md:border-b-0 lg:w-[48%]',
           isClientReturnOver
             ? 'bg-[#EAF2FB] ring-2 ring-dashed ring-[#2162A8] ring-inset'
             : 'bg-[var(--bg-well)]',
@@ -836,35 +836,36 @@ export function DutyStepWorkspace({
             {t('wizard.dutyCapacityCounter', {
               assigned: assignedClients.length,
               target: targetCount,
-            })}
+            })}{' '}
+            zugewiesen
           </span>
         </div>
 
         <AlwaysVisibleScrollArea
           scrollbarSize="lg"
           className="min-h-0 flex-1"
-          viewportClassName="space-y-3 p-3"
+          viewportClassName="space-y-4 p-3.5"
         >
           {dutyLongestSinceClients.length > 0 && (
-            <div className="rounded-[14px] border-[1.5px] border-[#0F7B7F] bg-[#E6F5F5] p-2.5">
-              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0F7B7F]">
+            <div className="rounded-[14px] border-[1.5px] border-[#0F7B7F] bg-[#E6F5F5] p-3">
+              <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0F7B7F]">
                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('wizard.dutyLongestSinceBubble')}</span>
               </div>
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 {dutyLongestSinceClients.map(renderPoolClient)}
               </div>
             </div>
           )}
 
           {(dutyRemainingClients.length > 0 || dutySortedClients.length === 0) && (
-            <div className="rounded-[14px] border-[1.5px] border-[var(--role-client-border)] bg-[var(--bg-card)] p-2.5">
-              <div className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[var(--role-client)]">
+            <div className="space-y-2.5 px-0.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
                 {t('wizard.dutyRemainingPoolHeader', {
                   duty: duty?.name ?? slot.title,
                 })}
               </div>
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 {dutyRemainingClients.map(renderPoolClient)}
                 {dutySortedClients.length === 0 && (
                   <span className="text-[13px] font-medium text-[var(--ink-muted)]">
@@ -1511,16 +1512,18 @@ export function ReviewStepSection({
                                 key={p.id}
                                 title={p.name}
                                 className={[
-                                  'inline-flex items-center gap-1.5 rounded-full border bg-[#FFFFFF] py-0.5 pr-2.5 pl-0.5 text-[12px] font-bold text-[var(--ink-primary)]',
+                                  'inline-flex items-center gap-2 rounded-full border py-0.5 pr-3 pl-0.5 text-[12.5px] font-bold shadow-2xs',
                                   roleTone === 'staff'
-                                    ? 'border-[var(--role-staff-border)]'
-                                    : 'border-[#9EC1E8]',
+                                    ? 'border-[var(--role-staff-border)] bg-[var(--role-staff-soft)] text-[var(--role-staff-deep)]'
+                                    : 'border-[#9EC1E8] bg-[#EAF2FB] text-[#184B82]',
                                 ].join(' ')}
                               >
                                 <span
                                   className={[
-                                    'flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[9.5px] font-extrabold text-[#FFFDF8]',
-                                    roleTone === 'staff' ? 'bg-[#187958]' : 'bg-[#2162A8]',
+                                    'flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border-[1.5px] text-[10px] font-extrabold text-[#FFFDF8]',
+                                    roleTone === 'staff'
+                                      ? 'border-[#187958] bg-[#187958]'
+                                      : 'border-[#2162A8] bg-[#2162A8]',
                                   ].join(' ')}
                                 >
                                   {p.photoUrl ? (
