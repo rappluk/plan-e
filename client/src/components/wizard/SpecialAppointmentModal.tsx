@@ -235,27 +235,27 @@ export function SpecialAppointmentPreviewCard({
         .join('');
       return (
         <div
-          className={`flex items-center justify-center gap-2 ${
+          className={`inline-flex items-center justify-center ${
             isAbsent ? 'opacity-45 grayscale' : ''
           }`}
         >
-          <div
-            title={client.name}
-            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[11px] font-extrabold text-[#FFFDF8] shadow-2xs"
-          >
-            {client.photoUrl ? (
-              <img
-                src={client.photoUrl}
-                alt={client.name}
-                draggable={false}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span>{initials}</span>
-            )}
-          </div>
-          <span className="truncate rounded-full border border-[#9EC1E8] bg-[#EAF2FB] px-3 py-1 text-[12.5px] font-bold text-[#184B82]">
-            {client.name}
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#9EC1E8] bg-[#EAF2FB] py-0.5 pr-3.5 pl-0.5 text-[13px] font-bold text-[#184B82] shadow-2xs">
+            <span
+              title={client.name}
+              className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[10.5px] font-extrabold text-[#FFFDF8]"
+            >
+              {client.photoUrl ? (
+                <img
+                  src={client.photoUrl}
+                  alt={client.name}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{initials}</span>
+              )}
+            </span>
+            <span className="max-w-[160px] truncate">{client.name}</span>
           </span>
         </div>
       );
@@ -311,7 +311,11 @@ export function SpecialAppointmentPreviewCard({
           ) : (
             <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
-          <span>{timeLabel}</span>
+          <span>
+            {endsDay
+              ? t('wizard.appointmentEndsDayBadge', { time: timeLabel })
+              : timeLabel}
+          </span>
         </span>
       </div>
 
@@ -799,7 +803,7 @@ export function SpecialAppointmentModal({
             </div>
 
             {selectedClients.length === 1 ? (
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex items-center justify-center">
                 {(() => {
                   const client = selectedClients[0]!;
                   const initials = client.name
@@ -808,10 +812,10 @@ export function SpecialAppointmentModal({
                     .slice(0, 2)
                     .join('');
                   return (
-                    <>
-                      <div
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[#9EC1E8] bg-[#EAF2FB] py-0.5 pr-3.5 pl-0.5 text-[13px] font-bold text-[#184B82] shadow-2xs">
+                      <span
                         title={client.name}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[11px] font-extrabold text-[#FFFDF8] shadow-2xs"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[10.5px] font-extrabold text-[#FFFDF8]"
                       >
                         {client.photoUrl ? (
                           <img
@@ -823,11 +827,9 @@ export function SpecialAppointmentModal({
                         ) : (
                           <span>{initials}</span>
                         )}
-                      </div>
-                      <span className="truncate rounded-full border border-[#9EC1E8] bg-[#EAF2FB] px-3 py-1 text-[12.5px] font-bold text-[#184B82]">
-                        {client.name}
                       </span>
-                    </>
+                      <span className="max-w-[160px] truncate">{client.name}</span>
+                    </span>
                   );
                 })()}
               </div>
@@ -1451,14 +1453,14 @@ export function SpecialAppointmentsStep({
           }
         />
 
-        <div className="flex shrink-0 flex-col gap-2">
+        <div className="flex shrink-0 flex-row gap-1.5">
           <Button
             variant="secondary"
             aria-label={t('wizard.editStep')}
             title={t('wizard.editStep')}
             onClick={() => startEdit(appt)}
             iconLeft={<Pencil className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="flex-1 w-12 !px-0"
+            className="h-auto w-11 !px-0"
           />
           <Button
             variant="danger-soft"
@@ -1466,7 +1468,7 @@ export function SpecialAppointmentsStep({
             title={t('common.delete')}
             onClick={() => setPendingDeleteAppt(appt)}
             iconLeft={<Trash2 className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="flex-1 w-12 !px-0"
+            className="h-auto w-11 !px-0"
           />
         </div>
       </div>
