@@ -11,6 +11,7 @@ export interface NoteCardModalProps {
   onClose: () => void;
   onReplaceWithSymbol?: () => void;
   onRemove?: () => void;
+  zIndexClass?: string;
 }
 
 export function NoteCardModal({
@@ -21,6 +22,7 @@ export function NoteCardModal({
   onClose,
   onReplaceWithSymbol,
   onRemove,
+  zIndexClass = 'z-[75]',
 }: NoteCardModalProps) {
   const { t } = useTranslation();
   const [text, setText] = useState(initialText);
@@ -46,7 +48,7 @@ export function NoteCardModal({
       open={open}
       onClose={onClose}
       size="md"
-      zIndexClass="z-[75]"
+      zIndexClass={zIndexClass}
       title={
         mode === 'edit'
           ? t('symbolPicker.noteModalEditTitle')

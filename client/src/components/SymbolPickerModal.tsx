@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { createCustomSymbol, recordSymbolUsage } from '../lib/api';
 import { AlwaysVisibleScrollArea } from './AlwaysVisibleScrollArea';
@@ -473,9 +474,9 @@ export function SymbolPickerModal({
       ? expandedCategory.subcategories.find((s) => s.name === activeSubcategory)
       : undefined;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 overscroll-none"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-5 overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-label={t('symbolPicker.title')}
@@ -1113,6 +1114,7 @@ export function SymbolPickerModal({
           open={showNoteModal}
           mode="create"
           initialText={noteInitialText}
+          zIndexClass="z-[90]"
           onConfirm={(text) => {
             setShowNoteModal(false);
             onSelectNote?.(text);
@@ -1122,4 +1124,7 @@ export function SymbolPickerModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalContent;
+  return createPortal(modalContent, document.body);
 }
