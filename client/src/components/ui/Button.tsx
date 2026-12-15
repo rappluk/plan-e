@@ -69,7 +69,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={isDisabled}
       aria-busy={loading || undefined}
       className={[
-        'inline-flex select-none items-center justify-center font-bold leading-none',
+        'inline-flex select-none items-center justify-center font-bold leading-snug',
         'cursor-pointer transition-[transform,background-color,border-color,box-shadow,color] duration-100 ease-out',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]',
         'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0',
@@ -87,7 +87,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ) : (
         iconLeft && <span className="inline-flex shrink-0 items-center">{iconLeft}</span>
       )}
-      {children != null && <span className="truncate">{children}</span>}
+      {children != null && <span className="truncate py-0.5">{children}</span>}
       {!loading && iconRight && (
         <span className="inline-flex shrink-0 items-center">{iconRight}</span>
       )}

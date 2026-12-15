@@ -40,7 +40,7 @@ export function WizardStepInfoBar({
               aria-hidden="true"
             />
             <p
-              className="min-w-0 truncate font-medium leading-snug text-[var(--ink-secondary)]"
+              className="min-w-0 font-medium leading-snug text-[var(--ink-secondary)]"
               title={flavorText}
             >
               {flavorText}

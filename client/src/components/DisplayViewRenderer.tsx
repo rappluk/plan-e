@@ -1585,7 +1585,7 @@ export function DisplayViewRenderer({
             <div className="min-w-0">
               <h1
                 className={`font-display truncate font-semibold tracking-[-0.015em] text-[#FFFDF8] ${
-                  isViewportFit ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-3xl'
+                  isPreview ? 'text-lg sm:text-2xl' : 'text-2xl sm:text-3xl'
                 }`}
               >
                 {formattedDate}
@@ -1595,7 +1595,11 @@ export function DisplayViewRenderer({
 
           <div className="flex shrink-0 items-center gap-3">
             {simulatedTimeLabel && (
-              <div className="rounded-[9px] border border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 font-mono text-xs font-semibold text-[#8E5306] uppercase tabular-nums">
+              <div
+                className={`rounded-[9px] border border-[#EBB96F] bg-[#FDF3E3] font-mono font-semibold text-[#8E5306] uppercase tabular-nums ${
+                  isPreview ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
+                }`}
+              >
                 {dt('simulatedTimeBadge', { time: simulatedTimeLabel })}
               </div>
             )}

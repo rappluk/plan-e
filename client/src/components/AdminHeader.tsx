@@ -93,7 +93,7 @@ export function AdminHeader({
               </h1>
             )}
             {subtitle && (
-              <p className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--ink-secondary)]">
+              <p className="text-[13px] font-medium leading-snug text-[var(--ink-secondary)]">
                 {subtitle}
               </p>
             )}
