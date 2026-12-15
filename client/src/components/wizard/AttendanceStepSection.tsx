@@ -535,7 +535,7 @@ export function AttendanceStepSection({
         aria-pressed={isPresent}
         onClick={() => onToggleAttendance(person)}
         className={[
-          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[16px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
+          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
           isPresent
             ? isStaff
               ? 'bg-[var(--role-staff-soft)] ring-2 ring-[#187958]'
@@ -544,19 +544,24 @@ export function AttendanceStepSection({
         ].join(' ')}
       >
         <div className="relative">
-          <PersonAvatar person={person} size="lg" />
+          <PersonAvatar person={person} size="md" />
           {isPresent && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1.5 left-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
+              className="pointer-events-none absolute top-1 left-1 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
             >
-              <Check className="h-3.5 w-3.5 stroke-[3]" />
+              <Check className="h-3 w-3 stroke-[3]" />
+            </span>
+          )}
+          {reasonPill && (
+            <span className="font-mono tabular-nums pointer-events-none absolute -top-2 right-0.5 z-10 whitespace-nowrap rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ink-secondary)] shadow-xs">
+              {reasonPill}
             </span>
           )}
         </div>
         <span
           className={[
-            'inline-flex items-center gap-1 rounded-[8px] px-3 py-1 text-[12px] font-bold',
+            'inline-flex items-center gap-1 rounded-[8px] px-2.5 py-0.5 text-[11.5px] font-bold',
             isPresent
               ? isStaff
                 ? 'bg-[#187958] text-[#FFFDF8]'
@@ -566,114 +571,112 @@ export function AttendanceStepSection({
         >
           {isPresent ? t('wizard.present') : t('wizard.absent')}
         </span>
-        {reasonPill && (
-          <span className="font-mono tabular-nums rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-secondary)]">
-            {reasonPill}
-          </span>
-        )}
       </button>
     );
   };
 
-  return (
-    <div className="mx-auto max-w-5xl">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start">
-        {/* Left Primary Column: L2 Paper Present Pool + L1 Well Abwesend / Springer */}
-        <div className="min-w-0 flex-1 space-y-4">
-          <Card variant="paper">
-            <CardHeader
-              icon={
-                isStaff ? (
-                  <UserCheck className="h-5 w-5" />
-                ) : (
-                  <Users className="h-5 w-5" />
-                )
-              }
-              iconTone={isStaff ? 'staff' : 'client'}
-              kicker={isStaff ? 'MITARBEITER' : 'KLIENTEN'}
-              title={t(
-                isStaff
-                  ? 'wizard.attendanceStaffTitle'
-                  : 'wizard.attendanceClientsTitle'
-              )}
-              action={
-                <Button variant="ghost" size="sm" onClick={onNavigateManage}>
-                  {t(isStaff ? 'wizard.manageStaffLink' : 'wizard.manageClientsLink')} →
-                </Button>
-              }
-            />
-            <CardContent padding="md" className="pt-1">
-              {visiblePeople.length === 0 ? (
-                <div className="rounded-[14px] border-2 border-dashed border-[var(--border-default)] bg-[var(--bg-card-sub)] p-8 text-center text-[14px] font-medium text-[var(--ink-muted)]">
-                  {t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')}
-                </div>
-              ) : defaultPresentPeople.length === 0 ? (
-                <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
-                  Alle regulären Personen sind heute unter „Abwesend / Springer“ gelistet.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2.5">
-                  {defaultPresentPeople.map(renderPersonButton)}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {systemAbsentPeople.length > 0 && (
-            <Card variant="well" padding="sm">
-              <div className="mb-2.5 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
-                {t('wizard.attendanceSystemAbsentHeader')}
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                {systemAbsentPeople.map(renderPersonButton)}
-              </div>
-            </Card>
+  const utilityCards = (
+    <div className="ml-auto flex shrink-0 flex-wrap items-stretch gap-2.5">
+      <Button
+        variant="dashed"
+        onClick={onOpenAdjacentModal}
+        className="flex h-auto min-h-[148px] w-[144px] flex-col items-center justify-center gap-1.5 rounded-[14px] p-3 text-center whitespace-normal"
+      >
+        <NeutralStoneIcon variant="adjacent" />
+        <span className="line-clamp-2 text-[12.5px] font-bold leading-tight text-[var(--ink-primary)]">
+          {t(
+            isStaff
+              ? 'wizard.adjacentCardStaffLabel'
+              : 'wizard.adjacentCardClientLabel'
           )}
-        </div>
+        </span>
+        {unaddedAdjacentCount > 0 && (
+          <span className="font-mono tabular-nums rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-secondary)]">
+            {t('wizard.adjacentAvailableCount', {
+              count: unaddedAdjacentCount,
+            })}
+          </span>
+        )}
+      </Button>
 
-        {/* Right Vertical Column (w-[164px] on md+): Neutral-Stone Dashed Utility Cards */}
-        <div className="flex shrink-0 flex-row flex-wrap gap-3 md:w-[164px] md:flex-col">
-          <Button
-            variant="dashed"
-            onClick={onOpenAdjacentModal}
-            className="flex h-auto min-h-[164px] flex-1 flex-col items-center justify-center gap-2 rounded-[18px] p-3 text-center whitespace-normal md:w-[164px] md:flex-none"
-          >
-            <NeutralStoneIcon variant="adjacent" />
-            <span className="line-clamp-2 text-[13.5px] font-bold leading-tight text-[var(--ink-primary)]">
-              {t(
-                isStaff
-                  ? 'wizard.adjacentCardStaffLabel'
-                  : 'wizard.adjacentCardClientLabel'
-              )}
-            </span>
-            {unaddedAdjacentCount > 0 && (
-              <span className="font-mono tabular-nums rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
-                {t('wizard.adjacentAvailableCount', {
-                  count: unaddedAdjacentCount,
-                })}
-              </span>
-            )}
-          </Button>
+      <Button
+        variant="dashed"
+        onClick={onOpenOneDayModal}
+        className="flex h-auto min-h-[148px] w-[144px] flex-col items-center justify-center gap-1.5 rounded-[14px] p-3 text-center whitespace-normal"
+      >
+        <NeutralStoneIcon variant="one_day" />
+        <span className="line-clamp-2 text-[12.5px] font-bold leading-tight text-[var(--ink-primary)]">
+          {t(
+            isStaff
+              ? 'wizard.oneDayCardStaffLabel'
+              : 'wizard.oneDayCardClientLabel'
+          )}
+        </span>
+        <span className="rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-secondary)]">
+          {t('wizard.reasonOneDay')}
+        </span>
+      </Button>
+    </div>
+  );
 
-          <Button
-            variant="dashed"
-            onClick={onOpenOneDayModal}
-            className="flex h-auto min-h-[164px] flex-1 flex-col items-center justify-center gap-2 rounded-[18px] p-3 text-center whitespace-normal md:w-[164px] md:flex-none"
-          >
-            <NeutralStoneIcon variant="one_day" />
-            <span className="line-clamp-2 text-[13.5px] font-bold leading-tight text-[var(--ink-primary)]">
-              {t(
-                isStaff
-                  ? 'wizard.oneDayCardStaffLabel'
-                  : 'wizard.oneDayCardClientLabel'
-              )}
-            </span>
-            <span className="rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
-              {t('wizard.reasonOneDay')}
-            </span>
-          </Button>
-        </div>
-      </div>
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <Card variant="paper">
+        <CardHeader
+          icon={
+            isStaff ? (
+              <UserCheck className="h-5 w-5" />
+            ) : (
+              <Users className="h-5 w-5" />
+            )
+          }
+          iconTone={isStaff ? 'staff' : 'client'}
+          kicker={isStaff ? 'MITARBEITER' : 'KLIENTEN'}
+          title={t(
+            isStaff
+              ? 'wizard.attendanceStaffTitle'
+              : 'wizard.attendanceClientsTitle'
+          )}
+          action={
+            <Button variant="ghost" size="sm" onClick={onNavigateManage}>
+              {t(isStaff ? 'wizard.manageStaffLink' : 'wizard.manageClientsLink')} →
+            </Button>
+          }
+        />
+        <CardContent padding="md" className="pt-1">
+          {visiblePeople.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-[240px] flex-1 rounded-[14px] border-2 border-dashed border-[var(--border-default)] bg-[var(--bg-card-sub)] p-8 text-center text-[14px] font-medium text-[var(--ink-muted)]">
+                {t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')}
+              </div>
+              {utilityCards}
+            </div>
+          ) : defaultPresentPeople.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
+                Alle regulären Personen sind heute unter „Abwesend / Springer“ gelistet.
+              </p>
+              {utilityCards}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-start gap-2.5">
+              {defaultPresentPeople.map(renderPersonButton)}
+              {utilityCards}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {systemAbsentPeople.length > 0 && (
+        <Card variant="well" padding="sm">
+          <div className="mb-2.5 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+            {t('wizard.attendanceSystemAbsentHeader')}
+          </div>
+          <div className="flex flex-wrap items-start gap-2.5">
+            {systemAbsentPeople.map(renderPersonButton)}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

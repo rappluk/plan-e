@@ -166,7 +166,21 @@ export function AdminDashboard() {
           {/* Primary Hero Card: Heute planen / Tagesplan bearbeiten */}
           <section className="space-y-3">
             {!hasPlanToday ? (
-              <Card variant="hero" heroTone="honey" padding="none">
+              <Card
+                variant="hero"
+                heroTone="honey"
+                padding="none"
+                role="link"
+                tabIndex={0}
+                onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/admin/plan/${data.todayDate}`);
+                  }
+                }}
+                className="cursor-pointer transition-transform duration-100 hover:-translate-y-[1px]"
+              >
                 <CardHeader
                   kicker={isEn ? 'DAILY PLANNING' : 'TÄGLICHE PLANUNG'}
                   kickerTone="honey"
@@ -188,25 +202,37 @@ export function AdminDashboard() {
                     </p>
                   )}
                 </CardSubheader>
-                <CardFooter align={hasDraftToday ? 'between' : 'end'}>
-                  {hasDraftToday && (
+                <CardFooter align="between">
+                  {hasDraftToday ? (
                     <Button
                       variant="danger-soft"
                       size="md"
                       iconLeft={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setResetError(null);
                         setConfirmReset(true);
                       }}
                     >
                       {t('dashboard.resetToday')}
                     </Button>
+                  ) : (
+                    <span className="text-[13px] font-medium text-[var(--ink-muted)]">
+                      {activeTemplate
+                        ? `${isEn ? 'Default schedule' : 'Standard-Ablauf'}: ${activeTemplate.name}`
+                        : isEn
+                          ? 'Ready in a few simple steps'
+                          : 'In wenigen Schritten für heute bereit'}
+                    </span>
                   )}
                   <Button
                     variant="warm"
                     size="lg"
                     iconRight={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/admin/plan/${data.todayDate}`);
+                    }}
                   >
                     {hasDraftToday
                       ? isEn
@@ -219,7 +245,21 @@ export function AdminDashboard() {
                 </CardFooter>
               </Card>
             ) : (
-              <Card variant="hero" heroTone="petrol" padding="none">
+              <Card
+                variant="hero"
+                heroTone="petrol"
+                padding="none"
+                role="link"
+                tabIndex={0}
+                onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/admin/plan/${data.todayDate}`);
+                  }
+                }}
+                className="cursor-pointer transition-transform duration-100 hover:-translate-y-[1px]"
+              >
                 <CardHeader
                   kicker={isEn ? 'ACTIVE TODAY' : 'HEUTE AKTIV'}
                   kickerTone="petrol"
@@ -246,7 +286,8 @@ export function AdminDashboard() {
                     variant="danger-soft"
                     size="md"
                     iconLeft={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setResetError(null);
                       setConfirmReset(true);
                     }}
@@ -257,7 +298,10 @@ export function AdminDashboard() {
                     variant="primary"
                     size="lg"
                     iconRight={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/admin/plan/${data.todayDate}`);
+                    }}
                   >
                     {isEn ? 'Open overview & edit' : 'Übersicht öffnen & anpassen'}
                   </Button>
@@ -298,8 +342,8 @@ export function AdminDashboard() {
                 title={t('dashboard.adminAreaMenuTitle')}
                 hint={
                   isEn
-                    ? 'Configure schedules (templates), symbol libraries, and connected displays.'
-                    : 'Tagesabläufe (Vorlagen), Symbolbibliotheken und angeschlossene Plan-Displays einrichten.'
+                    ? 'For technical / admin staff only (not daily use): configure schedules, symbol libraries, and connected displays.'
+                    : 'Nur für Technik / Leitung (nicht für den Alltag): Tagesabläufe, Symbolbibliotheken und Plan-Displays einrichten.'
                 }
               />
             </Card>
