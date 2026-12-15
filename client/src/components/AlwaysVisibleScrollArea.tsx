@@ -33,11 +33,13 @@ export function AlwaysVisibleScrollArea({
   className = '',
   viewportClassName = '',
   resetKey,
+  scrollbarSize = 'md',
 }: {
   children: ReactNode;
   className?: string;
   viewportClassName?: string;
   resetKey?: string | number;
+  scrollbarSize?: 'md' | 'lg';
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -215,7 +217,11 @@ export function AlwaysVisibleScrollArea({
           aria-valuemin={0}
           aria-valuemax={100}
           onPointerDown={handleTrackPointerDown}
-          className="relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]"
+          className={
+            scrollbarSize === 'lg'
+              ? 'relative my-2 mr-2.5 w-6 shrink-0 cursor-pointer touch-none select-none rounded-full border-[1.5px] border-[#C9BCAA] bg-[#E5DAC7]'
+              : 'relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]'
+          }
         >
           <div
             onPointerDown={handleThumbPointerDown}
@@ -226,11 +232,22 @@ export function AlwaysVisibleScrollArea({
               top: metrics.thumbTop,
               height: metrics.thumbHeight,
             }}
-            className="absolute inset-x-0.5 cursor-grab touch-none rounded-full bg-[#B9AB94] shadow-xs transition-colors hover:bg-[#9C8E77] active:cursor-grabbing active:bg-[#7A7164]"
+            className={
+              scrollbarSize === 'lg'
+                ? 'absolute inset-x-1 cursor-grab touch-none rounded-full bg-[#9C8E77] shadow-sm transition-colors hover:bg-[#7A7164] active:cursor-grabbing active:bg-[#575046]'
+                : 'absolute inset-x-0.5 cursor-grab touch-none rounded-full bg-[#B9AB94] shadow-xs transition-colors hover:bg-[#9C8E77] active:cursor-grabbing active:bg-[#7A7164]'
+            }
           />
         </div>
       ) : (
-        <div aria-hidden="true" className="my-1.5 mr-1.5 w-3.5 shrink-0" />
+        <div
+          aria-hidden="true"
+          className={
+            scrollbarSize === 'lg'
+              ? 'my-2 mr-2.5 w-6 shrink-0'
+              : 'my-1.5 mr-1.5 w-3.5 shrink-0'
+          }
+        />
       )}
     </div>
   );

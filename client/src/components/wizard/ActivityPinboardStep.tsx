@@ -24,6 +24,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlwaysVisibleScrollArea } from '../AlwaysVisibleScrollArea';
 import { FittedCardLabel } from '../FittedCardLabel';
 import { Button, Card, NoticeBanner } from '../ui';
 import {
@@ -118,17 +119,24 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
     activeSymbolDrag.symbolRole === symbolRole;
   const isSymbolDropOver = isOver && activeSymbolDrag !== null && !isSameSource;
 
+  const isAlternative = symbolRole === 'alternative';
   const tileClasses = symbol
     ? isSymbolDropOver
       ? 'border-2 border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] ring-2 ring-[var(--brand-petrol)]/40'
-      : 'border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] shadow-[0_2px_0_#D4C8B3] hover:-translate-y-[1px] hover:border-[var(--brand-petrol)]'
+      : isAlternative
+        ? 'border-[1.5px] border-dashed border-[#6D94B8] bg-[#EFF5FB] shadow-[0_2px_0_#BFD3E6] hover:-translate-y-[1px] hover:border-[var(--brand-petrol)]'
+        : 'border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] shadow-[0_2px_0_#D4C8B3] hover:-translate-y-[1px] hover:border-[var(--brand-petrol)]'
     : hasNote
       ? isSymbolDropOver
         ? 'border-2 border-[var(--brand-petrol)] bg-[#FFF3D8] ring-2 ring-[var(--brand-petrol)]/40'
-        : 'border-[1.5px] border-[#E4C796] bg-[#FFF9EC] shadow-[0_2px_0_#DFC08A] hover:-translate-y-[1px] hover:border-[var(--accent-honey)]'
+        : isAlternative
+          ? 'border-[1.5px] border-dashed border-[#6D94B8] bg-[#EFF5FB] shadow-[0_2px_0_#BFD3E6] hover:-translate-y-[1px] hover:border-[var(--brand-petrol)]'
+          : 'border-[1.5px] border-[#E4C796] bg-[#FFF9EC] shadow-[0_2px_0_#DFC08A] hover:-translate-y-[1px] hover:border-[var(--accent-honey)]'
       : isSymbolDropOver
         ? 'border-2 border-dashed border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol)]'
-        : 'border-2 border-dashed border-[#B5AA96] bg-[#FFFDF8]/75 text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)] hover:bg-[#FFFFFF] hover:text-[var(--brand-petrol)]';
+        : isAlternative
+          ? 'border-2 border-dashed border-[#8EAEC9] bg-[#F4F8FC]/85 text-[#476885] hover:border-[var(--brand-petrol)] hover:bg-[#FFFFFF] hover:text-[var(--brand-petrol)]'
+          : 'border-2 border-dashed border-[#B5AA96] bg-[#FFFDF8]/75 text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)] hover:bg-[#FFFFFF] hover:text-[var(--brand-petrol)]';
 
   return (
     <div className="relative h-[72px] w-[72px] shrink-0">
@@ -198,6 +206,16 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
         )}
       </button>
 
+      {isAlternative && hasContent && (
+        <span
+          title={t('wizard.alternativeActivityLabel')}
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1.5 -right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-[#FFFDF8] bg-[#476885] text-[#FFFDF8] shadow-xs"
+        >
+          <CloudRain className="h-3 w-3" />
+        </span>
+      )}
+
       {hasContent && onClear && (
         <button
           type="button"
@@ -210,7 +228,7 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
           }}
           title={t('wizard.clearAlternative')}
           aria-label={t('wizard.clearAlternative')}
-          className="absolute -top-2 -right-2 z-20 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-[7px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
+          className="absolute -top-2 -left-2 z-20 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-[7px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
         >
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -365,11 +383,11 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       )}
 
       {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-3 pr-5">
         {/* Left Cluster: Staff directly on warm paper */}
         <div
           className={[
-            'wizard-role-zone-staff flex min-w-0 flex-wrap items-center gap-2.5 rounded-[12px] transition-all',
+            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start gap-2.5 rounded-[12px] transition-all',
             isStaffDropOver
               ? 'bg-[var(--role-staff-soft)] ring-4 ring-[var(--role-staff-border)]/70'
               : '',
@@ -455,7 +473,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       {/* Row 2: Full-width sky-blue Client Well with exact 12px inner padding (p-3) */}
       <div
         className={[
-          'wizard-role-zone-client mt-3 flex flex-wrap items-center gap-2.5 rounded-[14px] border p-3 transition-all',
+          'wizard-role-zone-client mt-3 flex flex-wrap items-start gap-2.5 rounded-[14px] border p-3 transition-all',
           isClientDropOver
             ? 'border-[#2162A8] bg-[#DCEBFC] ring-2 ring-[#2162A8]/50'
             : 'border-[#D8E8FA] bg-[#EAF3FD]',
@@ -1110,10 +1128,10 @@ export function ActivityPinboardStep({
                   const isAssigned = currentSlotAssignedClientSet.has(person.id);
                   const sizeBoxClass =
                     clientPagination.tileScaleMode === 'normal'
-                      ? 'h-[82px] w-[82px]'
+                      ? 'min-h-[82px] w-[82px]'
                       : clientPagination.tileScaleMode === 'medium'
-                        ? 'h-[68px] w-[68px]'
-                        : 'h-[62px] w-[62px]';
+                        ? 'min-h-[68px] w-[68px]'
+                        : 'min-h-[62px] w-[62px]';
                   const scaleClass =
                     clientPagination.tileScaleMode === 'normal'
                       ? 'scale-[0.92]'
@@ -1124,7 +1142,7 @@ export function ActivityPinboardStep({
                   return (
                     <div
                       key={person.id}
-                      className={`flex items-center justify-center ${sizeBoxClass}`}
+                      className={`flex items-start justify-center ${sizeBoxClass}`}
                     >
                       <div className={`origin-center transform-gpu ${scaleClass}`}>
                         <DraggablePersonChip
@@ -1192,98 +1210,54 @@ export function ActivityPinboardStep({
           )}
         </aside>
 
-        {/* RIGHT PANE: Magnetic Pinboard Group Grid — STRICTLY ZERO SCROLLBARS */}
+        {/* RIGHT PANE: Magnetic Pinboard Group Grid with large right-side scrollbar */}
         <div
           ref={pinboardStageRef}
-          className="bg-magnet-dots flex min-h-0 min-w-0 flex-1 flex-col justify-between overflow-hidden"
+          className="bg-magnet-dots flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
-          <section className="min-h-0 flex-1 overflow-hidden p-5">
+          <AlwaysVisibleScrollArea
+            scrollbarSize="lg"
+            className="min-h-0 flex-1"
+            viewportClassName="p-5"
+          >
             <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
-              {visiblePinboardItems.map((item) =>
-                item.kind === 'card' ? (
-                  <MagnettafelGroupCard
-                    key={item.card.id}
-                    slot={slot}
-                    card={item.card}
-                    supportsAlternative={
-                      slot.slotType === 'activity' && slot.allowAlternative
-                    }
-                    symbolsById={symbolsById}
-                    presentStaff={presentStaff}
-                    presentClients={slotPresentClients}
-                    staffMap={staffMap}
-                    clientMap={clientMap}
-                    extraStaff={extraStaffForPopover}
-                    extraClients={extraClientsForPopover}
-                    partialAppointmentsByClientId={partialAppointmentsByClientId}
-                    canRemove={activeCardCount > 1}
-                    isExiting={exitingCardIds.has(item.card.id)}
-                    onPickSymbol={onPickPrimarySymbol}
-                    onPickAlternative={onPickAlternativeSymbol}
-                    onClearAlternative={onClearAlternative}
-                    onAssignStaff={onAssignStaff}
-                    onQuickEnableAndAssignStaff={onQuickEnableAndAssignStaff}
-                    onQuickEnableAndAssignClient={onQuickEnableAndAssignClient}
-                    onOpenOneDayStaff={onOpenOneDayStaff}
-                    onOpenOneDayClient={onOpenOneDayClient}
-                    onUpdateCard={onUpdateCard}
-                    onRemoveCard={onRequestRemoveCard}
-                  />
-                ) : (
-                  <TrailingAddGroupCard
-                    key="trailing-add-group"
-                    slot={slot}
-                    onAdd={onAddCardToSlot}
-                  />
-                )
-              )}
-            </div>
-          </section>
-
-          {/* Pinboard Page Bar + 450ms Drag-Hover Auto-Flip (shown when totalGroupPages > 1) */}
-          {totalGroupPages > 1 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[#FAF5EB]/95 px-5 py-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={safeGroupPage === 0}
-                  onClick={() => setGroupPage((p) => Math.max(0, p - 1))}
-                  aria-label="Vorherige Gruppen-Seite"
-                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[11px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                </button>
-
-                {Array.from({ length: totalGroupPages }, (_, idx) => (
-                  <PinboardDroppablePageButton
-                    key={idx}
-                    slotId={slot.id}
-                    pageIndex={idx}
-                    isCurrent={idx === safeGroupPage}
-                    onSelectPage={setGroupPage}
-                  />
-                ))}
-
-                <button
-                  type="button"
-                  disabled={safeGroupPage >= totalGroupPages - 1}
-                  onClick={() =>
-                    setGroupPage((p) => Math.min(totalGroupPages - 1, p + 1))
+              {cards.map((card) => (
+                <MagnettafelGroupCard
+                  key={card.id}
+                  slot={slot}
+                  card={card}
+                  supportsAlternative={
+                    slot.slotType === 'activity' && slot.allowAlternative
                   }
-                  aria-label="Nächste Gruppen-Seite"
-                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[11px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                {!hasAddGroupCardOnCurrentPage && (
-                  <QuickBarAddGroupButton slot={slot} onAdd={onAddCardToSlot} />
-                )}
-              </div>
+                  symbolsById={symbolsById}
+                  presentStaff={presentStaff}
+                  presentClients={slotPresentClients}
+                  staffMap={staffMap}
+                  clientMap={clientMap}
+                  extraStaff={extraStaffForPopover}
+                  extraClients={extraClientsForPopover}
+                  partialAppointmentsByClientId={partialAppointmentsByClientId}
+                  canRemove={activeCardCount > 1}
+                  isExiting={exitingCardIds.has(card.id)}
+                  onPickSymbol={onPickPrimarySymbol}
+                  onPickAlternative={onPickAlternativeSymbol}
+                  onClearAlternative={onClearAlternative}
+                  onAssignStaff={onAssignStaff}
+                  onQuickEnableAndAssignStaff={onQuickEnableAndAssignStaff}
+                  onQuickEnableAndAssignClient={onQuickEnableAndAssignClient}
+                  onOpenOneDayStaff={onOpenOneDayStaff}
+                  onOpenOneDayClient={onOpenOneDayClient}
+                  onUpdateCard={onUpdateCard}
+                  onRemoveCard={onRequestRemoveCard}
+                />
+              ))}
+              <TrailingAddGroupCard
+                key="trailing-add-group"
+                slot={slot}
+                onAdd={onAddCardToSlot}
+              />
             </div>
-          )}
+          </AlwaysVisibleScrollArea>
         </div>
       </div>
 

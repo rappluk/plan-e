@@ -2046,10 +2046,9 @@ export function PlanningWizardPage() {
               onClick={handleHomeClick}
               aria-label={t('common.backToHome')}
               title={t('common.backToHome')}
-              className="h-11 w-11 shrink-0 px-0"
-            >
-              <Home className="h-5 w-5" aria-hidden="true" />
-            </Button>
+              iconLeft={<Home className="h-5 w-5" aria-hidden="true" />}
+              className="h-11 w-11 shrink-0 !px-0"
+            />
 
             <span
               className="hidden h-6 w-px bg-[var(--border-hairline)] sm:inline-block"
@@ -2070,7 +2069,7 @@ export function PlanningWizardPage() {
             )}
 
             {/* Fraunces Step Title */}
-            <h1 className="font-display min-w-0 truncate text-[19px] font-semibold leading-tight tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[22px]">
+            <h1 className="font-display min-w-0 truncate py-0.5 text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[22px]">
               {stepTitle(currentStep)}
             </h1>
 
