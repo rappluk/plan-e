@@ -553,11 +553,6 @@ export function AttendanceStepSection({
               <Check className="h-3 w-3 stroke-[3]" />
             </span>
           )}
-          {reasonPill && (
-            <span className="font-mono tabular-nums pointer-events-none absolute -top-2 right-0.5 z-10 whitespace-nowrap rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ink-secondary)] shadow-xs">
-              {reasonPill}
-            </span>
-          )}
         </div>
         <span
           className={[
@@ -571,19 +566,24 @@ export function AttendanceStepSection({
         >
           {isPresent ? t('wizard.present') : t('wizard.absent')}
         </span>
+        {reasonPill && (
+          <span className="font-mono tabular-nums rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+            {reasonPill}
+          </span>
+        )}
       </button>
     );
   };
 
   const utilityCards = (
-    <div className="ml-auto flex shrink-0 flex-wrap items-stretch gap-2.5">
+    <div className="flex shrink-0 flex-row flex-wrap gap-2.5 md:w-[160px] md:flex-col">
       <Button
         variant="dashed"
         onClick={onOpenAdjacentModal}
-        className="flex h-auto min-h-[148px] w-[144px] flex-col items-center justify-center gap-1.5 rounded-[14px] p-3 text-center whitespace-normal"
+        className="flex h-auto min-h-[144px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] px-3 py-2.5 text-center whitespace-normal md:w-full md:flex-none"
       >
         <NeutralStoneIcon variant="adjacent" />
-        <span className="line-clamp-2 text-[12.5px] font-bold leading-tight text-[var(--ink-primary)]">
+        <span className="break-words text-[12px] font-bold leading-snug text-[var(--ink-primary)]">
           {t(
             isStaff
               ? 'wizard.adjacentCardStaffLabel'
@@ -602,10 +602,10 @@ export function AttendanceStepSection({
       <Button
         variant="dashed"
         onClick={onOpenOneDayModal}
-        className="flex h-auto min-h-[148px] w-[144px] flex-col items-center justify-center gap-1.5 rounded-[14px] p-3 text-center whitespace-normal"
+        className="flex h-auto min-h-[144px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[14px] px-3 py-2.5 text-center whitespace-normal md:w-full md:flex-none"
       >
         <NeutralStoneIcon variant="one_day" />
-        <span className="line-clamp-2 text-[12.5px] font-bold leading-tight text-[var(--ink-primary)]">
+        <span className="break-words text-[12px] font-bold leading-snug text-[var(--ink-primary)]">
           {t(
             isStaff
               ? 'wizard.oneDayCardStaffLabel'
@@ -659,8 +659,10 @@ export function AttendanceStepSection({
               {utilityCards}
             </div>
           ) : (
-            <div className="flex flex-wrap items-start gap-2.5">
-              {defaultPresentPeople.map(renderPersonButton)}
+            <div className="flex flex-col gap-4 md:flex-row md:items-start">
+              <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2.5">
+                {defaultPresentPeople.map(renderPersonButton)}
+              </div>
               {utilityCards}
             </div>
           )}
