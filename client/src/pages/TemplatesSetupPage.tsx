@@ -1933,7 +1933,7 @@ export function TemplatesSetupPage() {
 
                           {/* Right Timeline Canvas — L0 Dotted Magnetic Board */}
                           <div
-                            className={`bg-magnet-dots relative min-w-0 flex-1 overflow-hidden rounded-[16px] border-[1.5px] border-[var(--border-default)] ${layoutTransitionClass}`}
+                            className={`bg-magnet-dots box-content relative min-w-0 flex-1 overflow-hidden rounded-[16px] border-[1.5px] border-[var(--border-default)] ${layoutTransitionClass}`}
                             style={{ height: canvasHeightPx }}
                           >
                             {/* Visual Highlight for Expanded Top Buffer Zone */}
@@ -2976,7 +2976,7 @@ export function TemplatesSetupPage() {
           <div className="space-y-5 p-5 sm:p-6">
             {/* Slot Type Selector */}
             <FormField label={t('templates.slotTypeLabel')}>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
                   const meta = getSlotVisualMeta(typeOption);
                   const TypeIcon = meta.Icon;
@@ -3024,7 +3024,7 @@ export function TemplatesSetupPage() {
                       }`}
                     >
                       <TypeIcon className={`h-4 w-4 shrink-0 ${meta.iconColor}`} />
-                      <span className="truncate">{t(`templates.slotTypes.${typeOption}`)}</span>
+                      <span className="leading-snug">{t(`templates.slotTypes.${typeOption}`)}</span>
                     </button>
                   );
                 })}

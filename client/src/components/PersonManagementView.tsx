@@ -605,7 +605,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                     key={person.id}
                     variant="paper"
                     padding="sm"
-                    className="relative flex flex-col items-center gap-3 pt-5"
+                    className="relative flex h-full flex-col items-center gap-3 pt-5"
                   >
                     {/* Top-right danger-soft Trash2 delete button */}
                     <button

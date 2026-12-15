@@ -158,25 +158,16 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
           <PersonAvatar person={person} size="sm" frameTone={frameTone} />
         </div>
 
-        {partialOverlayTime && !overlayBadge && (
-          <span
-            title={badgeTitle ?? partialOverlayTime}
-            className="font-mono tabular-nums pointer-events-none absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
-          >
-            {partialOverlayTime}
-          </span>
-        )}
-
         {overlayBadge &&
           (() => {
             const isRed = overlayBadge.tone === 'red';
             return (
               <div
                 title={`${overlayBadge.title}: ${overlayBadge.time} ${overlayBadge.activity}`}
-                className={`pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center rounded-[11px] px-1 text-center backdrop-blur-[1px] ${
+                className={`pointer-events-none absolute inset-x-0.5 top-0.5 bottom-7 z-10 flex flex-col items-center justify-center rounded-t-[10px] px-1 text-center backdrop-blur-[1px] ${
                   isRed
-                    ? 'bg-[#FCECEB]/90 text-[#7E201B]'
-                    : 'bg-[#FEF5E4]/90 text-[#6F4104]'
+                    ? 'bg-[#FCECEB]/92 text-[#7E201B]'
+                    : 'bg-[#FEF5E4]/92 text-[#6F4104]'
                 }`}
               >
                 <span
@@ -200,6 +191,15 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
             );
           })()}
       </div>
+
+      {partialOverlayTime && !overlayBadge && (
+        <span
+          title={badgeTitle ?? partialOverlayTime}
+          className="font-mono tabular-nums pointer-events-none mt-0.5 inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+        >
+          {partialOverlayTime}
+        </span>
+      )}
 
       {unassignedWarning && (
         <span
@@ -299,15 +299,15 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
             frameTone={frameTone}
           />
         </div>
-        {partialBottomPill && (
-          <span
-            title={partialBottomPill.title}
-            className="font-mono tabular-nums pointer-events-none absolute -bottom-2 left-1/2 z-10 max-w-[82px] -translate-x-1/2 truncate rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
-          >
-            {partialBottomPill.text}
-          </span>
-        )}
       </div>
+      {partialBottomPill && (
+        <span
+          title={partialBottomPill.title}
+          className="font-mono tabular-nums pointer-events-none mt-0.5 inline-flex max-w-[82px] items-center justify-center truncate rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+        >
+          {partialBottomPill.text}
+        </span>
+      )}
       {cornerBubble}
       {extraBadges}
     </div>
