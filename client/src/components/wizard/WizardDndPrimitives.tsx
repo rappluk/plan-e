@@ -158,6 +158,15 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
           <PersonAvatar person={person} size="sm" frameTone={frameTone} />
         </div>
 
+        {partialOverlayTime && !overlayBadge && (
+          <span
+            title={badgeTitle ?? partialOverlayTime}
+            className="font-mono tabular-nums pointer-events-none absolute top-1 right-1 z-10 rounded-[6px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[9px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+          >
+            {partialOverlayTime}
+          </span>
+        )}
+
         {overlayBadge &&
           (() => {
             const isRed = overlayBadge.tone === 'red';
@@ -191,15 +200,6 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
             );
           })()}
       </div>
-
-      {partialOverlayTime && !overlayBadge && (
-        <span
-          title={badgeTitle ?? partialOverlayTime}
-          className="font-mono tabular-nums pointer-events-none mt-0.5 inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
-        >
-          {partialOverlayTime}
-        </span>
-      )}
 
       {unassignedWarning && (
         <span
@@ -299,15 +299,15 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
             frameTone={frameTone}
           />
         </div>
+        {partialBottomPill && (
+          <span
+            title={partialBottomPill.title}
+            className="font-mono tabular-nums pointer-events-none absolute top-1 left-1 z-10 max-w-[54px] truncate rounded-[6px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[9px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+          >
+            {partialBottomPill.text}
+          </span>
+        )}
       </div>
-      {partialBottomPill && (
-        <span
-          title={partialBottomPill.title}
-          className="font-mono tabular-nums pointer-events-none mt-0.5 inline-flex max-w-[82px] items-center justify-center truncate rounded-[7px] border-[1.5px] border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#FFFDF8] shadow-xs"
-        >
-          {partialBottomPill.text}
-        </span>
-      )}
       {cornerBubble}
       {extraBadges}
     </div>

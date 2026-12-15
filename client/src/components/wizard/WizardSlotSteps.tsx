@@ -40,8 +40,10 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlwaysVisibleScrollArea } from '../AlwaysVisibleScrollArea';
 import { FittedCardLabel } from '../FittedCardLabel';
 import { PersonAvatar } from '../PersonAvatar';
+import { SpecialAppointmentPreviewCard } from './SpecialAppointmentModal';
 import {
   Button,
   Card,
@@ -168,8 +170,8 @@ export function TemplateSelectionStep({
               variant="paper"
               className={
                 selected
-                  ? '!border-2 !border-[var(--brand-petrol)] shadow-[0_4px_0_#9EC7D0,0_10px_22px_-12px_rgba(33,103,120,0.2)]'
-                  : ''
+                  ? 'overflow-hidden !border-2 !border-[var(--brand-petrol)] shadow-[0_4px_0_#9EC7D0,0_10px_22px_-12px_rgba(33,103,120,0.2)]'
+                  : 'overflow-hidden'
               }
             >
               <div className="flex items-center gap-3 px-5 py-4">
@@ -244,13 +246,13 @@ export function TemplateSelectionStep({
               </div>
 
               {isExpanded && (
-                <div className="border-t border-[var(--border-hairline)] bg-[#FAF5EB] px-5 py-4">
+                <div className="rounded-b-[16px] border-t border-[var(--border-hairline)] bg-[#FAF5EB] px-5 py-4">
                   {totalSlotCount === 0 && !tpl.enableSpecialAppointments ? (
                     <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
                       {t('wizard.templateNoSlots')}
                     </p>
                   ) : (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                       {/* Column 1: Chronologie */}
                       <div className="space-y-2">
                         <div className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
@@ -297,7 +299,7 @@ export function TemplateSelectionStep({
                       </div>
 
                       {/* Column 2: Plan-Infos & Besondere Termine */}
-                      <div className="space-y-3">
+                      <div className="space-y-3 md:border-l md:border-[var(--border-hairline)] md:pl-5">
                         <div className="space-y-2">
                           <div className="text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
                             {t('templates.boardPlanInfoTitle')}
@@ -410,34 +412,39 @@ export function MealSlotEditor({
           title={slot.title}
         />
         <CardContent padding="md" className="pt-1">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-stretch">
             {/* Locked Primary Meal SymbolTile */}
-            <div className="flex h-34 w-34 shrink-0 flex-col items-center justify-between rounded-[14px] border-2 border-[var(--accent-honey-border)] bg-[#FFFFFF] p-2.5 text-center shadow-[0_2px_0_#E6BE80]">
-              {anchorSymbol ? (
-                <>
-                  <div className="flex min-h-0 w-full flex-1 items-center justify-center">
-                    <img
-                      src={anchorSymbol.imageUrl}
-                      alt={anchorSymbol.label}
-                      draggable={false}
-                      className="h-20 w-20 object-contain"
+            <div className="shrink-0 space-y-2.5">
+              <div className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+                {t('templates.slotTypes.meal')}
+              </div>
+              <div className="flex h-[158px] w-[158px] shrink-0 flex-col items-center justify-between rounded-[14px] border-2 border-[var(--accent-honey-border)] bg-[#FFFFFF] p-3 text-center shadow-[0_2px_0_#E6BE80]">
+                {anchorSymbol ? (
+                  <>
+                    <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+                      <img
+                        src={anchorSymbol.imageUrl}
+                        alt={anchorSymbol.label}
+                        draggable={false}
+                        className="h-22 w-22 object-contain"
+                      />
+                    </div>
+                    <FittedCardLabel
+                      text={anchorSymbol.label}
+                      lang={i18n.language}
+                      baseFontPx={13.5}
+                      minFontPx={9.5}
+                      maxHeightPx={28}
+                      maxLines={2}
+                      className="font-bold text-[var(--ink-primary)]"
                     />
+                  </>
+                ) : (
+                  <div className="flex h-full items-center justify-center text-[13.5px] font-bold text-[var(--ink-secondary)]">
+                    {slot.title}
                   </div>
-                  <FittedCardLabel
-                    text={anchorSymbol.label}
-                    lang={i18n.language}
-                    baseFontPx={13}
-                    minFontPx={9.5}
-                    maxHeightPx={28}
-                    maxLines={2}
-                    className="font-bold text-[var(--ink-primary)]"
-                  />
-                </>
-              ) : (
-                <div className="flex h-full items-center justify-center text-[13.5px] font-bold text-[var(--ink-secondary)]">
-                  {slot.title}
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Interactive Food/Drink Tray */}
@@ -803,101 +810,61 @@ export function DutyStepWorkspace({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      {/* Top Compact Control Bar */}
-      <Card variant="paper" padding="sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-display text-[20px] font-semibold text-[var(--ink-primary)]">
-              {duty?.name ?? slot.title}
-            </h2>
-            <span
-              className={[
-                'font-mono tabular-nums rounded-[8px] border px-2.5 py-0.5 text-[12px] font-bold',
-                capacityMet
-                  ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success)]'
-                  : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]',
-              ].join(' ')}
-            >
-              {t('wizard.dutyCapacityCounter', {
-                assigned: assignedClients.length,
-                target: targetCount,
-              })}
-            </span>
-            {autoFillBadge && (
-              <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--role-due-border)] bg-[var(--role-due-soft)] px-2.5 py-0.5 text-[12px] font-bold text-[var(--role-due)]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('wizard.dutyAutoFilledBadge')}</span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busyMode !== null}
-              loading={busyMode === 'longest_since'}
-              iconLeft={<Sparkles className="h-4 w-4 text-[var(--role-due)]" />}
-              onClick={() => onSuggest('longest_since')}
-            >
-              Fällig vorschlagen
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busyMode !== null}
-              loading={busyMode === 'random'}
-              iconLeft={<Shuffle className="h-4 w-4" />}
-              onClick={() => onSuggest('random')}
-            >
-              {t('wizard.dutyRandomBtn')}
-            </Button>
-          </div>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+      {/* Left Client Pool Sidebar (segmented in Fällig & Übrig, matching Activity blueprint) */}
+      <aside
+        ref={setPoolDropRef}
+        className={[
+          'relative flex shrink-0 flex-col overflow-hidden border-b border-[#D7CCB7] transition-colors md:w-[290px] md:border-r md:border-b-0 lg:w-[320px]',
+          isClientReturnOver
+            ? 'bg-[#EAF2FB] ring-2 ring-dashed ring-[#2162A8] ring-inset'
+            : 'bg-[var(--bg-well)]',
+        ].join(' ')}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D7CCB7] bg-[#E5DAC7] px-3.5 py-2.5">
+          <span className="text-[13.5px] font-extrabold text-[var(--ink-primary)]">
+            {t('common.clients')}
+          </span>
+          <span
+            className={[
+              'font-mono tabular-nums rounded-[7px] px-2 py-0.5 text-[11.5px] font-semibold',
+              capacityMet
+                ? 'bg-[var(--sem-success-soft)] text-[var(--sem-success)]'
+                : 'bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol)]',
+            ].join(' ')}
+          >
+            {t('wizard.dutyCapacityCounter', {
+              assigned: assignedClients.length,
+              target: targetCount,
+            })}
+          </span>
         </div>
-      </Card>
 
-      {shortfall && assignedClients.length < targetCount && (
-        <NoticeBanner tone="warning">
-          {t('wizard.dutyShortfallHint', {
-            assigned: assignedClients.length,
-            target: targetCount,
-          })}
-        </NoticeBanner>
-      )}
-
-      {/* 2-Column Workspace: Left L1 Well (Teal Fällig Pool + Remaining Clients) | Right L2 Paper Duty Card */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-        {/* Left L1 Well */}
-        <div
-          ref={setPoolDropRef}
-          className={[
-            'relative space-y-3 rounded-[18px] border-[1.5px] p-4 transition-colors lg:col-span-7',
-            isClientReturnOver
-              ? 'border-dashed border-[#2162A8] bg-[#EAF2FB]'
-              : 'border-[#D7CCB7] bg-[var(--bg-well)]',
-          ].join(' ')}
+        <AlwaysVisibleScrollArea
+          scrollbarSize="lg"
+          className="min-h-0 flex-1"
+          viewportClassName="space-y-3 p-3"
         >
           {dutyLongestSinceClients.length > 0 && (
-            <div className="rounded-[15px] border-[1.5px] border-[#0F7B7F] bg-[#E6F5F5] p-3.5">
-              <div className="mb-2.5 flex items-center gap-1.5 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[#0F7B7F]">
+            <div className="rounded-[14px] border-[1.5px] border-[#0F7B7F] bg-[#E6F5F5] p-2.5">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0F7B7F]">
                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('wizard.dutyLongestSinceBubble')}</span>
               </div>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap justify-center gap-2">
                 {dutyLongestSinceClients.map(renderPoolClient)}
               </div>
             </div>
           )}
 
           {(dutyRemainingClients.length > 0 || dutySortedClients.length === 0) && (
-            <div className="rounded-[15px] border-[1.5px] border-[var(--role-client-border)] bg-[var(--bg-card)] p-3.5">
-              <div className="mb-2.5 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-[var(--role-client)]">
+            <div className="rounded-[14px] border-[1.5px] border-[var(--role-client-border)] bg-[var(--bg-card)] p-2.5">
+              <div className="mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[var(--role-client)]">
                 {t('wizard.dutyRemainingPoolHeader', {
                   duty: duty?.name ?? slot.title,
                 })}
               </div>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap justify-center gap-2">
                 {dutyRemainingClients.map(renderPoolClient)}
                 {dutySortedClients.length === 0 && (
                   <span className="text-[13px] font-medium text-[var(--ink-muted)]">
@@ -907,19 +874,30 @@ export function DutyStepWorkspace({
               </div>
             </div>
           )}
+        </AlwaysVisibleScrollArea>
 
-          {isClientReturnOver && (
-            <div className="pointer-events-none flex justify-center pt-1">
-              <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#2162A8] px-3 py-1.5 text-[12px] font-bold text-[#FFFDF8] shadow-md">
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('wizard.returnToPoolDropActive')}</span>
-              </span>
-            </div>
-          )}
-        </div>
+        {isClientReturnOver && (
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#2162A8] px-3 py-1.5 text-[11.5px] font-bold text-[#FFFDF8] shadow-md">
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{t('wizard.returnToPoolDropActive')}</span>
+            </span>
+          </div>
+        )}
+      </aside>
 
-        {/* Right L2 Paper Target Duty Card */}
-        <div ref={setCardDropRef} className="lg:col-span-5">
+      {/* Right Dotted Canvas: Centered Target Duty Card */}
+      <div className="bg-magnet-dots flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-5">
+        {shortfall && assignedClients.length < targetCount && (
+          <NoticeBanner tone="warning" className="w-full max-w-lg">
+            {t('wizard.dutyShortfallHint', {
+              assigned: assignedClients.length,
+              target: targetCount,
+            })}
+          </NoticeBanner>
+        )}
+
+        <div ref={setCardDropRef} className="w-full max-w-lg">
           <Card
             variant="paper"
             padding="md"
@@ -929,7 +907,7 @@ export function DutyStepWorkspace({
                 : ''
             }
           >
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-3.5">
               {/* Duty SymbolTile */}
               <div className="flex h-28 w-28 flex-col items-center justify-between rounded-[14px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2 text-center shadow-[0_2px_0_#D4C8B3]">
                 {dutySym ? (
@@ -959,6 +937,21 @@ export function DutyStepWorkspace({
                   </div>
                 )}
               </div>
+
+              {/* Capacity Counter directly under the symbol */}
+              <span
+                className={[
+                  'font-mono tabular-nums rounded-[8px] border px-2.5 py-0.5 text-[12px] font-bold',
+                  capacityMet
+                    ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success)]'
+                    : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]',
+                ].join(' ')}
+              >
+                {t('wizard.dutyCapacityCounter', {
+                  assigned: assignedClients.length,
+                  target: targetCount,
+                })}
+              </span>
 
               {/* Assigned Clients Drop Zone */}
               <div
@@ -1273,80 +1266,37 @@ export function ReviewStepSection({
                 {t('wizard.appointmentEmptyList')}
               </p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {sortedAppts.map((appt) => {
                   const firstRef = appt.symbols[0];
                   const isNote = isNoteSymbolRef(firstRef);
                   const symId = firstRef?.symbolId;
                   const sym = symId ? symbolsById.get(symId) : undefined;
+                  const apptClients = appt.clientIds
+                    .map((cid) => clientMap.get(cid))
+                    .filter((p): p is Person => Boolean(p));
+                  const timeLabel = `${appt.startTime ?? ''}${
+                    appt.endTime ? `–${appt.endTime}` : ''
+                  }`;
+
                   return (
-                    <div
+                    <SpecialAppointmentPreviewCard
                       key={appt.id}
-                      className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3"
-                    >
-                      <span
-                        className={[
-                          'font-mono tabular-nums rounded-[8px] border px-2.5 py-1 text-[12.5px] font-semibold',
-                          appt.endsDay
-                            ? 'border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] text-[var(--accent-endsday)]'
-                            : 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]',
-                        ].join(' ')}
-                      >
-                        {appt.startTime}
-                        {appt.endTime ? `–${appt.endTime}` : ''}
-                      </span>
-
-                      {sym && (
-                        <div className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#D9CEBC] bg-[#FFFFFF] p-1 shadow-[0_1.5px_0_#D4C8B3]">
-                          <img
-                            src={sym.imageUrl}
-                            alt={sym.label}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      )}
-
-                      {isNote && firstRef?.noteText ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E4C796] bg-[#FFF9EC] px-3 py-1 text-[13.5px] font-bold text-[#4A3008]">
-                          <StickyNote
-                            className="h-3.5 w-3.5 shrink-0 text-[#8E5306]"
-                            aria-hidden="true"
-                          />
-                          <span>{firstRef.noteText}</span>
-                        </span>
-                      ) : (
-                        <span className="text-[14.5px] font-bold text-[var(--ink-primary)]">
-                          {appt.label || sym?.label}
-                        </span>
-                      )}
-
-                      {appt.recurringAppointmentId && (
-                        <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-petrol)]">
-                          <Repeat className="h-3 w-3" aria-hidden="true" />
-                          <span>{t('wizard.recurringBadge')}</span>
-                        </span>
-                      )}
-
-                      {appt.endsDay && appt.startTime && (
-                        <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-endsday)]">
-                          <LogOut className="h-3 w-3" aria-hidden="true" />
-                          <span>
-                            {t('wizard.appointmentEndsDayBadge', {
-                              time: appt.startTime,
-                            })}
+                      timeLabel={timeLabel}
+                      endsDay={Boolean(appt.endsDay)}
+                      symbol={sym}
+                      noteText={isNote ? firstRef?.noteText : appt.label}
+                      clients={apptClients}
+                      compact
+                      badges={
+                        appt.recurringAppointmentId ? (
+                          <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--brand-petrol)]">
+                            <Repeat className="h-3 w-3" aria-hidden="true" />
+                            <span>{t('wizard.recurringBadge')}</span>
                           </span>
-                        </span>
-                      )}
-
-                      <div className="ml-auto flex flex-wrap gap-1.5">
-                        {appt.clientIds
-                          .map((cid) => clientMap.get(cid))
-                          .filter((p): p is Person => Boolean(p))
-                          .map((p) => (
-                            <PersonAvatar key={p.id} person={p} size="sm" />
-                          ))}
-                      </div>
-                    </div>
+                        ) : undefined
+                      }
+                    />
                   );
                 })}
               </div>
@@ -1498,7 +1448,13 @@ export function ReviewStepSection({
                     {t('wizard.emptySlotSummary')}
                   </p>
                 ) : (
-                  <div className="space-y-3">
+                  <div
+                    className={
+                      isActivityPlanningSlot(slot.slotType)
+                        ? 'grid grid-cols-1 gap-3 md:grid-cols-2'
+                        : 'space-y-3'
+                    }
+                  >
                     {cards
                       .filter((c) => isCardConfiguredForSlot(slot, c))
                       .map((card) => {
@@ -1544,35 +1500,73 @@ export function ReviewStepSection({
                         const isActivity = isActivityPlanningSlot(slot.slotType);
 
                         if (isActivity) {
+                          const renderMiniChip = (p: Person, roleTone: 'staff' | 'client') => {
+                            const initials = p.name
+                              .split(/\s+/)
+                              .map((part) => part[0]?.toUpperCase() ?? '')
+                              .slice(0, 2)
+                              .join('');
+                            return (
+                              <div
+                                key={p.id}
+                                title={p.name}
+                                className={[
+                                  'inline-flex items-center gap-1.5 rounded-full border bg-[#FFFFFF] py-0.5 pr-2.5 pl-0.5 text-[12px] font-bold text-[var(--ink-primary)]',
+                                  roleTone === 'staff'
+                                    ? 'border-[var(--role-staff-border)]'
+                                    : 'border-[#9EC1E8]',
+                                ].join(' ')}
+                              >
+                                <span
+                                  className={[
+                                    'flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[9.5px] font-extrabold text-[#FFFDF8]',
+                                    roleTone === 'staff' ? 'bg-[#187958]' : 'bg-[#2162A8]',
+                                  ].join(' ')}
+                                >
+                                  {p.photoUrl ? (
+                                    <img
+                                      src={p.photoUrl}
+                                      alt={p.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <span>{initials}</span>
+                                  )}
+                                </span>
+                                <span className="max-w-[110px] truncate">{p.name}</span>
+                              </div>
+                            );
+                          };
+
                           return (
                             <div
                               key={card.id}
-                              className="flex flex-col gap-3 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3.5 sm:flex-row sm:items-start"
+                              className="flex flex-col gap-2.5 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3"
                             >
                               {(primarySym ||
                                 primaryNote ||
                                 altSym ||
                                 altNote ||
                                 card.label) && (
-                                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   {primarySym ? (
-                                    <div className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] px-3 py-2 shadow-[0_2px_0_#D4C8B3]">
+                                    <div className="flex items-center gap-2 rounded-[10px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] px-2.5 py-1.5 shadow-[0_1.5px_0_#D4C8B3]">
                                       <img
                                         src={primarySym.imageUrl}
                                         alt={primarySym.label}
-                                        className="h-11 w-11 object-contain"
+                                        className="h-8 w-8 object-contain"
                                       />
-                                      <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+                                      <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
                                         {primarySym.label}
                                       </span>
                                     </div>
                                   ) : primaryNote ? (
-                                    <div className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-3 py-2 shadow-[0_2px_0_#DFC08A]">
+                                    <div className="flex items-center gap-1.5 rounded-[10px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-2.5 py-1.5 shadow-[0_1.5px_0_#DFC08A]">
                                       <StickyNote
-                                        className="h-4 w-4 shrink-0 text-[#8E5306]"
+                                        className="h-3.5 w-3.5 shrink-0 text-[#8E5306]"
                                         aria-hidden="true"
                                       />
-                                      <span className="text-[13.5px] font-bold text-[#4A3008]">
+                                      <span className="text-[12.5px] font-bold text-[#4A3008]">
                                         {primaryNote}
                                       </span>
                                     </div>
@@ -1580,30 +1574,30 @@ export function ReviewStepSection({
 
                                   {(altSym || altNote) && (
                                     <>
-                                      <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#D9CEBC] bg-[#EAE2D3] text-[var(--ink-secondary)]">
+                                      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#D9CEBC] bg-[#EAE2D3] text-[var(--ink-secondary)]">
                                         <CloudRain
-                                          className="h-3.5 w-3.5"
+                                          className="h-3 w-3"
                                           aria-hidden="true"
                                         />
                                       </span>
                                       {altSym ? (
-                                        <div className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] px-3 py-2 shadow-[0_2px_0_#D4C8B3]">
+                                        <div className="flex items-center gap-2 rounded-[10px] border-[1.5px] border-dashed border-[#6D94B8] bg-[#EFF5FB] px-2.5 py-1.5 shadow-[0_1.5px_0_#BFD3E6]">
                                           <img
                                             src={altSym.imageUrl}
                                             alt={altSym.label}
-                                            className="h-11 w-11 object-contain"
+                                            className="h-8 w-8 object-contain"
                                           />
-                                          <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+                                          <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
                                             {altSym.label}
                                           </span>
                                         </div>
                                       ) : (
-                                        <div className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-3 py-2 shadow-[0_2px_0_#DFC08A]">
+                                        <div className="flex items-center gap-1.5 rounded-[10px] border-[1.5px] border-dashed border-[#6D94B8] bg-[#EFF5FB] px-2.5 py-1.5 shadow-[0_1.5px_0_#BFD3E6]">
                                           <StickyNote
-                                            className="h-4 w-4 shrink-0 text-[#8E5306]"
+                                            className="h-3.5 w-3.5 shrink-0 text-[#476885]"
                                             aria-hidden="true"
                                           />
-                                          <span className="text-[13.5px] font-bold text-[#4A3008]">
+                                          <span className="text-[12.5px] font-bold text-[#2D475E]">
                                             {altNote}
                                           </span>
                                         </div>
@@ -1614,27 +1608,15 @@ export function ReviewStepSection({
                               )}
 
                               {(staff.length > 0 || clients.length > 0) && (
-                                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                                <div className="flex flex-col gap-1.5">
                                   {staff.length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[var(--role-staff-border)] bg-[var(--role-staff-soft)] p-2">
-                                      {staff.map((p) => (
-                                        <PersonAvatar
-                                          key={p.id}
-                                          person={p}
-                                          size="sm"
-                                        />
-                                      ))}
+                                    <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[var(--role-staff-border)] bg-[var(--role-staff-soft)] p-1.5">
+                                      {staff.map((p) => renderMiniChip(p, 'staff'))}
                                     </div>
                                   )}
                                   {clients.length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[#D8E8FA] bg-[#EAF3FD] p-2">
-                                      {clients.map((p) => (
-                                        <PersonAvatar
-                                          key={p.id}
-                                          person={p}
-                                          size="sm"
-                                        />
-                                      ))}
+                                    <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[#D8E8FA] bg-[#EAF3FD] p-1.5">
+                                      {clients.map((p) => renderMiniChip(p, 'client'))}
                                     </div>
                                   )}
                                 </div>

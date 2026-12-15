@@ -198,10 +198,15 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
           </>
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-0.5">
-            <Plus className="h-5 w-5 stroke-[2.3]" aria-hidden="true" />
-            <span className="line-clamp-2 text-[10px] font-bold leading-[1.15]">
+            <Plus className="h-4.5 w-4.5 stroke-[2.3]" aria-hidden="true" />
+            <span className="text-[9.5px] font-bold leading-[1.15]">
               {placeholderLabel}
             </span>
+            {isAlternative && (
+              <span className="text-[8.5px] font-semibold leading-none opacity-75">
+                (optional)
+              </span>
+            )}
           </div>
         )}
       </button>
@@ -383,11 +388,11 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       )}
 
       {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-start justify-between gap-3 px-3 pr-5">
+      <div className="flex flex-wrap items-start justify-center gap-3 px-3 pr-5 xl:justify-between">
         {/* Left Cluster: Staff directly on warm paper */}
         <div
           className={[
-            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start gap-2.5 rounded-[12px] transition-all',
+            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-2.5 rounded-[12px] transition-all xl:justify-start',
             isStaffDropOver
               ? 'bg-[var(--role-staff-soft)] ring-4 ring-[var(--role-staff-border)]/70'
               : '',
@@ -431,7 +436,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
 
         {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt */}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center justify-center gap-2 xl:ml-auto">
           <ActivitySymbolTile
             slotId={slotId}
             cardId={card.id}
@@ -1071,10 +1076,10 @@ export function ActivityPinboardStep({
             </span>
           </div>
 
-          {/* Adaptive Zero-Scroll Client Tile Grid */}
+          {/* Scrollable Client Tile Grid (large right-side scrollbar on md+) */}
           <div
             ref={railGridAreaRef}
-            className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             {presentClients.length === 0 ? (
               <div className="p-4 text-center text-[12.5px] font-medium text-[var(--ink-muted)]">
@@ -1082,7 +1087,7 @@ export function ActivityPinboardStep({
               </div>
             ) : !isDesktopRail ? (
               <div className="flex flex-wrap items-center gap-1.5 overflow-hidden px-3 py-2">
-                {visiblePoolClients.map((person) => {
+                {sortedPoolClients.ordered.map((person) => {
                   const meta = activityClientApptMetaById.get(person.id);
                   const isDisabled = meta?.disabled ?? false;
                   const isAssigned = currentSlotAssignedClientSet.has(person.id);
@@ -1114,89 +1119,64 @@ export function ActivityPinboardStep({
                 })}
               </div>
             ) : (
-              <div
-                className={[
-                  'grid justify-items-center overflow-hidden p-2.5',
-                  clientPagination.cols === 3
-                    ? 'grid-cols-3 gap-1.5'
-                    : 'grid-cols-2 gap-2.5',
-                ].join(' ')}
+              <AlwaysVisibleScrollArea
+                scrollbarSize="lg"
+                className="min-h-0 flex-1"
+                viewportClassName="p-2.5"
               >
-                {visiblePoolClients.map((person) => {
-                  const meta = activityClientApptMetaById.get(person.id);
-                  const isDisabled = meta?.disabled ?? false;
-                  const isAssigned = currentSlotAssignedClientSet.has(person.id);
-                  const sizeBoxClass =
-                    clientPagination.tileScaleMode === 'normal'
-                      ? 'min-h-[82px] w-[82px]'
-                      : clientPagination.tileScaleMode === 'medium'
-                        ? 'min-h-[68px] w-[68px]'
-                        : 'min-h-[62px] w-[62px]';
-                  const scaleClass =
-                    clientPagination.tileScaleMode === 'normal'
-                      ? 'scale-[0.92]'
-                      : clientPagination.tileScaleMode === 'medium'
-                        ? 'scale-[0.76]'
-                        : 'scale-[0.69]';
+                <div
+                  className={[
+                    'grid justify-items-center',
+                    clientPagination.cols === 3
+                      ? 'grid-cols-3 gap-1.5'
+                      : 'grid-cols-2 gap-2.5',
+                  ].join(' ')}
+                >
+                  {sortedPoolClients.ordered.map((person) => {
+                    const meta = activityClientApptMetaById.get(person.id);
+                    const isDisabled = meta?.disabled ?? false;
+                    const isAssigned = currentSlotAssignedClientSet.has(person.id);
+                    const sizeBoxClass =
+                      clientPagination.tileScaleMode === 'normal'
+                        ? 'h-[82px] w-[82px]'
+                        : clientPagination.tileScaleMode === 'medium'
+                          ? 'h-[72px] w-[72px]'
+                          : 'h-[66px] w-[66px]';
+                    const scaleClass =
+                      clientPagination.tileScaleMode === 'normal'
+                        ? 'scale-[0.92]'
+                        : clientPagination.tileScaleMode === 'medium'
+                          ? 'scale-[0.80]'
+                          : 'scale-[0.73]';
 
-                  return (
-                    <div
-                      key={person.id}
-                      className={`flex items-start justify-center ${sizeBoxClass}`}
-                    >
-                      <div className={`origin-center transform-gpu ${scaleClass}`}>
-                        <DraggablePersonChip
-                          person={person}
-                          disabled={isDisabled}
-                          blockingAppointment={meta?.blockingAppointment}
-                          onBlockedClick={
-                            meta?.blockingAppointment
-                              ? onBlockedClientClick
-                              : undefined
-                          }
-                          unassignedWarning={false}
-                          assigned={isAssigned && !isDisabled}
-                          dimmed={isDisabled}
-                          partialOverlayTime={meta?.partialTimeOnly}
-                          overlayBadge={meta?.overlayBadge}
-                          badgeTitle={meta?.badgeTitle}
-                        />
+                    return (
+                      <div
+                        key={person.id}
+                        className={`flex items-center justify-center ${sizeBoxClass}`}
+                      >
+                        <div className={`origin-center transform-gpu ${scaleClass}`}>
+                          <DraggablePersonChip
+                            person={person}
+                            disabled={isDisabled}
+                            blockingAppointment={meta?.blockingAppointment}
+                            onBlockedClick={
+                              meta?.blockingAppointment
+                                ? onBlockedClientClick
+                                : undefined
+                            }
+                            unassignedWarning={false}
+                            assigned={isAssigned && !isDisabled}
+                            dimmed={isDisabled}
+                            partialOverlayTime={meta?.partialTimeOnly}
+                            overlayBadge={meta?.overlayBadge}
+                            badgeTitle={meta?.badgeTitle}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Touch Page Bar for 16+ Clients (NEVER a scrollbar) */}
-            {clientPagination.needsPager && (
-              <div className="flex shrink-0 items-center justify-between gap-1.5 border-t border-[#D7CCB7] bg-[#E5DAC7] px-2.5 py-1.5">
-                <button
-                  type="button"
-                  disabled={safeClientPage === 0}
-                  onClick={() => setClientPage((p) => Math.max(0, p - 1))}
-                  aria-label="Vorherige Klienten-Seite"
-                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_1.5px_0_#CFC2AB] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <span className="font-mono tabular-nums text-[12px] font-semibold text-[var(--ink-secondary)]">
-                  {safeClientPage + 1} / {clientPagination.totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={safeClientPage >= clientPagination.totalPages - 1}
-                  onClick={() =>
-                    setClientPage((p) =>
-                      Math.min(clientPagination.totalPages - 1, p + 1)
-                    )
-                  }
-                  aria-label="Nächste Klienten-Seite"
-                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_1.5px_0_#CFC2AB] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+                    );
+                  })}
+                </div>
+              </AlwaysVisibleScrollArea>
             )}
           </div>
 

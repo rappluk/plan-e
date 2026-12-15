@@ -63,6 +63,8 @@ import {
   Pencil,
   Save,
   Send,
+  Shuffle,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -2229,7 +2231,7 @@ export function PlanningWizardPage() {
 
       {/* Main Step Workspace */}
       {activeSlotIsActivity && activeSlot ? (
-        /* STRICTLY ZERO SCROLLBARS on Activity DnD Step! */
+        /* Activity DnD Step */
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DndContext
             sensors={sensors}
@@ -2281,6 +2283,74 @@ export function PlanningWizardPage() {
 
             <WizardDragOverlay
               isDutySlot={false}
+              longestSinceClientIds={longestSinceClientIds}
+              skipNextDropAnimationRef={skipNextDropAnimationRef}
+            />
+          </DndContext>
+        </div>
+      ) : currentStep.kind === 'slot' &&
+        currentStep.slot.slotType === 'duty' &&
+        slotAcceptsPeople(currentStep.slot.slotType) ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={trashAwareCollisionDetection}
+            measuring={DND_MEASURING_CONFIG}
+            autoScroll={DND_AUTO_SCROLL_CONFIG}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+          >
+            <DutyStepWorkspace
+              slot={currentStep.slot}
+              duty={activeDuty}
+              card={
+                (slotEntries[currentStep.slot.id] ?? [])[0] ?? {
+                  id: `card-${currentStep.slot.id}-1`,
+                  symbols: [],
+                  staffIds: [],
+                  clientIds: [],
+                }
+              }
+              symbolsById={symbolsById}
+              dutySortedClients={dutySortedClients}
+              dutyLongestSinceClients={dutyLongestSinceClients}
+              dutyRemainingClients={dutyRemainingClients}
+              longestSinceClientIds={longestSinceClientIds}
+              excludedSet={dutyExcludedSet}
+              lastAssignedByClientId={dutyLastAssignedMap}
+              autoFillBadge={Boolean(
+                dutyMetaBySlotId[currentStep.slot.id]?.autoFilled
+              )}
+              shortfall={Boolean(
+                dutyMetaBySlotId[currentStep.slot.id]?.shortfall
+              )}
+              busyMode={dutyBusyBySlotId[currentStep.slot.id] ?? null}
+              onSuggest={(mode) => void handleDutySuggest(currentStep.slot, mode)}
+              onUpdateCard={(next) => {
+                const slot = currentStep.slot;
+                setDutyMetaBySlotId((prev) =>
+                  prev[slot.id]?.autoFilled
+                    ? {
+                        ...prev,
+                        [slot.id]: {
+                          ...prev[slot.id],
+                          autoFilled: false,
+                        },
+                      }
+                    : prev
+                );
+                setSlotEntries((prev) => ({
+                  ...prev,
+                  [slot.id]: [next],
+                }));
+              }}
+            />
+
+            <TrashDropZone />
+
+            <WizardDragOverlay
+              isDutySlot={true}
               longestSinceClientIds={longestSinceClientIds}
               skipNextDropAnimationRef={skipNextDropAnimationRef}
             />
@@ -2532,78 +2602,137 @@ export function PlanningWizardPage() {
 
       {/* Pinned #FFFDF8 Bottom Navigation Bar */}
       <footer className="relative z-30 shrink-0 border-t border-[var(--border-hairline)] bg-[#FFFDF8] px-4 py-2.5 sm:px-6">
-        <div
-          className={[
-            'mx-auto flex max-w-7xl flex-wrap items-center gap-3',
-            isEditingFromReview ? 'justify-center' : 'justify-between',
-          ].join(' ')}
-        >
-          {isEditingFromReview ? (
-            <Button
-              variant="primary"
-              disabled={saving}
-              loading={saving}
-              iconLeft={<Check className="h-4 w-4" aria-hidden="true" />}
-              onClick={() => void handleSaveAndReturnToReview()}
-            >
-              {saving ? t('wizard.saving') : t('wizard.saveAndReturnToOverview')}
-            </Button>
-          ) : (
-            <>
-              {safeStepIndex > 0 ? (
-                <Button
-                  variant="secondary"
-                  iconLeft={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-                  onClick={() => setStepIndex(safeStepIndex - 1)}
-                >
-                  {t('common.back')}
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  iconLeft={<Home className="h-4 w-4" aria-hidden="true" />}
-                  onClick={handleHomeClick}
-                >
-                  {t('common.backToHome')}
-                </Button>
-              )}
+        {(() => {
+          const dutyFooterSlot =
+            currentStep.kind === 'slot' && currentStep.slot.slotType === 'duty'
+              ? currentStep.slot
+              : null;
+          const dutyFooterCard = dutyFooterSlot
+            ? (slotEntries[dutyFooterSlot.id] ?? [])[0]
+            : undefined;
+          const dutyBusy = dutyFooterSlot
+            ? (dutyBusyBySlotId[dutyFooterSlot.id] ?? null)
+            : null;
+          const dueSelected =
+            Boolean(dutyFooterCard) &&
+            longestSinceClientIds.size > 0 &&
+            dutyFooterCard!.clientIds.length === longestSinceClientIds.size &&
+            dutyFooterCard!.clientIds.every((id) => longestSinceClientIds.has(id));
 
-              {!isLastStep ? (
-                <Button
-                  variant="primary"
-                  iconRight={
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  }
-                  onClick={() => setStepIndex(safeStepIndex + 1)}
-                >
-                  {t('common.next')}
-                </Button>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {boot.displays.length > 0 && (
-                    <Button
-                      variant="secondary"
-                      iconLeft={<Eye className="h-4 w-4" aria-hidden="true" />}
-                      onClick={() => setPreviewOpen(true)}
-                    >
-                      {t('wizard.displayPreviewBtn')}
-                    </Button>
-                  )}
+          const dutyActionButtons = dutyFooterSlot ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant={dueSelected ? 'primary' : 'secondary'}
+                size="sm"
+                disabled={dutyBusy !== null}
+                loading={dutyBusy === 'longest_since'}
+                iconLeft={
+                  dueSelected ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="h-4 w-4 text-[var(--role-due)]" aria-hidden="true" />
+                  )
+                }
+                onClick={() => void handleDutySuggest(dutyFooterSlot, 'longest_since')}
+              >
+                Fällig vorschlagen
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={dutyBusy !== null}
+                loading={dutyBusy === 'random'}
+                iconLeft={<Shuffle className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void handleDutySuggest(dutyFooterSlot, 'random')}
+              >
+                {t('wizard.dutyRandomBtn')}
+              </Button>
+            </div>
+          ) : null;
+
+          return (
+            <div
+              className={[
+                'mx-auto flex max-w-7xl flex-wrap items-center gap-3',
+                isEditingFromReview && !dutyActionButtons
+                  ? 'justify-center'
+                  : 'justify-between',
+              ].join(' ')}
+            >
+              {isEditingFromReview ? (
+                <>
+                  {dutyActionButtons}
                   <Button
-                    variant="warm"
-                    size="lg"
+                    variant="primary"
                     disabled={saving}
                     loading={saving}
-                    iconLeft={<Send className="h-4 w-4" aria-hidden="true" />}
-                    onClick={() => void handlePublish()}
+                    iconLeft={<Check className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void handleSaveAndReturnToReview()}
+                    className={dutyActionButtons ? 'ml-auto' : ''}
                   >
-                    {saving ? t('wizard.saving') : 'Auf alle Displays ausspielen'}
+                    {saving ? t('wizard.saving') : t('wizard.saveAndReturnToOverview')}
                   </Button>
-                </div>
+                </>
+              ) : (
+                <>
+                  {safeStepIndex > 0 ? (
+                    <Button
+                      variant="secondary"
+                      iconLeft={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => setStepIndex(safeStepIndex - 1)}
+                    >
+                      {t('common.back')}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      iconLeft={<Home className="h-4 w-4" aria-hidden="true" />}
+                      onClick={handleHomeClick}
+                    >
+                      {t('common.backToHome')}
+                    </Button>
+                  )}
+
+                  {dutyActionButtons}
+
+                  {!isLastStep ? (
+                    <Button
+                      variant="primary"
+                      iconRight={
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      }
+                      onClick={() => setStepIndex(safeStepIndex + 1)}
+                    >
+                      {t('common.next')}
+                    </Button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {boot.displays.length > 0 && (
+                        <Button
+                          variant="secondary"
+                          iconLeft={<Eye className="h-4 w-4" aria-hidden="true" />}
+                          onClick={() => setPreviewOpen(true)}
+                        >
+                          {t('wizard.displayPreviewBtn')}
+                        </Button>
+                      )}
+                      <Button
+                        variant="warm"
+                        size="lg"
+                        disabled={saving}
+                        loading={saving}
+                        iconLeft={<Send className="h-4 w-4" aria-hidden="true" />}
+                        onClick={() => void handlePublish()}
+                      >
+                        {saving ? t('wizard.saving') : 'Auf alle Displays ausspielen'}
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </div>
+            </div>
+          );
+        })()}
       </footer>
 
       {/* SymbolPickerModal — passes BOTH onSelect AND onSelectNote for all targets including SpecialAppointmentModal */}
