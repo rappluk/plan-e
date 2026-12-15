@@ -76,15 +76,21 @@ export function PlanDisplayPage() {
     const prevHtmlOverflow = html.style.overflow;
     const prevBodyOverflow = body.style.overflow;
     const prevOverscroll = body.style.overscrollBehavior;
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevBodyBg = body.style.backgroundColor;
 
     html.style.overflow = 'hidden';
     body.style.overflow = 'hidden';
     body.style.overscrollBehavior = 'none';
+    html.style.backgroundColor = '#F3EDE2';
+    body.style.backgroundColor = '#F3EDE2';
 
     return () => {
       html.style.overflow = prevHtmlOverflow;
       body.style.overflow = prevBodyOverflow;
       body.style.overscrollBehavior = prevOverscroll;
+      html.style.backgroundColor = prevHtmlBg;
+      body.style.backgroundColor = prevBodyBg;
     };
   }, []);
 

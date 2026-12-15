@@ -3,11 +3,19 @@ import type {
   DisplayRenderPayload,
   SaveDailyPlanInput,
 } from '@plan-e/shared';
-import { Clock, Eye, Monitor, X } from 'lucide-react';
+import { Clock, Eye, Loader2, Monitor } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { previewDisplayPlan } from '../lib/api';
 import { DisplayViewRenderer } from './DisplayViewRenderer';
+import {
+  Button,
+  FormField,
+  ModalShell,
+  NoticeBanner,
+  SelectField,
+  TimeInput,
+} from './ui';
 
 const TIME_PRESETS = ['08:45', '10:30', '12:45', '14:30', '16:15', '17:30'];
 
@@ -32,14 +40,6 @@ export function DisplayPreviewModal({
   const [payload, setPayload] = useState<DisplayRenderPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   useEffect(() => {
     if (!selectedDisplayId) return;
@@ -87,130 +87,115 @@ export function DisplayPreviewModal({
         selectedDisplay?.viewConfig.layoutMode === 'tablet_portrait';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-xs sm:p-6"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90%] w-[90vw] max-w-7xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-              <Eye className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-black text-slate-900">
-                {t('wizard.displayPreviewTitle')}
-              </h2>
-              <p className="text-xs font-medium text-slate-500">
-                {t('wizard.displayPreviewSubtitle')}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-            aria-label={t('common.cancel')}
-          >
-            <X className="h-5 w-5" />
-          </button>
+    <ModalShell
+      open={true}
+      onClose={onClose}
+      size="xl"
+      title={t('wizard.displayPreviewTitle')}
+      subtitle={t('wizard.displayPreviewSubtitle')}
+      headerIcon={<Eye className="h-5 w-5" />}
+      headerIconTone="petrol"
+      closeLabel={t('pwa.closeGuide')}
+      bodyClassName="flex flex-col overflow-hidden"
+      footer={
+        <div className="flex w-full justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            {t('pwa.closeGuide')}
+          </Button>
         </div>
+      }
+    >
+      {/* Display Switcher & Simulated Clock Bar */}
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-card-sub)] px-5 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <FormField
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <Monitor className="h-3.5 w-3.5 text-[var(--brand-petrol)]" />
+                <span>{t('displaysPage.title')}</span>
+              </span>
+            }
+            htmlFor="preview-display-select"
+            className="min-w-[220px] flex-1 sm:max-w-[320px]"
+          >
+            <SelectField
+              id="preview-display-select"
+              value={selectedDisplayId}
+              onChange={(e) => setSelectedDisplayId(e.target.value)}
+            >
+              {displays.map((disp) => (
+                <option key={disp.id} value={disp.id}>
+                  {disp.name} ({disp.language.toUpperCase()})
+                </option>
+              ))}
+            </SelectField>
+          </FormField>
 
-        {/* Display Switcher & Time Simulator Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {displays.map((disp) => {
-              const active = disp.id === selectedDisplayId;
-              return (
-                <button
-                  key={disp.id}
-                  type="button"
-                  onClick={() => setSelectedDisplayId(disp.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
-                    active
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Monitor className="h-3.5 w-3.5" />
-                  <span>{disp.name}</span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase ${
-                      active
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {disp.language}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <FormField
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-[var(--accent-honey)]" />
+                  <span>{t('wizard.displayPreviewTimeLabel')}</span>
+                </span>
+              }
+              htmlFor="preview-sim-time"
+              className="w-[148px]"
+            >
+              <TimeInput
+                id="preview-sim-time"
+                value={simTime}
+                onChange={(e) => setSimTime(e.target.value)}
+              />
+            </FormField>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-600">
-              <Clock className="h-3.5 w-3.5" />
-              <span>{t('wizard.displayPreviewTimeLabel')}:</span>
-            </span>
-            <input
-              type="time"
-              value={simTime}
-              onChange={(e) => setSimTime(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-xs font-black text-slate-900 tabular-nums"
-            />
-            <div className="hidden flex-wrap gap-1 sm:flex">
+            <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
               {TIME_PRESETS.map((preset) => (
-                <button
+                <Button
                   key={preset}
-                  type="button"
+                  size="sm"
+                  variant={simTime === preset ? 'warm' : 'secondary'}
                   onClick={() => setSimTime(preset)}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-extrabold tabular-nums ${
-                    simTime === preset
-                      ? 'bg-amber-500 text-white'
-                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
+                  className="font-mono tabular-nums px-2.5"
                 >
                   {preset}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
         </div>
-
-        {/* Preview Stage */}
-        <div className="flex-1 overflow-auto bg-slate-200/80 p-4 sm:p-6">
-          {loading ? (
-            <div className="flex h-80 items-center justify-center text-sm font-bold text-slate-600">
-              {t('wizard.displayPreviewLoading')}
-            </div>
-          ) : errorMsg ? (
-            <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800">
-              {errorMsg}
-            </div>
-          ) : (
-            <div
-              className={`mx-auto overflow-hidden rounded-3xl border-4 border-slate-800 bg-slate-100 shadow-xl ${
-                isPortrait ? 'h-[70vh] aspect-[9/16] max-w-[460px]' : 'aspect-video w-full'
-              }`}
-            >
-              <DisplayViewRenderer
-                payload={payload}
-                fallbackDisplayId={selectedDisplayId}
-                effectiveNow={effectiveNow}
-                wsConnected={true}
-                simulatedTimeLabel={simTime}
-                isPreview={true}
-              />
-            </div>
-          )}
-        </div>
       </div>
-    </div>
+
+      {/* Warm Dotted Canvas Preview Stage (preserves AutoFitContainer) */}
+      <div className="bg-magnet-dots flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
+        {loading ? (
+          <div className="flex h-72 flex-col items-center justify-center gap-3 rounded-[18px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-8 py-6 text-sm font-bold text-[var(--ink-secondary)] shadow-[var(--shadow-card)]">
+            <Loader2 className="h-6 w-6 animate-spin text-[var(--brand-petrol)]" />
+            <span>{t('wizard.displayPreviewLoading')}</span>
+          </div>
+        ) : errorMsg ? (
+          <NoticeBanner tone="danger" className="max-w-lg">
+            {errorMsg}
+          </NoticeBanner>
+        ) : (
+          <div
+            className={`mx-auto overflow-hidden rounded-[22px] border-[5px] border-[#23201B] bg-[#F3EDE2] shadow-[var(--shadow-modal)] ${
+              isPortrait
+                ? 'aspect-[9/16] h-[64vh] max-w-[420px]'
+                : 'aspect-video w-full max-w-[960px]'
+            }`}
+          >
+            <DisplayViewRenderer
+              payload={payload}
+              fallbackDisplayId={selectedDisplayId}
+              effectiveNow={effectiveNow}
+              wsConnected={true}
+              simulatedTimeLabel={simTime}
+              isPreview={true}
+            />
+          </div>
+        )}
+      </div>
+    </ModalShell>
   );
 }
