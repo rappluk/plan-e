@@ -181,8 +181,8 @@ export function DisplayPreviewModal({
           <div
             className={`mx-auto overflow-hidden rounded-[22px] border-[5px] border-[#23201B] bg-[#F3EDE2] shadow-[var(--shadow-modal)] ${
               isPortrait
-                ? 'aspect-[9/16] h-[64vh] max-w-[420px]'
-                : 'aspect-video w-full max-w-[960px]'
+                ? 'aspect-[9/16] h-[min(58dvh,560px)] max-w-[420px]'
+                : 'aspect-video w-full max-w-[min(960px,calc(58dvh*16/9))]'
             }`}
           >
             <DisplayViewRenderer

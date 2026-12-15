@@ -94,6 +94,7 @@
     "decreaseCount": "Decrease count",
     "increaseCount": "Increase count",
     "excludedClientsLabel": "Clients eligible for this duty",
+    "excludedClientsListLabel": "Excluded clients",
     "excludedClientsHint": "If certain clients should **not** be considered for this duty, you can exclude them here. They will then not be assigned automatically during planning.",
     "excludedBadge": "Excluded",
     "eligibleBadge": "Eligible",
@@ -218,7 +219,7 @@
   "displaysPage": {
     "title": "Plan Displays",
     "subtitle": "Each display has a permanent read-only kiosk URL and adapts automatically to the selected daily template.",
-    "createDisplayBtn": "+ New Display",
+    "createDisplayBtn": "New Display",
     "createTitle": "Create New Display",
     "nameLabel": "Display Name",
     "namePlaceholder": "e.g., Living Room TV, Room 3 Tablet...",

@@ -94,6 +94,7 @@
     "decreaseCount": "Anzahl verringern",
     "increaseCount": "Anzahl erhöhen",
     "excludedClientsLabel": "Für Dienst wählbare Klienten",
+    "excludedClientsListLabel": "Ausgenommene Klienten",
     "excludedClientsHint": "Wenn bestimmte Klienten **nicht** für den Dienst infrage kommen sollen, können sie hier ausgenommen werden. Dann werden sie nicht automatisch beim Planen zugeteilt.",
     "excludedBadge": "Ausgenommen",
     "eligibleBadge": "Wählbar",
@@ -218,7 +219,7 @@
   "displaysPage": {
     "title": "Plan-Displays",
     "subtitle": "Jedes Display hat eine feste, schreibgeschützte Kiosk-Adresse und passt sich automatisch an den gewählten Tagesablauf an.",
-    "createDisplayBtn": "+ Neues Display",
+    "createDisplayBtn": "Neues Display",
     "createTitle": "Neues Display anlegen",
     "nameLabel": "Name des Displays",
     "namePlaceholder": "z. B. Wohnzimmer TV, Tablet Zimmer 3...",

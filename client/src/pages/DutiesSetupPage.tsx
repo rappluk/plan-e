@@ -693,7 +693,7 @@ export function DutiesSetupPage() {
                     {duty.excludedClientIds.length > 0 && (
                       <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--sem-danger-border)]/70 bg-[var(--sem-danger-soft)]/60 px-3.5 py-2.5">
                         <span className="text-[11px] font-extrabold tracking-[0.07em] text-[var(--sem-danger-deep)] uppercase">
-                          {t('duties.excludedClientsLabel')}:
+                          {t('duties.excludedClientsListLabel')}:
                         </span>
                         {duty.excludedClientIds.map((cid) => {
                           const client = clientsById.get(cid);
