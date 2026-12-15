@@ -1,0 +1,2320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plan E — Phase 4.9: 5 Design- &amp; Layout-Konzepte</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@500;600;700;800&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Public+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* =========================================================================
+       EXPLORER CHROME
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #E9ECEF; color: #14191E;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+
+    .studio-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(18, 22, 27, 0.96); backdrop-filter: blur(10px);
+      color: #F4F6F8; border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .studio-bar-inner {
+      max-width: 1480px; margin: 0 auto; padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .studio-brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+    .studio-brand-title { font-weight: 800; font-size: 15px; color: #FFF; }
+    .studio-brand-sub { font-size: 12.5px; color: #9AA5B2; }
+
+    .concept-switcher { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .concept-btn {
+      appearance: none; border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.05); color: #D7DEE6;
+      padding: 8px 13px; border-radius: 9px; font: 600 13px/1 inherit;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+    .concept-btn:hover { background: rgba(255,255,255,0.12); color: #FFF; }
+    .concept-btn[aria-pressed="true"] { background: #FFF; color: #11161C; border-color: #FFF; }
+    .concept-btn:focus-visible, .mode-btn:focus-visible, .screen-tab:focus-visible, .ctrl-btn:focus-visible {
+      outline: 2px solid #5BC4D6; outline-offset: 2px;
+    }
+    .swatch-dot { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.25); flex-shrink: 0; }
+    .c-num { font-family: 'IBM Plex Mono', monospace; font-size: 11px; opacity: 0.65; }
+
+    .mode-group { display: inline-flex; background: rgba(255,255,255,0.08); padding: 3px; border-radius: 9px; gap: 3px; }
+    .mode-btn {
+      appearance: none; border: none; background: transparent; color: #C2CCD6;
+      padding: 7px 12px; border-radius: 7px; font: 600 12.5px/1 inherit; cursor: pointer; white-space: nowrap;
+    }
+    .mode-btn[aria-pressed="true"] { background: #2D3642; color: #FFF; }
+
+    .studio-main { max-width: 1480px; margin: 0 auto; padding: 26px 24px 72px; }
+
+    /* Dossier + Architecture Matrix */
+    .dossier {
+      background: #FFF; border: 1px solid #D7DDE4; border-radius: 16px;
+      padding: 24px 28px; margin-bottom: 22px;
+      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 28px;
+    }
+    @media (max-width: 1020px) { .dossier { grid-template-columns: 1fr; } }
+    .dossier-kicker { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #566370; margin-bottom: 6px; }
+    .dossier-title { margin: 0 0 8px; font-size: 27px; font-weight: 800; letter-spacing: -0.02em; color: #11161B; }
+    .dossier-desc { margin: 0 0 14px; font-size: 14.5px; line-height: 1.55; color: #3D4A56; max-width: 66ch; }
+    .arch-list {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px;
+      padding-top: 12px; border-top: 1px solid #EAEEF2; font-size: 12.5px; color: #4A5663;
+    }
+    .arch-list div strong { color: #12181E; display: block; font-size: 11.5px; margin-bottom: 2px; }
+
+    .swatches-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .swatch-box { display: flex; flex-direction: column; gap: 4px; }
+    .swatch-chip { height: 34px; border-radius: 7px; border: 1px solid rgba(0,0,0,0.12); }
+    .swatch-lbl { font-size: 11px; font-weight: 700; color: #222B33; }
+    .swatch-hex { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: #677482; }
+    .type-row { display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: 12.5px; color: #4B5865; padding-top: 10px; border-top: 1px solid #EAEEF2; }
+    .type-row strong { color: #141A20; }
+
+    /* Compare Matrix Table */
+    .matrix-card {
+      background: #FFF; border: 1px solid #D7DDE4; border-radius: 16px;
+      overflow-x: auto; margin-bottom: 24px;
+    }
+    .matrix-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+    .matrix-table th, .matrix-table td { padding: 12px 16px; border-bottom: 1px solid #EAEEF2; vertical-align: top; }
+    .matrix-table th { background: #F6F8FA; font-weight: 800; color: #1D262F; white-space: nowrap; }
+    .matrix-table tr:last-child td { border-bottom: none; }
+
+    /* Screen Nav */
+    .screen-nav { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
+    .screen-tabs { display: flex; gap: 4px; flex-wrap: wrap; background: #DDE3E9; padding: 4px; border-radius: 11px; }
+    .screen-tab {
+      appearance: none; border: none; background: transparent; color: #36424E;
+      padding: 9px 14px; border-radius: 8px; font: 700 13px/1 inherit; cursor: pointer; white-space: nowrap;
+    }
+    .screen-tab[aria-pressed="true"] { background: #FFF; color: #12181E; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .screen-hint { font-size: 13px; color: #54616F; }
+
+    .screens-stack { display: flex; flex-direction: column; gap: 36px; }
+    .screen-block { display: flex; flex-direction: column; gap: 11px; }
+    .screen-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .screen-title { margin: 0; font-size: 17px; font-weight: 800; color: #151D25; }
+    .screen-sub { font-size: 13px; color: #576574; margin-left: 10px; font-weight: 500; }
+    .screen-ctrls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ctrl-btn {
+      appearance: none; border: 1px solid #C6CFD8; background: #FFF; color: #24303B;
+      padding: 6px 12px; border-radius: 8px; font: 700 12px/1 inherit; cursor: pointer; white-space: nowrap;
+    }
+    .ctrl-btn[aria-pressed="true"] { background: #1A222B; color: #FFF; border-color: #1A222B; }
+    .stage-frame {
+      border-radius: 18px; overflow: hidden;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: 0 22px 50px -24px rgba(15, 23, 42, 0.26);
+    }
+
+    /* =========================================================================
+       5 CONCEPT TOKENS
+       ========================================================================= */
+    /* 01: MAGNETTAFEL-WERKSTATT */
+    [data-concept="magnet"] {
+      --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+      --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --canvas: #F3EDE2; --canvas-bg: radial-gradient(rgba(96,82,60,0.14) 1px, transparent 1px); --canvas-sz: 20px 20px;
+      --surface: #FFFDF8; --surface-sub: #E9E1D2; --tile: #FFFFFF;
+      --ink: #1E2420; --muted: #5C625B; --faint: #848980;
+      --border: #D9D0BF; --border-hi: #BCAE96;
+      --accent: #216778; --accent-soft: #E3F0F3; --accent-ink: #FFFFFF;
+      --warm: #D48418; --warm-soft: #FDF3DF;
+      --staff: #187958; --staff-soft: #E6F4EC;
+      --client: #2162A8; --client-soft: #E8F1FC;
+      --due: #0F7B7F; --danger: #C53A34; --danger-soft: #FCECEB; --warn: #B86D0B;
+      --logo-ink: #262C28; --logo-sq: #216778;
+      --r-lg: 18px; --r-md: 13px; --r-sm: 10px;
+      --shadow-card: 0 3px 0 #D8CEBC, 0 8px 18px -10px rgba(42,34,20,0.16);
+      --shadow-tile: 0 2px 0 #D8CEBC;
+      --wd-1: #215E8F; --wd-2: #1E7557; --wd-3: #B57516; --wd-4: #B85826; --wd-5: #A63A4B; --wd-6: #63498C; --wd-0: #216778;
+    }
+
+    /* 02: NORDIC FOKUS-FLUSS */
+    [data-concept="nordic"] {
+      --font-display: 'Manrope', system-ui, sans-serif;
+      --font-body: 'DM Sans', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --canvas: #F2F5F8; --canvas-bg: none; --canvas-sz: auto;
+      --surface: #FFFFFF; --surface-sub: #E8EFF4; --tile: #FFFFFF;
+      --ink: #17232C; --muted: #536472; --faint: #80909E;
+      --border: #DCE5EC; --border-hi: #BFCDD9;
+      --accent: #1B5E72; --accent-soft: #E6F2F6; --accent-ink: #FFFFFF;
+      --warm: #1B5E72; --warm-soft: #EAF3F6;
+      --staff: #157F5E; --staff-soft: #EAF7F2;
+      --client: #2563AE; --client-soft: #EDF4FC;
+      --due: #0E7A82; --danger: #C43B45; --danger-soft: #FDF0F1; --warn: #AD6A0B;
+      --logo-ink: #1A2832; --logo-sq: #1B5E72;
+      --r-lg: 22px; --r-md: 16px; --r-sm: 12px;
+      --shadow-card: 0 8px 26px -16px rgba(23,35,44,0.14);
+      --shadow-tile: 0 2px 8px -4px rgba(23,35,44,0.08);
+      --wd-1: #306088; --wd-2: #246F5E; --wd-3: #997430; --wd-4: #A25E3D; --wd-5: #964959; --wd-6: #5F5082; --wd-0: #296B78;
+    }
+
+    /* 03: BAUHAUS LEITSYSTEM */
+    [data-concept="bauhaus"] {
+      --font-display: 'Outfit', system-ui, sans-serif;
+      --font-body: 'Public Sans', system-ui, sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --canvas: #F5F5F1; --canvas-bg: linear-gradient(to right, rgba(17,19,21,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,19,21,0.04) 1px, transparent 1px); --canvas-sz: 28px 28px;
+      --surface: #FFFFFF; --surface-sub: #E8E8E2; --tile: #FFFFFF;
+      --ink: #111315; --muted: #454A51; --faint: #6D737C;
+      --border: #C4C7CB; --border-hi: #111315;
+      --accent: #135D70; --accent-soft: #E0EFF3; --accent-ink: #FFFFFF;
+      --warm: #E38D00; --warm-soft: #FFF4DC;
+      --staff: #047857; --staff-soft: #E5F6F0;
+      --client: #1D4ED8; --client-soft: #EBF1FE;
+      --due: #0E7490; --danger: #DC2626; --danger-soft: #FEECEC; --warn: #C26B00;
+      --logo-ink: #111315; --logo-sq: #135D70;
+      --r-lg: 6px; --r-md: 4px; --r-sm: 3px;
+      --shadow-card: 4px 4px 0 #111315;
+      --shadow-tile: 2px 2px 0 rgba(17,19,21,0.16);
+      --wd-1: #1D4ED8; --wd-2: #047857; --wd-3: #C26B00; --wd-4: #C2410C; --wd-5: #BE123C; --wd-6: #6D28D9; --wd-0: #0F766E;
+    }
+
+    /* 04: WOHNZIMMER & TAGEBUCH */
+    [data-concept="wohnzimmer"] {
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --canvas: #FAF6F0; --canvas-bg: none; --canvas-sz: auto;
+      --surface: #FFFFFF; --surface-sub: #F1EADF; --tile: #FFFFFF;
+      --ink: #29231E; --muted: #665C52; --faint: #8F8478;
+      --border: #E6DDD0; --border-hi: #CEBFAC;
+      --accent: #1F6B73; --accent-soft: #E6F3F4; --accent-ink: #FFFFFF;
+      --warm: #CC7B18; --warm-soft: #FCEFD7;
+      --staff: #1C7C54; --staff-soft: #EAF6F0;
+      --client: #2568A6; --client-soft: #EAF3FB;
+      --due: #127B80; --danger: #BF3C32; --danger-soft: #FCECEB; --warn: #B5690A;
+      --logo-ink: #2D2620; --logo-sq: #1F6B73;
+      --r-lg: 28px; --r-md: 22px; --r-sm: 16px;
+      --shadow-card: 0 14px 32px -18px rgba(76,55,28,0.22);
+      --shadow-tile: 0 5px 14px -6px rgba(76,55,28,0.14);
+      --wd-1: #2C6796; --wd-2: #247558; --wd-3: #B87B1F; --wd-4: #BA5F34; --wd-5: #A84452; --wd-6: #6C4F87; --wd-0: #1F6B73;
+    }
+
+    /* 05: LEUCHTTISCH STUDIO (Dark Ambient Frame + Luminous White TEACCH Cards) */
+    [data-concept="leuchttisch"] {
+      --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-body: 'DM Sans', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --canvas: #11161D; --canvas-bg: radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px); --canvas-sz: 22px 22px;
+      --surface: #1A212B; --surface-sub: #222B37; --tile: #FFFFFF;
+      --ink: #F1F5F9; --muted: #A2B0C2; --faint: #77879B;
+      --border: #2D3949; --border-hi: #44556B;
+      --accent: #329BB0; --accent-soft: rgba(50,155,176,0.18); --accent-ink: #081217;
+      --warm: #EAB308; --warm-soft: rgba(234,179,8,0.15);
+      --staff: #10B981; --staff-soft: rgba(16,185,129,0.16);
+      --client: #3B82F6; --client-soft: rgba(59,130,246,0.16);
+      --due: #2DD4BF; --danger: #F87171; --danger-soft: rgba(248,113,113,0.16); --warn: #FBBF24;
+      --logo-ink: #F1F5F9; --logo-sq: #2D8CA0;
+      --r-lg: 18px; --r-md: 14px; --r-sm: 10px;
+      --shadow-card: 0 14px 36px -16px rgba(0,0,0,0.58);
+      --shadow-tile: 0 5px 14px -6px rgba(0,0,0,0.45);
+      --wd-1: #1E4E8C; --wd-2: #11664B; --wd-3: #996512; --wd-4: #9E4B1E; --wd-5: #8E2C40; --wd-6: #563B8A; --wd-0: #166573;
+    }
+
+    /* =========================================================================
+       SHARED PLAN E PRIMITIVES
+       ========================================================================= */
+    .pe {
+      font-family: var(--font-body); color: var(--ink);
+      background-color: var(--canvas); background-image: var(--canvas-bg); background-size: var(--canvas-sz);
+      line-height: 1.42;
+    }
+    [data-concept="leuchttisch"] .pe { letter-spacing: 0.008em; }
+    .pe h1, .pe h2, .pe h3, .pe h4 { font-family: var(--font-display); margin: 0; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .nums { font-variant-numeric: tabular-nums; }
+
+    .pe-logo { height: 36px; width: auto; display: block; }
+    .pe-logo .logo-word { fill: var(--logo-ink); }
+    .pe-logo .logo-sq { fill: var(--logo-sq); }
+    .pe-logo .logo-e { fill: #F4F6F6; }
+
+    .btn {
+      appearance: none; font-family: var(--font-body); font-weight: 700; font-size: 13px;
+      padding: 9px 15px; min-height: 40px; border-radius: var(--r-sm);
+      border: 1.5px solid var(--border); background: var(--surface); color: var(--ink);
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      cursor: pointer; white-space: nowrap; transition: transform 140ms ease, background 140ms ease;
+    }
+    .btn:hover { background: var(--surface-sub); border-color: var(--border-hi); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .btn-primary:hover { filter: brightness(0.94); background: var(--accent); border-color: var(--accent); }
+    .btn-warm { background: var(--warm); border-color: var(--warm); color: #FFF; }
+    [data-concept="bauhaus"] .btn-warm, [data-concept="leuchttisch"] .btn-warm { color: #111315; }
+    [data-concept="bauhaus"] .btn { border-width: 2px; border-color: var(--ink); }
+
+    /* Person & Symbol Cards (Always high-contrast luminous tile surface) */
+    .p-tile {
+      position: relative; background: var(--tile); color: #14191E;
+      border-radius: var(--r-sm); aspect-ratio: 1 / 1; padding: 5px;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      box-shadow: var(--shadow-tile); user-select: none;
+    }
+    .p-tile.staff { border: 2.5px solid var(--staff); }
+    .p-tile.client { border: 2.5px solid var(--client); }
+    .p-tile.due { border: 2.5px solid var(--due); }
+    .p-tile.dim { opacity: 0.54; }
+    .p-tile.sel { box-shadow: 0 0 0 3px var(--staff-soft), var(--shadow-tile); }
+    .p-circle { width: 78%; aspect-ratio: 1 / 1; border-radius: 9999px; overflow: hidden; flex-shrink: 0; }
+    .p-name { font-weight: 800; font-size: 11px; line-height: 1.1; color: #14191E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+    .chk-dot {
+      position: absolute; top: -6px; left: -6px; width: 20px; height: 20px; border-radius: 9999px;
+      background: var(--staff); color: #FFF; border: 2px solid #FFF;
+      display: flex; align-items: center; justify-content: center; z-index: 3;
+    }
+    .sub-tag {
+      position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
+      background: var(--warn); color: #FFF; font: 800 9px/1 var(--font-mono);
+      padding: 2px 5px; border-radius: 4px; white-space: nowrap; z-index: 3;
+    }
+    [data-concept="leuchttisch"] .sub-tag { color: #11161D; }
+    .blk-ov {
+      position: absolute; inset: 3px; border-radius: calc(var(--r-sm) - 3px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; color: #FFF; padding: 3px; z-index: 4;
+    }
+    .blk-ov.busy { background: rgba(24, 32, 42, 0.86); }
+    .blk-ov.away { background: rgba(185, 39, 44, 0.9); }
+
+    .s-tile {
+      position: relative; background: var(--tile); color: #14191E;
+      border: 1.5px solid var(--border); border-radius: var(--r-sm); aspect-ratio: 1 / 1; padding: 6px 5px 5px;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      box-shadow: var(--shadow-tile); text-align: center; user-select: none;
+    }
+    [data-concept="bauhaus"] .s-tile { border: 2px solid var(--ink); }
+    [data-concept="leuchttisch"] .s-tile { border-color: #D7DEE6; }
+    .s-tile.active { border: 2.5px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .s-art { width: 72%; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    .s-art svg { width: 100%; height: 100%; display: block; }
+    .s-lbl { font-weight: 800; font-size: 10.5px; line-height: 1.12; color: #14191E; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .rain-badge {
+      width: 28px; height: 28px; border-radius: 9999px; background: var(--surface-sub);
+      border: 1.5px solid var(--border); color: var(--muted);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .plus-sq {
+      aspect-ratio: 1 / 1; border-radius: var(--r-sm); border: 2px dashed var(--border-hi);
+      background: rgba(128,128,128,0.06); color: var(--muted);
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; cursor: pointer;
+    }
+    .input-box {
+      font-family: var(--font-mono); font-size: 15px; font-weight: 700; padding: 8px 11px;
+      min-height: 42px; border-radius: var(--r-sm); border: 1.5px solid var(--border-hi);
+      background: var(--surface); color: var(--ink); width: 108px;
+    }
+    .seg-bar {
+      display: inline-flex; background: var(--surface-sub); border: 1.5px solid var(--border);
+      border-radius: var(--r-sm); padding: 3px; gap: 3px; flex-wrap: wrap;
+    }
+    .seg-opt {
+      appearance: none; border: none; background: transparent; color: var(--muted);
+      padding: 7px 12px; border-radius: calc(var(--r-sm) - 2px); font: 700 12.5px/1 inherit; cursor: pointer; white-space: nowrap;
+    }
+    .seg-opt[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-tile); }
+    .seg-opt.danger[aria-pressed="true"] { background: var(--danger); color: #FFF; }
+
+    .wd-row { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+    .wd-btn {
+      width: 34px; height: 34px; border-radius: var(--r-sm); border: 1.5px solid var(--border);
+      background: var(--surface-sub); color: var(--muted); font: 700 11.5px/1 inherit; cursor: pointer;
+    }
+    .wd-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+    .labels-hidden .s-lbl, .labels-hidden .p-name { display: none; }
+    .labels-hidden .p-circle { width: 92%; }
+    .labels-hidden .s-art { width: 88%; }
+
+    /* =========================================================================
+       BESPOKE LAYOUT UTILITIES FOR EACH OF THE 5 CONCEPTS
+       ========================================================================= */
+    .pe-topbar {
+      background: var(--surface); border-bottom: 1.5px solid var(--border);
+      padding: 13px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    [data-concept="bauhaus"] .pe-topbar { border-bottom: 2px solid var(--ink); }
+
+    /* Modal stage container */
+    .modal-stage {
+      position: relative; min-height: 580px; padding: 24px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .modal-bg-hint {
+      position: absolute; inset: 0; padding: 22px 28px; opacity: 0.42;
+      display: flex; flex-direction: column; gap: 12px; pointer-events: none;
+    }
+    .modal-scrim { position: absolute; inset: 0; background: rgba(15, 20, 26, 0.52); }
+    [data-concept="leuchttisch"] .modal-scrim { background: rgba(5, 8, 12, 0.75); }
+
+    /* Concept 01: Magnettafel-Werkstatt specific layouts */
+    .c1-desk { max-width: 1120px; margin: 0 auto; padding: 26px; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr); gap: 22px; }
+    @media (max-width: 860px) { .c1-desk { grid-template-columns: 1fr; } }
+    .c1-board-hero {
+      background: var(--surface); border: 2px solid var(--border-hi); border-radius: var(--r-lg);
+      box-shadow: var(--shadow-card); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+    }
+    .c1-mini-strip {
+      background: var(--canvas); background-image: var(--canvas-bg); background-size: 16px 16px;
+      border: 1.5px solid var(--border); border-radius: var(--r-md); padding: 14px;
+      display: flex; align-items: center; gap: 12px; overflow-x: auto;
+    }
+    .c1-dnd-shell { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 500px; }
+    @media (max-width: 820px) { .c1-dnd-shell { grid-template-columns: 1fr; } }
+    .c1-client-rail {
+      background: var(--surface-sub); border-right: 2px solid var(--border);
+      padding: 14px 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .c1-rail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .c1-pinboard { padding: 18px 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-content: start; }
+    @media (max-width: 720px) { .c1-pinboard { grid-template-columns: 1fr; } }
+    .c1-folder-tabs { display: flex; gap: 4px; padding: 12px 16px 0; background: var(--surface-sub); border-bottom: 1.5px solid var(--border); overflow-x: auto; }
+    .c1-tab {
+      appearance: none; border: 1.5px solid var(--border); border-bottom: none;
+      background: rgba(255,255,255,0.45); color: var(--muted);
+      padding: 9px 14px; border-radius: 10px 10px 0 0; font: 700 12.5px/1 inherit; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .c1-tab[aria-pressed="true"] { background: var(--surface); color: var(--ink); position: relative; top: 1.5px; padding-bottom: 10.5px; }
+
+    /* Concept 02: Nordic Fokus-Fluss specific layouts */
+    .c2-hub { max-width: 820px; margin: 0 auto; padding: 34px 24px 40px; display: flex; flex-direction: column; gap: 26px; }
+    .c2-list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 18px 6px; border-bottom: 1px solid var(--border); cursor: pointer;
+    }
+    .c2-drawer-stage { position: relative; min-height: 600px; display: grid; grid-template-columns: minmax(0, 1fr) 500px; overflow: hidden; }
+    @media (max-width: 880px) { .c2-drawer-stage { grid-template-columns: 1fr; } }
+    .c2-swimlanes { max-width: 1080px; margin: 0 auto; padding: 20px 24px 26px; display: flex; flex-direction: column; gap: 12px; }
+    .c2-lane {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+      box-shadow: var(--shadow-card); padding: 12px 16px;
+      display: grid; grid-template-columns: 110px 210px minmax(0, 1fr); gap: 18px; align-items: center;
+    }
+    @media (max-width: 820px) { .c2-lane { grid-template-columns: 1fr; } }
+
+    /* Concept 03: Bauhaus Leitsystem specific layouts */
+    .c3-bento { max-width: 1140px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }
+    @media (max-width: 840px) { .c3-bento { grid-template-columns: 1fr; } }
+    .c3-date-strip { background: var(--ink); color: #FFF; padding: 14px 26px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .c3-bottom-dock {
+      background: var(--surface); border-top: 2.5px solid var(--ink);
+      padding: 14px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+
+    /* Concept 04: Wohnzimmer & Tagebuch specific layouts */
+    .c4-home { max-width: 980px; margin: 0 auto; padding: 30px 24px 36px; display: flex; flex-direction: column; gap: 22px; }
+    .c4-sheet-stage { position: relative; min-height: 600px; display: flex; align-items: flex-end; justify-content: center; padding: 24px 24px 0; overflow: hidden; }
+    .c4-sheet {
+      position: relative; z-index: 2; width: 100%; max-width: 780px;
+      background: var(--surface); border-radius: 30px 30px 0 0; border: 1.5px solid var(--border); border-bottom: none;
+      box-shadow: 0 -18px 50px rgba(45, 32, 16, 0.24); padding: 14px 26px 24px;
+      display: flex; flex-direction: column; gap: 18px;
+    }
+    .c4-island {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-lg);
+      box-shadow: var(--shadow-card); padding: 18px 16px;
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+
+    /* Concept 05: Leuchttisch Studio specific layouts */
+    .c5-shell { display: grid; grid-template-columns: 204px minmax(0, 1fr); min-height: 540px; }
+    @media (max-width: 820px) { .c5-shell { grid-template-columns: 1fr; } }
+    .c5-rail {
+      background: #0D1117; border-right: 1px solid var(--border); padding: 18px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .c5-nav-item {
+      padding: 10px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 700;
+      color: var(--muted); display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    .c5-nav-item.active { background: var(--accent-soft); color: #83DCEB; }
+    .c5-workbench { display: grid; grid-template-columns: 180px minmax(0, 1fr) 224px; min-height: 510px; }
+    @media (max-width: 980px) { .c5-workbench { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="studio-bar-inner">
+      <div class="studio-brand">
+        <span class="studio-brand-title">Plan E · Phase 4.9</span>
+        <span class="studio-brand-sub">5 eigenständige Design- &amp; Layout-Ansätze</span>
+      </div>
+
+      <div class="concept-switcher" role="group" aria-label="Konzept wählen">
+        <button class="concept-btn" data-select-concept="magnet" aria-pressed="true"><span class="swatch-dot" style="background:#D48418"></span><span class="c-num">01</span> Magnettafel</button>
+        <button class="concept-btn" data-select-concept="nordic" aria-pressed="false"><span class="swatch-dot" style="background:#1B5E72"></span><span class="c-num">02</span> Nordic Fluss</button>
+        <button class="concept-btn" data-select-concept="bauhaus" aria-pressed="false"><span class="swatch-dot" style="background:#111315"></span><span class="c-num">03</span> Bauhaus Leitsystem</button>
+        <button class="concept-btn" data-select-concept="wohnzimmer" aria-pressed="false"><span class="swatch-dot" style="background:#CC7B18"></span><span class="c-num">04</span> Wohnzimmer</button>
+        <button class="concept-btn" data-select-concept="leuchttisch" aria-pressed="false"><span class="swatch-dot" style="background:#329BB0"></span><span class="c-num">05</span> Leuchttisch</button>
+      </div>
+
+      <div class="mode-group" role="group" aria-label="Ansichtsmodus">
+        <button class="mode-btn" data-mode="single" aria-pressed="true">Konzept-Ansicht</button>
+        <button class="mode-btn" data-mode="compare" aria-pressed="false">Alle 5 vergleichen</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <section id="dossier-mount"></section>
+    <div class="screen-nav">
+      <div class="screen-tabs" id="screen-tabs" role="group" aria-label="Bildschirm"></div>
+      <div class="screen-hint" id="screen-hint"></div>
+    </div>
+    <div id="stage-mount"></div>
+  </main>
+
+  <script>
+    /* =========================================================================
+       DATA: LOGO, ILLUSTRATED PORTRAITS & TEACCH SVG PICTOGRAMS
+       ========================================================================= */
+    const LOGO_SVG = `
+      <svg class="pe-logo" viewBox="0 0 1000.7546 459.15252" aria-label="Plan E" role="img">
+        <g transform="translate(-51.303467,-136.5972)">
+          <path class="logo-word" d="m 163.29745,318.42888 q -9.21471,-5.31618 -35.79561,-5.31618 l 2.12647,21.97354 q 2.8353,19.13825 4.96177,71.59122 3.18971,-0.70882 4.25294,-1.77206 2.8353,-2.12647 6.02501,-2.12647 4.60735,-1.06323 8.8603,-6.37941 10.63236,-8.8603 16.30295,-14.88531 l 11.69559,-13.46765 q 1.06324,-0.35442 3.54412,-7.79707 2.48089,-7.79706 3.18971,-12.75883 0,-10.27795 -2.12647,-11.69559 0,-0.70883 -4.25295,-8.8603 -1.41764,-1.06324 -8.50588,-5.31618 z m -73.363282,-40.75738 19.847072,-2.8353 25.51766,-1.77206 13.46766,1.77206 q 1.41765,1.41765 6.73383,1.77206 10.27794,-0.35441 27.64413,11.6956 4.25294,1.41765 7.08824,4.96177 l 13.46766,16.30295 q 0.70882,0.70882 2.12647,3.89853 1.41765,2.8353 3.89853,6.73383 -0.70882,0 1.06324,2.83529 4.60735,7.79707 4.25294,9.21472 1.77206,1.41764 3.54412,9.21471 1.77206,7.79706 1.06324,10.63236 0.35441,0.35441 -0.70883,8.15147 -2.48088,17.01178 -8.8603,25.16325 l -4.60735,8.50589 -7.79707,11.34119 -4.60735,4.25294 q -12.75884,14.17648 -31.18826,21.97354 -0.70882,0.35441 -2.12647,0.70883 l -8.50589,2.83529 -13.82207,3.54412 q 0,10.27795 2.48089,47.49121 1.41765,12.75883 2.12647,14.17648 0,11.69559 -1.41765,15.59413 -1.41765,4.25294 -4.60735,6.025 -3.18971,2.12647 -10.98678,2.48088 -2.12647,0.70883 -7.44265,-1.41764 -5.31618,-1.77206 -8.50588,-5.6706 l -2.12648,-11.34118 q 0.70883,-0.70882 -2.12647,-6.73383 -2.48088,-2.83529 -3.89853,-9.92353 l -2.480884,-33.66914 -0.354412,-11.34119 q -20.555895,1.41765 -24.808839,-11.34118 -3.54412,-6.73383 -1.417648,-8.8603 l 1.77206,-4.60736 q 4.252944,-6.73382 16.302951,-6.73382 h 7.442652 q -0.708824,-0.70883 -0.708824,-4.96177 l -1.417648,-14.8853 v -6.37942 l -0.354412,-4.60736 q 0.354412,-3.1897 -0.354412,-7.08824 v -2.12647 l -0.708824,-8.8603 v -6.73382 l -0.354412,-3.54412 q 0,-25.16326 -2.835296,-31.89708 -11.695595,6.73382 -15.594127,7.44265 -3.898532,0.35441 -13.113244,-5.31618 -3.898532,-3.18971 -4.252944,-7.08824 -6.379415,-8.8603 -4.252944,-14.53089 0.708824,-2.8353 5.670592,-8.8603 0.354412,-1.41765 8.505888,-6.37942 6.379416,-6.37941 22.327955,-9.21471 z m 157.004362,42.17503 2.48088,-20.91031 0.35442,-10.98677 q 0,-4.60736 1.77206,-7.08824 l 3.54412,-4.96177 q 9.56912,-7.44265 12.40442,-8.50589 2.83529,-1.06323 8.15147,0.35441 5.67059,1.06324 6.73383,2.12648 l 3.89853,3.1897 q 3.18971,1.77206 3.18971,5.6706 1.77206,2.12647 1.06323,3.1897 -2.12647,2.48089 -7.08823,41.82062 l -2.8353,48.20003 -1.77206,9.56912 q 0,4.60736 0.35441,5.31618 v 6.37942 q -0.70882,7.08824 -1.41765,8.8603 0,1.77206 -0.70882,3.89853 0.70882,0.70882 0.70882,5.67059 0,4.60736 -1.06323,5.67059 -0.70883,5.67059 -0.70883,10.98677 0,4.96177 0.70883,10.63236 1.06323,5.31618 0.70882,10.63236 l 1.41765,13.46766 v 5.31618 q 0.70882,6.37941 0.70882,10.27795 l 1.77206,18.42942 1.41765,9.56912 q 1.06324,6.02501 -1.06323,11.6956 -1.77206,5.67059 -5.6706,7.08824 -10.98677,4.60735 -24.10001,-6.025 h -2.8353 q -2.48088,-2.8353 -3.89853,-7.79707 -2.8353,-1.41765 -2.48088,-4.96177 0.35441,-3.54412 -1.41765,-6.37941 -1.77206,-2.8353 -1.77206,-4.96177 0,-4.60736 -0.70883,-8.15148 l 0.35442,-2.83529 q -1.06324,-1.06324 -1.06324,-3.18971 l -0.70882,-6.37942 v -2.83529 q 0,-2.8353 -0.35442,-3.89853 0,-1.06324 1.06324,-3.54412 -1.06324,-1.41765 -0.35441,-10.27795 2.12647,-27.28972 2.12647,-37.56767 l 0.35441,-8.50589 v -10.27795 q 0.35441,-8.50588 0.35441,-21.61913 0.35442,-13.11324 1.41765,-14.17648 l -0.35441,-3.1897 q 0,-8.50589 2.48088,-23.03678 2.8353,-14.88531 2.8353,-15.94854 z m 141.76471,87.89417 q -0.35441,-7.79706 -3.54412,-11.6956 -3.18971,-4.25294 -11.69559,-4.96176 -2.48089,1.77206 -6.73383,12.05 -3.89853,9.92354 -4.96177,21.26472 -3.54412,17.01178 -3.54412,34.02355 0.35441,17.36619 5.67059,25.51767 0.70883,1.41764 1.41765,1.06323 1.77206,0 5.67059,-7.08824 18.78384,-34.02355 17.7206,-70.17357 z m 10.98677,67.69269 -5.31618,13.82207 q 0,0.70882 -10.27795,15.23971 -3.1897,6.73383 -12.05,7.44265 -8.50589,0.70883 -16.65737,-1.77206 -10.98677,-3.89853 -16.65736,-9.21471 -5.67059,-5.31618 -11.34118,-17.7206 -5.31618,-12.75883 -5.6706,-20.9103 -1.77205,-11.6956 -1.77205,-14.88531 v -8.50589 q 0,-12.75883 1.06323,-14.8853 0.35441,-1.41765 1.77206,-7.44265 1.77206,-14.8853 8.50589,-28.35296 13.11324,-25.87208 26.93531,-26.5809 h 1.77206 q 0.70882,0.35441 2.12647,0.35441 h 4.60736 q 12.40442,1.06324 15.23971,2.12647 5.31618,1.41765 9.21471,1.41765 l 9.21472,1.77206 q 4.25294,-0.35441 10.98677,1.77206 7.08824,2.12647 7.44265,3.18971 0.70882,1.06324 2.12647,7.79706 1.41765,6.73383 1.77206,9.92354 0.70883,2.8353 1.06324,6.025 2.83529,25.87208 9.21471,48.20003 0.35441,1.06324 0.70882,3.18971 0.35441,2.12647 2.48089,8.50589 2.12647,6.025 3.1897,10.27795 1.06324,4.25294 3.89854,11.34118 2.12647,5.31618 6.37941,12.40442 7.79707,10.98677 -8.15147,17.01178 -2.12648,0.70882 -7.44266,0.70882 -1.06323,0 -6.73382,-3.54412 -3.54412,0 -6.73383,-3.89853 l -2.8353,-0.70883 q -2.48088,-2.48088 -4.25294,-2.48088 -0.70882,-0.70882 -12.75883,-28.70737 -1.06324,3.89853 -1.06324,7.08824 z m 77.26174,-1.06324 q 0,-1.41764 0.70883,-10.63236 -2.8353,-4.25294 -2.8353,-19.13824 -0.35441,-37.92209 -0.35441,-38.63091 0.35441,-0.70882 -0.70882,-2.48088 -1.06324,-2.12648 -1.06324,-4.25295 v -3.89853 q -1.41765,-11.6956 1.41765,-17.7206 0.70882,-3.54412 3.89853,-5.31618 2.48088,-3.54412 7.08824,-3.54412 4.60736,0 7.79706,1.06324 2.48089,-1.06324 4.60736,2.83529 4.25294,1.77206 4.60736,1.77206 l 1.77206,1.41765 q 2.83529,0 3.54412,1.06324 1.06323,0.70882 1.41764,4.25294 l 3.18971,30.83384 v 6.02501 q 0.70882,4.25294 0.70882,6.73382 l 0.35442,16.65737 1.41764,0.35441 q 2.12648,-8.50589 4.60736,-14.17648 2.8353,-6.025 3.54412,-8.8603 0.35441,-2.83529 2.48088,-5.31618 2.12648,-4.25294 2.12648,-6.025 0,-1.77206 2.83529,-4.60736 3.18971,-7.79706 6.02501,-11.34118 l 1.06323,-2.8353 q 1.41765,-2.12647 2.12647,-3.54412 3.89854,-3.18971 5.6706,-5.67059 l 2.83529,-2.12647 q 0.70883,0 1.41765,-1.77206 0.70882,-2.12647 9.21471,-2.48089 6.73383,-1.06323 11.34118,0 3.18971,0 3.89854,0.35442 l 2.12647,2.12647 2.83529,0.70882 q 6.02501,3.18971 7.79707,15.23972 0,24.10001 1.77206,31.89708 2.48088,20.20148 8.15147,36.15002 6.02501,15.94854 11.6956,21.26472 7.44265,9.56912 2.8353,20.20148 -3.18971,5.31618 -8.15148,5.67059 -4.96177,0.35442 -7.08824,-0.35441 -2.8353,0 -4.60736,-1.06323 -3.89853,1.06323 -6.73382,-1.77206 -3.18971,0 -4.96177,-3.18971 -12.40442,-16.30295 -14.53089,-20.20149 -1.77206,-3.89853 -2.8353,-5.31618 -0.70882,-1.41764 -1.06323,-2.48088 -0.35442,-1.06323 -1.06324,-3.18971 -0.70882,-3.1897 -2.8353,-5.67059 -1.77206,-2.83529 -1.77206,-4.25294 -1.06323,-1.77206 -1.41764,-5.67059 -2.12648,-1.41765 -2.12648,-3.54412 -1.77206,-1.06324 -2.48088,-6.37942 l -1.41765,-9.21471 -0.70882,-0.35441 q -17.7206,22.32795 -20.20149,50.68091 -0.70882,7.08824 -1.41764,9.21471 -1.77206,2.8353 1.41764,8.8603 v 2.12647 q 0,1.41765 -3.89853,5.31618 -4.25294,0.35442 -4.96177,0.35442 h -3.89853 q -0.70882,0 -2.83529,1.06323 -2.12647,0 -3.54412,0.70883 -1.41765,0.70882 -3.89853,-0.35442 -6.37942,-0.35441 -7.44266,-1.06323 -1.06323,-0.35441 -3.1897,-1.06324 -2.12648,-0.35441 -3.54412,-2.12647 -1.77206,0 -2.48089,-2.12647 -9.21471,-9.21471 -9.21471,-15.59413 v -2.48088 l -0.35441,-2.8353 q 0.70882,-5.67059 -0.70883,-10.27795 z"/>
+          <rect class="logo-sq" width="388.70718" height="388.70718" x="537.31128" y="330.2662" rx="22" transform="rotate(-11.642463)"/>
+          <path class="logo-e" d="m 849.98668,296.95054 q 2.407,-9.02624 -0.60174,-22.86647 -4.21225,-3.61049 -11.43324,-3.61049 -9.02623,0 -16.24722,16.84897 -9.62798,14.44198 -14.44198,31.8927 h -0.60175 q -6.61923,25.27346 -6.61923,27.07871 9.62798,2.40699 15.64547,2.40699 6.01749,-0.60175 13.84023,-6.61924 13.84022,-13.23848 20.45946,-45.13117 z m -1.80524,86.65186 -22.26472,1.80524 q -18.65422,0 -29.4857,-3.61049 l 1.80525,11.43323 q 1.80525,49.94517 27.68045,65.59064 7.22099,3.00875 12.03498,3.00875 4.814,0 12.63673,-4.81399 2.407,-2.407 4.21225,-6.61924 0.60175,-5.41574 6.01749,-4.814 24.67171,-31.29094 37.30844,-24.67171 12.63673,8.42449 12.63673,13.23848 0,2.407 -3.00875,5.41574 v 3.6105 q 0,6.01749 -7.82274,21.66296 -7.22099,15.64548 -15.64547,26.47696 -4.21224,9.02624 -10.83148,12.63673 -19.25597,12.03498 -40.91894,9.62798 -4.81399,-0.60174 -6.61924,-2.40699 -4.81399,-1.2035 -7.22099,-0.60175 l -4.81399,-0.60175 q -5.41574,0 -9.02623,-2.407 -6.01749,-3.61049 -8.42449,-3.61049 -15.64547,-6.01749 -19.25597,-9.02624 -3.00874,-3.00874 -5.41574,-4.21224 -2.407,-1.2035 -11.43323,-12.63673 -7.82274,-6.61924 -9.02624,-8.42448 -3.61049,-5.41575 -6.61924,-7.82274 -2.40699,-2.407 -3.00874,-10.83148 -2.407,-3.00875 -2.407,-7.82274 l -2.40699,-4.81399 q 0,-4.21225 -3.6105,-6.61924 -3.61049,-3.6105 -3.61049,-9.02624 v -4.81399 q -2.407,-1.2035 -1.2035,-7.22099 v -15.64547 l -0.60175,-5.41574 v -4.21225 q -0.60175,-2.40699 1.2035,-10.22973 l -0.60175,-5.41574 q 0.60175,-0.60175 1.80525,-9.62799 2.40699,-12.63673 5.41574,-15.64547 v -5.41574 q 0.60175,-1.80525 0.60175,-4.81399 0,-3.00875 1.2035,-6.61924 1.80524,-3.6105 9.62798,-27.07871 l 9.62799,-21.06122 q 4.21224,-9.02623 13.23847,-19.85771 0.60175,-3.00875 4.814,-10.83149 l 7.82273,-7.22098 q 3.6105,-5.41575 10.83149,-7.82274 8.42448,-4.21224 12.63673,-4.21224 l 16.84897,-2.407 q 3.00874,0.60175 4.21224,0.60175 h 7.82274 q 13.23848,1.2035 21.66296,5.41574 18.05247,5.41574 26.47696,13.84023 18.65422,21.06121 18.65422,40.31718 0,19.25597 -6.01749,33.0962 -15.04373,34.29969 -21.66296,43.32593 -10.83149,19.85772 -25.87521,19.85772 z"/>
+        </g>
+      </svg>`;
+
+    const RAIN_SVG = `<span class="rain-badge" title="Regen-Alternative"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M16 14v6M8 14v6M12 16v6"/></svg></span>`;
+
+    function portraitSvg({ bg, skin, hair, shirt, style, glasses }) {
+      const hairs = {
+        bob: `<path d="M22 46 C22 22 78 22 78 46 L78 60 C72 54 68 50 66 44 C56 48 44 48 34 44 C32 50 28 54 22 60 Z" fill="${hair}"/>`,
+        short: `<path d="M26 42 C26 22 74 22 74 42 C68 35 58 33 50 33 C42 33 32 35 26 42 Z" fill="${hair}"/>`,
+        curly: `<circle cx="30" cy="34" r="10" fill="${hair}"/><circle cx="42" cy="27" r="11" fill="${hair}"/><circle cx="58" cy="27" r="11" fill="${hair}"/><circle cx="70" cy="34" r="10" fill="${hair}"/><circle cx="26" cy="46" r="8" fill="${hair}"/><circle cx="74" cy="46" r="8" fill="${hair}"/>`,
+        bun: `<circle cx="50" cy="18" r="11" fill="${hair}"/><path d="M26 45 C26 24 74 24 74 45 C64 36 36 36 26 45 Z" fill="${hair}"/>`,
+        parted: `<path d="M25 46 C24 22 76 22 75 46 C66 37 56 32 42 35 C34 37 29 41 25 46 Z" fill="${hair}"/>`,
+      };
+      const gl = glasses ? `<g stroke="#26303A" stroke-width="2.2" fill="rgba(255,255,255,0.22)"><rect x="33" y="45" width="13" height="9" rx="3"/><rect x="54" y="45" width="13" height="9" rx="3"/><line x1="46" y1="49" x2="54" y2="49"/></g>` : '';
+      return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${bg}"/><path d="M16 102 C18 76 34 69 50 69 C66 69 82 76 84 102 Z" fill="${shirt}"/><rect x="43" y="61" width="14" height="13" rx="6" fill="${skin}"/><circle cx="50" cy="48" r="22" fill="${skin}"/>${hairs[style]||hairs.short}<circle cx="41" cy="49" r="2.4" fill="#1F2429"/><circle cx="59" cy="49" r="2.4" fill="#1F2429"/><path d="M43 58 Q50 63 57 58" fill="none" stroke="#6E3B32" stroke-width="2.4" stroke-linecap="round"/>${gl}</svg>`;
+    }
+
+    const PEOPLE = {
+      anna:   { name: 'Anna',   role: 'staff',  svg: portraitSvg({ bg: '#D8EBE4', skin: '#F4C7A6', hair: '#5A3825', shirt: '#1E6F5C', style: 'bun', glasses: true }) },
+      markus: { name: 'Markus', role: 'staff',  svg: portraitSvg({ bg: '#D9EAE5', skin: '#E9B996', hair: '#3B2D24', shirt: '#2E5E4E', style: 'short' }) },
+      sabine: { name: 'Sabine', role: 'staff',  svg: portraitSvg({ bg: '#E3EFEA', skin: '#F6CFAF', hair: '#9A6338', shirt: '#287D64', style: 'bob' }) },
+      lukas:  { name: 'Lukas',  role: 'client', svg: portraitSvg({ bg: '#DCE8F7', skin: '#F2C5A2', hair: '#6A472B', shirt: '#2B6CB0', style: 'parted' }) },
+      mia:    { name: 'Mia',    role: 'client', svg: portraitSvg({ bg: '#E2ECFA', skin: '#D99E76', hair: '#2A1D17', shirt: '#3B74B8', style: 'curly' }) },
+      hannah: { name: 'Hannah', role: 'client', svg: portraitSvg({ bg: '#DFEBFA', skin: '#F7D2B6', hair: '#B87B3B', shirt: '#1F5FA3', style: 'bob', glasses: true }) },
+      tim:    { name: 'Tim',    role: 'client', svg: portraitSvg({ bg: '#DAE9F6', skin: '#ECC09D', hair: '#4A3728', shirt: '#216778', style: 'short' }) },
+      jonas:  { name: 'Jonas',  role: 'client', svg: portraitSvg({ bg: '#E1ECF8', skin: '#F1C7A5', hair: '#7A5432', shirt: '#4B6FA5', style: 'parted', glasses: true }) },
+      paul:   { name: 'Paul',   role: 'client', svg: portraitSvg({ bg: '#DBE7F5', skin: '#C68A62', hair: '#1F1815', shirt: '#315C94', style: 'short' }) },
+    };
+
+    const SYMBOLS = [
+      { id: 'walk', label: 'Spaziergang', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><circle cx="48" cy="14" r="7" fill="#F4B73F" stroke="#1B2228" stroke-width="2.5"/><path d="M12 52 C22 44 26 38 36 34 C44 31 50 28 54 24" fill="none" stroke="#9C7A4C" stroke-width="6" stroke-linecap="round"/><rect x="17" y="31" width="5" height="14" fill="#7B5030" stroke="#1B2228" stroke-width="2"/><circle cx="19.5" cy="23" r="11" fill="#3B9B64" stroke="#1B2228" stroke-width="2.5"/></svg>` },
+      { id: 'paint', label: 'Malen & Basteln', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M32 10 C17 10 8 20 8 33 C8 46 18 54 31 54 C37 54 40 50 38 45 C36 41 40 38 45 38 C52 38 56 34 56 27 C56 17 45 10 32 10 Z" fill="#F3D8A8" stroke="#1B2228" stroke-width="2.6"/><circle cx="21" cy="27" r="4.2" fill="#D94848" stroke="#1B2228" stroke-width="1.8"/><circle cx="31" cy="21" r="4.2" fill="#2A72C4" stroke="#1B2228" stroke-width="1.8"/><circle cx="43" cy="23" r="4.2" fill="#E8A920" stroke="#1B2228" stroke-width="1.8"/><circle cx="21" cy="40" r="4.2" fill="#2A9462" stroke="#1B2228" stroke-width="1.8"/></svg>` },
+      { id: 'games', label: 'Spiele', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><rect x="9" y="16" width="30" height="30" rx="6" fill="#FFF" stroke="#1B2228" stroke-width="2.6"/><circle cx="17" cy="24" r="2.7" fill="#1B2228"/><circle cx="31" cy="24" r="2.7" fill="#1B2228"/><circle cx="24" cy="31" r="2.7" fill="#1B2228"/><circle cx="17" cy="38" r="2.7" fill="#1B2228"/><circle cx="31" cy="38" r="2.7" fill="#1B2228"/><circle cx="47" cy="24" r="6.5" fill="#E0524C" stroke="#1B2228" stroke-width="2.4"/><path d="M39 48 L43 32 L51 32 L55 48 Z" fill="#E0524C" stroke="#1B2228" stroke-width="2.4" stroke-linejoin="round"/></svg>` },
+      { id: 'music', label: 'Musik hören', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M14 35 A18 18 0 0 1 50 35" fill="none" stroke="#1B2228" stroke-width="4.5" stroke-linecap="round"/><rect x="10" y="33" width="9" height="17" rx="4.5" fill="#2B72B8" stroke="#1B2228" stroke-width="2.4"/><rect x="45" y="33" width="9" height="17" rx="4.5" fill="#2B72B8" stroke="#1B2228" stroke-width="2.4"/><path d="M31 39 V25 L40 22 V35" fill="none" stroke="#D97B18" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28.5" cy="40" r="3.2" fill="#D97B18"/><circle cx="37.5" cy="36" r="3.2" fill="#D97B18"/></svg>` },
+      { id: 'physio', label: 'Physiotherapie', cat: 'therapy', freq: true, svg: `<svg viewBox="0 0 64 64"><circle cx="40" cy="40" r="14" fill="#4BA3C7" stroke="#1B2228" stroke-width="2.5"/><circle cx="23" cy="18" r="5.5" fill="#F2B880" stroke="#1B2228" stroke-width="2.2"/><path d="M23 24 L27 38 L15 51 M26 32 L38 28" fill="none" stroke="#1B2228" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+      { id: 'swim', label: 'Schwimmen', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><circle cx="38" cy="21" r="6" fill="#F2B880" stroke="#1B2228" stroke-width="2.2"/><path d="M16 33 L29 27 L41 33" fill="none" stroke="#1B2228" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 42 Q16 36 24 42 T40 42 T56 42" fill="none" stroke="#2277BA" stroke-width="3.4" stroke-linecap="round"/><path d="M8 51 Q16 45 24 51 T40 51 T56 51" fill="none" stroke="#4BA3C7" stroke-width="3.2" stroke-linecap="round"/></svg>` },
+      { id: 'garden', label: 'Gartenarbeit', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><rect x="20" y="28" width="24" height="20" rx="4" fill="#3B9B64" stroke="#1B2228" stroke-width="2.4"/><path d="M44 33 L54 25 L57 28 L44 41" fill="#3B9B64" stroke="#1B2228" stroke-width="2.2" stroke-linejoin="round"/><path d="M25 28 C25 18 39 18 39 28" fill="none" stroke="#1B2228" stroke-width="2.6"/><path d="M12 48 H52" stroke="#7B5030" stroke-width="3" stroke-linecap="round"/></svg>` },
+      { id: 'cook', label: 'Kochen', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><rect x="14" y="28" width="36" height="22" rx="5" fill="#D45745" stroke="#1B2228" stroke-width="2.5"/><path d="M10 31 H14 M50 31 H54" stroke="#1B2228" stroke-width="3.2" stroke-linecap="round"/><path d="M24 22 Q24 15 27 13 M32 22 Q32 15 35 13 M40 22 Q40 15 43 13" fill="none" stroke="#5A6673" stroke-width="2.4" stroke-linecap="round"/></svg>` },
+      { id: 'book', label: 'Lesen', cat: 'activities', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M10 18 Q21 15 32 22 Q43 15 54 18 V48 Q43 44 32 50 Q21 44 10 48 Z" fill="#FFF7E2" stroke="#1B2228" stroke-width="2.5" stroke-linejoin="round"/><line x1="32" y1="22" x2="32" y2="50" stroke="#1B2228" stroke-width="2.2"/></svg>` },
+      { id: 'shop', label: 'Einkaufen', cat: 'places', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M12 27 H52 L47 50 H17 Z" fill="#E8A938" stroke="#1B2228" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 27 L27 14 M42 27 L37 14" stroke="#1B2228" stroke-width="2.8" stroke-linecap="round"/></svg>` },
+      { id: 'pickup', label: 'Abgeholt', cat: 'appointments', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M12 37 L18 24 H44 L51 37 H54 V46 H10 V37 Z" fill="#3B82C4" stroke="#1B2228" stroke-width="2.5" stroke-linejoin="round"/><rect x="21" y="27" width="10" height="8" rx="1.5" fill="#E6F3FF" stroke="#1B2228" stroke-width="1.6"/><rect x="34" y="27" width="9" height="8" rx="1.5" fill="#E6F3FF" stroke="#1B2228" stroke-width="1.6"/><circle cx="20" cy="47" r="5.5" fill="#2E363E" stroke="#1B2228" stroke-width="2"/><circle cx="44" cy="47" r="5.5" fill="#2E363E" stroke="#1B2228" stroke-width="2"/></svg>` },
+      { id: 'dentist', label: 'Zahnarzt', cat: 'appointments', freq: true, svg: `<svg viewBox="0 0 64 64"><path d="M22 14 C15 14 12 22 15 32 L19 50 C20 53 24 53 26 48 L29 38 C30 36 34 36 35 38 L38 48 C40 53 44 53 45 50 L49 32 C52 22 49 14 42 14 C37 14 35 17 32 17 C29 17 27 14 22 14 Z" fill="#FFF" stroke="#1B2228" stroke-width="2.6" stroke-linejoin="round"/><path d="M46 14 V22 M42 18 H50" stroke="#228B8D" stroke-width="2.6" stroke-linecap="round"/></svg>` },
+      { id: 'kitchen', label: 'Küchendienst', cat: 'duties', freq: false, svg: `<svg viewBox="0 0 64 64"><circle cx="32" cy="34" r="16" fill="#FFF" stroke="#1B2228" stroke-width="2.6"/><circle cx="32" cy="34" r="10" fill="none" stroke="#9AA5B1" stroke-width="1.8"/><path d="M10 18 V32 M13 18 V32 M11.5 32 V48" stroke="#1B2228" stroke-width="2.2" stroke-linecap="round"/><path d="M53 18 V48 M53 18 C57 22 57 29 53 33" fill="none" stroke="#1B2228" stroke-width="2.4" stroke-linecap="round"/></svg>` },
+      { id: 'teatime', label: 'Tee-Zeit', cat: 'meals', freq: false, svg: `<svg viewBox="0 0 64 64"><path d="M14 28 H44 V39 C44 46 38 50 29 50 C20 50 14 46 14 39 Z" fill="#E88842" stroke="#1B2228" stroke-width="2.5"/><path d="M44 31 H49 C52 31 54 33 54 36 C54 39 52 41 49 41 H44" fill="none" stroke="#1B2228" stroke-width="2.6"/><path d="M24 22 Q24 16 27 14 M33 22 Q33 16 36 14" fill="none" stroke="#5A6673" stroke-width="2.3" stroke-linecap="round"/></svg>` },
+      { id: 'cake', label: 'Apfelkuchen', cat: 'food', freq: false, svg: `<svg viewBox="0 0 64 64"><path d="M12 34 L48 20 L52 34 Z" fill="#F2C879" stroke="#1B2228" stroke-width="2.4" stroke-linejoin="round"/><rect x="12" y="34" width="40" height="15" rx="2" fill="#E5A24C" stroke="#1B2228" stroke-width="2.4"/><line x1="12" y1="41" x2="52" y2="41" stroke="#FFF6E5" stroke-width="3"/><circle cx="34" cy="22" r="4" fill="#D4463E" stroke="#1B2228" stroke-width="1.8"/></svg>` },
+      { id: 'raincoat', label: 'Regenjacke', cat: 'info', freq: false, svg: `<svg viewBox="0 0 64 64"><path d="M10 34 C10 20 20 13 32 13 C44 13 54 20 54 34 Z" fill="#E8B229" stroke="#1B2228" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 34 V49 C32 52 27 53 26 49" fill="none" stroke="#1B2228" stroke-width="2.8" stroke-linecap="round"/><path d="M18 42 L16 47 M46 42 L44 47" stroke="#2A74B8" stroke-width="2.4" stroke-linecap="round"/></svg>` },
+      { id: 'lunch', label: 'Mittagessen', cat: 'meals', freq: false, svg: `<svg viewBox="0 0 64 64"><path d="M12 32 H52 C52 44 43 51 32 51 C21 51 12 44 12 32 Z" fill="#3B82C4" stroke="#1B2228" stroke-width="2.5"/><path d="M23 25 Q23 18 26 16 M32 25 Q32 18 35 16 M41 25 Q41 18 44 16" fill="none" stroke="#5A6673" stroke-width="2.3" stroke-linecap="round"/></svg>` },
+    ];
+    const SYM = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]));
+
+    const CATS = [
+      { id: '__frequent__', label: 'Häufig hier', color: '#D48418', count: 12 },
+      { id: 'activities',   label: 'Aktivitäten', color: '#2B7A5B', count: 28 },
+      { id: 'food',         label: 'Speisen', color: '#C96A22', count: 24 },
+      { id: 'appointments', label: 'Termine', color: '#B84255', count: 14 },
+      { id: 'places',       label: 'Orte', color: '#2D6BA6', count: 18 },
+      { id: 'therapy',      label: 'Therapie', color: '#6E5099', count: 12 },
+      { id: 'duties',       label: 'Dienste', color: '#1A7B80', count: 9 },
+      { id: 'meals',        label: 'Mahlzeiten', color: '#B87B16', count: 8 },
+    ];
+
+    const WEEKDAYS = [
+      { idx: 1, name: 'Montag', short: 'Mo' }, { idx: 2, name: 'Dienstag', short: 'Di' },
+      { idx: 3, name: 'Mittwoch', short: 'Mi' }, { idx: 4, name: 'Donnerstag', short: 'Do' },
+      { idx: 5, name: 'Freitag', short: 'Fr' }, { idx: 6, name: 'Samstag', short: 'Sa' },
+      { idx: 0, name: 'Sonntag', short: 'So' },
+    ];
+
+    const CONCEPTS = {
+      magnet: {
+        id: 'magnet', num: '01', name: 'Magnettafel-Werkstatt',
+        tagline: 'Taktile Pinnwand-Metapher — direkt vom Klett- & Magnetbrett übersetzt',
+        desc: 'Behandelt den Bildschirm wie eine physische Holz-/Leinen-Magnettafel. Karten haben eine greifbare laminierte Kante; Layouts vermeiden horizontales Scrollen durch 2×2-Pinnwände, Registerkarten-Ordner und eine Live-Vorschau der fertigen Terminkarte.',
+        arch: {
+          home: 'Asymmetrischer Morgen-Schreibtisch (Mini-Tafel links · Schubladen rechts)',
+          modal: '2-Spalten-Kartenbauer (Live-Display-Vorschau links · Formular rechts)',
+          dnd: 'Vertikale Klienten-Ablage links + 2×2-Pinnwand rechts (kein Seitwärts-Scrollen)',
+          picker: 'Physischer Register-Ordner (farbige Karteireiter oben + Klebenotiz-Ecke)',
+          display: 'Horizontale Info-Leiste oben + Links-nach-Rechts-Leseweg (JETZT 68% | NÄCHSTES 32%)',
+        },
+        fonts: 'Bricolage Grotesque + Plus Jakarta Sans + IBM Plex Mono',
+        swatches: [['Leinwand','#F3EDE2'],['Karte','#FFFDF8'],['Petrol','#216778'],['Ocker','#D48418'],['Mitarbeiter','#187958'],['Klienten','#2162A8']],
+      },
+      nordic: {
+        id: 'nordic', num: '02', name: 'Nordic Fokus-Fluss',
+        tagline: 'Reizarme skandinavische Ruhe — ein Fokus, vertikaler Lesefluss',
+        desc: 'Speziell auf sensorische Entlastung (Autismus-Spektrum) und ruhiges Arbeiten optimiert. Statt verstreuter Boxen arbeitet jedes Screen-Layout entlang eines ruhigen Flusses: Slide-Over-Schublade mit Termin-Kontext, horizontale Gruppen-Bahnen (Swimlanes) und ein beruhigtes Display.',
+        arch: {
+          home: 'Zentrierter Ein-Achsen-Hub mit Schritt-Vorschau & ruhiger Trennlinien-Liste',
+          modal: 'Rechts einschwebender Drawer (bestehende Termine links bleiben sichtbar!)',
+          dnd: 'Klienten-Band oben + horizontale Vollbreiten-Bahnen (Swimlanes) untereinander',
+          picker: 'Ruhiges 2-Spalten-Split-Pane (schlanke Textliste links, luftiges 5er-Raster)',
+          display: 'Stille Seitenleiste links + 75%-JETZT-Fokus und dezente „Als Nächstes“-Fußzeile',
+        },
+        fonts: 'Manrope + DM Sans + JetBrains Mono',
+        swatches: [['Nebel','#F2F5F8'],['Schnee','#FFFFFF'],['Fjord','#1B5E72'],['Linie','#DCE5EC'],['Mitarbeiter','#157F5E'],['Klienten','#2563AE']],
+      },
+      bauhaus: {
+        id: 'bauhaus', num: '03', name: 'Bauhaus Leitsystem',
+        tagline: 'Deutsche Signaletik & Ergonomie — maximale Klarheit auf 5 Meter Distanz',
+        desc: 'Inspiriert von Otl Aichers Piktogrammen und Schweizer Leitsystemen. Kantige Karten, starke 2px-Konturen, nummerierte Bereiche und iPad-Daumen-Ergonomie: Im Aktivitäts-Schritt wandert der Klienten-Pool ins untere Dock, und der TV wirkt wie eine glasklare Abfahrtstafel.',
+        arch: {
+          home: 'Architektonisches Bento-Poster mit fettem Datumsbalken & 01/02/03-Zonen',
+          modal: 'Strenges 3-Zonen-Signaletik-Dialogfenster mit Vollkontrast-Klientenmatrix',
+          dnd: 'Gruppen-Spalten oben + Daumen-erreichbares Klienten-Dock unten (inkl. Papierkorb)',
+          picker: 'Vollflächen-Kommandoraster mit invertierter Index-Leiste & dichtem 6er-Wall',
+          display: 'Abfahrtstafel-Raster (JETZT links massiv · Rechts: ALS NÄCHSTES über DIENST/INFO)',
+        },
+        fonts: 'Outfit + Public Sans + IBM Plex Mono',
+        swatches: [['Papier','#F5F5F1'],['Weiß','#FFFFFF'],['Petrol','#135D70'],['Signal-Ocker','#E38D00'],['Mitarbeiter','#047857'],['Klienten','#1D4ED8']],
+      },
+      wohnzimmer: {
+        id: 'wohnzimmer', num: '04', name: 'Wohnzimmer & Tagebuch',
+        tagline: 'Warmherzige Wohngruppen-Kultur — weiche Formen & menschliche Sprache',
+        desc: 'Nimmt den „Behörden- und Software-Charakter“ komplett heraus. Eine freundliche Serifen-Überschrift begrüßt das Team, Mitarbeiter-Porträts schauen schon auf der Startseite hervor, Termine werden per Tablet-Bottom-Sheet im Satzfluss erstellt und Gruppen bilden runde „Aktions-Inseln“.',
+        arch: {
+          home: 'Willkommens-Kopf + große Hero-Kachel mit Team-Avataren + 2 weiche Kacheln',
+          modal: 'Tablet Bottom-Sheet im Gesprächsfluss („Was?“ → „Wann?“ → „Für wen?“)',
+          dnd: 'Porträt-Karussell oben + runde „Tisch-Inseln“ (Begleitung als Kopf über Symbol)',
+          picker: 'Volle Breite: bebilderte Kategorie-Pills oben + extragroße 5er-Touch-Karten',
+          display: 'Wohnzimmer-Wandposter mit gerahmter Info-Spalte links & weichen Gruppen-Inseln',
+        },
+        fonts: 'Fraunces + Plus Jakarta Sans + IBM Plex Mono',
+        swatches: [['Alabaster','#FAF6F0'],['Weiß','#FFFFFF'],['Eukalyptus','#1F6B73'],['Honig','#CC7B18'],['Mitarbeiter','#1C7C54'],['Klienten','#2568A6']],
+      },
+      leuchttisch: {
+        id: 'leuchttisch', num: '05', name: 'Leuchttisch Studio',
+        tagline: 'Blendfreier dunkler Rahmen + strahlend weiße TEACCH-Karten & Direkt-Navigation',
+        desc: 'Kombiniert ein blendfreies Schiefer-Dunkel (perfekt für dauerhaft laufende Wand-TVs) mit leuchtend weißen TEACCH-Karten, sodass Bilder niemals invertieren. Bietet zudem eine feste linke Navigationsleiste (Direktzugriff statt Untermenüs) und eine Live-TV-Vorschau beim Stecken.',
+        arch: {
+          home: 'Persistente linke App-Leiste (1-Klick-Wechsel) + Bühne mit 4 Live-Display-Karten',
+          modal: 'Dual-Pane Leuchttisch-Inspektor mit visueller Zeit-Überschneidungs-Leiste',
+          dnd: '3-Zonen-Werkbank (Klienten links · Gruppen-Bühne Mitte · Live-TV-Miniatur rechts)',
+          picker: 'Dunkle Leuchtkasten-Bühne — weiße Piktogramme springen ohne Ablenkung ins Auge',
+          display: 'Blendfreier Ambient-TV (dunkler Rahmen · goldumrandetes JETZT · weiße Kacheln)',
+        },
+        fonts: 'Plus Jakarta Sans + DM Sans + JetBrains Mono',
+        swatches: [['Schiefer','#11161D'],['Panel','#1A212B'],['Leucht-Petrol','#329BB0'],['Jetzt-Gold','#EAB308'],['Mitarbeiter','#10B981'],['Karten-Weiß','#FFFFFF']],
+      },
+    };
+
+    const state = {
+      concept: 'magnet',
+      mode: 'single',
+      screenTab: 'all',
+      compareScreen: 'home',
+      homePublished: false,
+      apptMode: 'range',
+      apptStart: '14:15',
+      apptEnd: '15:00',
+      apptClients: ['mia', 'lukas'],
+      apptRecurring: true,
+      apptDays: [1, 3],
+      dragSim: true,
+      pickerCat: '__frequent__',
+      pickerQuery: '',
+      pickerSel: 'walk',
+      displayView: 'tv',
+      displayWeekday: 1,
+      displayLabels: true,
+    };
+
+    function pTile(id, o = {}) {
+      const p = PEOPLE[id];
+      const rc = o.due ? 'due' : (p.role === 'staff' ? 'staff' : 'client');
+      const chk = o.chk ? `<span class="chk-dot"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></span>` : '';
+      const sub = o.sub ? `<span class="sub-tag">${o.sub}</span>` : '';
+      const blk = o.blk ? `<div class="blk-ov ${o.blk.k}"><strong style="font-size:10.5px;line-height:1.1;">${o.blk.t}</strong><span class="mono" style="font-size:9px;opacity:0.9;">${o.blk.m}</span></div>` : '';
+      return `<div class="p-tile ${rc} ${o.dim?'dim':''} ${o.sel?'sel':''}">${chk}<div class="p-circle">${p.svg}</div><div class="p-name">${p.name}</div>${sub}${blk}</div>`;
+    }
+
+    function sTile(id, o = {}) {
+      const s = SYM[id];
+      const chk = o.active ? `<span class="chk-dot" style="left:auto;right:-6px;background:var(--accent);"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></span>` : '';
+      return `<div class="s-tile ${o.active?'active':''}">${chk}<div class="s-art">${s.svg}</div><div class="s-lbl">${o.label || s.label}</div></div>`;
+    }
+
+    function filteredSymbols() {
+      const q = state.pickerQuery.trim().toLowerCase();
+      if (q) return SYMBOLS.filter((s) => s.label.toLowerCase().includes(q));
+      if (state.pickerCat === '__frequent__') return SYMBOLS.filter((s) => s.freq);
+      return SYMBOLS.filter((s) => s.cat === state.pickerCat);
+    }
+
+    function renderTabletDisplay(conceptId) {
+      const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+      const radius = conceptId === 'bauhaus' ? '6px' : (conceptId === 'wohnzimmer' ? '26px' : '18px');
+      const isDark = conceptId === 'leuchttisch';
+      return `
+        <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}" style="padding:24px;display:flex;justify-content:center;">
+          <div style="width:450px;max-width:100%;border-radius:${radius};overflow:hidden;border:2.5px solid var(--border-hi);background:${isDark?'#0F141A':'var(--canvas)'};box-shadow:var(--shadow-card);">
+            <div style="background:var(--wd-${wd.idx});color:#FFF;padding:12px 18px;display:flex;justify-content:space-between;align-items:baseline;">
+              <div><strong style="font-family:var(--font-display);font-size:20px;">${wd.name}</strong> <span class="nums" style="opacity:0.88;font-size:13.5px;margin-left:6px;">14.12.2026</span></div>
+              <span class="mono" style="font-size:19px;font-weight:700;">14:20</span>
+            </div>
+            <div style="background:var(--surface);border-bottom:1.5px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div style="width:54px;">${pTile('mia')}</div>
+                <div><div style="font-size:11.5px;color:var(--muted);font-weight:700;">Mein Tagesplan</div><h3 style="font-size:20px;font-weight:800;">Mia</h3></div>
+              </div>
+              <div style="width:56px;">${sTile('raincoat')}</div>
+            </div>
+            <div style="padding:14px 16px 18px;display:flex;flex-direction:column;gap:9px;">
+              <div style="opacity:0.46;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                <div><div class="mono" style="font-size:11.5px;color:var(--muted);">12:00 – 12:45</div><strong style="font-size:14.5px;">Mittagessen</strong></div>
+                <div style="width:52px;">${sTile('lunch')}</div>
+              </div>
+              <div style="opacity:0.5;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                <div><div class="mono" style="font-size:11.5px;color:var(--muted);">14:00 – 14:15 (gekürzt)</div><strong style="font-size:14.5px;">Nachmittagsangebot</strong></div>
+                <div style="width:52px;">${sTile('walk')}</div>
+              </div>
+              <div style="background:var(--surface);border:2.5px solid var(--warm);border-radius:var(--r-md);padding:12px 14px;display:flex;justify-content:space-between;align-items:center;box-shadow:var(--shadow-card);">
+                <div>
+                  <span style="display:inline-block;background:var(--warm);color:${isDark||conceptId==='bauhaus'?'#111':'#FFF'};font-size:11px;font-weight:800;padding:3px 8px;border-radius:5px;margin-bottom:4px;">JETZT</span>
+                  <div class="mono" style="font-size:12.5px;color:var(--muted);">14:15 – 15:00</div>
+                  <strong style="font-size:18px;">Physiotherapie</strong>
+                </div>
+                <div style="width:74px;">${sTile('physio')}</div>
+              </div>
+              <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                <div><div class="mono" style="font-size:11.5px;color:var(--muted);">15:00 – 16:00</div><strong style="font-size:14.5px;">Nachmittagsangebot</strong></div>
+                <div style="display:flex;gap:5px;align-items:center;"><div style="width:48px;">${pTile('anna')}</div><div style="width:54px;">${sTile('walk')}</div><div style="width:48px;">${pTile('lukas')}</div></div>
+              </div>
+              <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                <div><div class="mono" style="font-size:11.5px;color:var(--muted);">16:00 – 16:45</div><strong style="font-size:14.5px;">Tee-Zeit</strong></div>
+                <div style="display:flex;gap:6px;"><div style="width:52px;">${sTile('teatime')}</div><div style="width:52px;">${sTile('cake')}</div></div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    /* =========================================================================
+       CONCEPT 01: MAGNETTAFEL-WERKSTATT (5 Bespoke Screen Layouts)
+       ========================================================================= */
+    const RENDER_MAGNET = {
+      home() {
+        const pub = state.homePublished;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div>${LOGO_SVG}</div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="nums" style="font-size:13px;color:var(--muted);font-weight:700;">Montag, 14. Dez. 2026</span>
+                <button class="btn" type="button">DE</button>
+              </div>
+            </div>
+            <div class="c1-desk">
+              <!-- Left 60%: Tactile Board Preview Hero -->
+              <section class="c1-board-hero">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+                    <span class="mono" style="font-size:12px;font-weight:700;color:${pub?'var(--staff)':'var(--warm)'};">${pub ? 'TAFEL AKTIV · 4 DISPLAYS' : 'HEUTIGE TAFEL · NOCH LEER'}</span>
+                    <span style="font-size:12.5px;color:var(--muted);">Basis-Tagesplan</span>
+                  </div>
+                  <h2 style="font-size:30px;font-weight:800;margin-bottom:8px;">${pub ? 'Heutige Tafel bearbeiten' : 'Heute planen'}</h2>
+                  <p style="margin:0 0 18px;font-size:14.5px;color:var(--muted);max-width:50ch;">
+                    ${pub ? 'Der Tagesplan hängt bereits auf allen 4 Bildschirmen. Tippe zum Anpassen einzelner Karten.' : 'Stecke Anwesenheit, besondere Termine, Gruppen und Dienste wie auf deiner Magnettafel.'}
+                  </p>
+                  <div class="c1-mini-strip" aria-label="Vorschau Tagesleiste">
+                    <div style="width:66px;flex-shrink:0;">${sTile('lunch')}</div>
+                    <div style="width:66px;flex-shrink:0;">${sTile('walk')}</div>
+                    <div style="width:66px;flex-shrink:0;">${sTile('paint')}</div>
+                    <div style="width:66px;flex-shrink:0;">${sTile('teatime')}</div>
+                    <div style="width:1.5px;height:48px;background:var(--border-hi);margin:0 4px;"></div>
+                    <div style="width:62px;flex-shrink:0;">${pTile('anna')}</div>
+                    <div style="width:62px;flex-shrink:0;">${pTile('markus')}</div>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <button class="btn btn-primary" style="min-height:48px;padding:12px 22px;font-size:15px;" data-action="toggle-home-state">
+                    ${pub ? 'Übersicht öffnen →' : 'Tagesplan stecken →'}
+                  </button>
+                  ${pub ? `<button class="btn" style="color:var(--danger);" data-action="toggle-home-state">Zurücksetzen</button>` : `<span style="font-size:12.5px;color:var(--faint);">Dauert ca. 2 Minuten</span>`}
+                </div>
+              </section>
+
+              <!-- Right 40%: Stacked Tactile Drawers -->
+              <div style="display:flex;flex-direction:column;gap:16px;">
+                <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div style="font-size:12px;font-weight:700;color:var(--staff);margin-bottom:4px;">5 Mitarbeiter · 8 Klienten · 3 Dienste</div>
+                    <h3 style="font-size:19px;font-weight:800;margin-bottom:6px;">Personen &amp; Dienste</h3>
+                    <p style="margin:0;font-size:13.5px;color:var(--muted);">Fotos, Urlaube, Serientermine und die Küchendienst-Rotation verwalten.</p>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;">
+                    <div style="display:flex;gap:6px;"><div style="width:36px;">${pTile('anna')}</div><div style="width:36px;">${pTile('lukas')}</div><div style="width:36px;">${pTile('mia')}</div></div>
+                    <span style="font-size:13px;font-weight:700;color:var(--accent);">Öffnen →</span>
+                  </div>
+                </div>
+
+                <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px;">2 Bibliotheken · 2 Abläufe · 4 Displays</div>
+                    <h3 style="font-size:19px;font-weight:800;margin-bottom:6px;">Administratorbereich</h3>
+                    <p style="margin:0;font-size:13.5px;color:var(--muted);">Tagesabläufe als Vorlage pflegen, Symbole &amp; Wand-Displays konfigurieren.</p>
+                  </div>
+                  <div style="text-align:right;margin-top:12px;"><span style="font-size:13px;font-weight:700;color:var(--accent);">Einrichten →</span></div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      appointment() {
+        const cls = ['mia','lukas','hannah','tim','jonas','paul'];
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <!-- Concept 01 Bespoke: 2-Col Card-Builder with Live Wall-Card Preview on Left! -->
+              <div style="position:relative;z-index:2;width:100%;max-width:900px;background:var(--surface);border:2px solid var(--border-hi);border-radius:var(--r-lg);box-shadow:0 26px 60px rgba(32,24,12,0.34);overflow:hidden;display:grid;grid-template-columns:270px minmax(0,1fr);">
+                <!-- Left Live Card Preview -->
+                <div style="background:var(--surface-sub);border-right:1.5px solid var(--border);padding:22px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+                  <div>
+                    <div class="mono" style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:12px;">VORSCHAU AUF DER TAFEL</div>
+                    <div style="background:var(--surface);border:2px solid ${state.apptMode==='endsDay'?'var(--danger)':'var(--warm)'};border-radius:var(--r-md);padding:14px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;align-items:center;gap:10px;">
+                      <span class="mono" style="font-size:12.5px;font-weight:700;color:${state.apptMode==='endsDay'?'var(--danger)':'var(--warn)'};">
+                        ${state.apptMode==='endsDay' ? `ab ${state.apptStart} · Weg` : `${state.apptStart} – ${state.apptEnd}`}
+                      </span>
+                      <div style="width:110px;">${sTile('physio')}</div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                        ${state.apptClients.map((c) => `<div style="width:52px;">${pTile(c)}</div>`).join('') || `<span style="font-size:12px;color:var(--faint);">Noch kein Klient</span>`}
+                      </div>
+                    </div>
+                  </div>
+                  <button class="btn" style="width:100%;">Anderes Symbol wählen</button>
+                </div>
+
+                <!-- Right Step Form -->
+                <div style="display:flex;flex-direction:column;">
+                  <div style="padding:16px 22px;border-bottom:1.5px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                    <h2 style="font-size:20px;font-weight:800;">Besonderen Termin stecken</h2>
+                    <button class="btn" style="padding:6px 10px;">✕</button>
+                  </div>
+                  <div style="padding:18px 22px;display:flex;flex-direction:column;gap:18px;flex:1;">
+                    <div>
+                      <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:7px;">1. ZEITPUNKT &amp; WIRKUNG</div>
+                      <div class="seg-bar" style="margin-bottom:10px;">
+                        <button class="seg-opt" data-action="appt-mode" data-val="range" aria-pressed="${state.apptMode==='range'}">Zeitraum</button>
+                        <button class="seg-opt danger" data-action="appt-mode" data-val="endsDay" aria-pressed="${state.apptMode==='endsDay'}">Beendet den Tag</button>
+                      </div>
+                      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <input class="input-box" value="${state.apptStart}" readonly />
+                        ${state.apptMode==='range' ? `<span>–</span><input class="input-box" value="${state.apptEnd}" readonly />
+                          <button class="btn mono" style="padding:6px 10px;font-size:12px;" data-action="appt-dur" data-mins="45">+45m</button>
+                          <button class="btn mono" style="padding:6px 10px;font-size:12px;" data-action="appt-dur" data-mins="90">+1:30h</button>` : `<span style="font-size:12.5px;color:var(--danger);font-weight:700;">Danach als „Weg“ gesperrt</span>`}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:7px;">2. BETROFFENE KLIENTEN ANTIPPEN</div>
+                      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;">
+                        ${cls.map((c) => {
+                          const on = state.apptClients.includes(c);
+                          return `<div style="cursor:pointer;" data-action="toggle-appt-client" data-val="${c}">${pTile(c,{chk:on,sel:on,dim:!on})}</div>`;
+                        }).join('')}
+                      </div>
+                    </div>
+
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1.5px solid var(--border);">
+                      <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+                        <input type="checkbox" ${state.apptRecurring?'checked':''} data-action="toggle-appt-recurring" style="width:17px;height:17px;accent-color:var(--accent);" />
+                        Jede Woche wiederholen
+                      </label>
+                      ${state.apptRecurring ? `<div class="wd-row">${WEEKDAYS.map((w)=>`<button class="wd-btn" data-action="toggle-appt-wd" data-val="${w.idx}" aria-pressed="${state.apptDays.includes(w.idx)}">${w.short}</button>`).join('')}</div>` : ''}
+                    </div>
+                  </div>
+                  <div style="padding:14px 22px;background:var(--surface-sub);border-top:1.5px solid var(--border);display:flex;justify-content:flex-end;gap:10px;">
+                    <button class="btn">Abbrechen</button>
+                    <button class="btn btn-primary">Karte anpinnen</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      activity() {
+        const d = state.dragSim;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button class="btn" style="padding:7px 11px;">⌂</button>
+                <span class="mono" style="background:var(--accent-soft);color:var(--accent);padding:5px 9px;border-radius:7px;font-weight:700;font-size:13px;">14:00 – 16:00</span>
+                <h2 style="font-size:19px;font-weight:800;">Nachmittagsangebot</h2>
+              </div>
+              <span style="font-size:13px;color:var(--muted);font-weight:700;">Schritt 5 von 7</span>
+            </div>
+            <!-- Concept 01 Bespoke: Left Vertical Client Tray + Right 2x2 Pinboard Grid -->
+            <div class="c1-dnd-shell">
+              <aside class="c1-client-rail">
+                <div style="font-size:12px;font-weight:800;color:var(--client);">KLIENTEN-ABLAGE (6)</div>
+                <div class="c1-rail-grid">
+                  ${pTile('lukas',{chk:true,dim:true})}
+                  ${pTile('mia',{chk:true,dim:true,sub:'14:15'})}
+                  ${pTile('hannah',{chk:true,dim:true})}
+                  <div style="${d?'opacity:0.3;':''}">${pTile('tim')}</div>
+                  ${pTile('jonas',{blk:{k:'busy',t:'Verplant',m:'Zahnarzt'}})}
+                  ${pTile('paul',{blk:{k:'away',t:'Weg',m:'ab 13:30'}})}
+                </div>
+                ${d ? `<div style="margin-top:auto;border:2px dashed var(--danger);background:var(--danger-soft);color:var(--danger);border-radius:var(--r-sm);padding:10px;text-align:center;font-size:12px;font-weight:800;">🗑 Hier ablegen zum Entfernen</div>` : ''}
+              </aside>
+
+              <div class="c1-pinboard">
+                <!-- 2x2 Pinboard Groups -->
+                <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);box-shadow:var(--shadow-card);padding:14px;display:flex;flex-direction:column;gap:12px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="display:flex;gap:8px;align-items:center;"><div style="width:60px;">${pTile('anna')}</div><div class="plus-sq" style="width:46px;">+</div></div>
+                    <div style="display:flex;gap:6px;align-items:center;"><div style="width:70px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:70px;">${sTile('games')}</div></div>
+                  </div>
+                  <div style="background:var(--client-soft);border-radius:var(--r-sm);padding:10px;display:flex;gap:8px;align-items:center;">
+                    <div style="width:60px;">${pTile('lukas')}</div>
+                    <div style="width:60px;">${pTile('mia',{sub:'14:15'})}</div>
+                    <div class="plus-sq" style="width:54px;">+</div>
+                  </div>
+                </div>
+
+                <div style="background:var(--surface);border:${d?'2.5px solid var(--client)':'1.5px solid var(--border)'};border-radius:var(--r-md);box-shadow:${d?'0 0 0 4px var(--client-soft),var(--shadow-card)':'var(--shadow-card)'};padding:14px;display:flex;flex-direction:column;gap:12px;position:relative;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="display:flex;gap:8px;align-items:center;${d?'opacity:0.55;':''}"><div style="width:60px;">${pTile('markus')}</div><div class="plus-sq" style="width:46px;">+</div></div>
+                    <div style="display:flex;gap:6px;align-items:center;"><div style="width:70px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:70px;">${sTile('music')}</div></div>
+                  </div>
+                  <div style="background:var(--client-soft);border-radius:var(--r-sm);padding:10px;display:flex;gap:8px;align-items:center;">
+                    <div style="width:60px;">${pTile('hannah')}</div>
+                    ${d ? `<div style="width:64px;transform:rotate(4deg);filter:drop-shadow(0 10px 16px rgba(0,0,0,0.22));">${pTile('tim')}</div>` : `<div class="plus-sq" style="width:54px;">+</div>`}
+                  </div>
+                </div>
+
+                <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-md);box-shadow:var(--shadow-card);padding:14px;display:flex;flex-direction:column;gap:12px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="width:60px;">${pTile('sabine')}</div>
+                    <div style="flex:1;height:68px;border:2px dashed var(--border-hi);border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:var(--muted);">+ Aktivität wählen</div>
+                  </div>
+                  <div style="background:var(--client-soft);border-radius:var(--r-sm);padding:10px;display:flex;gap:8px;align-items:center;">
+                    <div class="plus-sq" style="width:54px;">+</div>
+                    <span style="font-size:12px;color:var(--muted);">Klienten hierher ziehen</span>
+                  </div>
+                </div>
+
+                <button type="button" style="border:2px dashed var(--border-hi);background:var(--surface-sub);border-radius:var(--r-md);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:700 13.5px/1 inherit;color:var(--muted);cursor:pointer;min-height:160px;">
+                  <span style="font-size:26px;">+</span>Neue Gruppenkarte
+                </button>
+              </div>
+            </div>
+            <div style="background:var(--surface);border-top:1.5px solid var(--border);padding:12px 24px;display:flex;justify-content:space-between;align-items:center;">
+              <button class="btn">← Termine</button>
+              <button class="btn btn-primary">Weiter: Küchendienst →</button>
+            </div>
+          </div>`;
+      },
+
+      picker() {
+        const syms = filteredSymbols();
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <!-- Concept 01 Bespoke: Physical Index-Card Folder Tabs on Top + Sticky Note Column -->
+              <div style="position:relative;z-index:2;width:100%;max-width:940px;background:var(--surface);border:2px solid var(--border-hi);border-radius:var(--r-lg);box-shadow:0 26px 60px rgba(32,24,12,0.34);overflow:hidden;">
+                <div class="c1-folder-tabs">
+                  ${CATS.slice(0, 6).map((c) => `
+                    <button class="c1-tab" data-action="picker-cat" data-val="${c.id}" aria-pressed="${!state.pickerQuery && state.pickerCat===c.id}">
+                      <span style="width:9px;height:9px;border-radius:2px;background:${c.color};"></span>${c.label}
+                    </button>`).join('')}
+                </div>
+                <div style="padding:14px 18px;border-bottom:1.5px solid var(--border);display:flex;gap:10px;align-items:center;">
+                  <input class="input-box" style="flex:1;width:auto;font-family:var(--font-body);font-weight:600;" placeholder="Karteikasten durchsuchen…" value="${state.pickerQuery}" data-action="picker-search" />
+                  <button class="btn">+ Eigenes Foto</button>
+                  <button class="btn" style="padding:7px 11px;">✕</button>
+                </div>
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 210px;">
+                  <div style="padding:16px 18px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-height:410px;overflow-y:auto;">
+                    ${syms.map((s) => `<div style="cursor:pointer;" data-action="picker-select" data-val="${s.id}">${sTile(s.id,{active:state.pickerSel===s.id})}</div>`).join('')}
+                  </div>
+                  <div style="background:var(--warm-soft);border-left:1.5px solid var(--border);padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+                    <div>
+                      <div style="font-size:12px;font-weight:800;color:var(--warm);margin-bottom:6px;">EINMALIGE NOTIZKARTE</div>
+                      <p style="margin:0 0 12px;font-size:13px;color:var(--muted);">Kein passendes Symbol? Schreib eine kurze gelbe Tagesnotiz direkt auf die Tafel.</p>
+                      <button class="btn btn-warm" style="width:100%;">+ Notiz schreiben</button>
+                    </div>
+                    <div style="font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;">Sortiert nach Häufigkeit im Slot <strong>Nachmittagsangebot</strong>.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      finalplan() {
+        if (state.displayView === 'tablet') return renderTabletDisplay('magnet');
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}">
+            <!-- Concept 01 Bespoke: Top Horizontal Info Rail + Left-to-Right Split (JETZT 68% | NÄCHSTES 32%) -->
+            <div style="background:var(--wd-${wd.idx});color:#FFF;padding:13px 24px;display:flex;justify-content:space-between;align-items:baseline;">
+              <div><strong style="font-family:var(--font-display);font-size:24px;">${wd.name}</strong><span class="nums" style="margin-left:14px;opacity:0.9;">14. Dezember 2026 · Wohngruppe Sonnenblume</span></div>
+              <span class="mono" style="font-size:24px;font-weight:700;">14:05</span>
+            </div>
+            <!-- Top Plan-Info Magnetic Strip -->
+            <div style="background:var(--surface-sub);border-bottom:2px solid var(--border);padding:10px 24px;display:flex;align-items:center;justify-content:center;gap:34px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-size:12.5px;font-weight:800;color:var(--muted);">TAGESINFO</span>
+                <div style="width:58px;">${sTile('raincoat')}</div>
+              </div>
+              <div style="width:1.5px;height:44px;background:var(--border-hi);"></div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-size:12.5px;font-weight:800;color:var(--muted);">KÜCHENDIENST</span>
+                <div style="width:58px;">${sTile('kitchen')}</div>
+                <div style="width:58px;">${pTile('tim',{due:true})}</div>
+              </div>
+            </div>
+            <!-- Left-to-Right Board Split -->
+            <div style="display:grid;grid-template-columns:minmax(0,2.1fr) minmax(240px,1fr);gap:18px;padding:18px 22px;min-height:440px;">
+              <section style="background:var(--surface);border:3px solid var(--accent);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:16px 20px;display:flex;flex-direction:column;gap:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span style="background:var(--accent);color:#FFF;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;">JETZT</span>
+                    <h3 style="font-size:21px;font-weight:800;">Nachmittagsangebot</h3>
+                  </div>
+                  <span class="mono" style="font-size:15px;font-weight:700;color:var(--muted);">14:00 – 16:00</span>
+                </div>
+                <div style="display:flex;justify-content:center;gap:28px;flex-wrap:wrap;margin:auto 0;">
+                  <div style="background:var(--canvas);border:1.5px solid var(--border);border-radius:var(--r-md);padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                    <div style="width:72px;">${pTile('anna')}</div>
+                    <div style="display:flex;align-items:center;gap:8px;"><div style="width:82px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:82px;">${sTile('games')}</div></div>
+                    <div style="display:flex;gap:8px;align-items:flex-start;">
+                      <div style="width:72px;">${pTile('lukas')}</div>
+                      <div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
+                        <div style="width:72px;">${pTile('mia')}</div>
+                        <div style="width:72px;background:#FFF;border:2px solid var(--warn);border-radius:8px;padding:3px;text-align:center;"><div class="mono" style="font-size:9px;font-weight:700;color:var(--warn);">14:15–15:00</div><div style="width:28px;height:28px;margin:0 auto;">${SYM.physio.svg}</div></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div style="background:var(--canvas);border:1.5px solid var(--border);border-radius:var(--r-md);padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                    <div style="width:72px;">${pTile('markus')}</div>
+                    <div style="display:flex;align-items:center;gap:8px;"><div style="width:82px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:82px;">${sTile('music')}</div></div>
+                    <div style="display:flex;gap:8px;"><div style="width:72px;">${pTile('hannah')}</div><div style="width:72px;">${pTile('tim')}</div></div>
+                  </div>
+                </div>
+              </section>
+
+              <section style="background:var(--surface-sub);border:1.5px solid var(--border);border-radius:var(--r-lg);padding:16px 18px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;">
+                <div style="width:100%;">
+                  <div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px;">ALS NÄCHSTES →</div>
+                  <h3 style="font-size:19px;font-weight:800;">Tee-Zeit</h3>
+                  <div class="mono" style="font-size:14px;color:var(--muted);margin-top:2px;">16:00 – 16:45</div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:12px;align-items:center;margin:auto 0;">
+                  <div style="width:104px;">${sTile('teatime')}</div>
+                  <div style="width:94px;">${sTile('cake')}</div>
+                </div>
+                <div style="font-size:12px;color:var(--faint);">Danach: Abendessen 18:00</div>
+              </section>
+            </div>
+          </div>`;
+      },
+    };
+
+    /* =========================================================================
+       CONCEPT 02: NORDIC FOKUS-FLUSS (5 Bespoke Screen Layouts)
+       ========================================================================= */
+    const RENDER_NORDIC = {
+      home() {
+        const pub = state.homePublished;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div>${LOGO_SVG}</div>
+              <button class="btn" type="button">DE</button>
+            </div>
+            <!-- Concept 02 Bespoke: Calm Centered Editorial Hub + Hairline List -->
+            <div class="c2-hub">
+              <div>
+                <div style="font-size:13.5px;color:var(--muted);font-weight:600;margin-bottom:4px;" class="nums">Montag, 14. Dezember 2026</div>
+                <h2 style="font-size:32px;font-weight:800;margin-bottom:4px;">Guten Morgen, Wohngruppe Sonnenblume</h2>
+              </div>
+
+              <div style="background:var(--surface);border:1.5px solid var(--border-hi);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:26px 28px;display:flex;flex-direction:column;gap:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;">
+                  <div>
+                    <div style="font-size:13px;font-weight:700;color:${pub?'var(--staff)':'var(--accent)'};margin-bottom:5px;">
+                      ${pub ? 'Heutiger Plan ist live · Basis-Tagesplan' : 'Tagesplanung bereit · Basis-Tagesplan'}
+                    </div>
+                    <h3 style="font-size:24px;font-weight:800;margin-bottom:6px;">${pub ? 'Plan prüfen oder anpassen' : 'Heute planen'}</h3>
+                    <p style="margin:0;font-size:14.5px;color:var(--muted);">Ruhiger Schritt-für-Schritt-Assistent für das gesamte Haus.</p>
+                  </div>
+                  <button class="btn btn-primary" style="min-height:48px;padding:12px 22px;font-size:14.5px;" data-action="toggle-home-state">
+                    ${pub ? 'Übersicht öffnen' : 'Planung starten'}
+                  </button>
+                </div>
+                <!-- Calm Step Preview Trail -->
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted);">
+                  <span>1. Anwesenheit</span><span style="opacity:0.4;">→</span>
+                  <span>2. Termine</span><span style="opacity:0.4;">→</span>
+                  <span>3. Angebote</span><span style="opacity:0.4;">→</span>
+                  <span>4. Dienste</span><span style="opacity:0.4;">→</span>
+                  <span>5. Ausspielen</span>
+                </div>
+              </div>
+
+              <!-- Hairline Quiet List instead of Heavy Cards -->
+              <div>
+                <div style="font-size:12px;font-weight:700;color:var(--faint);margin-bottom:6px;">VERWALTUNG (AUSSERHALB DER TAGESPLANUNG)</div>
+                <div class="c2-list-row">
+                  <div>
+                    <div style="font-size:17px;font-weight:800;margin-bottom:2px;">Personen und Dienste verwalten</div>
+                    <div style="font-size:13.5px;color:var(--muted);">5 Mitarbeiter · 8 Klienten · 3 Dienste · Urlaube &amp; Serientermine</div>
+                  </div>
+                  <span style="color:var(--accent);font-weight:700;font-size:13.5px;">Öffnen →</span>
+                </div>
+                <div class="c2-list-row">
+                  <div>
+                    <div style="font-size:17px;font-weight:800;margin-bottom:2px;">Administratorbereich</div>
+                    <div style="font-size:13.5px;color:var(--muted);">2 Symbolbibliotheken · 2 Tagesabläufe · 4 Plan-Displays</div>
+                  </div>
+                  <span style="color:var(--accent);font-weight:700;font-size:13.5px;">Öffnen →</span>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      appointment() {
+        const cls = ['mia','lukas','hannah','tim','jonas','paul'];
+        return `
+          <div class="pe">
+            <!-- Concept 02 Bespoke: Right-Side Slide-Over Drawer keeping Timeline Visible on Left! -->
+            <div class="c2-drawer-stage">
+              <div style="padding:24px 28px;background:var(--canvas);display:flex;flex-direction:column;gap:14px;opacity:0.86;">
+                <div style="font-size:12px;font-weight:700;color:var(--muted);">HEUTIGE BESONDERE TERMINE (KONTEXT)</div>
+                <h3 style="font-size:21px;font-weight:800;">Montag, 14.12.2026</h3>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:14px 16px;display:flex;align-items:center;gap:14px;">
+                  <div style="width:52px;">${sTile('pickup')}</div>
+                  <div><div class="mono" style="font-size:12.5px;color:var(--danger);font-weight:700;">ab 13:30 · Beendet Tag</div><strong>Paul — Abgeholt</strong></div>
+                </div>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:14px 16px;display:flex;align-items:center;gap:14px;">
+                  <div style="width:52px;">${sTile('dentist')}</div>
+                  <div><div class="mono" style="font-size:12.5px;color:var(--muted);font-weight:700;">14:00 – 16:00</div><strong>Jonas — Zahnarzt</strong></div>
+                </div>
+                <div style="margin-top:8px;padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-soft);font-size:12.5px;color:var(--accent);font-weight:600;">
+                  Vorteil Drawer: Bestehende Zeiten links bleiben beim Anlegen im Blick.
+                </div>
+              </div>
+
+              <!-- Slide-Over Drawer -->
+              <aside style="background:var(--surface);border-left:1.5px solid var(--border-hi);box-shadow:-18px 0 44px rgba(23,35,44,0.14);display:flex;flex-direction:column;justify-content:space-between;">
+                <div style="padding:18px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                  <h2 style="font-size:19px;font-weight:800;">Neuer Termin</h2>
+                  <button class="btn" style="padding:6px 10px;">✕</button>
+                </div>
+                <div style="padding:18px 22px;display:flex;flex-direction:column;gap:18px;overflow-y:auto;">
+                  <div style="display:flex;gap:14px;align-items:center;">
+                    <div style="width:86px;flex-shrink:0;">${sTile('physio',{active:true})}</div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                      <div class="seg-bar">
+                        <button class="seg-opt" data-action="appt-mode" data-val="range" aria-pressed="${state.apptMode==='range'}">Zeitraum</button>
+                        <button class="seg-opt danger" data-action="appt-mode" data-val="endsDay" aria-pressed="${state.apptMode==='endsDay'}">Tagesende</button>
+                      </div>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <input class="input-box" style="width:92px;" value="${state.apptStart}" readonly />
+                        ${state.apptMode==='range' ? `<span>–</span><input class="input-box" style="width:92px;" value="${state.apptEnd}" readonly />` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style="font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px;">Klienten (${state.apptClients.length} gewählt)</div>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                      ${cls.map((c) => {
+                        const on = state.apptClients.includes(c);
+                        return `<div style="cursor:pointer;" data-action="toggle-appt-client" data-val="${c}">${pTile(c,{chk:on,sel:on,dim:!on})}</div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div style="border-top:1px solid var(--border);padding-top:12px;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:8px;">
+                      <input type="checkbox" ${state.apptRecurring?'checked':''} data-action="toggle-appt-recurring" /> Serientermin (wöchentlich)
+                    </label>
+                    ${state.apptRecurring ? `<div class="wd-row">${WEEKDAYS.map((w)=>`<button class="wd-btn" data-action="toggle-appt-wd" data-val="${w.idx}" aria-pressed="${state.apptDays.includes(w.idx)}">${w.short}</button>`).join('')}</div>` : ''}
+                  </div>
+                </div>
+                <div style="padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;">
+                  <button class="btn">Abbrechen</button>
+                  <button class="btn btn-primary">Speichern</button>
+                </div>
+              </aside>
+            </div>
+          </div>`;
+      },
+
+      activity() {
+        const d = state.dragSim;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button class="btn" style="padding:7px 11px;">⌂</button>
+                <span class="mono" style="color:var(--accent);font-weight:700;font-size:14px;">14:00 – 16:00</span>
+                <h2 style="font-size:19px;font-weight:800;">Nachmittagsangebot</h2>
+              </div>
+              <span style="font-size:13px;color:var(--muted);">Schritt 5 / 7</span>
+            </div>
+            <!-- Top Calm Client Ribbon -->
+            <div style="background:var(--surface);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;gap:12px;overflow-x:auto;">
+              <span style="font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;">Klienten:</span>
+              <div style="width:68px;flex-shrink:0;">${pTile('lukas',{chk:true,dim:true})}</div>
+              <div style="width:68px;flex-shrink:0;">${pTile('mia',{chk:true,dim:true,sub:'14:15'})}</div>
+              <div style="width:68px;flex-shrink:0;">${pTile('hannah',{chk:true,dim:true})}</div>
+              <div style="width:68px;flex-shrink:0;${d?'opacity:0.25;':''}">${pTile('tim')}</div>
+              <div style="width:68px;flex-shrink:0;">${pTile('jonas',{blk:{k:'busy',t:'Verplant',m:'Zahnarzt'}})}</div>
+              <div style="width:68px;flex-shrink:0;">${pTile('paul',{blk:{k:'away',t:'Weg',m:'ab 13:30'}})}</div>
+            </div>
+            <!-- Concept 02 Bespoke: Horizontal Full-Width Swimlanes (Zero Horizontal Scroll!) -->
+            <div class="c2-swimlanes">
+              <div class="c2-lane">
+                <div style="display:flex;gap:8px;align-items:center;"><div style="width:64px;">${pTile('anna')}</div><div class="plus-sq" style="width:36px;font-size:16px;">+</div></div>
+                <div style="display:flex;align-items:center;gap:8px;padding:0 12px;border-left:1px solid var(--border);border-right:1px solid var(--border);"><div style="width:74px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:74px;">${sTile('games')}</div></div>
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div style="width:64px;">${pTile('lukas')}</div><div style="width:64px;">${pTile('mia',{sub:'14:15'})}</div><div class="plus-sq" style="width:54px;">+</div></div>
+              </div>
+
+              <div class="c2-lane" style="${d?'border:2px solid var(--client);box-shadow:0 0 0 4px var(--client-soft);':''}">
+                <div style="display:flex;gap:8px;align-items:center;${d?'opacity:0.5;':''}"><div style="width:64px;">${pTile('markus')}</div><div class="plus-sq" style="width:36px;font-size:16px;">+</div></div>
+                <div style="display:flex;align-items:center;gap:8px;padding:0 12px;border-left:1px solid var(--border);border-right:1px solid var(--border);"><div style="width:74px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:74px;">${sTile('music')}</div></div>
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                  <div style="width:64px;">${pTile('hannah')}</div>
+                  ${d ? `<div style="width:68px;transform:rotate(3deg);filter:drop-shadow(0 12px 18px rgba(23,35,44,0.22));">${pTile('tim')}</div><span style="font-size:12.5px;font-weight:700;color:var(--client);">Loslassen zum Zuordnen</span>` : `<div class="plus-sq" style="width:54px;">+</div>`}
+                </div>
+              </div>
+
+              <div class="c2-lane">
+                <div style="display:flex;gap:8px;align-items:center;"><div style="width:64px;">${pTile('sabine')}</div></div>
+                <div style="padding:0 12px;border-left:1px solid var(--border);border-right:1px solid var(--border);"><div style="height:68px;border:1.5px dashed var(--border-hi);border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:var(--muted);">+ Aktivität wählen</div></div>
+                <div style="display:flex;gap:10px;align-items:center;"><div class="plus-sq" style="width:54px;">+</div><span style="font-size:12.5px;color:var(--faint);">Noch keine Klienten</span></div>
+              </div>
+
+              <button type="button" class="btn" style="align-self:flex-start;border-style:dashed;">+ Weitere Gruppe hinzufügen</button>
+            </div>
+            <div style="background:var(--surface);border-top:1px solid var(--border);padding:12px 24px;display:flex;justify-content:space-between;">
+              <button class="btn">← Zurück</button>
+              <button class="btn btn-primary">Weiter: Küchendienst →</button>
+            </div>
+          </div>`;
+      },
+
+      picker() {
+        const syms = filteredSymbols();
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <div style="position:relative;z-index:2;width:100%;max-width:920px;height:540px;background:var(--surface);border-radius:var(--r-lg);box-shadow:0 28px 64px rgba(23,35,44,0.25);display:flex;flex-direction:column;overflow:hidden;">
+                <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;">
+                  <input class="input-box" style="flex:1;width:auto;background:var(--canvas);border-color:transparent;font-family:var(--font-body);font-weight:600;" placeholder="Ruhige Suche nach Symbol oder Synonym…" value="${state.pickerQuery}" data-action="picker-search" />
+                  <button class="btn">+ Eigenes Symbol</button>
+                  <button class="btn" style="padding:7px 11px;">✕</button>
+                </div>
+                <div style="flex:1;min-height:0;display:grid;grid-template-columns:200px minmax(0,1fr);">
+                  <nav style="border-right:1px solid var(--border);padding:14px 12px;display:flex;flex-direction:column;gap:2px;">
+                    ${CATS.map((c) => `
+                      <button type="button" data-action="picker-cat" data-val="${c.id}" style="appearance:none;border:none;text-align:left;padding:10px 12px;border-radius:10px;font:700 13px/1 inherit;cursor:pointer;display:flex;justify-content:space-between;background:${!state.pickerQuery&&state.pickerCat===c.id?'var(--accent-soft)':'transparent'};color:${!state.pickerQuery&&state.pickerCat===c.id?'var(--accent)':'var(--muted)'};">
+                        <span>${c.label}</span><span class="mono" style="opacity:0.65;font-size:11.5px;">${c.count}</span>
+                      </button>`).join('')}
+                  </nav>
+                  <div style="padding:20px 24px;overflow-y:auto;">
+                    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;">
+                      ${syms.map((s) => `<div style="cursor:pointer;" data-action="picker-select" data-val="${s.id}">${sTile(s.id,{active:state.pickerSel===s.id})}</div>`).join('')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      finalplan() {
+        if (state.displayView === 'tablet') return renderTabletDisplay('nordic');
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}">
+            <!-- Concept 02 Bespoke: Serene Low-Stimulation TV (75% JETZT Focus + Whisper-Quiet Next Footer) -->
+            <div style="background:var(--wd-${wd.idx});color:#FFF;padding:13px 26px;display:flex;justify-content:space-between;align-items:baseline;">
+              <div><strong style="font-family:var(--font-display);font-size:23px;">${wd.name}</strong><span style="margin-left:12px;opacity:0.86;">14. Dezember 2026</span></div>
+              <span class="mono" style="font-size:23px;font-weight:700;">14:05</span>
+            </div>
+            <div style="display:grid;grid-template-columns:206px minmax(0,1fr);min-height:510px;">
+              <aside style="background:var(--surface-sub);border-right:1px solid var(--border);padding:20px 16px;display:flex;flex-direction:column;align-items:center;gap:22px;">
+                <div style="text-align:center;"><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;">Tagesinfo</div><div style="width:94px;">${sTile('raincoat')}</div></div>
+                <div style="width:100%;height:1px;background:var(--border);"></div>
+                <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;"><div style="font-size:12px;font-weight:700;color:var(--muted);">Küchendienst</div><div style="width:86px;">${sTile('kitchen')}</div><div style="width:80px;">${pTile('tim',{due:true})}</div></div>
+              </aside>
+              <div style="padding:22px 26px;display:flex;flex-direction:column;gap:16px;">
+                <!-- 75% Calm Hero NOW Zone -->
+                <section style="flex:1;background:var(--surface);border:2px solid var(--accent);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div style="display:flex;align-items:center;gap:12px;"><span style="background:var(--accent);color:#FFF;padding:4px 11px;border-radius:8px;font-size:12px;font-weight:800;">JETZT</span><h3 style="font-size:22px;font-weight:800;">Nachmittagsangebot</h3></div>
+                    <span class="mono" style="font-size:15px;color:var(--muted);font-weight:700;">14:00 – 16:00</span>
+                  </div>
+                  <div style="display:flex;justify-content:center;gap:48px;flex-wrap:wrap;padding:12px 0;">
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+                      <div style="width:76px;">${pTile('anna')}</div>
+                      <div style="display:flex;align-items:center;gap:8px;"><div style="width:88px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:88px;">${sTile('games')}</div></div>
+                      <div style="display:flex;gap:10px;align-items:flex-start;">
+                        <div style="width:76px;">${pTile('lukas')}</div>
+                        <div style="display:flex;flex-direction:column;align-items:center;gap:5px;"><div style="width:76px;">${pTile('mia')}</div><div class="mono" style="font-size:10px;font-weight:700;color:var(--warn);">14:15 Physio</div></div>
+                      </div>
+                    </div>
+                    <div style="width:1px;background:var(--border);align-self:stretch;"></div>
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+                      <div style="width:76px;">${pTile('markus')}</div>
+                      <div style="display:flex;align-items:center;gap:8px;"><div style="width:88px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:88px;">${sTile('music')}</div></div>
+                      <div style="display:flex;gap:10px;"><div style="width:76px;">${pTile('hannah')}</div><div style="width:76px;">${pTile('tim')}</div></div>
+                    </div>
+                  </div>
+                </section>
+                <!-- Whisper-quiet Compact Next Footer -->
+                <div style="background:var(--surface-sub);border-radius:var(--r-md);padding:11px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;">
+                  <div><span style="font-size:12px;font-weight:800;color:var(--muted);">ALS NÄCHSTES · 16:00</span> <strong style="margin-left:8px;font-size:16px;">Tee-Zeit</strong></div>
+                  <div style="display:flex;gap:8px;"><div style="width:56px;">${sTile('teatime')}</div><div style="width:56px;">${sTile('cake')}</div></div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+    };
+    /* =========================================================================
+       CONCEPT 03: BAUHAUS LEITSYSTEM (5 Bespoke Swiss-Grid Screen Layouts)
+       ========================================================================= */
+    const RENDER_BAUHAUS = {
+      home() {
+        const pub = state.homePublished;
+        return `
+          <div class="pe">
+            <div class="c3-date-strip">
+              <div style="display:flex;align-items:center;gap:16px;">
+                <span style="background:#FFF;padding:4px 8px;border-radius:4px;display:inline-flex;">${LOGO_SVG}</span>
+                <span class="mono" style="font-size:15px;font-weight:700;letter-spacing:0.04em;">MONTAG · 14.12.2026</span>
+              </div>
+              <span class="mono" style="font-size:13px;background:${pub?'var(--staff)':'var(--warm)'};color:${pub?'#FFF':'#111'};padding:5px 10px;font-weight:800;">
+                ${pub ? 'STATUS: LIVE (4 DISPLAYS)' : 'STATUS: NICHT GEPLANT'}
+              </span>
+            </div>
+            <!-- Concept 03 Bespoke: Architectural Bento Poster (01 Primary 2-col | 02 & 03 Right Stack) -->
+            <div class="c3-bento">
+              <section style="background:var(--surface);border:2.5px solid var(--ink);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:26px;display:flex;flex-direction:column;justify-content:space-between;gap:24px;">
+                <div>
+                  <div class="mono" style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;">01 · TAGESPLANUNG</div>
+                  <h2 style="font-size:38px;font-weight:800;letter-spacing:-0.03em;margin-bottom:10px;">${pub ? 'PLAN BEARBEITEN' : 'HEUTE PLANEN'}</h2>
+                  <p style="margin:0;font-size:15px;color:var(--muted);max-width:46ch;">Basis-Tagesplan stecken: Anwesenheit, Besondere Termine, Nachmittagsgruppen und Dienste für alle Wand-Displays.</p>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;border-top:2px solid var(--ink);flex-wrap:wrap;">
+                  <button class="btn btn-warm" style="min-height:48px;padding:12px 24px;font-size:15px;border:2px solid var(--ink);" data-action="toggle-home-state">
+                    ${pub ? 'ÜBERSICHT ÖFFNEN →' : 'JETZT STARTEN →'}
+                  </button>
+                  <span class="mono" style="font-size:12.5px;font-weight:700;">5 MA · 8 KLIENTEN</span>
+                </div>
+              </section>
+
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <section style="background:var(--surface);border:2px solid var(--ink);border-radius:var(--r-lg);padding:20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--staff);margin-bottom:4px;">02 · STAMMDATEN</div>
+                    <h3 style="font-size:21px;font-weight:800;margin-bottom:4px;">Personen &amp; Dienste</h3>
+                    <p style="margin:0;font-size:13.5px;color:var(--muted);">Mitarbeiter, Klienten, Urlaube &amp; Rotation.</p>
+                  </div>
+                  <div class="mono" style="font-size:12px;font-weight:700;margin-top:12px;">ÖFFNEN →</div>
+                </section>
+                <section style="background:var(--surface);border:2px solid var(--ink);border-radius:var(--r-lg);padding:20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--accent);margin-bottom:4px;">03 · SYSTEM</div>
+                    <h3 style="font-size:21px;font-weight:800;margin-bottom:4px;">Administratorbereich</h3>
+                    <p style="margin:0;font-size:13.5px;color:var(--muted);">2 Bibliotheken · 2 Tagesabläufe · 4 Displays.</p>
+                  </div>
+                  <div class="mono" style="font-size:12px;font-weight:700;margin-top:12px;">KONFIGURIEREN →</div>
+                </section>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      appointment() {
+        const cls = ['mia','lukas','hannah','tim','jonas','paul'];
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <div style="position:relative;z-index:2;width:100%;max-width:860px;background:var(--surface);border:3px solid var(--ink);border-radius:var(--r-lg);box-shadow:8px 8px 0 var(--ink);overflow:hidden;">
+                <div style="background:var(--ink);color:#FFF;padding:14px 22px;display:flex;justify-content:space-between;align-items:center;">
+                  <span class="mono" style="font-size:15px;font-weight:700;">BESONDERER TERMIN · ANLEGEN</span>
+                  <button class="btn" style="padding:4px 10px;min-height:32px;background:#FFF;color:#111;">✕</button>
+                </div>
+                <div style="padding:20px 22px;display:flex;flex-direction:column;gap:18px;">
+                  <div style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:20px;padding-bottom:18px;border-bottom:2px solid var(--ink);">
+                    <div><div style="width:124px;">${sTile('physio',{active:true})}</div></div>
+                    <div style="display:flex;flex-direction:column;gap:12px;">
+                      <div class="seg-bar" style="border:2px solid var(--ink);">
+                        <button class="seg-opt" data-action="appt-mode" data-val="range" aria-pressed="${state.apptMode==='range'}">ZEITRAUM</button>
+                        <button class="seg-opt danger" data-action="appt-mode" data-val="endsDay" aria-pressed="${state.apptMode==='endsDay'}">BEENDET TAG</button>
+                      </div>
+                      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <input class="input-box" style="border:2px solid var(--ink);" value="${state.apptStart}" readonly />
+                        ${state.apptMode==='range' ? `<strong>BIS</strong><input class="input-box" style="border:2px solid var(--ink);" value="${state.apptEnd}" readonly />
+                          <button class="btn mono" data-action="appt-dur" data-mins="45">+45 MIN</button>
+                          <button class="btn mono" data-action="appt-dur" data-mins="90">+1:30 H</button>` : `<strong style="color:var(--danger);font-size:13px;">SPERRT NACHFOLGENDE GRUPPEN</strong>`}
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="mono" style="font-size:12px;font-weight:800;margin-bottom:8px;">KLIENTEN-MATRIX (${state.apptClients.length} AKTIV)</div>
+                    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;">
+                      ${cls.map((c) => {
+                        const on = state.apptClients.includes(c);
+                        return `<div style="cursor:pointer;" data-action="toggle-appt-client" data-val="${c}">${pTile(c,{chk:on,sel:on,dim:!on})}</div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:12px;border-top:2px solid var(--border);">
+                    <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;">
+                      <input type="checkbox" ${state.apptRecurring?'checked':''} data-action="toggle-appt-recurring" /> SERIENTERMIN
+                    </label>
+                    ${state.apptRecurring ? `<div class="wd-row">${WEEKDAYS.map((w)=>`<button class="wd-btn" style="border:2px solid var(--ink);" data-action="toggle-appt-wd" data-val="${w.idx}" aria-pressed="${state.apptDays.includes(w.idx)}">${w.short}</button>`).join('')}</div>` : ''}
+                  </div>
+                </div>
+                <div style="padding:14px 22px;border-top:2px solid var(--ink);background:var(--surface-sub);display:flex;justify-content:flex-end;gap:10px;">
+                  <button class="btn">ABBRECHEN</button>
+                  <button class="btn btn-primary">SPEICHERN</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      activity() {
+        const d = state.dragSim;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button class="btn" style="padding:6px 10px;">⌂</button>
+                <span class="mono" style="background:var(--ink);color:#FFF;padding:5px 10px;font-weight:800;font-size:13.5px;">14:00 – 16:00</span>
+                <h2 style="font-size:20px;font-weight:800;">NACHMITTAGSANGEBOT</h2>
+              </div>
+              <button class="btn btn-primary">WEITER: DIENSTE →</button>
+            </div>
+            <!-- Concept 03 Bespoke: Top Architectural Group Columns + Thumb-Zone Bottom Client Dock! -->
+            <div style="padding:20px 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 92px;gap:14px;min-height:360px;">
+              <div style="background:var(--surface);border:2px solid var(--ink);border-radius:var(--r-md);display:flex;flex-direction:column;">
+                <div style="background:var(--staff-soft);border-bottom:2px solid var(--ink);padding:10px;display:flex;gap:8px;align-items:center;"><div style="width:58px;">${pTile('anna')}</div><div class="plus-sq" style="width:44px;">+</div></div>
+                <div style="padding:12px;display:flex;justify-content:center;align-items:center;gap:8px;"><div style="width:76px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:76px;">${sTile('games')}</div></div>
+                <div style="background:var(--client-soft);border-top:2px solid var(--ink);padding:10px;display:flex;gap:8px;flex:1;align-items:flex-start;"><div style="width:58px;">${pTile('lukas')}</div><div style="width:58px;">${pTile('mia',{sub:'14:15'})}</div></div>
+              </div>
+
+              <div style="background:var(--surface);border:2.5px solid ${d?'var(--client)':'var(--ink)'};border-radius:var(--r-md);box-shadow:${d?'4px 4px 0 var(--client)':'none'};display:flex;flex-direction:column;">
+                <div style="background:var(--staff-soft);border-bottom:2px solid var(--ink);padding:10px;display:flex;gap:8px;align-items:center;${d?'opacity:0.45;':''}"><div style="width:58px;">${pTile('markus')}</div><div class="plus-sq" style="width:44px;">+</div></div>
+                <div style="padding:12px;display:flex;justify-content:center;align-items:center;gap:8px;"><div style="width:76px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:76px;">${sTile('music')}</div></div>
+                <div style="background:var(--client-soft);border-top:2px solid var(--ink);padding:10px;display:flex;gap:8px;flex:1;align-items:flex-start;">
+                  <div style="width:58px;">${pTile('hannah')}</div>
+                  ${d ? `<div style="width:62px;transform:rotate(3deg);box-shadow:4px 6px 0 rgba(0,0,0,0.25);">${pTile('tim')}</div>` : `<div class="plus-sq" style="width:54px;">+</div>`}
+                </div>
+              </div>
+
+              <div style="background:var(--surface);border:2px solid var(--ink);border-radius:var(--r-md);display:flex;flex-direction:column;">
+                <div style="background:var(--staff-soft);border-bottom:2px solid var(--ink);padding:10px;"><div style="width:58px;">${pTile('sabine')}</div></div>
+                <div style="padding:12px;flex:1;display:flex;align-items:center;justify-content:center;"><div style="width:100%;height:76px;border:2px dashed var(--ink);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">+ AKTIVITÄT</div></div>
+                <div style="background:var(--client-soft);border-top:2px solid var(--ink);padding:10px;min-height:76px;"><div class="plus-sq" style="width:54px;">+</div></div>
+              </div>
+
+              <button type="button" style="border:2px dashed var(--ink);background:var(--surface-sub);font:800 12px/1.2 var(--font-mono);cursor:pointer;">+<br/>NEUE<br/>GRUPPE</button>
+            </div>
+            <!-- Thumb-Reachable Bottom Client Dock -->
+            <div class="c3-bottom-dock">
+              <div style="display:flex;align-items:center;gap:10px;overflow-x:auto;">
+                <span class="mono" style="font-size:11px;font-weight:800;writing-mode:horizontal-tb;margin-right:4px;">KLIENTEN-DOCK<br/>(DAUMEN-ZONE)</span>
+                <div style="width:66px;flex-shrink:0;">${pTile('lukas',{chk:true,dim:true})}</div>
+                <div style="width:66px;flex-shrink:0;">${pTile('mia',{chk:true,dim:true,sub:'14:15'})}</div>
+                <div style="width:66px;flex-shrink:0;">${pTile('hannah',{chk:true,dim:true})}</div>
+                <div style="width:66px;flex-shrink:0;${d?'opacity:0.25;':''}">${pTile('tim')}</div>
+                <div style="width:66px;flex-shrink:0;">${pTile('jonas',{blk:{k:'busy',t:'Verplant',m:'14:00'}})}</div>
+                <div style="width:66px;flex-shrink:0;">${pTile('paul',{blk:{k:'away',t:'Weg',m:'13:30'}})}</div>
+              </div>
+              ${d ? `<div style="border:2px solid var(--danger);background:var(--danger-soft);color:var(--danger);padding:12px 16px;font:800 12.5px/1.2 var(--font-mono);">🗑 ENTFERNEN</div>` : ''}
+            </div>
+          </div>`;
+      },
+
+      picker() {
+        const syms = filteredSymbols();
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <div style="position:relative;z-index:2;width:100%;max-width:960px;height:550px;background:var(--surface);border:3px solid var(--ink);box-shadow:8px 8px 0 var(--ink);display:flex;flex-direction:column;">
+                <div style="display:flex;border-bottom:2.5px solid var(--ink);">
+                  <input style="flex:1;border:none;padding:14px 18px;font:700 15px/1 var(--font-body);background:var(--surface);color:var(--ink);" placeholder="SCHNELLSUCHE ÜBER 137 SYMBOLE…" value="${state.pickerQuery}" data-action="picker-search" />
+                  <button class="btn" style="border:none;border-left:2px solid var(--ink);border-radius:0;">+ NOTIZKARTE</button>
+                  <button class="btn" style="border:none;border-left:2px solid var(--ink);border-radius:0;">+ UPLOAD</button>
+                  <button class="btn" style="border:none;border-left:2px solid var(--ink);border-radius:0;background:var(--ink);color:#FFF;">✕</button>
+                </div>
+                <div style="flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr);">
+                  <nav style="border-right:2.5px solid var(--ink);overflow-y:auto;">
+                    ${CATS.map((c) => {
+                      const act = !state.pickerQuery && state.pickerCat === c.id;
+                      return `<button type="button" data-action="picker-cat" data-val="${c.id}" style="width:100%;border:none;border-bottom:1px solid var(--border);padding:11px 14px;text-align:left;cursor:pointer;display:flex;justify-content:space-between;font:700 13px/1 inherit;background:${act?'var(--ink)':'var(--surface)'};color:${act?'#FFF':'var(--ink)'};">
+                        <span>${c.label}</span><span class="mono" style="font-size:11.5px;opacity:0.75;">${c.count}</span>
+                      </button>`;
+                    }).join('')}
+                  </nav>
+                  <div style="padding:14px 16px;overflow-y:auto;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-content:start;">
+                    ${syms.map((s) => `<div style="cursor:pointer;" data-action="picker-select" data-val="${s.id}">${sTile(s.id,{active:state.pickerSel===s.id})}</div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      finalplan() {
+        if (state.displayView === 'tablet') return renderTabletDisplay('bauhaus');
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}">
+            <!-- Concept 03 Bespoke: Split Transit Departure Board (JETZT Left | Right Col: NEXT over DUTY/INFO) -->
+            <div style="background:var(--wd-${wd.idx});color:#FFF;padding:12px 24px;border-bottom:3px solid var(--ink);display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;align-items:baseline;gap:14px;">
+                <strong style="font-family:var(--font-display);font-size:26px;letter-spacing:0.02em;text-transform:uppercase;">${wd.name}</strong>
+                <span class="mono" style="font-size:16px;font-weight:700;">14.12.2026</span>
+              </div>
+              <span class="mono" style="font-size:28px;font-weight:800;background:#111;color:#FFF;padding:2px 12px;">14:05</span>
+            </div>
+            <div style="display:grid;grid-template-columns:minmax(0,2.2fr) 310px;min-height:500px;">
+              <!-- Massive JETZT Board -->
+              <section style="padding:18px 22px;border-right:3px solid var(--ink);display:flex;flex-direction:column;gap:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--ink);padding-bottom:10px;">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="mono" style="background:var(--warm);color:#111;border:2px solid var(--ink);padding:4px 10px;font-weight:800;font-size:13px;">JETZT</span>
+                    <h3 style="font-size:24px;font-weight:800;">NACHMITTAGSANGEBOT</h3>
+                  </div>
+                  <span class="mono" style="font-size:18px;font-weight:800;">14:00–16:00</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin:auto 0;">
+                  <div style="background:var(--surface);border:2.5px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:14px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+                    <div style="width:76px;">${pTile('anna')}</div>
+                    <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('games')}</div></div>
+                    <div style="display:flex;gap:10px;">
+                      <div style="width:76px;">${pTile('lukas')}</div>
+                      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;"><div style="width:76px;">${pTile('mia')}</div><span class="mono" style="background:var(--warm);color:#111;font-size:10px;font-weight:800;padding:2px 6px;">14:15 PHYSIO</span></div>
+                    </div>
+                  </div>
+                  <div style="background:var(--surface);border:2.5px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:14px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+                    <div style="width:76px;">${pTile('markus')}</div>
+                    <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('music')}</div></div>
+                    <div style="display:flex;gap:10px;"><div style="width:76px;">${pTile('hannah')}</div><div style="width:76px;">${pTile('tim')}</div></div>
+                  </div>
+                </div>
+              </section>
+              <!-- Right Stacked Column: ALS NÄCHSTES over DIENST & INFO -->
+              <aside style="display:flex;flex-direction:column;background:var(--surface-sub);">
+                <div style="padding:16px;border-bottom:2.5px solid var(--ink);text-align:center;">
+                  <div class="mono" style="font-size:12px;font-weight:800;margin-bottom:4px;">ALS NÄCHSTES · 16:00</div>
+                  <div style="font-weight:800;font-size:18px;margin-bottom:10px;">Tee-Zeit</div>
+                  <div style="display:flex;justify-content:center;gap:10px;"><div style="width:82px;">${sTile('teatime')}</div><div style="width:82px;">${sTile('cake')}</div></div>
+                </div>
+                <div style="padding:16px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;">
+                  <div class="mono" style="font-size:11.5px;font-weight:800;text-align:center;">DIENST &amp; TAGESINFO</div>
+                  <div style="display:flex;justify-content:center;gap:10px;align-items:center;">
+                    <div style="width:78px;">${sTile('kitchen')}</div>
+                    <div style="width:78px;">${pTile('tim',{due:true})}</div>
+                    <div style="width:78px;">${sTile('raincoat')}</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>`;
+      },
+    };
+
+    /* =========================================================================
+       CONCEPT 04: WOHNZIMMER & TAGEBUCH (5 Warm Residential Screen Layouts)
+       ========================================================================= */
+    const RENDER_WOHNZIMMER = {
+      home() {
+        const pub = state.homePublished;
+        return `
+          <div class="pe">
+            <div class="pe-topbar" style="border-bottom:none;background:transparent;padding-bottom:4px;">
+              <div>${LOGO_SVG}</div>
+              <button class="btn" style="border-radius:999px;">Deutsch · DE</button>
+            </div>
+            <div class="c4-home">
+              <div style="text-align:center;">
+                <div style="font-size:14px;color:var(--muted);font-weight:600;margin-bottom:4px;">Wohngruppe Sonnenblume · Montag, 14. Dezember</div>
+                <h2 style="font-size:34px;font-weight:700;">Was steht heute bei uns an?</h2>
+              </div>
+
+              <!-- Warm Marigold Pill-Hero with Peeking Staff Avatars -->
+              <section style="background:linear-gradient(135deg,#FFFBF2 0%,#FBEED4 100%);border:2px solid #E5C185;border-radius:32px;box-shadow:var(--shadow-card);padding:28px 32px;display:flex;align-items:center;justify-content:space-between;gap:22px;flex-wrap:wrap;">
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div style="display:flex;">
+                      <div style="width:40px;height:40px;border-radius:999px;overflow:hidden;border:2.5px solid var(--staff);background:#FFF;">${PEOPLE.anna.svg}</div>
+                      <div style="width:40px;height:40px;border-radius:999px;overflow:hidden;border:2.5px solid var(--staff);background:#FFF;margin-left:-10px;">${PEOPLE.markus.svg}</div>
+                      <div style="width:40px;height:40px;border-radius:999px;overflow:hidden;border:2.5px solid var(--staff);background:#FFF;margin-left:-10px;">${PEOPLE.sabine.svg}</div>
+                    </div>
+                    <span style="font-size:13px;font-weight:700;color:#8A520B;">Heute im Dienst: Anna, Markus &amp; Sabine</span>
+                  </div>
+                  <h3 style="font-size:28px;font-weight:700;">${pub ? 'Unser heutiger Plan läuft' : 'Unseren Tag planen'}</h3>
+                  <p style="margin:0;font-size:14.5px;color:var(--muted);max-width:48ch;">Gemeinsam Schritt für Schritt Aktivitäten, Termine und den Küchendienst festlegen.</p>
+                </div>
+                <button class="btn btn-warm" style="border-radius:999px;min-height:52px;padding:14px 26px;font-size:15.5px;" data-action="toggle-home-state">
+                  ${pub ? 'Plan ansehen →' : 'Heute planen →'}
+                </button>
+              </section>
+
+              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:18px;">
+                <div style="background:var(--surface);border-radius:26px;border:1.5px solid var(--border);box-shadow:var(--shadow-card);padding:24px;">
+                  <div style="font-size:13px;font-weight:700;color:var(--staff);margin-bottom:4px;">5 Mitarbeiter · 8 Klienten · 3 Dienste</div>
+                  <h3 style="font-size:22px;font-weight:700;margin-bottom:6px;">Unser Team &amp; unsere Klienten</h3>
+                  <p style="margin:0;font-size:14px;color:var(--muted);">Fotos, Urlaubszeiten, feste Tage und wiederkehrende Termine pflegen.</p>
+                </div>
+                <div style="background:var(--surface);border-radius:26px;border:1.5px solid var(--border);box-shadow:var(--shadow-card);padding:24px;">
+                  <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px;">2 Bibliotheken · 2 Abläufe · 4 Displays</div>
+                  <h3 style="font-size:22px;font-weight:700;margin-bottom:6px;">Einrichtung &amp; Wand-Displays</h3>
+                  <p style="margin:0;font-size:14px;color:var(--muted);">Tagesabläufe, Bild-Symbole und die Bildschirme im Haus anpassen.</p>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      appointment() {
+        const cls = ['mia','lukas','hannah','tim','jonas','paul'];
+        return `
+          <div class="pe">
+            <!-- Concept 04 Bespoke: Tablet Bottom-Sheet in Warm Conversational Flow -->
+            <div class="c4-sheet-stage">
+              <div class="modal-scrim"></div>
+              <div class="c4-sheet">
+                <div style="width:48px;height:5px;border-radius:999px;background:var(--border-hi);margin:0 auto;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <h2 style="font-size:23px;font-weight:700;">Einen besonderen Termin eintragen</h2>
+                  <button class="btn" style="border-radius:999px;padding:6px 12px;">Schließen</button>
+                </div>
+
+                <!-- Conversational visual blocks -->
+                <div style="background:var(--surface-sub);border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+                  <div style="width:94px;">${sTile('physio',{active:true})}</div>
+                  <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px;">
+                    <div style="font-size:13.5px;font-weight:700;">Wann findet der Termin statt?</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                      <input class="input-box" style="border-radius:14px;" value="${state.apptStart}" readonly />
+                      ${state.apptMode==='range' ? `<span>bis</span><input class="input-box" style="border-radius:14px;" value="${state.apptEnd}" readonly />
+                        <button class="btn mono" style="border-radius:999px;font-size:12px;" data-action="appt-dur" data-mins="45">+45 Min.</button>` : ''}
+                      <button class="btn" style="border-radius:999px;font-size:12px;background:${state.apptMode==='endsDay'?'var(--danger)':'var(--surface)'};color:${state.apptMode==='endsDay'?'#FFF':'var(--ink)'};" data-action="appt-mode" data-val="${state.apptMode==='range'?'endsDay':'range'}">
+                        ${state.apptMode==='endsDay' ? '✓ Beendet heute den Tag' : 'Beendet den Tag?'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div style="font-size:14px;font-weight:700;margin-bottom:10px;">Wer hat diesen Termin?</div>
+                  <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;">
+                    ${cls.map((c) => {
+                      const on = state.apptClients.includes(c);
+                      return `<div style="cursor:pointer;" data-action="toggle-appt-client" data-val="${c}">${pTile(c,{chk:on,sel:on,dim:!on})}</div>`;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:8px;">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <label style="font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:7px;">
+                      <input type="checkbox" ${state.apptRecurring?'checked':''} data-action="toggle-appt-recurring" /> Jede Woche
+                    </label>
+                    ${state.apptRecurring ? `<div class="wd-row">${WEEKDAYS.map((w)=>`<button class="wd-btn" style="border-radius:999px;" data-action="toggle-appt-wd" data-val="${w.idx}" aria-pressed="${state.apptDays.includes(w.idx)}">${w.short}</button>`).join('')}</div>` : ''}
+                  </div>
+                  <button class="btn btn-warm" style="border-radius:999px;padding:11px 24px;">Termin eintragen</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      activity() {
+        const d = state.dragSim;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button class="btn" style="border-radius:999px;">⌂</button>
+                <div>
+                  <div class="mono" style="font-size:12px;color:var(--warm);font-weight:700;">14:00 – 16:00 UHR</div>
+                  <h2 style="font-size:22px;font-weight:700;">Was machen wir heute Nachmittag?</h2>
+                </div>
+              </div>
+              <button class="btn btn-primary" style="border-radius:999px;">Weiter: Küchendienst →</button>
+            </div>
+            <!-- Top Cozy Portrait Carousel -->
+            <div style="background:var(--surface-sub);padding:14px 24px;display:flex;justify-content:center;gap:14px;overflow-x:auto;">
+              <div style="width:72px;">${pTile('lukas',{chk:true,dim:true})}</div>
+              <div style="width:72px;">${pTile('mia',{chk:true,dim:true,sub:'14:15'})}</div>
+              <div style="width:72px;">${pTile('hannah',{chk:true,dim:true})}</div>
+              <div style="width:72px;${d?'opacity:0.25;':''}">${pTile('tim')}</div>
+              <div style="width:72px;">${pTile('jonas',{blk:{k:'busy',t:'Verplant',m:'Zahnarzt'}})}</div>
+              <div style="width:72px;">${pTile('paul',{blk:{k:'away',t:'Weg',m:'ab 13:30'}})}</div>
+            </div>
+            <!-- Concept 04 Bespoke: Cozy Rounded "Table Islands" -->
+            <div style="padding:22px 24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;">
+              <div class="c4-island">
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:64px;">${pTile('anna')}</div><div style="font-size:12.5px;color:var(--staff);font-weight:700;">begleitet</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('games')}</div></div>
+                <div style="width:100%;background:var(--client-soft);border-radius:20px;padding:12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+                  <div style="width:64px;">${pTile('lukas')}</div><div style="width:64px;">${pTile('mia',{sub:'14:15'})}</div><div class="plus-sq" style="width:54px;border-radius:999px;">+</div>
+                </div>
+              </div>
+
+              <div class="c4-island" style="${d?'border:2.5px solid var(--client);box-shadow:0 0 0 5px var(--client-soft);':''}">
+                <div style="display:flex;align-items:center;gap:8px;${d?'opacity:0.5;':''}"><div style="width:64px;">${pTile('markus')}</div><div style="font-size:12.5px;color:var(--staff);font-weight:700;">begleitet</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('music')}</div></div>
+                <div style="width:100%;background:var(--client-soft);border-radius:20px;padding:12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+                  <div style="width:64px;">${pTile('hannah')}</div>
+                  ${d ? `<div style="width:68px;transform:rotate(4deg);filter:drop-shadow(0 12px 18px rgba(0,0,0,0.2));">${pTile('tim')}</div>` : `<div class="plus-sq" style="width:54px;border-radius:999px;">+</div>`}
+                </div>
+              </div>
+
+              <div class="c4-island">
+                <div style="display:flex;align-items:center;gap:8px;"><div style="width:64px;">${pTile('sabine')}</div><div style="font-size:12.5px;color:var(--staff);font-weight:700;">begleitet</div></div>
+                <div style="width:100%;height:86px;border-radius:20px;border:2px dashed var(--border-hi);background:var(--surface-sub);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted);font-size:13px;">+ Aktivität aussuchen</div>
+                <div style="width:100%;background:var(--client-soft);border-radius:20px;padding:12px;display:flex;justify-content:center;"><div class="plus-sq" style="width:54px;border-radius:999px;">+</div></div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      picker() {
+        const syms = filteredSymbols();
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <!-- Concept 04 Bespoke: Full-Width Visual Category Pill Strip on Top + Large 5-Col Tablet Cards -->
+              <div style="position:relative;z-index:2;width:100%;max-width:920px;background:var(--surface);border-radius:30px;box-shadow:0 30px 70px rgba(42,30,14,0.3);overflow:hidden;display:flex;flex-direction:column;">
+                <div style="padding:18px 22px 12px;display:flex;gap:10px;align-items:center;">
+                  <input class="input-box" style="flex:1;width:auto;border-radius:999px;padding-left:18px;background:var(--surface-sub);border-color:transparent;font-family:var(--font-body);font-weight:600;" placeholder="Nach Bild oder Aktivität suchen…" value="${state.pickerQuery}" data-action="picker-search" />
+                  <button class="btn" style="border-radius:999px;">+ Notizkarte</button>
+                  <button class="btn" style="border-radius:999px;">✕</button>
+                </div>
+                <div style="padding:4px 22px 14px;display:flex;gap:8px;overflow-x:auto;border-bottom:1.5px solid var(--border);">
+                  ${CATS.map((c) => {
+                    const act = !state.pickerQuery && state.pickerCat === c.id;
+                    return `<button type="button" data-action="picker-cat" data-val="${c.id}" style="appearance:none;border:1.5px solid ${act?c.color:'var(--border)'};background:${act?c.color:'var(--surface)'};color:${act?'#FFF':'var(--ink)'};padding:8px 15px;border-radius:999px;font:700 13px/1 inherit;cursor:pointer;white-space:nowrap;">${c.label}</button>`;
+                  }).join('')}
+                </div>
+                <div style="padding:18px 22px 22px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px;max-height:420px;overflow-y:auto;">
+                  ${syms.map((s) => `<div style="cursor:pointer;" data-action="picker-select" data-val="${s.id}">${sTile(s.id,{active:state.pickerSel===s.id})}</div>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      finalplan() {
+        if (state.displayView === 'tablet') return renderTabletDisplay('wohnzimmer');
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}" style="padding:14px;background:var(--surface-sub);">
+            <!-- Concept 04 Bespoke: Warm Living-Room Wall Poster with Rounded Inner Frame -->
+            <div style="border-radius:26px;overflow:hidden;background:var(--canvas);border:2px solid var(--border);box-shadow:var(--shadow-card);">
+              <div style="background:var(--wd-${wd.idx});color:#FFF;padding:14px 26px;display:flex;justify-content:space-between;align-items:baseline;">
+                <div><strong style="font-family:var(--font-display);font-size:26px;">${wd.name}</strong><span style="margin-left:12px;opacity:0.9;">14. Dezember · Wohngruppe Sonnenblume</span></div>
+                <span class="mono" style="font-size:24px;font-weight:700;">14:05</span>
+              </div>
+              <div style="display:grid;grid-template-columns:216px minmax(0,1fr);min-height:480px;">
+                <aside style="background:var(--surface-sub);padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:18px;">
+                  <div style="background:var(--surface);border-radius:22px;padding:12px;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;">
+                    <span style="font-size:12px;font-weight:800;color:var(--muted);">Heute wichtig</span>
+                    <div style="width:94px;">${sTile('raincoat')}</div>
+                  </div>
+                  <div style="background:var(--surface);border-radius:22px;padding:12px;width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;">
+                    <span style="font-size:12px;font-weight:800;color:var(--muted);">Küchendienst</span>
+                    <div style="width:82px;">${sTile('kitchen')}</div>
+                    <div style="width:78px;">${pTile('tim',{due:true})}</div>
+                  </div>
+                </aside>
+                <div style="padding:18px 22px;display:flex;flex-direction:column;gap:14px;">
+                  <section style="flex:1;background:var(--surface);border:2.5px solid var(--warm);border-radius:24px;padding:18px 22px;display:flex;flex-direction:column;gap:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <div style="display:flex;align-items:center;gap:10px;"><span style="background:var(--warm);color:#FFF;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;">Gerade jetzt</span><h3 style="font-size:23px;font-weight:700;">Nachmittagsangebot</h3></div>
+                      <span class="mono" style="font-size:14.5px;color:var(--muted);font-weight:700;">14:00 – 16:00</span>
+                    </div>
+                    <div style="display:flex;justify-content:center;gap:28px;flex-wrap:wrap;margin:auto 0;">
+                      <div style="background:var(--canvas);border-radius:24px;padding:14px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                        <div style="width:74px;">${pTile('anna')}</div>
+                        <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('games')}</div></div>
+                        <div style="display:flex;gap:8px;">
+                          <div style="width:74px;">${pTile('lukas')}</div>
+                          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;"><div style="width:74px;">${pTile('mia')}</div><span class="mono" style="font-size:10px;font-weight:700;color:var(--warn);">14:15 Physio</span></div>
+                        </div>
+                      </div>
+                      <div style="background:var(--canvas);border-radius:24px;padding:14px 18px;display:flex;flex-direction:column;align-items:center;gap:10px;">
+                        <div style="width:74px;">${pTile('markus')}</div>
+                        <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('music')}</div></div>
+                        <div style="display:flex;gap:8px;"><div style="width:74px;">${pTile('hannah')}</div><div style="width:74px;">${pTile('tim')}</div></div>
+                      </div>
+                    </div>
+                  </section>
+                  <div style="background:var(--surface);border-radius:20px;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;">
+                    <div><span style="font-size:12.5px;color:var(--muted);font-weight:700;">Danach um 16:00 Uhr:</span> <strong style="font-family:var(--font-display);font-size:18px;margin-left:6px;">Tee-Zeit</strong></div>
+                    <div style="display:flex;gap:8px;"><div style="width:54px;">${sTile('teatime')}</div><div style="width:54px;">${sTile('cake')}</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+    };
+
+    /* =========================================================================
+       CONCEPT 05: LEUCHTTISCH STUDIO (5 Dark Light-Table & Workbench Layouts)
+       ========================================================================= */
+    const RENDER_LEUCHTTISCH = {
+      home() {
+        const pub = state.homePublished;
+        return `
+          <div class="pe">
+            <!-- Concept 05 Bespoke: Persistent Left App Rail + Live 4-Display Status Strip -->
+            <div class="c5-shell">
+              <aside class="c5-rail">
+                <div style="padding:4px 6px 16px;">${LOGO_SVG}</div>
+                <div class="c5-nav-item active"><span>Heute planen</span><span class="mono" style="font-size:11px;">●</span></div>
+                <div class="c5-nav-item"><span>Mitarbeiter</span><span class="mono" style="font-size:11px;">5</span></div>
+                <div class="c5-nav-item"><span>Klienten</span><span class="mono" style="font-size:11px;">8</span></div>
+                <div class="c5-nav-item"><span>Dienste</span><span class="mono" style="font-size:11px;">3</span></div>
+                <div style="height:1px;background:var(--border);margin:8px 4px;"></div>
+                <div class="c5-nav-item"><span>Tagesabläufe</span><span class="mono" style="font-size:11px;">2</span></div>
+                <div class="c5-nav-item"><span>Symbolbibliotheken</span><span class="mono" style="font-size:11px;">137</span></div>
+                <div class="c5-nav-item"><span>Plan-Displays</span><span class="mono" style="font-size:11px;">4</span></div>
+              </aside>
+              <div style="padding:26px 28px;display:flex;flex-direction:column;gap:22px;">
+                <section style="background:linear-gradient(135deg,#1B2430 0%,#18303A 100%);border:1.5px solid var(--accent);border-radius:var(--r-lg);box-shadow:var(--shadow-card);padding:26px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;">
+                  <div>
+                    <div class="mono" style="font-size:12px;color:#78D8E9;margin-bottom:6px;">MONTAG, 14.12.2026 · BASIS-TAGESPLAN</div>
+                    <h2 style="font-size:29px;font-weight:800;margin-bottom:6px;">${pub ? 'Tagesplan aktiv auf 4 Displays' : 'Heutigen Tagesplan stecken'}</h2>
+                    <p style="margin:0;font-size:14px;color:var(--muted);max-width:52ch;">Direkter 1-Klick-Zugriff über die Seitenleiste, blendfreier Leuchttisch für alle TEACCH-Karten.</p>
+                  </div>
+                  <button class="btn btn-warm" style="min-height:48px;padding:12px 22px;font-size:14.5px;" data-action="toggle-home-state">
+                    ${pub ? 'Übersicht &amp; Vorschau →' : 'Planung starten →'}
+                  </button>
+                </section>
+
+                <!-- Live 4 Connected Displays Overview -->
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:10px;">ANGESCHLOSSENE PLAN-DISPLAYS (4)</div>
+                  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;">
+                    ${[
+                      ['Speisesaal TV', '16:9 Gruppenansicht', 'DE'],
+                      ['Zimmer Mia', 'Hochformat Tablet', 'DE'],
+                      ['Zimmer Lukas', 'Hochformat Tablet', 'EN'],
+                      ['Küche Tablet', 'Fokus: Mahlzeit/Dienst', 'DE'],
+                    ].map(([name, mode, lang]) => `
+                      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:14px;">
+                        <div style="font-weight:800;font-size:14px;margin-bottom:3px;">${name}</div>
+                        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${mode}</div>
+                        <div class="mono" style="font-size:11px;color:${pub?'var(--staff)':'var(--faint)'};">${pub ? 'Live' : 'Wartet'} · ${lang}</div>
+                      </div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      appointment() {
+        const cls = ['mia','lukas','hannah','tim','jonas','paul'];
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <!-- Concept 05 Bespoke: Dual-Pane Light-Table Inspector with Visual Time-Overlap Bar! -->
+              <div style="position:relative;z-index:2;width:100%;max-width:920px;background:var(--surface);border:1.5px solid var(--border-hi);border-radius:var(--r-lg);box-shadow:var(--shadow-card);overflow:hidden;">
+                <div style="padding:15px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                  <h2 style="font-size:19px;font-weight:800;">Besonderer Termin · Leuchttisch-Inspektor</h2>
+                  <button class="btn" style="padding:6px 10px;">✕</button>
+                </div>
+                <div style="display:grid;grid-template-columns:1.15fr 1fr;">
+                  <!-- Left Luminous Tiles Pane -->
+                  <div style="padding:20px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:16px;">
+                    <div style="display:flex;align-items:center;gap:14px;">
+                      <div style="width:94px;">${sTile('physio',{active:true})}</div>
+                      <div><div style="font-weight:800;font-size:16px;margin-bottom:4px;">Physiotherapie</div><button class="btn" style="min-height:34px;font-size:12px;">Symbol tauschen</button></div>
+                    </div>
+                    <div>
+                      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;">KLIENTEN (${state.apptClients.length} AUSGEWÄHLT)</div>
+                      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                        ${cls.map((c) => {
+                          const on = state.apptClients.includes(c);
+                          return `<div style="cursor:pointer;" data-action="toggle-appt-client" data-val="${c}">${pTile(c,{chk:on,sel:on,dim:!on})}</div>`;
+                        }).join('')}
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Right Time & Overlap Inspector -->
+                  <div style="padding:20px;background:var(--surface-sub);display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+                    <div style="display:flex;flex-direction:column;gap:14px;">
+                      <div class="seg-bar">
+                        <button class="seg-opt" data-action="appt-mode" data-val="range" aria-pressed="${state.apptMode==='range'}">Zeitraum</button>
+                        <button class="seg-opt danger" data-action="appt-mode" data-val="endsDay" aria-pressed="${state.apptMode==='endsDay'}">Beendet Tag</button>
+                      </div>
+                      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <input class="input-box" value="${state.apptStart}" readonly />
+                        ${state.apptMode==='range' ? `<span>–</span><input class="input-box" value="${state.apptEnd}" readonly />` : ''}
+                      </div>
+                      <!-- Visual Overlap Mini-Timeline -->
+                      <div style="background:var(--canvas);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;">
+                        <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:8px;">ÜBERSCHNEIDUNG IM TAGESABLAUF</div>
+                        <div style="position:relative;height:36px;background:var(--surface-sub);border-radius:6px;overflow:hidden;">
+                          <div style="position:absolute;left:15%;width:58%;top:0;bottom:0;background:var(--accent-soft);border:1px solid var(--accent);display:flex;align-items:center;padding-left:6px;font-size:10.5px;color:#83DCEB;font-weight:700;">14:00–16:00 Nachmittag</div>
+                          <div style="position:absolute;left:24%;width:${state.apptMode==='endsDay'?'76%':'24%'};top:4px;bottom:4px;background:${state.apptMode==='endsDay'?'var(--danger)':'var(--warm)'};color:#111;border-radius:4px;display:flex;align-items:center;justify-content:center;font:800 10px/1 var(--font-mono);">${state.apptStart}</div>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">
+                          ${state.apptMode==='endsDay' ? 'Beendet Tag: Klienten ab Beginn ausgeblendet.' : 'Teil-Überschneidung: Erscheint direkt unter dem Klienten-Porträt.'}
+                        </div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:8px;">
+                        <label style="font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px;"><input type="checkbox" ${state.apptRecurring?'checked':''} data-action="toggle-appt-recurring" /> Als Serientermin speichern</label>
+                        ${state.apptRecurring ? `<div class="wd-row">${WEEKDAYS.map((w)=>`<button class="wd-btn" data-action="toggle-appt-wd" data-val="${w.idx}" aria-pressed="${state.apptDays.includes(w.idx)}">${w.short}</button>`).join('')}</div>` : ''}
+                      </div>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;">
+                      <button class="btn">Abbrechen</button>
+                      <button class="btn btn-warm">Speichern</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      activity() {
+        const d = state.dragSim;
+        return `
+          <div class="pe">
+            <div class="pe-topbar">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <button class="btn" style="padding:7px 11px;">⌂</button>
+                <span class="mono" style="background:var(--warm-soft);color:var(--warm);padding:4px 9px;border-radius:6px;font-weight:700;font-size:13px;">14:00 – 16:00</span>
+                <h2 style="font-size:19px;font-weight:800;">Nachmittagsangebot</h2>
+              </div>
+              <button class="btn btn-warm">Weiter: Küchendienst →</button>
+            </div>
+            <!-- Concept 05 Bespoke: 3-Zone Studio Workbench (Left Clients | Center Stage | Right Live-TV Preview!) -->
+            <div class="c5-workbench">
+              <aside style="background:#0D1117;border-right:1px solid var(--border);padding:14px 10px;display:flex;flex-direction:column;gap:10px;">
+                <div class="mono" style="font-size:11px;color:var(--client);font-weight:700;">KLIENTEN (6)</div>
+                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+                  ${pTile('lukas',{chk:true,dim:true})}
+                  ${pTile('mia',{chk:true,dim:true,sub:'14:15'})}
+                  ${pTile('hannah',{chk:true,dim:true})}
+                  <div style="${d?'opacity:0.25;':''}">${pTile('tim')}</div>
+                  ${pTile('jonas',{blk:{k:'busy',t:'Verplant',m:'Zahnarzt'}})}
+                  ${pTile('paul',{blk:{k:'away',t:'Weg',m:'ab 13:30'}})}
+                </div>
+                ${d ? `<div style="margin-top:auto;border:1.5px dashed var(--danger);background:var(--danger-soft);color:var(--danger);border-radius:10px;padding:9px;text-align:center;font-size:11.5px;font-weight:700;">🗑 Entfernen</div>` : ''}
+              </aside>
+
+              <div style="padding:18px;display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-content:start;">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:12px;display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:flex;gap:8px;align-items:center;"><div style="width:56px;">${pTile('anna')}</div><div style="width:66px;margin-left:auto;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:66px;">${sTile('games')}</div></div>
+                  <div style="background:var(--client-soft);border-radius:10px;padding:9px;display:flex;gap:8px;"><div style="width:56px;">${pTile('lukas')}</div><div style="width:56px;">${pTile('mia',{sub:'14:15'})}</div><div class="plus-sq" style="width:50px;">+</div></div>
+                </div>
+                <div style="background:var(--surface);border:2px solid ${d?'var(--client)':'var(--border)'};border-radius:var(--r-md);padding:12px;display:flex;flex-direction:column;gap:10px;">
+                  <div style="display:flex;gap:8px;align-items:center;"><div style="width:56px;${d?'opacity:0.5;':''}">${pTile('markus')}</div><div style="width:66px;margin-left:auto;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:66px;">${sTile('music')}</div></div>
+                  <div style="background:var(--client-soft);border-radius:10px;padding:9px;display:flex;gap:8px;">
+                    <div style="width:56px;">${pTile('hannah')}</div>
+                    ${d ? `<div style="width:60px;transform:rotate(3deg);">${pTile('tim')}</div>` : `<div class="plus-sq" style="width:50px;">+</div>`}
+                  </div>
+                </div>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:12px;display:flex;align-items:center;gap:10px;">
+                  <div style="width:56px;">${pTile('sabine')}</div>
+                  <div style="flex:1;height:56px;border:1.5px dashed var(--border-hi);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);font-weight:700;">+ Aktivität wählen</div>
+                </div>
+                <button type="button" style="border:1.5px dashed var(--border-hi);background:transparent;border-radius:var(--r-md);color:var(--muted);font:700 13px/1 inherit;cursor:pointer;min-height:80px;">+ Neue Gruppe</button>
+              </div>
+
+              <!-- Right Live-TV Mini Preview Rail -->
+              <aside style="background:#0D1117;border-left:1px solid var(--border);padding:14px 12px;display:flex;flex-direction:column;gap:12px;">
+                <div class="mono" style="font-size:11px;color:#78D8E9;font-weight:700;">LIVE TV-MINIATUR</div>
+                <div style="background:#141A22;border:1.5px solid var(--warm);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+                  <div class="mono" style="font-size:9.5px;color:var(--warm);font-weight:700;">JETZT · 14:00–16:00</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                    <div style="background:#1D2631;border-radius:6px;padding:6px;text-align:center;font-size:10px;">Anna<br/><strong style="color:#FFF;">Spaziergang</strong><br/><span style="color:#93C5FD;">Lukas, Mia</span></div>
+                    <div style="background:#1D2631;border-radius:6px;padding:6px;text-align:center;font-size:10px;">Markus<br/><strong style="color:#FFF;">Malen</strong><br/><span style="color:#93C5FD;">Hannah${d?', Tim':''}</span></div>
+                  </div>
+                </div>
+                <div style="font-size:12px;color:var(--muted);line-height:1.45;">
+                  <strong style="color:var(--ink);">Status:</strong><br/>
+                  ${d ? 'Tim wird gerade Gruppe 2 zugeordnet.' : '1 Klient noch nicht zugeordnet.'}
+                </div>
+              </aside>
+            </div>
+          </div>`;
+      },
+
+      picker() {
+        const syms = filteredSymbols();
+        return `
+          <div class="pe">
+            <div class="modal-stage">
+              <div class="modal-scrim"></div>
+              <div style="position:relative;z-index:2;width:100%;max-width:960px;height:550px;background:var(--surface);border:1.5px solid var(--border-hi);border-radius:var(--r-lg);box-shadow:var(--shadow-card);display:flex;flex-direction:column;overflow:hidden;">
+                <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;">
+                  <input class="input-box" style="flex:1;width:auto;background:var(--canvas);font-family:var(--font-body);font-weight:600;" placeholder="Leuchttisch durchsuchen…" value="${state.pickerQuery}" data-action="picker-search" />
+                  <button class="btn">+ Text-Notiz</button>
+                  <button class="btn">+ Upload</button>
+                  <button class="btn" style="padding:7px 11px;">✕</button>
+                </div>
+                <div style="flex:1;min-height:0;display:grid;grid-template-columns:205px minmax(0,1fr);">
+                  <nav style="background:#0D1117;border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:3px;">
+                    ${CATS.map((c) => {
+                      const act = !state.pickerQuery && state.pickerCat === c.id;
+                      return `<button type="button" data-action="picker-cat" data-val="${c.id}" style="appearance:none;border:none;border-radius:9px;padding:9px 11px;text-align:left;cursor:pointer;display:flex;justify-content:space-between;font:700 13px/1 inherit;background:${act?'var(--accent-soft)':'transparent'};color:${act?'#83DCEB':'var(--muted)'};">
+                        <span>${c.label}</span><span class="mono" style="font-size:11px;opacity:0.7;">${c.count}</span>
+                      </button>`;
+                    }).join('')}
+                  </nav>
+                  <div style="padding:18px;overflow-y:auto;background:var(--canvas);display:grid;grid-template-columns:repeat(6,1fr);gap:11px;align-content:start;">
+                    ${syms.map((s) => `<div style="cursor:pointer;" data-action="picker-select" data-val="${s.id}">${sTile(s.id,{active:state.pickerSel===s.id})}</div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+
+      finalplan() {
+        if (state.displayView === 'tablet') return renderTabletDisplay('leuchttisch');
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <div class="pe ${state.displayLabels ? '' : 'labels-hidden'}" style="background:#0E1319;">
+            <!-- Concept 05 Bespoke: Glare-Free Ambient Dark Wall TV with Luminous White TEACCH Cards -->
+            <div style="background:var(--wd-${wd.idx});color:#FFF;padding:13px 26px;display:flex;justify-content:space-between;align-items:baseline;">
+              <div><strong style="font-family:var(--font-display);font-size:24px;">${wd.name}</strong><span style="margin-left:14px;opacity:0.88;">14. Dezember 2026 · Wohngruppe Sonnenblume</span></div>
+              <span class="mono" style="font-size:25px;font-weight:700;">14:05</span>
+            </div>
+            <div style="display:grid;grid-template-columns:208px minmax(0,1fr);min-height:500px;">
+              <aside style="background:#141A22;border-right:1px solid var(--border);padding:18px 14px;display:flex;flex-direction:column;align-items:center;gap:20px;">
+                <div style="text-align:center;"><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;">Tagesinfo</div><div style="width:94px;">${sTile('raincoat')}</div></div>
+                <div style="width:100%;height:1px;background:var(--border);"></div>
+                <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;"><div style="font-size:12px;font-weight:700;color:var(--muted);">Küchendienst</div><div style="width:86px;">${sTile('kitchen')}</div><div style="width:82px;">${pTile('tim',{due:true})}</div></div>
+              </aside>
+              <div style="padding:18px 22px;display:flex;flex-direction:column;gap:14px;">
+                <section style="flex:1;background:#161E28;border:2.5px solid var(--warm);border-radius:var(--r-lg);padding:18px 22px;display:flex;flex-direction:column;gap:14px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div style="display:flex;align-items:center;gap:10px;"><span class="mono" style="background:var(--warm);color:#111;padding:4px 10px;border-radius:6px;font-weight:800;font-size:12px;">JETZT</span><h3 style="font-size:21px;font-weight:800;">Nachmittagsangebot</h3></div>
+                    <span class="mono" style="font-size:15px;color:var(--muted);font-weight:700;">14:00 – 16:00</span>
+                  </div>
+                  <div style="display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin:auto 0;">
+                    <div style="background:#1E2733;border:1px solid var(--border);border-radius:var(--r-md);padding:14px 16px;display:flex;flex-direction:column;align-items:center;gap:11px;">
+                      <div style="width:74px;">${pTile('anna')}</div>
+                      <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('walk')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('games')}</div></div>
+                      <div style="display:flex;gap:8px;">
+                        <div style="width:74px;">${pTile('lukas')}</div>
+                        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;"><div style="width:74px;">${pTile('mia')}</div><span class="mono" style="background:var(--warm);color:#111;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:4px;">14:15 Physio</span></div>
+                      </div>
+                    </div>
+                    <div style="background:#1E2733;border:1px solid var(--border);border-radius:var(--r-md);padding:14px 16px;display:flex;flex-direction:column;align-items:center;gap:11px;">
+                      <div style="width:74px;">${pTile('markus')}</div>
+                      <div style="display:flex;align-items:center;gap:8px;"><div style="width:86px;">${sTile('paint')}</div>${RAIN_SVG}<div style="width:86px;">${sTile('music')}</div></div>
+                      <div style="display:flex;gap:8px;"><div style="width:74px;">${pTile('hannah')}</div><div style="width:74px;">${pTile('tim')}</div></div>
+                    </div>
+                  </div>
+                </section>
+                <div style="background:#141A22;border:1px solid var(--border);border-radius:var(--r-md);padding:10px 18px;display:flex;justify-content:space-between;align-items:center;">
+                  <div><span class="mono" style="font-size:12px;color:var(--muted);">ALS NÄCHSTES · 16:00</span> <strong style="margin-left:10px;font-size:16px;">Tee-Zeit</strong></div>
+                  <div style="display:flex;gap:8px;"><div style="width:54px;">${sTile('teatime')}</div><div style="width:54px;">${sTile('cake')}</div></div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      },
+    };
+
+    const RENDERERS = {
+      magnet: RENDER_MAGNET,
+      nordic: RENDER_NORDIC,
+      bauhaus: RENDER_BAUHAUS,
+      wohnzimmer: RENDER_WOHNZIMMER,
+      leuchttisch: RENDER_LEUCHTTISCH,
+    };
+
+    const SCREEN_LIST = [
+      { id: 'all',         label: 'Alle 5 Screens' },
+      { id: 'home',        label: '1. Startseite',           archKey: 'home' },
+      { id: 'appointment', label: '2. Besonderer Termin',    archKey: 'modal' },
+      { id: 'activity',    label: '3. Aktivitäts-DnD',       archKey: 'dnd' },
+      { id: 'picker',      label: '4. Symbolauswahl',        archKey: 'picker' },
+      { id: 'finalplan',   label: '5. Fertiger Tagesplan',   archKey: 'display' },
+    ];
+
+    function screenControls(key) {
+      if (key === 'home') {
+        return `<button class="ctrl-btn" data-action="toggle-home-state" aria-pressed="${state.homePublished}">Zustand: ${state.homePublished ? 'Veröffentlicht' : 'Noch nicht geplant'}</button>`;
+      }
+      if (key === 'appointment') {
+        return `<button class="ctrl-btn" data-action="appt-mode" data-val="${state.apptMode==='range'?'endsDay':'range'}" aria-pressed="${state.apptMode==='endsDay'}">Modus: ${state.apptMode==='endsDay'?'Beendet Tag':'Zeitraum'}</button>`;
+      }
+      if (key === 'activity') {
+        return `<button class="ctrl-btn" data-action="toggle-drag-sim" aria-pressed="${state.dragSim}">Drag-Simulation: ${state.dragSim?'Aktiv':'Ruhezustand'}</button>`;
+      }
+      if (key === 'finalplan') {
+        const wd = WEEKDAYS.find((w) => w.idx === state.displayWeekday);
+        return `
+          <button class="ctrl-btn" data-action="display-view" data-val="tv" aria-pressed="${state.displayView==='tv'}">Speisesaal-TV (16:9)</button>
+          <button class="ctrl-btn" data-action="display-view" data-val="tablet" aria-pressed="${state.displayView==='tablet'}">Klienten-Tablet</button>
+          <button class="ctrl-btn" data-action="cycle-wd">Wochentag: ${wd.name}</button>
+          <button class="ctrl-btn" data-action="toggle-labels" aria-pressed="${!state.displayLabels}">Text: ${state.displayLabels?'An':'Nur Bild'}</button>`;
+      }
+      return '';
+    }
+
+    function renderDossier() {
+      const el = document.getElementById('dossier-mount');
+      if (state.mode === 'compare') {
+        el.innerHTML = `
+          <div class="matrix-card">
+            <table class="matrix-table">
+              <thead>
+                <tr>
+                  <th>Konzept</th><th>Startseite</th><th>Termin-Modal</th><th>Aktivitäts-DnD</th><th>Symbolauswahl</th><th>Fertiger Plan (TV)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${Object.values(CONCEPTS).map((c) => `
+                  <tr>
+                    <td style="white-space:nowrap;"><strong>${c.num} ${c.name}</strong></td>
+                    <td>${c.arch.home}</td>
+                    <td>${c.arch.modal}</td>
+                    <td>${c.arch.dnd}</td>
+                    <td>${c.arch.picker}</td>
+                    <td>${c.arch.display}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+        return;
+      }
+      const c = CONCEPTS[state.concept];
+      el.innerHTML = `
+        <div class="dossier">
+          <div>
+            <div class="dossier-kicker">Konzept ${c.num} von 05 · ${c.tagline}</div>
+            <h1 class="dossier-title">${c.name}</h1>
+            <p class="dossier-desc">${c.desc}</p>
+            <div class="arch-list">
+              <div><strong>Startseiten-Layout</strong>${c.arch.home}</div>
+              <div><strong>Termin-Dialog</strong>${c.arch.modal}</div>
+              <div><strong>Drag &amp; Drop-Konzept</strong>${c.arch.dnd}</div>
+              <div><strong>Symbolauswahl</strong>${c.arch.picker}</div>
+              <div style="grid-column:1/-1;"><strong>Display-Komposition</strong>${c.arch.display}</div>
+            </div>
+          </div>
+          <div>
+            <div class="swatches-row">
+              ${c.swatches.map(([lbl, hex]) => `
+                <div class="swatch-box">
+                  <div class="swatch-chip" style="background:${hex};"></div>
+                  <div class="swatch-lbl">${lbl}</div>
+                  <div class="swatch-hex">${hex}</div>
+                </div>`).join('')}
+            </div>
+            <div class="type-row">
+              <span>Typografie: <strong>${c.fonts}</strong></span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderTabs() {
+      const tabsEl = document.getElementById('screen-tabs');
+      const hintEl = document.getElementById('screen-hint');
+      if (state.mode === 'compare') {
+        tabsEl.innerHTML = SCREEN_LIST.filter((s) => s.id !== 'all').map((s) => `
+          <button class="screen-tab" data-compare-screen="${s.id}" aria-pressed="${state.compareScreen===s.id}">${s.label}</button>`).join('');
+        hintEl.textContent = 'Alle 5 Design- & Layout-Konzepte direkt untereinander für denselben Bildschirm — auch beliebig kombinierbar.';
+      } else {
+        tabsEl.innerHTML = SCREEN_LIST.map((s) => `
+          <button class="screen-tab" data-screen-tab="${s.id}" aria-pressed="${state.screenTab===s.id}">${s.label}</button>`).join('');
+        hintEl.textContent = 'Tasten 1–5 wechseln sofort zwischen den 5 Konzepten. Alle Screens sind interaktiv.';
+      }
+    }
+
+    function renderStage() {
+      const mount = document.getElementById('stage-mount');
+      if (state.mode === 'compare') {
+        const sc = SCREEN_LIST.find((s) => s.id === state.compareScreen);
+        mount.innerHTML = `
+          <div class="screens-stack">
+            <div class="screen-head">
+              <div><h2 class="screen-title" style="font-size:20px;">5er-Architekturvergleich: ${sc.label}</h2></div>
+              <div class="screen-ctrls">${screenControls(sc.id)}</div>
+            </div>
+            ${Object.values(CONCEPTS).map((c) => `
+              <section class="screen-block">
+                <div class="screen-head">
+                  <div>
+                    <h3 class="screen-title" style="display:inline;">${c.num} ${c.name}</h3>
+                    <span class="screen-sub">${c.arch[sc.archKey]}</span>
+                  </div>
+                  <button class="ctrl-btn" data-open-single="${c.id}">Konzept im Detail ansehen →</button>
+                </div>
+                <div class="stage-frame" data-concept="${c.id}">
+                  ${RENDERERS[c.id][sc.id]()}
+                </div>
+              </section>`).join('')}
+          </div>`;
+        return;
+      }
+
+      const c = CONCEPTS[state.concept];
+      const keys = state.screenTab === 'all' ? ['home','appointment','activity','picker','finalplan'] : [state.screenTab];
+      mount.innerHTML = `
+        <div class="screens-stack">
+          ${keys.map((k) => {
+            const sc = SCREEN_LIST.find((s) => s.id === k);
+            return `
+              <section class="screen-block">
+                <div class="screen-head">
+                  <div>
+                    <h2 class="screen-title" style="display:inline;">${sc.label}</h2>
+                    <span class="screen-sub">${c.arch[sc.archKey]}</span>
+                  </div>
+                  <div class="screen-ctrls">${screenControls(k)}</div>
+                </div>
+                <div class="stage-frame" data-concept="${c.id}">
+                  ${RENDERERS[c.id][k]()}
+                </div>
+              </section>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function renderAll() {
+      document.querySelectorAll('[data-select-concept]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.selectConcept === state.concept)));
+      document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
+      renderDossier();
+      renderTabs();
+      renderStage();
+    }
+
+    function addMins(hhmm, mins) {
+      const [h, m] = hhmm.split(':').map(Number);
+      const t = (h * 60 + m + mins) % 1440;
+      return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+    }
+
+    document.addEventListener('click', (e) => {
+      const cBtn = e.target.closest('[data-select-concept]');
+      if (cBtn) { state.concept = cBtn.dataset.selectConcept; if (state.mode === 'compare') state.mode = 'single'; renderAll(); return; }
+      const mBtn = e.target.closest('[data-mode]');
+      if (mBtn) { state.mode = mBtn.dataset.mode; renderAll(); return; }
+      const sTab = e.target.closest('[data-screen-tab]');
+      if (sTab) { state.screenTab = sTab.dataset.screenTab; renderAll(); return; }
+      const cpTab = e.target.closest('[data-compare-screen]');
+      if (cpTab) { state.compareScreen = cpTab.dataset.compareScreen; renderAll(); return; }
+      const openOne = e.target.closest('[data-open-single]');
+      if (openOne) { state.concept = openOne.dataset.openSingle; state.mode = 'single'; state.screenTab = state.compareScreen; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+
+      const act = e.target.closest('[data-action]');
+      if (!act) return;
+      const a = act.dataset.action;
+      if (a === 'toggle-home-state') { state.homePublished = !state.homePublished; renderStage(); }
+      else if (a === 'appt-mode') { state.apptMode = act.dataset.val; renderStage(); }
+      else if (a === 'appt-dur') { state.apptEnd = addMins(state.apptStart, Number(act.dataset.mins)); renderStage(); }
+      else if (a === 'toggle-appt-client') {
+        const id = act.dataset.val;
+        state.apptClients = state.apptClients.includes(id) ? state.apptClients.filter((x) => x !== id) : [...state.apptClients, id];
+        renderStage();
+      } else if (a === 'toggle-appt-wd') {
+        const d = Number(act.dataset.val);
+        state.apptDays = state.apptDays.includes(d) ? state.apptDays.filter((x) => x !== d) : [...state.apptDays, d];
+        renderStage();
+      } else if (a === 'toggle-drag-sim') { state.dragSim = !state.dragSim; renderStage(); }
+      else if (a === 'picker-cat') { state.pickerQuery = ''; state.pickerCat = act.dataset.val; renderStage(); }
+      else if (a === 'picker-select') { state.pickerSel = act.dataset.val; renderStage(); }
+      else if (a === 'display-view') { state.displayView = act.dataset.val; renderStage(); }
+      else if (a === 'cycle-wd') {
+        const i = WEEKDAYS.findIndex((w) => w.idx === state.displayWeekday);
+        state.displayWeekday = WEEKDAYS[(i + 1) % WEEKDAYS.length].idx;
+        renderStage();
+      } else if (a === 'toggle-labels') { state.displayLabels = !state.displayLabels; renderStage(); }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target.matches('[data-action="toggle-appt-recurring"]')) { state.apptRecurring = e.target.checked; renderStage(); }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.matches('[data-action="picker-search"]')) {
+        const p = e.target.selectionStart;
+        state.pickerQuery = e.target.value;
+        renderStage();
+        const inp = document.querySelector('[data-action="picker-search"]');
+        if (inp) { inp.focus(); inp.setSelectionRange(p, p); }
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const k = { '1': 'magnet', '2': 'nordic', '3': 'bauhaus', '4': 'wohnzimmer', '5': 'leuchttisch' }[e.key];
+      if (k) { state.concept = k; if (state.mode === 'compare') state.mode = 'single'; renderAll(); }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
