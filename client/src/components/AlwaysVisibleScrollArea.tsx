@@ -215,7 +215,7 @@ export function AlwaysVisibleScrollArea({
           aria-valuemin={0}
           aria-valuemax={100}
           onPointerDown={handleTrackPointerDown}
-          className="relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-slate-300 bg-slate-200/95"
+          className="relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]"
         >
           <div
             onPointerDown={handleThumbPointerDown}
@@ -226,7 +226,7 @@ export function AlwaysVisibleScrollArea({
               top: metrics.thumbTop,
               height: metrics.thumbHeight,
             }}
-            className="absolute inset-x-0.5 cursor-grab touch-none rounded-full bg-slate-500 shadow-xs transition-colors hover:bg-slate-600 active:cursor-grabbing active:bg-slate-700"
+            className="absolute inset-x-0.5 cursor-grab touch-none rounded-full bg-[#B9AB94] shadow-xs transition-colors hover:bg-[#9C8E77] active:cursor-grabbing active:bg-[#7A7164]"
           />
         </div>
       ) : (

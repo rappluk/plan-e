@@ -1,5 +1,200 @@
 @import "tailwindcss";
 
+@theme {
+  /* Self-hosted Typography (Wohnzimmer × Magnettafel) */
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surface Colors */
+  --color-canvas: #F3EDE2;
+  --color-canvas-dot: #DDD2C0;
+  --color-quiet: #F7F2E8;
+  --color-well: #EAE1D1;
+  --color-card: #FFFDF8;
+  --color-card-sub: #FAF5EB;
+  --color-tile: #FFFFFF;
+
+  /* Brand & Residential Accents */
+  --color-petrol: #216778;
+  --color-petrol-deep: #18505E;
+  --color-petrol-soft: #E6F2F4;
+  --color-petrol-border: #9EC7D0;
+
+  --color-honey: #CC7B18;
+  --color-honey-deep: #A9630E;
+  --color-honey-soft: #FDF3E3;
+  --color-honey-border: #EBB96F;
+
+  --color-terracotta: #B85A3A;
+  --color-terracotta-deep: #944429;
+  --color-terracotta-soft: #FAEDE7;
+  --color-terracotta-border: #E2B2A1;
+
+  --color-endsday: #4F4698;
+  --color-endsday-deep: #3D357C;
+  --color-endsday-soft: #EFEEFA;
+  --color-endsday-border: #ABA5DE;
+
+  /* Warm Stone Ink & Borders */
+  --color-ink-primary: #23201B;
+  --color-ink-secondary: #575046;
+  --color-ink-muted: #7A7164;
+  --color-border-default: #D9CEBC;
+  --color-border-strong: #BFAF96;
+  --color-border-hairline: #E7DEC9;
+
+  /* Strict TEACCH Role & Semantic Colors */
+  --color-role-staff: #187958;
+  --color-role-staff-deep: #105A41;
+  --color-role-staff-soft: #EAF6F1;
+  --color-role-staff-border: #9ED4BF;
+
+  --color-role-client: #2162A8;
+  --color-role-client-deep: #184B82;
+  --color-role-client-soft: #EAF2FB;
+  --color-role-client-border: #9EC1E8;
+
+  --color-role-due: #0F7B7F;
+  --color-role-due-deep: #0A5C5F;
+  --color-role-due-soft: #E6F5F5;
+  --color-role-due-border: #8FD0D2;
+
+  /* Tactile Radii */
+  --radius-card: 18px;
+  --radius-control: 12px;
+  --radius-tile: 12px;
+  --radius-chip: 9px;
+
+  /* Magnettafel Laminated Shadows */
+  --shadow-card: 0 3px 0 #D4C8B3, 0 8px 20px -12px rgba(35, 32, 27, 0.14);
+  --shadow-tile: 0 2px 0 #D4C8B3;
+  --shadow-btn-petrol: 0 3px 0 #14434F;
+  --shadow-btn-honey: 0 3px 0 #94550A;
+  --shadow-btn-secondary: 0 2px 0 #CFC2AB;
+  --shadow-btn-danger: 0 3px 0 #8E2420;
+  --shadow-modal: 0 24px 60px -16px rgba(35, 32, 27, 0.28), 0 4px 0 #C7B9A2;
+}
+
+:root {
+  /* Surface Layers */
+  --bg-canvas: #F3EDE2;
+  --bg-canvas-dot: #DDD2C0;
+  --bg-quiet: #F7F2E8;
+  --bg-well: #EAE1D1;
+  --bg-card: #FFFDF8;
+  --bg-card-sub: #FAF5EB;
+  --bg-tile: #FFFFFF;
+
+  /* Brand & Warm Residential Accents */
+  --brand-petrol: #216778;
+  --brand-petrol-deep: #18505E;
+  --brand-petrol-soft: #E6F2F4;
+  --brand-petrol-border: #9EC7D0;
+
+  --accent-honey: #CC7B18;
+  --accent-honey-deep: #A9630E;
+  --accent-honey-soft: #FDF3E3;
+  --accent-honey-border: #EBB96F;
+
+  --accent-terracotta: #B85A3A;
+  --accent-terracotta-deep: #944429;
+  --accent-terracotta-soft: #FAEDE7;
+  --accent-terracotta-border: #E2B2A1;
+
+  --accent-endsday: #4F4698;
+  --accent-endsday-deep: #3D357C;
+  --accent-endsday-soft: #EFEEFA;
+  --accent-endsday-border: #ABA5DE;
+
+  /* Warm Stone Ink & Borders */
+  --ink-primary: #23201B;
+  --ink-secondary: #575046;
+  --ink-muted: #7A7164;
+  --border-default: #D9CEBC;
+  --border-strong: #BFAF96;
+  --border-hairline: #E7DEC9;
+  --shadow-lip: #D4C8B3;
+
+  /* Strict Semantic & TEACCH Domain Colors */
+  --role-staff: #187958;
+  --role-staff-deep: #105A41;
+  --role-staff-soft: #EAF6F1;
+  --role-staff-border: #9ED4BF;
+
+  --role-client: #2162A8;
+  --role-client-deep: #184B82;
+  --role-client-soft: #EAF2FB;
+  --role-client-border: #9EC1E8;
+
+  --role-due: #0F7B7F;
+  --role-due-deep: #0A5C5F;
+  --role-due-soft: #E6F5F5;
+  --role-due-border: #8FD0D2;
+
+  --sem-success: #1E824C;
+  --sem-success-deep: #156339;
+  --sem-success-soft: #EBF7EF;
+  --sem-success-border: #9DD6B4;
+
+  --sem-warning: #B86D0B;
+  --sem-warning-deep: #8E5306;
+  --sem-warning-soft: #FEF5E4;
+  --sem-warning-border: #EBC27A;
+
+  --sem-danger: #C53A34;
+  --sem-danger-deep: #9B2823;
+  --sem-danger-soft: #FCECEB;
+  --sem-danger-border: #E9A5A2;
+
+  /* Muted Low-Glare 7-Weekday Display Banner Palette */
+  --day-mon: #24557A;
+  --day-mon-lip: #1B405D;
+  --day-mon-pill: #336991;
+
+  --day-tue: #2B6A58;
+  --day-tue-lip: #205143;
+  --day-tue-pill: #397E6A;
+
+  --day-wed: #B06A22;
+  --day-wed-lip: #8B5218;
+  --day-wed-pill: #C47B30;
+
+  --day-thu: #63487C;
+  --day-thu-lip: #4B365F;
+  --day-thu-pill: #775A93;
+
+  --day-fri: #9E443B;
+  --day-fri-lip: #7B332C;
+  --day-fri-pill: #B5554B;
+
+  --day-sat: #2A6D75;
+  --day-sat-lip: #1F545A;
+  --day-sat-pill: #38828B;
+
+  --day-sun: #7A5E42;
+  --day-sun-lip: #5E4731;
+  --day-sun-pill: #917253;
+
+  /* Typography, Radii & Shadows */
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-card: 18px;
+  --radius-control: 12px;
+  --radius-tile: 12px;
+  --radius-chip: 9px;
+
+  --shadow-card: 0 3px 0 #D4C8B3, 0 8px 20px -12px rgba(35, 32, 27, 0.14);
+  --shadow-tile: 0 2px 0 #D4C8B3;
+  --shadow-btn-petrol: 0 3px 0 #14434F;
+  --shadow-btn-honey: 0 3px 0 #94550A;
+  --shadow-btn-secondary: 0 2px 0 #CFC2AB;
+  --shadow-btn-danger: 0 3px 0 #8E2420;
+  --shadow-modal: 0 24px 60px -16px rgba(35, 32, 27, 0.28), 0 4px 0 #C7B9A2;
+}
+
 @layer base {
   html,
   body,
@@ -17,7 +212,10 @@
   }
 
   body {
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
   }
 
   img {
@@ -28,6 +226,55 @@
   }
 }
 
+/* Dotted Magnetic Board Background (L0 Canvas) */
+.bg-magnet-dots {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--bg-canvas-dot) 1.25px, transparent 1.25px);
+  background-size: 18px 18px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm Magnettafel Always-Visible Scrollbar Utility */
+.pe-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #B9AB94 #EAE1D1;
+}
+
+.pe-scroll::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+.pe-scroll::-webkit-scrollbar-track {
+  background: #EAE1D1;
+  border-radius: 9999px;
+}
+
+.pe-scroll::-webkit-scrollbar-thumb {
+  background: #B9AB94;
+  border-radius: 9999px;
+  border: 2.5px solid #EAE1D1;
+}
+
+.pe-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9C8E77;
+}
+
+/* Preserved Touch & DnD Utilities */
 .touch-drag-item {
   touch-action: none;
   -webkit-touch-callout: none;
@@ -52,7 +299,7 @@ body[data-drag-role='staff'] .wizard-role-zone-client {
 .groups-scroll-track {
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  scrollbar-color: #94a3b8 #e2e8f0;
+  scrollbar-color: #B9AB94 #EAE1D1;
 }
 
 .groups-scroll-track::-webkit-scrollbar {
@@ -60,17 +307,17 @@ body[data-drag-role='staff'] .wizard-role-zone-client {
 }
 
 .groups-scroll-track::-webkit-scrollbar-track {
-  background: #e2e8f0;
+  background: #EAE1D1;
   border-radius: 9999px;
 }
 
 .groups-scroll-track::-webkit-scrollbar-thumb {
-  background: #94a3b8;
+  background: #B9AB94;
   border-radius: 9999px;
 }
 
 .groups-scroll-track::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  background: #9C8E77;
 }
 
 .display-safe-header {

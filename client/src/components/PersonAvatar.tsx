@@ -1,5 +1,5 @@
 import type { Person, ResolvedPerson } from '@plan-e/shared';
-import { Trash2, UserRound, X } from 'lucide-react';
+import { Trash2, UserRound } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FittedCardLabel } from './FittedCardLabel';
@@ -8,6 +8,7 @@ export interface PersonAvatarProps {
   person: Person | ResolvedPerson;
   size?: 'sm' | 'md' | 'lg';
   onRemove?: () => void;
+  /** @deprecated All tile remove triggers render a Trash2 icon per Phase 4.9 spec. */
   removeIcon?: 'x' | 'trash';
   frameTone?: 'default' | 'teal';
   lang?: string;
@@ -18,7 +19,7 @@ export const PersonAvatar = memo(function PersonAvatar({
   person,
   size = 'md',
   onRemove,
-  removeIcon = 'x',
+  removeIcon: _removeIcon,
   frameTone = 'default',
   lang,
   showLabel = true,
@@ -36,8 +37,8 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   const sizeConfig = {
     sm: {
-      card: 'h-22 w-22 rounded-xl pt-1 px-1',
-      cardNoLabel: 'h-22 w-22 rounded-xl p-1',
+      card: 'h-22 w-22 rounded-[12px] pt-1 px-1',
+      cardNoLabel: 'h-22 w-22 rounded-[12px] p-1',
       circle: 'h-[66px] w-[66px]',
       circleNoLabel: 'h-[74px] w-[74px]',
       portraitBorder: 'border-[3px]',
@@ -51,8 +52,8 @@ export const PersonAvatar = memo(function PersonAvatar({
       nameWeight: 'font-bold',
     },
     md: {
-      card: 'h-28 w-28 rounded-2xl pt-1.5 px-1.5',
-      cardNoLabel: 'h-28 w-28 rounded-2xl p-1.5',
+      card: 'h-28 w-28 rounded-[12px] pt-1.5 px-1.5',
+      cardNoLabel: 'h-28 w-28 rounded-[12px] p-1.5',
       circle: 'h-[84px] w-[84px]',
       circleNoLabel: 'h-[94px] w-[94px]',
       portraitBorder: 'border-4',
@@ -66,8 +67,8 @@ export const PersonAvatar = memo(function PersonAvatar({
       nameWeight: 'font-extrabold',
     },
     lg: {
-      card: 'h-36 w-36 rounded-2xl pt-2 px-2',
-      cardNoLabel: 'h-36 w-36 rounded-2xl p-2',
+      card: 'h-36 w-36 rounded-[12px] pt-2 px-2',
+      cardNoLabel: 'h-36 w-36 rounded-[12px] p-2',
       circle: 'h-[110px] w-[110px]',
       circleNoLabel: 'h-[122px] w-[122px]',
       portraitBorder: 'border-4',
@@ -82,41 +83,37 @@ export const PersonAvatar = memo(function PersonAvatar({
     },
   }[size];
 
-  // Frame colors are strictly reserved for role differentiation:
-  // Staff -> Emerald, Client -> Blue (or teal when due for a duty).
-  // All person portraits use an explicit circular (rounded-full) picture frame positioned
-  // cleanly inside the square card. When labels are visible, a slim bottom overlay name pill
-  // grazes only the lower rim; when labels are hidden, the circular portrait expands and
-  // centers symmetrically inside the square card.
+  // Magnettafel laminated PersonTile frames strictly reserved for TEACCH roles:
+  // Staff -> Emerald (#187958), Client -> Blue (#2162A8), Due Client -> Teal (#0F7B7F).
   const cardClasses = isPlaceholder
-    ? 'border-2 border-dashed border-slate-300 bg-slate-100 opacity-80'
+    ? 'border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-quiet)] opacity-85'
     : isStaff
-      ? 'border-2 border-emerald-500 bg-emerald-50/85'
+      ? 'border-2 border-[#187958] bg-[#FFFFFF] shadow-[0_2px_0_#9ED4BF]'
       : frameTone === 'teal'
-        ? 'border-2 border-teal-500 bg-teal-50/85'
-        : 'border-2 border-blue-500 bg-sky-50/85';
+        ? 'border-2 border-[#0F7B7F] bg-[#FFFFFF] shadow-[0_2px_0_#8FD0D2]'
+        : 'border-2 border-[#2162A8] bg-[#FFFFFF] shadow-[0_2px_0_#9EC1E8]';
 
   const portraitClasses = isPlaceholder
-    ? `rounded-full ${sizeConfig.portraitBorder} border-slate-300 bg-slate-400 text-white`
+    ? `rounded-full ${sizeConfig.portraitBorder} border-[var(--border-strong)] bg-[#A39887] text-[#FFFDF8]`
     : isStaff
-      ? `rounded-full ${sizeConfig.portraitBorder} border-emerald-600 bg-emerald-700 text-white`
+      ? `rounded-full ${sizeConfig.portraitBorder} border-[#187958] bg-[#187958] text-[#FFFDF8]`
       : frameTone === 'teal'
-        ? `rounded-full ${sizeConfig.portraitBorder} border-teal-600 bg-teal-600 text-white`
-        : `rounded-full ${sizeConfig.portraitBorder} border-blue-600 bg-blue-600 text-white`;
+        ? `rounded-full ${sizeConfig.portraitBorder} border-[#0F7B7F] bg-[#0F7B7F] text-[#FFFDF8]`
+        : `rounded-full ${sizeConfig.portraitBorder} border-[#2162A8] bg-[#2162A8] text-[#FFFDF8]`;
 
   const pillClasses = isPlaceholder
-    ? 'bg-white/95 ring-1 ring-slate-300/90 text-slate-700'
+    ? 'bg-[#FFFDF8]/95 ring-1 ring-[#BFAF96] text-[#575046]'
     : isStaff
-      ? 'bg-white/95 ring-1 ring-emerald-500/60 text-slate-900'
+      ? 'bg-[#FFFDF8]/95 ring-1 ring-[#187958]/45 text-[#23201B]'
       : frameTone === 'teal'
-        ? 'bg-white/95 ring-1 ring-teal-500/60 text-slate-900'
-        : 'bg-white/95 ring-1 ring-blue-500/60 text-slate-900';
+        ? 'bg-[#FFFDF8]/95 ring-1 ring-[#0F7B7F]/45 text-[#23201B]'
+        : 'bg-[#FFFDF8]/95 ring-1 ring-[#2162A8]/45 text-[#23201B]';
 
   return (
     <div
       title={!showLabel ? displayName : undefined}
       aria-label={!showLabel ? displayName : undefined}
-      className={`relative inline-flex shrink-0 justify-center text-center shadow-xs ${
+      className={`relative inline-flex shrink-0 justify-center text-center ${
         showLabel
           ? `items-start ${sizeConfig.card}`
           : `items-center ${sizeConfig.cardNoLabel}`
@@ -132,14 +129,10 @@ export const PersonAvatar = memo(function PersonAvatar({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-xs hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600"
+          className="absolute -top-2 -right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
           aria-label={t('common.delete')}
         >
-          {removeIcon === 'trash' ? (
-            <Trash2 className="h-3.5 w-3.5" />
-          ) : (
-            <X className="h-3.5 w-3.5" />
-          )}
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
 
