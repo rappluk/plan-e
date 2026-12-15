@@ -1,0 +1,679 @@
+import {
+  formatLocalizedShortDate,
+  getActiveAbsenceForDate,
+  getIsoWeekday,
+  isPersonDefaultPresentOnDate,
+  type Person,
+  type PersonRole,
+} from '@plan-e/shared';
+import {
+  CalendarClock,
+  Camera,
+  Check,
+  Plus,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createPerson, uploadPersonPhoto } from '../../lib/api';
+import { AlwaysVisibleScrollArea } from '../AlwaysVisibleScrollArea';
+import { PersonAvatar } from '../PersonAvatar';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  FormField,
+  ModalShell,
+  NoticeBanner,
+  TextInput,
+} from '../ui';
+
+export function OneDayPersonModal({
+  open,
+  role,
+  targetDate,
+  onCreated,
+  onClose,
+}: {
+  open: boolean;
+  role: PersonRole;
+  targetDate: string;
+  onCreated: (person: Person) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const formId = useId();
+  const isStaff = role === 'staff';
+  const [name, setName] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setExpiryDate('');
+    setPhotoFile(null);
+    setPhotoPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setBusy(false);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || busy) return;
+    if (expiryDate && expiryDate < targetDate) return;
+    setBusy(true);
+    try {
+      let created = await createPerson({
+        name: name.trim(),
+        role,
+        validForDate: targetDate,
+        validUntilDate: expiryDate || null,
+      });
+      if (photoFile) {
+        created = await uploadPersonPhoto(created.id, photoFile);
+      }
+      onCreated(created);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      size="sm"
+      zIndexClass="z-[80]"
+      title={t(isStaff ? 'wizard.addOneDayStaffTitle' : 'wizard.oneDayGuestSection')}
+      subtitle={t(isStaff ? 'wizard.addOneDayStaffHint' : 'wizard.oneDayGuestHint')}
+      headerIcon={<UserPlus className="h-5 w-5" />}
+      headerIconTone={isStaff ? 'staff' : 'client'}
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            disabled={!name.trim() || busy}
+            loading={busy}
+            iconLeft={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+          >
+            {t(
+              expiryDate
+                ? 'wizard.oneDayAddGuestUntilSubmit'
+                : 'wizard.oneDayAddSubmit'
+            )}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4 p-5 sm:p-6"
+      >
+        <FormField label="Name" required>
+          <TextInput
+            required
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('wizard.oneDayNamePlaceholder')}
+          />
+        </FormField>
+
+        <div className="space-y-2 rounded-[14px] border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3.5">
+          <FormField
+            htmlFor="one-day-guest-expiry"
+            label={t('wizard.oneDayGuestExpiryLabel')}
+            hint={
+              expiryDate ? (
+                <button
+                  type="button"
+                  onClick={() => setExpiryDate('')}
+                  className="cursor-pointer font-bold text-[var(--brand-petrol)] hover:underline"
+                >
+                  {t('wizard.oneDayGuestExpiryClear')}
+                </button>
+              ) : undefined
+            }
+          >
+            <TextInput
+              id="one-day-guest-expiry"
+              type="date"
+              min={targetDate}
+              value={expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </FormField>
+          <p className="text-[12px] font-medium leading-relaxed text-[var(--ink-secondary)]">
+            {t('wizard.oneDayGuestExpiryHint')}
+          </p>
+        </div>
+
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[12px] border-2 border-dashed border-[#BFB29A] bg-[#FFFDF8]/75 px-3.5 py-2 text-[13px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)] hover:text-[var(--brand-petrol-deep)]">
+          {photoPreview ? (
+            <img
+              src={photoPreview}
+              alt=""
+              className="h-8 w-8 rounded-full object-cover"
+            />
+          ) : (
+            <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{t('people.choosePhoto')}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+          />
+        </label>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function AdjacentPeopleModal({
+  open,
+  role,
+  adjacentPeople,
+  presentPersonIds,
+  onToggleAdjacent,
+  onCreatedAdjacent,
+  onClose,
+}: {
+  open: boolean;
+  role: PersonRole;
+  adjacentPeople: Person[];
+  presentPersonIds: string[];
+  onToggleAdjacent: (person: Person) => void;
+  onCreatedAdjacent: (person: Person) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const isStaff = role === 'staff';
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setShowCreateForm(false);
+    setNewName('');
+    setPhotoFile(null);
+    setPhotoPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setBusy(false);
+  }, [open, role]);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  const handleSelectPhoto = (file: File | null) => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const handleCreateAdjacent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim() || busy) return;
+    setBusy(true);
+    try {
+      let created = await createPerson({
+        name: newName.trim(),
+        role,
+        presenceMode: 'adjacent',
+      });
+      if (photoFile) {
+        created = await uploadPersonPhoto(created.id, photoFile);
+      }
+      onCreatedAdjacent(created);
+      setNewName('');
+      handleSelectPhoto(null);
+      setShowCreateForm(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const presentSet = new Set(presentPersonIds);
+
+  return (
+    <ModalShell
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      size="md"
+      zIndexClass="z-[80]"
+      title={t(
+        isStaff ? 'wizard.adjacentModalStaffTitle' : 'wizard.adjacentModalClientTitle'
+      )}
+      headerIcon={<Users className="h-5 w-5" />}
+      headerIconTone={isStaff ? 'staff' : 'client'}
+      footer={
+        <div className="ml-auto">
+          <Button variant="primary" disabled={busy} onClick={onClose}>
+            {t('common.save')}
+          </Button>
+        </div>
+      }
+    >
+      <AlwaysVisibleScrollArea className="max-h-[68dvh]">
+        <div className="space-y-4 p-5 sm:p-6">
+          <NoticeBanner tone="info">
+            {t(
+              isStaff
+                ? 'wizard.adjacentModalStaffExplain'
+                : 'wizard.adjacentModalClientExplain'
+            )}
+          </NoticeBanner>
+
+          {adjacentPeople.length === 0 ? (
+            <div className="rounded-[14px] border-2 border-dashed border-[var(--border-default)] bg-[var(--bg-card-sub)] p-6 text-center text-[14px] font-medium text-[var(--ink-muted)]">
+              {t(isStaff ? 'wizard.adjacentStaffEmpty' : 'wizard.adjacentClientsEmpty')}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2.5 rounded-[14px] border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3.5">
+              {adjacentPeople.map((person) => {
+                const active = presentSet.has(person.id);
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => onToggleAdjacent(person)}
+                    className={[
+                      'flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
+                      active
+                        ? isStaff
+                          ? 'bg-[var(--role-staff-soft)] ring-2 ring-[#187958]'
+                          : 'bg-[var(--role-client-soft)] ring-2 ring-[#2162A8]'
+                        : 'bg-[var(--bg-card)] opacity-70 hover:opacity-100',
+                    ].join(' ')}
+                  >
+                    <PersonAvatar person={person} size="md" />
+                    <span
+                      className={[
+                        'inline-flex items-center gap-1 rounded-[8px] px-2.5 py-0.5 text-[11.5px] font-bold',
+                        active
+                          ? isStaff
+                            ? 'bg-[#187958] text-[#FFFDF8]'
+                            : 'bg-[#2162A8] text-[#FFFDF8]'
+                          : 'bg-[var(--bg-well)] text-[var(--ink-secondary)]',
+                      ].join(' ')}
+                    >
+                      {active && <Check className="h-3 w-3 stroke-[2.8]" />}
+                      <span>{active ? t('wizard.present') : t('common.add')}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!showCreateForm ? (
+            <Button
+              variant="dashed"
+              fullWidth
+              iconLeft={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => setShowCreateForm(true)}
+            >
+              {t(
+                isStaff
+                  ? 'wizard.adjacentCreateBtnStaff'
+                  : 'wizard.adjacentCreateBtnClient'
+              )}
+            </Button>
+          ) : (
+            <form
+              onSubmit={(e) => void handleCreateAdjacent(e)}
+              className="space-y-3 rounded-[14px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card-sub)] p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+                  {t(
+                    isStaff
+                      ? 'wizard.adjacentCreateBtnStaff'
+                      : 'wizard.adjacentCreateBtnClient'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t('common.cancel')}
+                  onClick={() => setShowCreateForm(false)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-well)]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="min-w-48 flex-1">
+                  <TextInput
+                    required
+                    autoFocus
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={t('wizard.oneDayNamePlaceholder')}
+                  />
+                </div>
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-2 border-dashed border-[#BFB29A] bg-[#FFFFFF] px-3 text-[12.5px] font-bold text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)]">
+                  {photoPreview ? (
+                    <img
+                      src={photoPreview}
+                      alt=""
+                      className="h-7 w-7 rounded-full object-cover"
+                    />
+                  ) : (
+                    <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{t('people.choosePhoto')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={!newName.trim() || busy}
+                  loading={busy}
+                  iconLeft={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+                >
+                  {t('wizard.adjacentCreateSubmit')}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </AlwaysVisibleScrollArea>
+    </ModalShell>
+  );
+}
+
+function NeutralStoneIcon({ variant }: { variant: 'adjacent' | 'one_day' }) {
+  return (
+    <div className="relative h-20 w-20">
+      <div className="flex h-20 w-20 items-center justify-center rounded-full border-[2.5px] border-[#C9BCA7] bg-[#FFFFFF] text-[var(--ink-secondary)]">
+        {variant === 'adjacent' ? (
+          <Users className="h-9 w-9 stroke-[1.9]" aria-hidden="true" />
+        ) : (
+          <UserPlus className="h-9 w-9 stroke-[1.9]" aria-hidden="true" />
+        )}
+      </div>
+      <span
+        aria-hidden="true"
+        className="absolute right-0 bottom-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[#575046] text-[#FFFDF8] shadow-xs"
+      >
+        {variant === 'adjacent' ? (
+          <Plus className="h-3.5 w-3.5 stroke-[2.8]" />
+        ) : (
+          <CalendarClock className="h-3.5 w-3.5 stroke-[2.3]" />
+        )}
+      </span>
+    </div>
+  );
+}
+
+export function AttendanceStepSection({
+  role,
+  allPeople,
+  presentPersonIds,
+  targetDate,
+  onToggleAttendance,
+  onOpenAdjacentModal,
+  onOpenOneDayModal,
+  onNavigateManage,
+}: {
+  role: PersonRole;
+  allPeople: Person[];
+  presentPersonIds: string[];
+  targetDate: string;
+  onToggleAttendance: (person: Person) => void;
+  onOpenAdjacentModal: () => void;
+  onOpenOneDayModal: () => void;
+  onNavigateManage: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const isStaff = role === 'staff';
+
+  const getReasonPill = (person: Person): string | null => {
+    if (person.validForDate) {
+      if (person.validUntilDate) {
+        return t('wizard.reasonGuestUntil', {
+          date: formatLocalizedShortDate(person.validUntilDate, i18n.language),
+        });
+      }
+      return t('wizard.reasonOneDay');
+    }
+    if (person.presenceMode === 'adjacent') return t('wizard.reasonAdjacent');
+    if (person.presenceMode === 'irregular') return t('wizard.reasonSpringer');
+    const abs = targetDate ? getActiveAbsenceForDate(person, targetDate) : null;
+    if (abs) {
+      return t('wizard.reasonAbsentUntil', {
+        date: formatLocalizedShortDate(abs.endDate, i18n.language),
+      });
+    }
+    if (
+      targetDate &&
+      person.regularWeekdays &&
+      person.regularWeekdays.length > 0 &&
+      !person.regularWeekdays.includes(getIsoWeekday(targetDate))
+    ) {
+      return t('wizard.reasonOffDay');
+    }
+    return null;
+  };
+
+  const adjacentPeople = allPeople.filter((p) => p.presenceMode === 'adjacent');
+  const unaddedAdjacentCount = adjacentPeople.filter(
+    (p) => !presentPersonIds.includes(p.id)
+  ).length;
+  const visiblePeople = allPeople.filter(
+    (p) => p.presenceMode !== 'adjacent' || presentPersonIds.includes(p.id)
+  );
+  const defaultPresentPeople = visiblePeople.filter(
+    (p) =>
+      p.presenceMode === 'adjacent' ||
+      isPersonDefaultPresentOnDate(p, targetDate)
+  );
+  const systemAbsentPeople = visiblePeople.filter(
+    (p) =>
+      p.presenceMode !== 'adjacent' &&
+      !isPersonDefaultPresentOnDate(p, targetDate)
+  );
+
+  const renderPersonButton = (person: Person): ReactNode => {
+    const isPresent = presentPersonIds.includes(person.id);
+    const reasonPill = getReasonPill(person);
+    return (
+      <button
+        key={person.id}
+        type="button"
+        aria-pressed={isPresent}
+        onClick={() => onToggleAttendance(person)}
+        className={[
+          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[16px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
+          isPresent
+            ? isStaff
+              ? 'bg-[var(--role-staff-soft)] ring-2 ring-[#187958]'
+              : 'bg-[var(--role-client-soft)] ring-2 ring-[#2162A8]'
+            : 'opacity-50 grayscale hover:opacity-80 hover:grayscale-0',
+        ].join(' ')}
+      >
+        <div className="relative">
+          <PersonAvatar person={person} size="lg" />
+          {isPresent && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1.5 left-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
+            >
+              <Check className="h-3.5 w-3.5 stroke-[3]" />
+            </span>
+          )}
+        </div>
+        <span
+          className={[
+            'inline-flex items-center gap-1 rounded-[8px] px-3 py-1 text-[12px] font-bold',
+            isPresent
+              ? isStaff
+                ? 'bg-[#187958] text-[#FFFDF8]'
+                : 'bg-[#2162A8] text-[#FFFDF8]'
+              : 'bg-[#D8CEBC] text-[var(--ink-secondary)]',
+          ].join(' ')}
+        >
+          {isPresent ? t('wizard.present') : t('wizard.absent')}
+        </span>
+        {reasonPill && (
+          <span className="font-mono tabular-nums rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-secondary)]">
+            {reasonPill}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+        {/* Left Primary Column: L2 Paper Present Pool + L1 Well Abwesend / Springer */}
+        <div className="min-w-0 flex-1 space-y-4">
+          <Card variant="paper">
+            <CardHeader
+              icon={
+                isStaff ? (
+                  <UserCheck className="h-5 w-5" />
+                ) : (
+                  <Users className="h-5 w-5" />
+                )
+              }
+              iconTone={isStaff ? 'staff' : 'client'}
+              kicker={isStaff ? 'MITARBEITER' : 'KLIENTEN'}
+              title={t(
+                isStaff
+                  ? 'wizard.attendanceStaffTitle'
+                  : 'wizard.attendanceClientsTitle'
+              )}
+              action={
+                <Button variant="ghost" size="sm" onClick={onNavigateManage}>
+                  {t(isStaff ? 'wizard.manageStaffLink' : 'wizard.manageClientsLink')} →
+                </Button>
+              }
+            />
+            <CardContent padding="md" className="pt-1">
+              {visiblePeople.length === 0 ? (
+                <div className="rounded-[14px] border-2 border-dashed border-[var(--border-default)] bg-[var(--bg-card-sub)] p-8 text-center text-[14px] font-medium text-[var(--ink-muted)]">
+                  {t(isStaff ? 'people.noStaffYet' : 'people.noClientsYet')}
+                </div>
+              ) : defaultPresentPeople.length === 0 ? (
+                <p className="text-[13.5px] font-medium text-[var(--ink-muted)]">
+                  Alle regulären Personen sind heute unter „Abwesend / Springer“ gelistet.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2.5">
+                  {defaultPresentPeople.map(renderPersonButton)}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {systemAbsentPeople.length > 0 && (
+            <Card variant="well" padding="sm">
+              <div className="mb-2.5 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+                {t('wizard.attendanceSystemAbsentHeader')}
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {systemAbsentPeople.map(renderPersonButton)}
+              </div>
+            </Card>
+          )}
+        </div>
+
+        {/* Right Vertical Column (w-[164px] on md+): Neutral-Stone Dashed Utility Cards */}
+        <div className="flex shrink-0 flex-row flex-wrap gap-3 md:w-[164px] md:flex-col">
+          <Button
+            variant="dashed"
+            onClick={onOpenAdjacentModal}
+            className="flex h-auto min-h-[164px] flex-1 flex-col items-center justify-center gap-2 rounded-[18px] p-3 text-center whitespace-normal md:w-[164px] md:flex-none"
+          >
+            <NeutralStoneIcon variant="adjacent" />
+            <span className="line-clamp-2 text-[13.5px] font-bold leading-tight text-[var(--ink-primary)]">
+              {t(
+                isStaff
+                  ? 'wizard.adjacentCardStaffLabel'
+                  : 'wizard.adjacentCardClientLabel'
+              )}
+            </span>
+            {unaddedAdjacentCount > 0 && (
+              <span className="font-mono tabular-nums rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                {t('wizard.adjacentAvailableCount', {
+                  count: unaddedAdjacentCount,
+                })}
+              </span>
+            )}
+          </Button>
+
+          <Button
+            variant="dashed"
+            onClick={onOpenOneDayModal}
+            className="flex h-auto min-h-[164px] flex-1 flex-col items-center justify-center gap-2 rounded-[18px] p-3 text-center whitespace-normal md:w-[164px] md:flex-none"
+          >
+            <NeutralStoneIcon variant="one_day" />
+            <span className="line-clamp-2 text-[13.5px] font-bold leading-tight text-[var(--ink-primary)]">
+              {t(
+                isStaff
+                  ? 'wizard.oneDayCardStaffLabel'
+                  : 'wizard.oneDayCardClientLabel'
+              )}
+            </span>
+            <span className="rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {t('wizard.reasonOneDay')}
+            </span>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
