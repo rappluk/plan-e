@@ -190,6 +190,232 @@ export function DeleteAppointmentConfirmDialog({
   );
 }
 
+export function SpecialAppointmentPreviewCard({
+  timeLabel,
+  endsDay,
+  symbol,
+  noteText,
+  clients,
+  presentClientIds,
+  badges,
+  onClick,
+  ariaLabel,
+  compact = false,
+}: {
+  timeLabel: string;
+  endsDay: boolean;
+  symbol?: SymbolItem;
+  noteText?: string;
+  clients: Person[];
+  presentClientIds?: Set<string>;
+  badges?: React.ReactNode;
+  onClick?: () => void;
+  ariaLabel?: string;
+  compact?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const trimmedNote = noteText?.trim() ?? '';
+
+  const renderClientPills = () => {
+    if (clients.length === 0) {
+      return (
+        <span className="text-[12px] font-medium text-[var(--ink-muted)]">
+          Noch kein Klient gewählt
+        </span>
+      );
+    }
+
+    if (clients.length === 1) {
+      const client = clients[0]!;
+      const isAbsent = presentClientIds ? !presentClientIds.has(client.id) : false;
+      const initials = client.name
+        .split(/\s+/)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .slice(0, 2)
+        .join('');
+      return (
+        <div
+          className={`flex items-center justify-center gap-2 ${
+            isAbsent ? 'opacity-45 grayscale' : ''
+          }`}
+        >
+          <div
+            title={client.name}
+            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[11px] font-extrabold text-[#FFFDF8] shadow-2xs"
+          >
+            {client.photoUrl ? (
+              <img
+                src={client.photoUrl}
+                alt={client.name}
+                draggable={false}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span>{initials}</span>
+            )}
+          </div>
+          <span className="truncate rounded-full border border-[#9EC1E8] bg-[#EAF2FB] px-3 py-1 text-[12.5px] font-bold text-[#184B82]">
+            {client.name}
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        {clients.map((client) => {
+          const isAbsent = presentClientIds ? !presentClientIds.has(client.id) : false;
+          const initials = client.name
+            .split(/\s+/)
+            .map((p) => p[0]?.toUpperCase() ?? '')
+            .slice(0, 2)
+            .join('');
+          return (
+            <div
+              key={client.id}
+              title={client.name}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[11px] font-extrabold text-[#FFFDF8] shadow-2xs ${
+                isAbsent ? 'opacity-45 grayscale' : ''
+              }`}
+            >
+              {client.photoUrl ? (
+                <img
+                  src={client.photoUrl}
+                  alt={client.name}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{initials}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const cardInner = (
+    <>
+      <div>
+        <span
+          className={[
+            'font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1 text-[12.5px] font-semibold',
+            endsDay
+              ? 'border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] text-[var(--accent-endsday)]'
+              : 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]',
+          ].join(' ')}
+        >
+          {endsDay ? (
+            <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          )}
+          <span>{timeLabel}</span>
+        </span>
+      </div>
+
+      <div
+        className={[
+          'flex aspect-square shrink-0 flex-col items-center justify-between rounded-[12px] p-2 text-center',
+          compact ? 'w-[104px]' : 'w-[124px]',
+          symbol
+            ? 'border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] shadow-[0_2px_0_#D4C8B3]'
+            : trimmedNote
+              ? 'border-[1.5px] border-[#E4C796] bg-[#FFF9EC] shadow-[0_2px_0_#DFC08A]'
+              : 'justify-center gap-1.5 border-2 border-dashed border-[#BFB29A] bg-[#FFFDF8]/80',
+        ].join(' ')}
+      >
+        {symbol ? (
+          <>
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center p-1">
+              <img
+                src={symbol.imageUrl}
+                alt={symbol.label}
+                draggable={false}
+                className="h-full w-full select-none object-contain"
+              />
+            </div>
+            <FittedCardLabel
+              text={symbol.label}
+              lang={i18n.language}
+              baseFontPx={11.5}
+              minFontPx={8.5}
+              maxHeightPx={26}
+              maxLines={2}
+              className="font-bold text-[var(--ink-primary)]"
+            />
+          </>
+        ) : trimmedNote ? (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#F5E3BE] px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[#6E4912]">
+              <StickyNote className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>{t('symbolPicker.noteBadge')}</span>
+            </span>
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center px-0.5">
+              <FittedCardLabel
+                text={trimmedNote}
+                lang={i18n.language}
+                baseFontPx={12.5}
+                minFontPx={8.5}
+                maxHeightPx={68}
+                maxLines={4}
+                className="font-bold text-[#4A3008]"
+              />
+            </div>
+          </>
+        ) : null}
+      </div>
+
+      {badges}
+
+      <div className="w-full border-t border-[var(--border-hairline)] pt-2.5">
+        {renderClientPills()}
+      </div>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <Card
+        variant="interactive"
+        role="button"
+        tabIndex={0}
+        onClick={onClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+        aria-label={ariaLabel}
+        className={[
+          'flex h-full flex-1 cursor-pointer flex-col items-center justify-between gap-2.5 p-3.5 text-center',
+          endsDay
+            ? 'border-[var(--accent-endsday-border)]'
+            : 'border-[var(--accent-honey-border)]',
+        ].join(' ')}
+      >
+        {cardInner}
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      variant="paper"
+      className={[
+        'flex h-full flex-1 flex-col items-center justify-between gap-2.5 p-3.5 text-center',
+        endsDay
+          ? 'border-[var(--accent-endsday-border)]'
+          : 'border-[var(--accent-honey-border)]',
+      ].join(' ')}
+    >
+      {cardInner}
+    </Card>
+  );
+}
+
 export function SpecialAppointmentModal({
   open,
   editingAppointment,
@@ -572,7 +798,40 @@ export function SpecialAppointmentModal({
               </span>
             </div>
 
-            {selectedClients.length > 0 ? (
+            {selectedClients.length === 1 ? (
+              <div className="flex items-center justify-center gap-2">
+                {(() => {
+                  const client = selectedClients[0]!;
+                  const initials = client.name
+                    .split(/\s+/)
+                    .map((p) => p[0]?.toUpperCase() ?? '')
+                    .slice(0, 2)
+                    .join('');
+                  return (
+                    <>
+                      <div
+                        title={client.name}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#2162A8] bg-[#2162A8] text-[11px] font-extrabold text-[#FFFDF8] shadow-2xs"
+                      >
+                        {client.photoUrl ? (
+                          <img
+                            src={client.photoUrl}
+                            alt={client.name}
+                            draggable={false}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span>{initials}</span>
+                        )}
+                      </div>
+                      <span className="truncate rounded-full border border-[#9EC1E8] bg-[#EAF2FB] px-3 py-1 text-[12.5px] font-bold text-[#184B82]">
+                        {client.name}
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
+            ) : selectedClients.length > 1 ? (
               <div className="flex flex-wrap items-center gap-1.5 md:justify-center">
                 {selectedClients.map((client) => {
                   const initials = client.name
@@ -1111,222 +1370,163 @@ export function SpecialAppointmentsStep({
     setModalOpen(true);
   };
 
+  const oneOffAppointments = useMemo(
+    () => sortedAppointments.filter((a) => !a.recurringAppointmentId),
+    [sortedAppointments]
+  );
+  const recurringAppointments = useMemo(
+    () => sortedAppointments.filter((a) => Boolean(a.recurringAppointmentId)),
+    [sortedAppointments]
+  );
+
+  const renderAppointmentGridCard = (appt: AssociationCard) => {
+    const firstRef = appt.symbols[0];
+    const isNote = isNoteSymbolRef(firstRef);
+    const symId = firstRef?.symbolId;
+    const sym = symId ? symbolsById.get(symId) : undefined;
+    const hasAbsent = appt.clientIds.some((cid) => !presentSet.has(cid));
+    const apptClients = appt.clientIds
+      .map((cid) => allClientsById.get(cid))
+      .filter((p): p is Person => Boolean(p));
+
+    const overlaps = chronologySlots
+      .map((slot) => ({
+        slot,
+        kind: classifyAppointmentOverlap(
+          slot.startTime,
+          slot.endTime,
+          appt.startTime,
+          appt.endTime
+        ),
+      }))
+      .filter((x) => x.kind !== 'none');
+
+    const timeLabel = `${appt.startTime ?? ''}${
+      appt.endTime ? `–${appt.endTime}` : ''
+    }`;
+
+    return (
+      <div key={appt.id} className="flex items-stretch gap-2.5">
+        <SpecialAppointmentPreviewCard
+          timeLabel={timeLabel}
+          endsDay={Boolean(appt.endsDay)}
+          symbol={sym}
+          noteText={isNote ? firstRef?.noteText : appt.label}
+          clients={apptClients}
+          presentClientIds={presentSet}
+          compact
+          onClick={() => startEdit(appt)}
+          ariaLabel={t('wizard.editStep')}
+          badges={
+            <div className="flex flex-wrap justify-center gap-1">
+              {overlaps.length === 0 ? (
+                <span className="rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--ink-secondary)]">
+                  {t('wizard.appointmentOverlapBetween')}
+                </span>
+              ) : (
+                overlaps.map(({ slot, kind }) => (
+                  <span
+                    key={slot.id}
+                    className={[
+                      'rounded-[7px] border px-2 py-0.5 text-[10.5px] font-bold',
+                      kind === 'full'
+                        ? 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
+                        : 'border-[var(--role-client-border)] bg-[var(--role-client-soft)] text-[var(--role-client-deep)]',
+                    ].join(' ')}
+                  >
+                    {kind === 'full'
+                      ? t('wizard.appointmentOverlapFull', { slot: slot.title })
+                      : t('wizard.appointmentOverlapPartial', {
+                          slot: slot.title,
+                        })}
+                  </span>
+                ))
+              )}
+              {hasAbsent && (
+                <span className="rounded-[7px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--sem-danger-deep)]">
+                  {t('wizard.appointmentAbsentWarning')}
+                </span>
+              )}
+            </div>
+          }
+        />
+
+        <div className="flex shrink-0 flex-col gap-2">
+          <Button
+            variant="secondary"
+            aria-label={t('wizard.editStep')}
+            title={t('wizard.editStep')}
+            onClick={() => startEdit(appt)}
+            iconLeft={<Pencil className="h-4.5 w-4.5" aria-hidden="true" />}
+            className="flex-1 w-12 !px-0"
+          />
+          <Button
+            variant="danger-soft"
+            aria-label={t('common.delete')}
+            title={t('common.delete')}
+            onClick={() => setPendingDeleteAppt(appt)}
+            iconLeft={<Trash2 className="h-4.5 w-4.5" aria-hidden="true" />}
+            className="flex-1 w-12 !px-0"
+          />
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <div className="space-y-3">
-        <div className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-          {t('wizard.appointmentListTitle', { count: sortedAppointments.length })}
+    <div className="mx-auto max-w-5xl space-y-6">
+      {/* New-style Add Header matching People management */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-1 text-[11.5px] font-extrabold tracking-[0.09em] uppercase text-[var(--accent-honey-deep)]">
+            {t('wizard.stepSpecialAppointmentsShort')}
+          </div>
+          <h2 className="font-display text-[24px] sm:text-[28px] font-semibold leading-[1.16] tracking-[-0.02em] text-[var(--ink-primary)]">
+            {t('wizard.appointmentAddTileTitle')}
+          </h2>
+          <p className="mt-1 text-[14px] font-medium leading-[1.45] text-[var(--ink-secondary)]">
+            {t('wizard.appointmentAddTileDesc')}
+          </p>
         </div>
 
-        {sortedAppointments.length === 0 ? (
-          <Card variant="paper" padding="md" className="text-center">
-            <p className="py-4 text-[14.5px] font-medium text-[var(--ink-secondary)]">
-              {t('wizard.appointmentEmptyList')}
-            </p>
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {sortedAppointments.map((appt) => {
-              const firstRef = appt.symbols[0];
-              const isNote = isNoteSymbolRef(firstRef);
-              const symId = firstRef?.symbolId;
-              const sym = symId ? symbolsById.get(symId) : undefined;
-              const apptTitle =
-                (isNote ? firstRef?.noteText : sym?.label) ||
-                appt.label ||
-                t('display.specialAppointmentBadge');
-              const hasAbsent = appt.clientIds.some((cid) => !presentSet.has(cid));
-
-              const overlaps = chronologySlots
-                .map((slot) => ({
-                  slot,
-                  kind: classifyAppointmentOverlap(
-                    slot.startTime,
-                    slot.endTime,
-                    appt.startTime,
-                    appt.endTime
-                  ),
-                }))
-                .filter((x) => x.kind !== 'none');
-
-              return (
-                <div key={appt.id} className="flex items-stretch gap-3">
-                  <Card
-                    variant="interactive"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => startEdit(appt)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        startEdit(appt);
-                      }
-                    }}
-                    aria-label={t('wizard.editStep')}
-                    className="group flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex flex-wrap items-center gap-3.5">
-                      <span
-                        className={[
-                          'font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-[13.5px] font-semibold',
-                          appt.endsDay
-                            ? 'border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] text-[var(--accent-endsday)]'
-                            : 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]',
-                        ].join(' ')}
-                      >
-                        {appt.endsDay ? (
-                          <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>
-                          {appt.startTime}
-                          {appt.endTime ? `–${appt.endTime}` : ''}
-                        </span>
-                      </span>
-
-                      {sym ? (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-1.5 shadow-[0_2px_0_#D4C8B3]">
-                          <img
-                            src={sym.imageUrl}
-                            alt={sym.label}
-                            draggable={false}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      ) : isNote && firstRef?.noteText ? (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-1.5 py-1 shadow-[0_2px_0_#DFC08A]">
-                          <FittedCardLabel
-                            text={firstRef.noteText}
-                            lang={i18n.language}
-                            baseFontPx={10.5}
-                            minFontPx={7.5}
-                            maxHeightPx={52}
-                            maxLines={3}
-                            className="font-bold text-[#4A3008]"
-                          />
-                        </div>
-                      ) : null}
-
-                      <div className="space-y-1">
-                        <div className="font-display text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
-                          {apptTitle}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {appt.recurringAppointmentId && (
-                            <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-petrol)]">
-                              <Repeat className="h-3 w-3" aria-hidden="true" />
-                              <span>{t('wizard.recurringBadge')}</span>
-                            </span>
-                          )}
-                          {appt.endsDay && appt.startTime && (
-                            <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-endsday)]">
-                              <LogOut className="h-3 w-3" aria-hidden="true" />
-                              <span>
-                                {t('wizard.appointmentEndsDayBadge', {
-                                  time: appt.startTime,
-                                })}
-                              </span>
-                            </span>
-                          )}
-                          {overlaps.length === 0 ? (
-                            <span className="rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-secondary)]">
-                              {t('wizard.appointmentOverlapBetween')}
-                            </span>
-                          ) : (
-                            overlaps.map(({ slot, kind }) => (
-                              <span
-                                key={slot.id}
-                                className={[
-                                  'rounded-[7px] border px-2 py-0.5 text-[11px] font-bold',
-                                  kind === 'full'
-                                    ? 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
-                                    : 'border-[var(--role-client-border)] bg-[var(--role-client-soft)] text-[var(--role-client-deep)]',
-                                ].join(' ')}
-                              >
-                                {kind === 'full'
-                                  ? t('wizard.appointmentOverlapFull', {
-                                      slot: slot.title,
-                                    })
-                                  : t('wizard.appointmentOverlapPartial', {
-                                      slot: slot.title,
-                                    })}
-                              </span>
-                            ))
-                          )}
-                          {hasAbsent && (
-                            <span className="rounded-[7px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--sem-danger-deep)]">
-                              {t('wizard.appointmentAbsentWarning')}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {appt.clientIds.map((cid) => {
-                          const person = allClientsById.get(cid);
-                          if (!person) return null;
-                          return (
-                            <div
-                              key={cid}
-                              className={
-                                !presentSet.has(cid) ? 'opacity-45 grayscale' : ''
-                              }
-                            >
-                              <PersonAvatar person={person} size="sm" />
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)] transition-colors group-hover:border-[var(--brand-petrol)] group-hover:bg-[var(--brand-petrol-soft)] group-hover:text-[var(--brand-petrol)]"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </span>
-                    </div>
-                  </Card>
-
-                  <Button
-                    variant="danger-soft"
-                    aria-label={t('common.delete')}
-                    title={t('common.delete')}
-                    onClick={() => setPendingDeleteAppt(appt)}
-                    className="h-auto w-14 shrink-0 px-0 sm:w-16"
-                  >
-                    <Trash2 className="h-5 w-5" aria-hidden="true" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <Button
+          variant="primary"
+          size="lg"
+          iconLeft={<Plus className="h-5 w-5" aria-hidden="true" />}
+          onClick={openNewModal}
+          className="shrink-0"
+        >
+          {t('wizard.appointmentAddBtn')}
+        </Button>
       </div>
 
-      <Button
-        variant="dashed"
-        size="lg"
-        fullWidth
-        onClick={openNewModal}
-        className="min-h-[88px] rounded-[18px] py-4"
-        iconLeft={
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border-[1.5px] border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey)]">
-            <CalendarPlus className="h-6 w-6" aria-hidden="true" />
-          </span>
-        }
-      >
-        <span className="flex flex-col items-start text-left">
-          <span className="text-[16px] font-bold text-[var(--ink-primary)]">
-            {t('wizard.appointmentAddTileTitle')}
-          </span>
-          <span className="mt-0.5 text-[13px] font-medium text-[var(--ink-secondary)]">
-            {t('wizard.appointmentAddTileDesc')}
-          </span>
-        </span>
-      </Button>
+      {sortedAppointments.length === 0 ? (
+        <Card variant="paper" padding="md" className="text-center">
+          <p className="py-4 text-[14.5px] font-medium text-[var(--ink-secondary)]">
+            {t('wizard.appointmentEmptyList')}
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          {oneOffAppointments.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {oneOffAppointments.map(renderAppointmentGridCard)}
+            </div>
+          )}
+
+          {recurringAppointments.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-t border-[var(--border-hairline)] pt-4 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--brand-petrol)]">
+                <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('wizard.recurringBadge')}</span>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {recurringAppointments.map(renderAppointmentGridCard)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <SpecialAppointmentModal
         open={modalOpen}
