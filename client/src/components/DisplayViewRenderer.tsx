@@ -17,7 +17,7 @@ import {
   ArrowRight,
   Award,
   CalendarClock,
-  CheckCircle2,
+  Check,
   Clock,
   CloudRain,
   Coffee,
@@ -368,6 +368,8 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      tabletLayout?: boolean;
+      shrunk?: boolean;
       adaptiveScale?: boolean;
       singleCard?: boolean;
       cardCount?: number;
@@ -378,6 +380,8 @@ export function DisplayViewRenderer({
     const compact = Boolean(options.compact);
     const tvLayout = Boolean(options.tvLayout);
     const focusLayout = Boolean(options.focusLayout);
+    const tabletLayout = Boolean(options.tabletLayout);
+    const shrunk = Boolean(options.shrunk);
     const adaptiveScale = Boolean(options.adaptiveScale);
     const singleCard = Boolean(options.singleCard);
     const cardCount = options.cardCount ?? 1;
@@ -392,19 +396,23 @@ export function DisplayViewRenderer({
 
     const avatarSize: 'sm' | 'md' | 'lg' = adaptiveScale
       ? 'lg'
-      : tvLayout
-        ? singleCard && !compact
-          ? 'md'
-          : 'sm'
-        : focusLayout
-          ? singleCard
-            ? 'lg'
-            : 'md'
-          : compact
-            ? 'sm'
-            : singleCard
+      : tabletLayout
+        ? shrunk
+          ? 'sm'
+          : 'md'
+        : tvLayout
+          ? singleCard && !compact
+            ? 'md'
+            : 'sm'
+          : focusLayout
+            ? singleCard
               ? 'lg'
-              : 'md';
+              : 'md'
+            : compact
+              ? 'sm'
+              : singleCard
+                ? 'lg'
+                : 'md';
 
     const altTileConfig = adaptiveScale
       ? {
@@ -414,61 +422,77 @@ export function DisplayViewRenderer({
           labelHeightPx: 30,
           imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
         }
-      : focusLayout
-        ? {
-            cardClass: 'w-36 min-w-0 shrink rounded-[12px] p-2.5 gap-1.5',
-            baseFontPx: 17,
-            minFontPx: 11,
-            labelHeightPx: 34,
-            imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-          }
-        : tvLayout
-          ? isVeryDenseTv
-            ? {
-                cardClass: 'w-18 min-w-0 max-w-full shrink rounded-[12px] p-1 gap-0.5',
-                baseFontPx: 11,
-                minFontPx: 8.5,
-                labelHeightPx: 20,
-                imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
-              }
-            : isDenseTv
+      : tabletLayout
+        ? shrunk
+          ? {
+              cardClass: 'w-22 shrink-0 rounded-[12px] p-1.5 gap-0.5',
+              baseFontPx: 12,
+              minFontPx: 8.5,
+              labelHeightPx: 22,
+              imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+            }
+          : {
+              cardClass: 'w-28 shrink-0 rounded-[12px] p-2 gap-1',
+              baseFontPx: 14,
+              minFontPx: 9.5,
+              labelHeightPx: 26,
+              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            }
+        : focusLayout
+          ? {
+              cardClass: 'w-36 min-w-0 shrink rounded-[12px] p-2.5 gap-1.5',
+              baseFontPx: 17,
+              minFontPx: 11,
+              labelHeightPx: 34,
+              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            }
+          : tvLayout
+            ? isVeryDenseTv
               ? {
-                  cardClass: 'w-20 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-0.5',
-                  baseFontPx: 12,
+                  cardClass: 'w-18 min-w-0 max-w-full shrink rounded-[12px] p-1 gap-0.5',
+                  baseFontPx: 11,
                   minFontPx: 8.5,
-                  labelHeightPx: 22,
+                  labelHeightPx: 20,
                   imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
                 }
-              : compact
+              : isDenseTv
                 ? {
-                    cardClass: 'w-22 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
-                    baseFontPx: 12.5,
-                    minFontPx: 9,
-                    labelHeightPx: 24,
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    cardClass: 'w-20 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-0.5',
+                    baseFontPx: 12,
+                    minFontPx: 8.5,
+                    labelHeightPx: 22,
+                    imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
                   }
-                : {
-                    cardClass: 'w-24 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
-                    baseFontPx: 13,
-                    minFontPx: 9,
-                    labelHeightPx: 24,
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-                  }
-          : compact
-            ? {
-                cardClass: 'w-26 min-w-0 shrink rounded-[12px] p-2 gap-1',
-                baseFontPx: 13,
-                minFontPx: 9.5,
-                labelHeightPx: 26,
-                imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-              }
-            : {
-                cardClass: 'w-32 min-w-0 shrink rounded-[12px] p-2 gap-1',
-                baseFontPx: 15,
-                minFontPx: 10,
-                labelHeightPx: 28,
-                imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-              };
+                : compact
+                  ? {
+                      cardClass: 'w-22 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
+                      baseFontPx: 12.5,
+                      minFontPx: 9,
+                      labelHeightPx: 24,
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    }
+                  : {
+                      cardClass: 'w-24 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
+                      baseFontPx: 13,
+                      minFontPx: 9,
+                      labelHeightPx: 24,
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    }
+            : compact
+              ? {
+                  cardClass: 'w-26 min-w-0 shrink rounded-[12px] p-2 gap-1',
+                  baseFontPx: 13,
+                  minFontPx: 9.5,
+                  labelHeightPx: 26,
+                  imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                }
+              : {
+                  cardClass: 'w-32 min-w-0 shrink rounded-[12px] p-2 gap-1',
+                  baseFontPx: 15,
+                  minFontPx: 10,
+                  labelHeightPx: 28,
+                  imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                };
 
     const singleTileConfig = adaptiveScale
       ? {
@@ -478,85 +502,109 @@ export function DisplayViewRenderer({
           labelHeightPx: 30,
           imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
         }
-      : focusLayout
-        ? {
-            cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
-            baseFontPx: 20,
-            minFontPx: 12,
-            labelHeightPx: 40,
-            imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-          }
-        : tvLayout
-          ? isVeryDenseTv
-            ? {
-                cardClass: 'w-20 min-w-0 max-w-full shrink rounded-[12px] p-1 gap-0.5',
-                baseFontPx: 11,
-                minFontPx: 8.5,
-                labelHeightPx: 20,
-                imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
-              }
-            : isDenseTv
+      : tabletLayout
+        ? shrunk
+          ? {
+              cardClass: 'w-24 shrink-0 rounded-[12px] p-1.5 gap-1',
+              baseFontPx: 13,
+              minFontPx: 9,
+              labelHeightPx: 24,
+              imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+            }
+          : {
+              cardClass: 'w-32 shrink-0 rounded-[12px] p-2 gap-1',
+              baseFontPx: 15,
+              minFontPx: 10,
+              labelHeightPx: 28,
+              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            }
+        : focusLayout
+          ? {
+              cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
+              baseFontPx: 20,
+              minFontPx: 12,
+              labelHeightPx: 40,
+              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            }
+          : tvLayout
+            ? isVeryDenseTv
               ? {
-                  cardClass: 'w-24 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
-                  baseFontPx: 12,
-                  minFontPx: 9,
-                  labelHeightPx: 22,
+                  cardClass: 'w-20 min-w-0 max-w-full shrink rounded-[12px] p-1 gap-0.5',
+                  baseFontPx: 11,
+                  minFontPx: 8.5,
+                  labelHeightPx: 20,
                   imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
                 }
-              : compact
+              : isDenseTv
                 ? {
                     cardClass: 'w-24 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
-                    baseFontPx: 13,
+                    baseFontPx: 12,
                     minFontPx: 9,
-                    labelHeightPx: 24,
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    labelHeightPx: 22,
+                    imageFrameClass: 'rounded-[6px] bg-[#FFFFFF]',
                   }
-                : {
-                    cardClass: 'w-28 min-w-0 max-w-full shrink rounded-[12px] p-2 gap-1',
-                    baseFontPx: 14,
-                    minFontPx: 9.5,
-                    labelHeightPx: 26,
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-                  }
-          : compact
-            ? {
-                cardClass: 'w-28 rounded-[12px] p-2 gap-1',
-                baseFontPx: 14,
-                minFontPx: 9.5,
-                labelHeightPx: 26,
-                imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-              }
-            : {
-                cardClass: 'w-36 rounded-[12px] p-2.5 gap-1.5',
-                baseFontPx: 16,
-                minFontPx: 10.5,
-                labelHeightPx: 32,
-                imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-              };
+                : compact
+                  ? {
+                      cardClass: 'w-24 min-w-0 max-w-full shrink rounded-[12px] p-1.5 gap-1',
+                      baseFontPx: 13,
+                      minFontPx: 9,
+                      labelHeightPx: 24,
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    }
+                  : {
+                      cardClass: 'w-28 min-w-0 max-w-full shrink rounded-[12px] p-2 gap-1',
+                      baseFontPx: 14,
+                      minFontPx: 9.5,
+                      labelHeightPx: 26,
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    }
+            : compact
+              ? {
+                  cardClass: 'w-28 rounded-[12px] p-2 gap-1',
+                  baseFontPx: 14,
+                  minFontPx: 9.5,
+                  labelHeightPx: 26,
+                  imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                }
+              : {
+                  cardClass: 'w-36 rounded-[12px] p-2.5 gap-1.5',
+                  baseFontPx: 16,
+                  minFontPx: 10.5,
+                  labelHeightPx: 32,
+                  imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                };
 
     const cardPadding = adaptiveScale
       ? 'p-4'
-      : tvLayout
-        ? isVeryDenseTv
-          ? 'p-1.5'
-          : isDenseTv
-            ? 'p-2'
-            : 'p-2.5 sm:p-3'
-        : compact
-          ? 'p-3.5'
-          : focusLayout
-            ? 'p-5 sm:p-6'
-            : 'p-4 sm:p-5';
+      : tabletLayout
+        ? shrunk
+          ? 'p-2.5'
+          : 'p-4'
+        : tvLayout
+          ? isVeryDenseTv
+            ? 'p-1.5'
+            : isDenseTv
+              ? 'p-2'
+              : 'p-2.5 sm:p-3'
+          : compact
+            ? 'p-3.5'
+            : focusLayout
+              ? 'p-5 sm:p-6'
+              : 'p-4 sm:p-5';
 
     const cardGap = adaptiveScale
       ? 'gap-3.5'
-      : tvLayout
-        ? isVeryDenseTv
-          ? 'gap-1.5'
-          : isDenseTv
-            ? 'gap-2'
-            : 'gap-2.5 sm:gap-3'
-        : 'gap-3';
+      : tabletLayout
+        ? shrunk
+          ? 'gap-3'
+          : 'gap-4'
+        : tvLayout
+          ? isVeryDenseTv
+            ? 'gap-1.5'
+            : isDenseTv
+              ? 'gap-2'
+              : 'gap-2.5 sm:gap-3'
+          : 'gap-3';
 
     const apptTileConfig =
       avatarSize === 'sm'
@@ -579,6 +627,336 @@ export function DisplayViewRenderer({
               minFontPx: 9.5,
               labelHeightPx: 28,
             };
+
+    const activitySymbolsNode =
+      hasAltPair && primaryRef && altRef ? (
+        <div
+          className={`flex items-center justify-center ${
+            adaptiveScale || tabletLayout
+              ? shrunk
+                ? 'flex-nowrap gap-1.5'
+                : 'flex-nowrap gap-2'
+              : `max-w-full min-w-0 flex-wrap ${
+                  isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
+                }`
+          }`}
+        >
+          {renderProjectedSymbolTile(primaryRef, 'primary', {
+            cardClass: altTileConfig.cardClass,
+            baseFontPx: altTileConfig.baseFontPx,
+            minFontPx: altTileConfig.minFontPx,
+            labelHeightPx: altTileConfig.labelHeightPx,
+            borderClass: DEFAULT_TILE_BORDER,
+            noteBorderClass: DEFAULT_NOTE_BORDER,
+            labelClass: 'font-bold text-[#23201B]',
+            imageFrameClass: altTileConfig.imageFrameClass,
+          })}
+
+          <div
+            title={dt('alternativeBadge')}
+            aria-label={dt('alternativeBadge')}
+            className={`flex shrink-0 items-center justify-center rounded-full border border-[#D4C8B3] bg-[#EAE2D3] text-[#575046] ${
+              adaptiveScale
+                ? 'h-9 w-9'
+                : tabletLayout
+                  ? shrunk
+                    ? 'h-6 w-6'
+                    : 'h-7 w-7'
+                  : focusLayout
+                    ? 'h-10 w-10'
+                    : isVeryDenseTv
+                      ? 'h-5 w-5'
+                      : isDenseTv
+                        ? 'h-6 w-6'
+                        : tvLayout || compact
+                          ? 'h-7 w-7'
+                          : 'h-8 w-8'
+            }`}
+          >
+            <CloudRain
+              className={
+                adaptiveScale || focusLayout
+                  ? 'h-5 w-5'
+                  : tabletLayout
+                    ? shrunk
+                      ? 'h-3.5 w-3.5'
+                      : 'h-4 w-4'
+                    : isVeryDenseTv
+                      ? 'h-3 w-3'
+                      : isDenseTv
+                        ? 'h-3.5 w-3.5'
+                        : 'h-4 w-4'
+              }
+            />
+          </div>
+
+          {renderProjectedSymbolTile(altRef, 'alternative', {
+            cardClass: altTileConfig.cardClass,
+            baseFontPx: altTileConfig.baseFontPx,
+            minFontPx: altTileConfig.minFontPx,
+            labelHeightPx: altTileConfig.labelHeightPx,
+            borderClass: ALT_TILE_BORDER,
+            noteBorderClass: DEFAULT_NOTE_BORDER,
+            labelClass: 'font-bold text-[#23201B]',
+            imageFrameClass: altTileConfig.imageFrameClass,
+          })}
+        </div>
+      ) : card.symbols.length > 0 ? (
+        <div
+          className={`flex items-center justify-center ${
+            adaptiveScale || tabletLayout
+              ? shrunk
+                ? 'flex-nowrap gap-1.5'
+                : 'flex-nowrap gap-2.5'
+              : `max-w-full min-w-0 flex-wrap ${
+                  isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
+                }`
+          }`}
+        >
+          {card.symbols.map((symRef, idx) =>
+            renderProjectedSymbolTile(
+              symRef,
+              `${symRef.symbol?.id ?? 'note'}-${idx}`,
+              {
+                cardClass: singleTileConfig.cardClass,
+                baseFontPx: singleTileConfig.baseFontPx,
+                minFontPx: singleTileConfig.minFontPx,
+                labelHeightPx: singleTileConfig.labelHeightPx,
+                borderClass: isSpecial ? SPECIAL_TILE_BORDER : DEFAULT_TILE_BORDER,
+                noteBorderClass: DEFAULT_NOTE_BORDER,
+                labelClass: 'font-bold text-[#23201B]',
+                imageFrameClass: singleTileConfig.imageFrameClass,
+              }
+            )
+          )}
+        </div>
+      ) : null;
+
+    const cardLabelNode =
+      card.label && (showCardLabels || card.symbols.length === 0) ? (
+        <div
+          lang={displayLang}
+          className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-bold text-[#23201B] ${
+            adaptiveScale
+              ? 'max-w-[360px] text-lg'
+              : tabletLayout
+                ? shrunk
+                  ? 'max-w-[220px] text-sm'
+                  : 'max-w-[260px] text-base'
+                : isVeryDenseTv
+                  ? 'text-xs'
+                  : isDenseTv
+                    ? 'text-sm'
+                    : focusLayout
+                      ? 'text-xl'
+                      : 'text-base'
+          }`}
+        >
+          {card.label}
+        </div>
+      ) : null;
+
+    const specialTimeNode =
+      isSpecial && !hideAppointmentHeader && card.startTime ? (
+        <div className="flex max-w-full min-w-0 items-center justify-center">
+          <span
+            className={`rounded-[9px] border border-[#EBC27A] bg-[#FFFDF8] font-mono font-semibold text-[#8E5306] tabular-nums ${
+              adaptiveScale
+                ? 'px-3 py-1 text-base'
+                : tabletLayout && shrunk
+                  ? 'px-2 py-0.5 text-xs'
+                  : isVeryDenseTv
+                    ? 'px-2 py-0.5 text-xs'
+                    : 'px-2.5 py-1 text-sm'
+            }`}
+          >
+            {card.startTime}
+            {card.endTime ? ` – ${card.endTime}` : ''}
+          </span>
+        </div>
+      ) : null;
+
+    const renderClientItem = (
+      { person, embeddedAppointments }: ProjectedCard['clients'][number],
+      shrinkOff: boolean
+    ) => (
+      <div
+        key={person.id}
+        className={`flex flex-col items-center gap-1.5 ${
+          shrinkOff ? 'shrink-0' : 'max-w-full min-w-0 [&>*]:max-w-full'
+        }`}
+      >
+        <PersonAvatar
+          person={person}
+          size={avatarSize}
+          lang={displayLang}
+          showLabel={showCardLabels}
+        />
+        {embeddedAppointments.map((appt) => {
+          const apptFirstSym = appt.symbols[0];
+          const apptLabel =
+            appt.label || (apptFirstSym ? symLabel(apptFirstSym) : '');
+          return (
+            <div
+              key={appt.id}
+              className="flex max-w-full min-w-0 flex-col items-center gap-1"
+            >
+              {apptFirstSym && isProjectedNoteSymbol(apptFirstSym) ? (
+                <DisplayNoteCard
+                  text={apptLabel || symLabel(apptFirstSym)}
+                  lang={displayLang}
+                  cardClass={apptTileConfig.cardClass}
+                  baseFontPx={apptTileConfig.baseFontPx}
+                  minFontPx={apptTileConfig.minFontPx}
+                  labelHeightPx={apptTileConfig.labelHeightPx}
+                  borderClass={DEFAULT_NOTE_BORDER}
+                  labelClass="font-bold text-[#23201B]"
+                />
+              ) : (
+                <SquareSymbolCard
+                  imageUrl={apptFirstSym?.symbol?.imageUrl}
+                  imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
+                  label={apptLabel || undefined}
+                  showLabel={showCardLabels}
+                  lang={displayLang}
+                  cardClass={apptTileConfig.cardClass}
+                  baseFontPx={apptTileConfig.baseFontPx}
+                  minFontPx={apptTileConfig.minFontPx}
+                  labelHeightPx={apptTileConfig.labelHeightPx}
+                  borderClass="border-[1.5px] border-[#EBC27A] bg-[#FEF5E4] shadow-[0_2px_0_#DFC798]"
+                  labelClass="font-bold text-[#23201B]"
+                  imageFrameClass="rounded-[8px] bg-[#FFFFFF]"
+                />
+              )}
+              {appt.startTime && (
+                <span
+                  className={`rounded-[7px] border border-[#EBC27A] bg-[#FEF5E4] px-2 py-0.5 font-mono font-semibold text-[#8E5306] tabular-nums ${
+                    adaptiveScale ? 'text-sm' : 'text-xs'
+                  }`}
+                >
+                  {appt.startTime}
+                  {appt.endTime ? `–${appt.endTime}` : ''}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+
+    // Client Tablet View: horizontal 3-zone layout (Left: Employees | Middle: Activity | Right: Other Clients),
+    // cleanly centered inside the slot card.
+    if (tabletLayout) {
+      const tilePx = shrunk ? 88 : 112;
+      const personGapPx = shrunk ? 6 : 8;
+      const tabletStaffCols =
+        card.staff.length <= 1
+          ? 1
+          : hasAltPair && card.clients.length >= 4
+            ? 1
+            : Math.min(card.staff.length, 2);
+      const tabletStaffMaxWidth =
+        card.staff.length > tabletStaffCols
+          ? tabletStaffCols * tilePx + (tabletStaffCols - 1) * personGapPx
+          : undefined;
+
+      const tabletClientCols =
+        card.clients.length <= 3
+          ? card.clients.length
+          : card.clients.length <= 6
+            ? Math.ceil(card.clients.length / 2)
+            : Math.min(4, Math.ceil(card.clients.length / 2));
+      const tabletClientMaxWidth =
+        card.clients.length > tabletClientCols
+          ? tabletClientCols * tilePx + (tabletClientCols - 1) * personGapPx
+          : undefined;
+
+      const hasStaffZone = !isSpecial && card.staff.length > 0;
+      const hasActivityZone = Boolean(
+        activitySymbolsNode || cardLabelNode || specialTimeNode
+      );
+      const hasClientsZone = card.clients.length > 0;
+
+      return (
+        <div
+          key={card.id}
+          className={`flex w-full flex-nowrap items-center justify-center rounded-[18px] border-[1.5px] text-center ${cardGap} ${cardPadding} ${
+            isSpecial
+              ? 'border-[#EBC27A] bg-[#FEF5E4]/65'
+              : isSecondary
+                ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
+                : 'border-[#E2D8C6] bg-[#FAF6EE]/80'
+          }`}
+        >
+          {/* Left: Employees */}
+          {hasStaffZone && (
+            <div
+              className={`flex shrink-0 flex-wrap items-center justify-center ${
+                shrunk ? 'gap-1.5' : 'gap-2'
+              }`}
+              style={
+                tabletStaffMaxWidth
+                  ? { maxWidth: `${tabletStaffMaxWidth}px` }
+                  : undefined
+              }
+            >
+              {card.staff.map((s) => (
+                <PersonAvatar
+                  key={s.id}
+                  person={s}
+                  size={avatarSize}
+                  lang={displayLang}
+                  showLabel={showCardLabels}
+                />
+              ))}
+            </div>
+          )}
+
+          {hasStaffZone && (hasActivityZone || hasClientsZone) && (
+            <div
+              aria-hidden="true"
+              className={`w-px shrink-0 self-stretch bg-[#E2D8C6] ${
+                shrunk ? 'my-1' : 'my-2'
+              }`}
+            />
+          )}
+
+          {/* Middle: Activity / Appointment Symbol(s) */}
+          {hasActivityZone && (
+            <div className="flex shrink-0 flex-col items-center justify-center gap-2">
+              {activitySymbolsNode}
+              {cardLabelNode}
+              {specialTimeNode}
+            </div>
+          )}
+
+          {hasActivityZone && hasClientsZone && (
+            <div
+              aria-hidden="true"
+              className={`w-px shrink-0 self-stretch bg-[#E2D8C6] ${
+                shrunk ? 'my-1' : 'my-2'
+              }`}
+            />
+          )}
+
+          {/* Right: Other Clients */}
+          {hasClientsZone && (
+            <div
+              className={`flex shrink-0 flex-wrap items-start justify-center ${
+                shrunk ? 'gap-1.5' : 'gap-2'
+              }`}
+              style={
+                tabletClientMaxWidth
+                  ? { maxWidth: `${tabletClientMaxWidth}px` }
+                  : undefined
+              }
+            >
+              {card.clients.map((cl) => renderClientItem(cl, true))}
+            </div>
+          )}
+        </div>
+      );
+    }
 
     // For adaptive-scaled cards, wrap unusually large person lists into symmetric
     // rows so one large group never squeezes neighboring groups horizontally.
@@ -618,117 +996,8 @@ export function DisplayViewRenderer({
         }`}
       >
         {/* Row 1: Activity / Appointment Symbol(s) + optional CloudRain + Alt */}
-        {hasAltPair && primaryRef && altRef ? (
-          <div
-            className={`flex items-center justify-center ${
-              adaptiveScale
-                ? 'flex-nowrap gap-2.5'
-                : `max-w-full min-w-0 flex-wrap ${
-                    isVeryDenseTv ? 'gap-1' : isDenseTv ? 'gap-1.5' : 'gap-2'
-                  }`
-            }`}
-          >
-            {renderProjectedSymbolTile(primaryRef, 'primary', {
-              cardClass: altTileConfig.cardClass,
-              baseFontPx: altTileConfig.baseFontPx,
-              minFontPx: altTileConfig.minFontPx,
-              labelHeightPx: altTileConfig.labelHeightPx,
-              borderClass: DEFAULT_TILE_BORDER,
-              noteBorderClass: DEFAULT_NOTE_BORDER,
-              labelClass: 'font-bold text-[#23201B]',
-              imageFrameClass: altTileConfig.imageFrameClass,
-            })}
-
-            <div
-              title={dt('alternativeBadge')}
-              aria-label={dt('alternativeBadge')}
-              className={`flex shrink-0 items-center justify-center rounded-full border border-[#D4C8B3] bg-[#EAE2D3] text-[#575046] ${
-                adaptiveScale
-                  ? 'h-9 w-9'
-                  : focusLayout
-                    ? 'h-10 w-10'
-                    : isVeryDenseTv
-                      ? 'h-5 w-5'
-                      : isDenseTv
-                        ? 'h-6 w-6'
-                        : tvLayout || compact
-                          ? 'h-7 w-7'
-                          : 'h-8 w-8'
-              }`}
-            >
-              <CloudRain
-                className={
-                  adaptiveScale || focusLayout
-                    ? 'h-5 w-5'
-                    : isVeryDenseTv
-                      ? 'h-3 w-3'
-                      : isDenseTv
-                        ? 'h-3.5 w-3.5'
-                        : 'h-4 w-4'
-                }
-              />
-            </div>
-
-            {renderProjectedSymbolTile(altRef, 'alternative', {
-              cardClass: altTileConfig.cardClass,
-              baseFontPx: altTileConfig.baseFontPx,
-              minFontPx: altTileConfig.minFontPx,
-              labelHeightPx: altTileConfig.labelHeightPx,
-              borderClass: ALT_TILE_BORDER,
-              noteBorderClass: DEFAULT_NOTE_BORDER,
-              labelClass: 'font-bold text-[#23201B]',
-              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-            })}
-          </div>
-        ) : (
-          card.symbols.length > 0 && (
-            <div
-              className={`flex items-center justify-center ${
-                adaptiveScale
-                  ? 'flex-nowrap gap-2.5'
-                  : `max-w-full min-w-0 flex-wrap ${
-                      isVeryDenseTv ? 'gap-1.5' : 'gap-2.5'
-                    }`
-              }`}
-            >
-              {card.symbols.map((symRef, idx) =>
-                renderProjectedSymbolTile(
-                  symRef,
-                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
-                  {
-                    cardClass: singleTileConfig.cardClass,
-                    baseFontPx: singleTileConfig.baseFontPx,
-                    minFontPx: singleTileConfig.minFontPx,
-                    labelHeightPx: singleTileConfig.labelHeightPx,
-                    borderClass: isSpecial ? SPECIAL_TILE_BORDER : DEFAULT_TILE_BORDER,
-                    noteBorderClass: DEFAULT_NOTE_BORDER,
-                    labelClass: 'font-bold text-[#23201B]',
-                    imageFrameClass: singleTileConfig.imageFrameClass,
-                  }
-                )
-              )}
-            </div>
-          )
-        )}
-
-        {card.label && (showCardLabels || card.symbols.length === 0) && (
-          <div
-            lang={displayLang}
-            className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-bold text-[#23201B] ${
-              adaptiveScale
-                ? 'max-w-[360px] text-lg'
-                : isVeryDenseTv
-                  ? 'text-xs'
-                  : isDenseTv
-                    ? 'text-sm'
-                    : focusLayout
-                      ? 'text-xl'
-                      : 'text-base'
-            }`}
-          >
-            {card.label}
-          </div>
-        )}
+        {activitySymbolsNode}
+        {cardLabelNode}
 
         {/* Row 2: Employees (for normal activities) or Time Badge (for special appointments) */}
         {!isSpecial && card.staff.length > 0 && (
@@ -756,22 +1025,7 @@ export function DisplayViewRenderer({
           </div>
         )}
 
-        {isSpecial && !hideAppointmentHeader && card.startTime && (
-          <div className="flex max-w-full min-w-0 items-center justify-center">
-            <span
-              className={`rounded-[9px] border border-[#EBC27A] bg-[#FFFDF8] font-mono font-semibold text-[#8E5306] tabular-nums ${
-                adaptiveScale
-                  ? 'px-3 py-1 text-base'
-                  : isVeryDenseTv
-                    ? 'px-2 py-0.5 text-xs'
-                    : 'px-2.5 py-1 text-sm'
-              }`}
-            >
-              {card.startTime}
-              {card.endTime ? ` – ${card.endTime}` : ''}
-            </span>
-          </div>
-        )}
+        {specialTimeNode}
 
         {/* Row 3: Clients (with partial-overlap appointments directly underneath) */}
         {card.clients.length > 0 && (
@@ -787,70 +1041,7 @@ export function DisplayViewRenderer({
             }`}
             style={clientRowMaxWidth ? { maxWidth: `${clientRowMaxWidth}px` } : undefined}
           >
-            {card.clients.map(({ person, embeddedAppointments }) => (
-              <div
-                key={person.id}
-                className={`flex flex-col items-center gap-1.5 ${
-                  adaptiveScale ? 'shrink-0' : 'max-w-full min-w-0 [&>*]:max-w-full'
-                }`}
-              >
-                <PersonAvatar
-                  person={person}
-                  size={avatarSize}
-                  lang={displayLang}
-                  showLabel={showCardLabels}
-                />
-                {embeddedAppointments.map((appt) => {
-                  const apptFirstSym = appt.symbols[0];
-                  const apptLabel =
-                    appt.label || (apptFirstSym ? symLabel(apptFirstSym) : '');
-                  return (
-                    <div
-                      key={appt.id}
-                      className="flex max-w-full min-w-0 flex-col items-center gap-1"
-                    >
-                      {apptFirstSym && isProjectedNoteSymbol(apptFirstSym) ? (
-                        <DisplayNoteCard
-                          text={apptLabel || symLabel(apptFirstSym)}
-                          lang={displayLang}
-                          cardClass={apptTileConfig.cardClass}
-                          baseFontPx={apptTileConfig.baseFontPx}
-                          minFontPx={apptTileConfig.minFontPx}
-                          labelHeightPx={apptTileConfig.labelHeightPx}
-                          borderClass={DEFAULT_NOTE_BORDER}
-                          labelClass="font-bold text-[#23201B]"
-                        />
-                      ) : (
-                        <SquareSymbolCard
-                          imageUrl={apptFirstSym?.symbol?.imageUrl}
-                          imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
-                          label={apptLabel || undefined}
-                          showLabel={showCardLabels}
-                          lang={displayLang}
-                          cardClass={apptTileConfig.cardClass}
-                          baseFontPx={apptTileConfig.baseFontPx}
-                          minFontPx={apptTileConfig.minFontPx}
-                          labelHeightPx={apptTileConfig.labelHeightPx}
-                          borderClass="border-[1.5px] border-[#EBC27A] bg-[#FEF5E4] shadow-[0_2px_0_#DFC798]"
-                          labelClass="font-bold text-[#23201B]"
-                          imageFrameClass="rounded-[8px] bg-[#FFFFFF]"
-                        />
-                      )}
-                      {appt.startTime && (
-                        <span
-                          className={`rounded-[7px] border border-[#EBC27A] bg-[#FEF5E4] px-2 py-0.5 font-mono font-semibold text-[#8E5306] tabular-nums ${
-                            adaptiveScale ? 'text-sm' : 'text-xs'
-                          }`}
-                        >
-                          {appt.startTime}
-                          {appt.endTime ? `–${appt.endTime}` : ''}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+            {card.clients.map((cl) => renderClientItem(cl, adaptiveScale))}
           </div>
         )}
       </div>
@@ -863,6 +1054,8 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      tabletLayout?: boolean;
+      shrunk?: boolean;
       fillHeight?: boolean;
       isSecondary?: boolean;
     } = {}
@@ -912,6 +1105,24 @@ export function DisplayViewRenderer({
       );
     }
 
+    if (options.tabletLayout) {
+      return (
+        <div
+          className={`flex min-w-0 flex-col ${
+            options.shrunk ? 'gap-2.5' : 'gap-3'
+          }`}
+        >
+          {cardsToRender.map((card) =>
+            renderActivityOrAppointmentCard(card, {
+              ...options,
+              singleCard: cardsToRender.length === 1,
+              cardCount: cardsToRender.length,
+            })
+          )}
+        </div>
+      );
+    }
+
     const minColPx = options.compact ? 185 : 220;
 
     return (
@@ -941,7 +1152,9 @@ export function DisplayViewRenderer({
     tvLayout = false,
     focusLayout = false,
     fillHeight = false,
-    isSecondary = false
+    isSecondary = false,
+    tabletLayout = false,
+    shrunk = false
   ) => {
     const mealCard = cards[0];
     if (!mealCard) return null;
@@ -1071,78 +1284,112 @@ export function DisplayViewRenderer({
     const isTvFitContent = tvLayout && !fillHeight && !compact;
     const isSlim = compact || isTvFitContent;
 
-    const anchorTileConfig = isTvFitContent
-      ? {
-          cardClass: 'w-36 rounded-[12px] p-2.5 gap-1',
-          baseFontPx: 16,
-          minFontPx: 10.5,
-          labelHeightPx: 32,
-        }
-      : compact
+    const anchorTileConfig = tabletLayout
+      ? shrunk
+        ? {
+            cardClass: 'w-24 rounded-[12px] p-1.5 gap-0.5',
+            baseFontPx: 13,
+            minFontPx: 9,
+            labelHeightPx: 24,
+          }
+        : {
+            cardClass: 'w-36 rounded-[12px] p-2.5 gap-1',
+            baseFontPx: 16,
+            minFontPx: 10.5,
+            labelHeightPx: 32,
+          }
+      : isTvFitContent
+        ? {
+            cardClass: 'w-36 rounded-[12px] p-2.5 gap-1',
+            baseFontPx: 16,
+            minFontPx: 10.5,
+            labelHeightPx: 32,
+          }
+        : compact
+          ? {
+              cardClass: 'w-32 rounded-[12px] p-2 gap-1',
+              baseFontPx: 15,
+              minFontPx: 10,
+              labelHeightPx: 30,
+            }
+          : focusLayout
+            ? {
+                cardClass: 'w-56 rounded-[12px] p-4 gap-2',
+                baseFontPx: 24,
+                minFontPx: 14,
+                labelHeightPx: 48,
+              }
+            : {
+                cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
+                baseFontPx: 19,
+                minFontPx: 11.5,
+                labelHeightPx: 38,
+              };
+
+    const foodTileConfig = tabletLayout
+      ? shrunk
+        ? {
+            cardClass: 'w-22 rounded-[12px] p-1.5 gap-0.5',
+            baseFontPx: 12,
+            minFontPx: 8.5,
+            labelHeightPx: 22,
+          }
+        : {
+            cardClass: 'w-32 rounded-[12px] p-2 gap-1',
+            baseFontPx: 14.5,
+            minFontPx: 10,
+            labelHeightPx: 28,
+          }
+      : isTvFitContent
         ? {
             cardClass: 'w-32 rounded-[12px] p-2 gap-1',
-            baseFontPx: 15,
+            baseFontPx: 14.5,
             minFontPx: 10,
-            labelHeightPx: 30,
+            labelHeightPx: 28,
           }
-        : focusLayout
+        : compact
           ? {
-              cardClass: 'w-56 rounded-[12px] p-4 gap-2',
-              baseFontPx: 24,
-              minFontPx: 14,
-              labelHeightPx: 48,
+              cardClass: 'w-28 rounded-[12px] p-2 gap-1',
+              baseFontPx: 13.5,
+              minFontPx: 9.5,
+              labelHeightPx: 26,
             }
-          : {
-              cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
-              baseFontPx: 19,
-              minFontPx: 11.5,
-              labelHeightPx: 38,
-            };
-
-    const foodTileConfig = isTvFitContent
-      ? {
-          cardClass: 'w-32 rounded-[12px] p-2 gap-1',
-          baseFontPx: 14.5,
-          minFontPx: 10,
-          labelHeightPx: 28,
-        }
-      : compact
-        ? {
-            cardClass: 'w-28 rounded-[12px] p-2 gap-1',
-            baseFontPx: 13.5,
-            minFontPx: 9.5,
-            labelHeightPx: 26,
-          }
-        : focusLayout
-          ? {
-              cardClass: 'w-52 rounded-[12px] p-4 gap-2',
-              baseFontPx: 20,
-              minFontPx: 12,
-              labelHeightPx: 40,
-            }
-          : {
-              cardClass: 'w-40 rounded-[12px] p-3 gap-1.5',
-              baseFontPx: 17,
-              minFontPx: 10.5,
-              labelHeightPx: 34,
-            };
+          : focusLayout
+            ? {
+                cardClass: 'w-52 rounded-[12px] p-4 gap-2',
+                baseFontPx: 20,
+                minFontPx: 12,
+                labelHeightPx: 40,
+              }
+            : {
+                cardClass: 'w-40 rounded-[12px] p-3 gap-1.5',
+                baseFontPx: 17,
+                minFontPx: 10.5,
+                labelHeightPx: 34,
+              };
 
     const mealBoxNode = (
       <div
-        className={`flex shrink-0 flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] ${
+        className={`flex shrink-0 flex-wrap items-center rounded-[18px] border-[1.5px] ${
+          tabletLayout && shrunk ? 'gap-2.5' : 'gap-4'
+        } ${
           extraApptCards.length > 0 ? 'w-fit max-w-full justify-center' : ''
         } ${
           isSecondary
             ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
             : 'border-[#E7DEC9] bg-[#FAF5EB]'
         } ${
-          isTvFitContent
-            ? 'justify-center p-3.5 sm:p-4'
-            : tvLayout || focusLayout
-              ? 'justify-center p-5 sm:p-6'
-              : isSlim
-                ? 'p-3.5'
-                : 'p-5'
+          tabletLayout
+            ? shrunk
+              ? 'justify-center p-2.5'
+              : 'justify-center p-4'
+            : isTvFitContent
+              ? 'justify-center p-3.5 sm:p-4'
+              : tvLayout || focusLayout
+                ? 'justify-center p-5 sm:p-6'
+                : isSlim
+                  ? 'p-3.5'
+                  : 'p-5'
         }`}
       >
         {anchorRef &&
@@ -1160,8 +1407,18 @@ export function DisplayViewRenderer({
 
         {foodRefs.length > 0 && (
           <>
-            <ArrowRight className="hidden h-7 w-7 shrink-0 text-[#CC7B18] sm:block" />
-            <div className="flex flex-wrap items-center justify-center gap-3">
+            <ArrowRight
+              className={`shrink-0 text-[#CC7B18] ${
+                tabletLayout && shrunk
+                  ? 'h-5 w-5'
+                  : 'hidden h-7 w-7 sm:block'
+              }`}
+            />
+            <div
+              className={`flex flex-wrap items-center justify-center ${
+                tabletLayout && shrunk ? 'gap-2' : 'gap-3'
+              }`}
+            >
               {foodRefs.map((symRef, idx) =>
                 renderProjectedSymbolTile(
                   symRef,
@@ -1186,13 +1443,19 @@ export function DisplayViewRenderer({
 
     if (extraApptCards.length > 0) {
       return (
-        <div className="flex flex-wrap items-center justify-center gap-4">
+        <div
+          className={`flex flex-wrap items-center justify-center ${
+            tabletLayout && shrunk ? 'gap-2.5' : 'gap-4'
+          }`}
+        >
           {mealBoxNode}
           {extraApptCards.map((card) =>
             renderActivityOrAppointmentCard(card, {
               compact,
               tvLayout,
               focusLayout,
+              tabletLayout,
+              shrunk,
               singleCard: false,
               cardCount: cards.length,
               isSecondary,
@@ -1572,27 +1835,46 @@ export function DisplayViewRenderer({
       compact?: boolean;
       tvLayout?: boolean;
       focusLayout?: boolean;
+      tabletLayout?: boolean;
+      shrunk?: boolean;
       fillHeight?: boolean;
       isSecondary?: boolean;
     } = {}
   ) => {
     const { slot, cards, isFreeTime } = projSlot;
+    const isShrunk = Boolean(options.shrunk);
 
     if (isFreeTime) {
       return (
         <div
-          className={`flex items-center gap-4 rounded-[16px] border-[1.5px] border-dashed border-[#CBBFA8] bg-[#FAF5EB] px-5 py-4 ${
-            options.tvLayout || options.focusLayout ? 'justify-center text-center' : ''
+          className={`flex items-center rounded-[16px] border-[1.5px] border-dashed border-[#CBBFA8] bg-[#FAF5EB] ${
+            isShrunk ? 'gap-3 px-4 py-2.5' : 'gap-4 px-5 py-4'
+          } ${
+            options.tvLayout || options.focusLayout || options.tabletLayout
+              ? 'justify-center text-center'
+              : ''
           } ${options.fillHeight ? 'my-auto' : ''}`}
         >
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] border border-[#D7CCB7] bg-[#EAE1D1] text-[#575046]">
-            <Coffee className="h-7 w-7" />
+          <div
+            className={`flex shrink-0 items-center justify-center rounded-[14px] border border-[#D7CCB7] bg-[#EAE1D1] text-[#575046] ${
+              isShrunk ? 'h-10 w-10' : 'h-14 w-14'
+            }`}
+          >
+            <Coffee className={isShrunk ? 'h-5 w-5' : 'h-7 w-7'} />
           </div>
           <div>
-            <div className="font-display text-2xl font-semibold text-[#23201B]">
+            <div
+              className={`font-display font-semibold text-[#23201B] ${
+                isShrunk ? 'text-lg' : 'text-2xl'
+              }`}
+            >
               {dt('freeTimeTitle')}
             </div>
-            <div className="text-sm font-medium text-[#575046]">
+            <div
+              className={`font-medium text-[#575046] ${
+                isShrunk ? 'text-xs' : 'text-sm'
+              }`}
+            >
               {dt('freeTimeSubtitle')}
             </div>
           </div>
@@ -1603,8 +1885,12 @@ export function DisplayViewRenderer({
     if (cards.length === 0) {
       return (
         <div
-          className={`py-3 text-base font-medium text-[var(--ink-muted)] ${
-            options.tvLayout || options.focusLayout ? 'text-center' : ''
+          className={`font-medium text-[var(--ink-muted)] ${
+            isShrunk ? 'py-1.5 text-sm' : 'py-3 text-base'
+          } ${
+            options.tvLayout || options.focusLayout || options.tabletLayout
+              ? 'text-center'
+              : ''
           } ${options.fillHeight ? 'my-auto' : ''}`}
         >
           {dt('emptySlot')}
@@ -1619,7 +1905,9 @@ export function DisplayViewRenderer({
         Boolean(options.tvLayout),
         Boolean(options.focusLayout),
         Boolean(options.fillHeight),
-        Boolean(options.isSecondary)
+        Boolean(options.isSecondary),
+        Boolean(options.tabletLayout),
+        isShrunk
       );
     }
 
@@ -1630,7 +1918,7 @@ export function DisplayViewRenderer({
       cards[0].clients.length === 0;
 
     if (isSinglePersonlessCard) {
-      if (options.focusLayout || options.tvLayout) {
+      if (options.focusLayout || options.tvLayout || options.tabletLayout) {
         return renderCardCollection(cards, options);
       }
       return (
@@ -2262,6 +2550,20 @@ export function DisplayViewRenderer({
                   {/* Personal Full-Day Timeline */}
                   <div className="space-y-4">
                     {clientTimeline.map((item) => {
+                      const passedCheckmark = (
+                        <div
+                          aria-label={dt('done')}
+                          title={dt('done')}
+                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_3px_0_#14733B] sm:h-16 sm:w-16"
+                        >
+                          <Check
+                            className="h-9 w-9 sm:h-10 sm:w-10"
+                            strokeWidth={3.5}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      );
+
                       if (item.kind === 'appointment') {
                         const appt = item.appointment;
                         const apptState = payload.view.config.showNowIndicator
@@ -2271,125 +2573,160 @@ export function DisplayViewRenderer({
                               effectiveNow
                             )
                           : 'upcoming';
+                        const isPast = apptState === 'past';
+                        const isNow = apptState === 'now';
                         const firstSym = appt.symbols[0];
 
-                        return (
-                          <section
-                            key={`client-appt-${appt.id}`}
-                            className={`rounded-[18px] border-[1.5px] border-[#EBC27A] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#DFC798] transition ${
-                              apptState === 'past' ? 'opacity-50' : ''
-                            }`}
-                          >
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE3CB] pb-2.5">
-                              <div className="flex items-center gap-3">
+                        const apptInner = (
+                          <>
+                            <div
+                              className={`flex flex-wrap items-center justify-between gap-2 border-b ${
+                                isPast
+                                  ? 'mb-2.5 border-[#E2DDD2] pb-2'
+                                  : 'mb-3 border-[#EFE3CB] pb-2.5'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                {isNow && (
+                                  <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
+                                    {dt('now')}
+                                  </span>
+                                )}
                                 {appt.startTime && (
-                                  <span className="rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] px-3 py-1 font-mono text-lg font-semibold text-[#8E5306] tabular-nums">
+                                  <span
+                                    className={`rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] font-mono font-semibold text-[#8E5306] tabular-nums ${
+                                      isPast
+                                        ? 'px-2.5 py-0.5 text-sm'
+                                        : 'px-3 py-1 text-lg'
+                                    }`}
+                                  >
                                     {appt.startTime}
                                     {appt.endTime ? ` – ${appt.endTime}` : ''}
                                   </span>
                                 )}
-                                <h2 className="font-display text-xl font-semibold text-[#23201B]">
+                                <h2
+                                  className={`font-display font-semibold text-[#23201B] ${
+                                    isPast ? 'text-lg sm:text-xl' : 'text-xl'
+                                  }`}
+                                >
                                   {appt.label ||
                                     (firstSym
                                       ? symLabel(firstSym)
                                       : dt('specialAppointmentBadge'))}
                                 </h2>
                               </div>
-                              <span className="inline-flex items-center gap-1 rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] px-2.5 py-1 text-[11px] font-bold tracking-[0.06em] text-[#8E5306] uppercase">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] font-bold tracking-[0.06em] text-[#8E5306] uppercase ${
+                                  isPast
+                                    ? 'px-2 py-0.5 text-[10px]'
+                                    : 'px-2.5 py-1 text-[11px]'
+                                }`}
+                              >
                                 <CalendarClock className="h-3.5 w-3.5 text-[#B86D0B]" />
                                 {dt('specialAppointmentBadge')}
                               </span>
                             </div>
                             {renderActivityOrAppointmentCard(
                               { ...appt, isSpecialAppointment: true },
-                              { compact: true, singleCard: true, hideAppointmentHeader: true }
+                              {
+                                tabletLayout: true,
+                                shrunk: isPast,
+                                compact: isPast,
+                                singleCard: true,
+                                hideAppointmentHeader: true,
+                              }
                             )}
+                          </>
+                        );
+
+                        if (isPast) {
+                          return (
+                            <section
+                              key={`client-appt-${appt.id}`}
+                              className="flex items-center gap-4 rounded-[18px] border border-[#D5CFC3] bg-[#F5F2EB] p-3.5 shadow-[0_2px_0_#DFD9CD] transition"
+                            >
+                              {passedCheckmark}
+                              <div className="min-w-0 flex-1 grayscale-[90%] opacity-60">
+                                {apptInner}
+                              </div>
+                            </section>
+                          );
+                        }
+
+                        return (
+                          <section
+                            key={`client-appt-${appt.id}`}
+                            className={`rounded-[18px] bg-[#FFFDF8] p-5 transition ${
+                              isNow
+                                ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                                : 'border-[1.5px] border-[#EBC27A] shadow-[0_3px_0_#DFC798]'
+                            }`}
+                          >
+                            {apptInner}
                           </section>
                         );
                       }
 
-                      const { slot, cards, isFreeTime } = item.slot;
+                      const { slot } = item.slot;
                       const displayStart = item.displayStartTime;
                       const displayEnd = item.displayEndTime;
                       const timeState = payload.view.config.showNowIndicator
                         ? getSlotTimeState(displayStart, displayEnd, effectiveNow)
                         : 'upcoming';
-
-                      if (timeState === 'past') {
-                        const previewRef = cards[0]?.symbols[0] ?? null;
-                        const previewSym = previewRef?.symbol ?? null;
-                        const previewNote =
-                          previewRef && isProjectedNoteSymbol(previewRef)
-                            ? previewRef.noteText ?? null
-                            : null;
-                        return (
-                          <section
-                            key={slot.id}
-                            className="flex items-center justify-between gap-4 rounded-[14px] border border-[#DFD5C3] bg-[#FAF5EB]/85 px-4 py-2.5 opacity-50"
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#1E824C]" />
-                              {displayStart && (
-                                <span className="shrink-0 rounded-[8px] bg-[#EAE1D1] px-2.5 py-0.5 font-mono text-sm font-semibold text-[#575046] tabular-nums">
-                                  {displayStart}
-                                  {displayEnd ? ` – ${displayEnd}` : ''}
-                                </span>
-                              )}
-                              <h2 className="font-display truncate text-lg font-medium text-[#575046]">
-                                {slot.title}
-                              </h2>
-                            </div>
-                            {previewSym && !isFreeTime ? (
-                              <img
-                                src={previewSym.imageUrl}
-                                alt={resolveLocalizedSymbolLabel(previewSym, displayLang)}
-                                className="aspect-square h-9 w-9 shrink-0 rounded-[8px] object-contain"
-                              />
-                            ) : previewNote && !isFreeTime ? (
-                              <span className="max-w-[180px] shrink-0 truncate rounded-[8px] border border-[#E4C796] bg-[#FFF9EC] px-2.5 py-1 text-xs font-bold text-[#575046]">
-                                {previewNote}
-                              </span>
-                            ) : null}
-                          </section>
-                        );
-                      }
-
+                      const isPast = timeState === 'past';
                       const isNow = timeState === 'now';
 
-                      return (
-                        <section
-                          key={slot.id}
-                          className={`rounded-[20px] bg-[#FFFDF8] p-5 transition ${
-                            isNow
-                              ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
-                              : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
-                          }`}
-                        >
-                          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-3">
+                      const slotInner = (
+                        <>
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-3 border-b ${
+                              isPast
+                                ? 'mb-2.5 border-[#E2DDD2] pb-2'
+                                : 'mb-4 border-[#E7DEC9] pb-3'
+                            }`}
+                          >
                             <div className="flex flex-wrap items-center gap-3">
                               {isNow && (
                                 <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
                                   {dt('now')}
                                 </span>
                               )}
-                              <h2 className="font-display text-2xl font-semibold tracking-[-0.015em] text-[#23201B]">
+                              <h2
+                                className={`font-display font-semibold tracking-[-0.015em] text-[#23201B] ${
+                                  isPast ? 'text-lg sm:text-xl' : 'text-2xl'
+                                }`}
+                              >
                                 {slot.title}
                               </h2>
                             </div>
 
                             {displayStart && (
-                              <span className="rounded-[10px] border border-[#D9CEBC] bg-[#FAF5EB] px-3 py-1 font-mono text-lg font-semibold text-[#23201B] tabular-nums">
+                              <span
+                                className={`rounded-[10px] border border-[#D9CEBC] bg-[#FAF5EB] font-mono font-semibold text-[#23201B] tabular-nums ${
+                                  isPast
+                                    ? 'px-2.5 py-0.5 text-sm'
+                                    : 'px-3 py-1 text-lg'
+                                }`}
+                              >
                                 {displayStart}
                                 {displayEnd ? ` – ${displayEnd}` : ''}
                               </span>
                             )}
                           </div>
 
-                          <div className="space-y-4">
-                            {renderSlotContent(item.slot)}
+                          <div className={isPast ? 'space-y-2.5' : 'space-y-4'}>
+                            {renderSlotContent(item.slot, {
+                              tabletLayout: true,
+                              shrunk: isPast,
+                              compact: isPast,
+                            })}
 
                             {item.interiorAppointments.length > 0 && (
-                              <div className="flex flex-wrap items-start gap-3 rounded-[16px] border-[1.5px] border-[#EBC27A] bg-[#FEF5E4]/80 p-3.5">
+                              <div
+                                className={`flex flex-wrap items-start justify-center rounded-[16px] border-[1.5px] border-[#EBC27A] bg-[#FEF5E4]/80 ${
+                                  isPast ? 'gap-2.5 p-2.5' : 'gap-3 p-3.5'
+                                }`}
+                              >
                                 {item.interiorAppointments.map((appt) => {
                                   const firstSym = appt.symbols[0];
                                   const apptTitle =
@@ -2403,10 +2740,14 @@ export function DisplayViewRenderer({
                                         <DisplayNoteCard
                                           text={apptTitle || symLabel(firstSym)}
                                           lang={displayLang}
-                                          cardClass="w-32 rounded-[12px] p-2 gap-1"
-                                          baseFontPx={14}
-                                          minFontPx={9.5}
-                                          labelHeightPx={28}
+                                          cardClass={
+                                            isPast
+                                              ? 'w-24 rounded-[12px] p-1.5 gap-0.5'
+                                              : 'w-32 rounded-[12px] p-2 gap-1'
+                                          }
+                                          baseFontPx={isPast ? 12.5 : 14}
+                                          minFontPx={isPast ? 9 : 9.5}
+                                          labelHeightPx={isPast ? 24 : 28}
                                           borderClass={DEFAULT_NOTE_BORDER}
                                           labelClass="font-bold text-[#23201B]"
                                         />
@@ -2419,10 +2760,14 @@ export function DisplayViewRenderer({
                                           label={apptTitle || undefined}
                                           showLabel={showCardLabels}
                                           lang={displayLang}
-                                          cardClass="w-32 rounded-[12px] p-2 gap-1"
-                                          baseFontPx={14}
-                                          minFontPx={9.5}
-                                          labelHeightPx={28}
+                                          cardClass={
+                                            isPast
+                                              ? 'w-24 rounded-[12px] p-1.5 gap-0.5'
+                                              : 'w-32 rounded-[12px] p-2 gap-1'
+                                          }
+                                          baseFontPx={isPast ? 12.5 : 14}
+                                          minFontPx={isPast ? 9 : 9.5}
+                                          labelHeightPx={isPast ? 24 : 28}
                                           borderClass={SPECIAL_TILE_BORDER}
                                           labelClass="font-bold text-[#23201B]"
                                           imageFrameClass="rounded-[8px] bg-[#FFFFFF]"
@@ -2446,6 +2791,33 @@ export function DisplayViewRenderer({
                               </div>
                             )}
                           </div>
+                        </>
+                      );
+
+                      if (isPast) {
+                        return (
+                          <section
+                            key={slot.id}
+                            className="flex items-center gap-4 rounded-[18px] border border-[#D5CFC3] bg-[#F5F2EB] p-3.5 shadow-[0_2px_0_#DFD9CD] transition"
+                          >
+                            {passedCheckmark}
+                            <div className="min-w-0 flex-1 grayscale-[90%] opacity-60">
+                              {slotInner}
+                            </div>
+                          </section>
+                        );
+                      }
+
+                      return (
+                        <section
+                          key={slot.id}
+                          className={`rounded-[20px] bg-[#FFFDF8] p-5 transition ${
+                            isNow
+                              ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                              : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
+                          }`}
+                        >
+                          {slotInner}
                         </section>
                       );
                     })}
