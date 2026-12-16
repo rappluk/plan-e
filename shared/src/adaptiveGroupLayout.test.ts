@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   computeAdaptiveGroupLayout,
   computeBalancedPeoplePerRow,
+  computeTvSlotSplitLayout,
+  isCompactTvSlot,
   type GroupCardMetrics,
+  type TvProjectedSlotLike,
 } from './adaptiveGroupLayout.js';
 
 describe('computeAdaptiveGroupLayout', () => {
@@ -268,3 +271,154 @@ describe('computeBalancedPeoplePerRow', () => {
     expect(computeBalancedPeoplePerRow(9, 1)).toBe(5); // 5 + 4
   });
 });
+
+function makeMealSlot(foodCount = 2, extraAppointments = 0): TvProjectedSlotLike {
+  return {
+    slot: { slotType: 'meal' },
+    cards: [
+      {
+        symbols: [
+          { role: 'primary' },
+          ...Array.from({ length: foodCount }, () => ({ role: 'food' })),
+        ],
+        staff: [],
+        clients: [],
+      },
+      ...Array.from({ length: extraAppointments }, () => ({
+        symbols: [{ role: 'primary' }],
+        staff: [],
+        clients: [{}],
+        isSpecialAppointment: true,
+        startTime: '13:00',
+      })),
+    ],
+  };
+}
+
+function makeActivitySlot(
+  groupCount: number,
+  options: {
+    staffPerGroup?: number;
+    clientsPerGroup?: number;
+    withAlt?: boolean;
+    withEmbeddedAppt?: boolean;
+  } = {}
+): TvProjectedSlotLike {
+  const {
+    staffPerGroup = 1,
+    clientsPerGroup = 3,
+    withAlt = true,
+    withEmbeddedAppt = false,
+  } = options;
+  return {
+    slot: { slotType: 'activity' },
+    cards: Array.from({ length: groupCount }, () => ({
+      symbols: withAlt
+        ? [{ role: 'primary' }, { role: 'alternative' }]
+        : [{ role: 'primary' }],
+      staff: Array.from({ length: staffPerGroup }, () => ({})),
+      clients: Array.from({ length: clientsPerGroup }, (_, idx) => ({
+        embeddedAppointments: withEmbeddedAppt && idx === 0 ? [{}] : [],
+      })),
+    })),
+  };
+}
+
+describe('isCompactTvSlot & computeTvSlotSplitLayout', () => {
+  it('classifies meals without extra appointments, info slots, free time, and empty slots as compact', () => {
+    expect(isCompactTvSlot(makeMealSlot(2, 0))).toBe(true);
+    expect(isCompactTvSlot(makeMealSlot(2, 1))).toBe(false);
+    expect(
+      isCompactTvSlot({
+        slot: { slotType: 'info' },
+        cards: [{ symbols: [{ role: 'primary' }], staff: [], clients: [] }],
+      })
+    ).toBe(true);
+    expect(
+      isCompactTvSlot({ slot: { slotType: 'activity' }, cards: [] })
+    ).toBe(true);
+    expect(
+      isCompactTvSlot({
+        slot: { slotType: 'activity' },
+        cards: [],
+        isFreeTime: true,
+      })
+    ).toBe(true);
+    expect(isCompactTvSlot(makeActivitySlot(3))).toBe(false);
+  });
+
+  it('gives primary only natural height and lets rich secondary activity fill remaining space', () => {
+    // Mirrors Mittagessen (primary) + Nachmittags-Angebot with 3 groups (secondary)
+    const split = computeTvSlotSplitLayout(
+      makeMealSlot(2, 0),
+      makeActivitySlot(3)
+    );
+    expect(split).toEqual({
+      primaryMode: 'fit-content',
+      secondaryMode: 'fill',
+      primaryFlexGrow: 0,
+      secondaryFlexGrow: 1,
+    });
+  });
+
+  it('keeps compact secondary slot as a shrink-to-fit strip when primary is rich', () => {
+    const split = computeTvSlotSplitLayout(
+      makeActivitySlot(3),
+      makeMealSlot(1, 0)
+    );
+    expect(split).toEqual({
+      primaryMode: 'fill',
+      secondaryMode: 'compact-strip',
+      primaryFlexGrow: 1,
+      secondaryFlexGrow: 0,
+    });
+  });
+
+  it('keeps single final slot at 100% fill height when there is no secondary slot', () => {
+    const split = computeTvSlotSplitLayout(makeActivitySlot(3), null);
+    expect(split).toEqual({
+      primaryMode: 'fill',
+      secondaryMode: 'none',
+      primaryFlexGrow: 1,
+      secondaryFlexGrow: 0,
+    });
+  });
+
+  it('shares vertical space fairly when both primary and secondary are rich activity slots', () => {
+    const equalSplit = computeTvSlotSplitLayout(
+      makeActivitySlot(3),
+      makeActivitySlot(3)
+    );
+    expect(equalSplit.primaryMode).toBe('fill');
+    expect(equalSplit.secondaryMode).toBe('fill');
+    expect(equalSplit.primaryFlexGrow + equalSplit.secondaryFlexGrow).toBe(100);
+    // Gentle primary preference (~53/47) so secondary is never cramped
+    expect(equalSplit.primaryFlexGrow).toBeGreaterThanOrEqual(50);
+    expect(equalSplit.primaryFlexGrow).toBeLessThanOrEqual(56);
+
+    // When secondary has 6 groups (needs 2 rows) and primary has 3 groups (1 row),
+    // secondary gets more vertical room than primary.
+    const secondaryHeavy = computeTvSlotSplitLayout(
+      makeActivitySlot(3),
+      makeActivitySlot(6)
+    );
+    expect(secondaryHeavy.primaryMode).toBe('fill');
+    expect(secondaryHeavy.secondaryMode).toBe('fill');
+    expect(secondaryHeavy.secondaryFlexGrow).toBeGreaterThan(
+      secondaryHeavy.primaryFlexGrow
+    );
+    expect(secondaryHeavy.primaryFlexGrow).toBeGreaterThanOrEqual(35);
+
+    // When primary has 6 groups (needs 2 rows) and secondary has 3 groups (1 row),
+    // primary gets up to 65% while secondary keeps at least 35%.
+    const primaryHeavy = computeTvSlotSplitLayout(
+      makeActivitySlot(6),
+      makeActivitySlot(3)
+    );
+    expect(primaryHeavy.primaryFlexGrow).toBeGreaterThan(
+      primaryHeavy.secondaryFlexGrow
+    );
+    expect(primaryHeavy.secondaryFlexGrow).toBeGreaterThanOrEqual(35);
+  });
+});
+

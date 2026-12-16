@@ -317,3 +317,216 @@ export function computeBalancedPeoplePerRow(
   const rows = Math.ceil(peopleCount / maxSingleRow);
   return Math.ceil(peopleCount / rows);
 }
+
+export interface TvSlotSplitLayout {
+  /**
+   * 'fit-content' = shrink-0 natural height (never stretches past what its content needs);
+   * 'fill' = expands via flex-grow to use available vertical height.
+   */
+  primaryMode: 'fit-content' | 'fill';
+  /**
+   * 'none' = no secondary slot;
+   * 'compact-strip' = shrink-0 horizontal strip for compact meal/info/empty slots;
+   * 'fill' = full vertical card rendering complete slot contents via AdaptiveGroupCollection.
+   */
+  secondaryMode: 'none' | 'compact-strip' | 'fill';
+  /** Relative flex-grow weight for primary when primaryMode === 'fill' */
+  primaryFlexGrow: number;
+  /** Relative flex-grow weight for secondary when secondaryMode === 'fill' */
+  secondaryFlexGrow: number;
+}
+
+interface TvSlotCardLike {
+  symbols: Array<{ role?: string }>;
+  staff: unknown[];
+  clients: Array<{ embeddedAppointments?: unknown[] }>;
+  isSpecialAppointment?: boolean;
+  startTime?: string;
+  label?: string;
+}
+
+export interface TvProjectedSlotLike {
+  slot: { slotType: string };
+  cards: TvSlotCardLike[];
+  isFreeTime?: boolean;
+}
+
+/**
+ * Classifies whether a slot has intrinsically compact, fixed-short vertical
+ * content (e.g. a meal without extra overlapping appointment cards, a single
+ * personless info symbol, free time, or an empty slot) that does not benefit
+ * from stretching taller when the paired TV slot needs vertical space.
+ */
+export function isCompactTvSlot(projSlot: TvProjectedSlotLike): boolean {
+  if (projSlot.isFreeTime || projSlot.cards.length === 0) {
+    return true;
+  }
+  if (projSlot.slot.slotType === 'meal') {
+    return projSlot.cards.length <= 1;
+  }
+  if (
+    projSlot.cards.length === 1 &&
+    !projSlot.cards[0].isSpecialAppointment &&
+    projSlot.cards[0].staff.length === 0 &&
+    projSlot.cards[0].clients.length === 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function estimateRichCardMetrics(
+  card: TvSlotCardLike,
+  cardCount: number
+): GroupCardMetrics {
+  const tilePx = 144; // canonical w-36 tile
+  const innerGapPx = 10;
+  const cardPadPx = 32; // p-4
+  const rowGapPx = 14; // gap-3.5
+
+  const hasPrimary = card.symbols.some((s) => s.role === 'primary');
+  const hasAlt = card.symbols.some((s) => s.role === 'alternative');
+  const hasAltPair = Boolean(!card.isSpecialAppointment && hasPrimary && hasAlt);
+
+  const symRowW = hasAltPair
+    ? tilePx * 2 + 36 + innerGapPx * 2
+    : card.symbols.length > 0
+      ? card.symbols.length * tilePx + Math.max(0, card.symbols.length - 1) * innerGapPx
+      : tilePx;
+
+  const staffCount = card.isSpecialAppointment ? 0 : card.staff.length;
+  const staffPerRow =
+    staffCount > 0 ? computeBalancedPeoplePerRow(staffCount, cardCount) : 0;
+  const staffRows = staffCount > 0 ? Math.ceil(staffCount / staffPerRow) : 0;
+  const staffRowW =
+    staffPerRow > 0 ? staffPerRow * tilePx + (staffPerRow - 1) * innerGapPx : 0;
+
+  const clientCount = card.clients.length;
+  const clientsPerRow =
+    clientCount > 0 ? computeBalancedPeoplePerRow(clientCount, cardCount) : 0;
+  const clientRows = clientCount > 0 ? Math.ceil(clientCount / clientsPerRow) : 0;
+  const clientRowW =
+    clientsPerRow > 0 ? clientsPerRow * tilePx + (clientsPerRow - 1) * innerGapPx : 0;
+
+  const hasEmbeddedAppt = card.clients.some(
+    (cl) => (cl.embeddedAppointments?.length ?? 0) > 0
+  );
+
+  let rowCount = 0;
+  let contentH = 0;
+
+  if (card.symbols.length > 0) {
+    contentH += tilePx;
+    rowCount += 1;
+  }
+  if (card.label) {
+    contentH += 36;
+    rowCount += 1;
+  }
+  if (staffRows > 0) {
+    contentH += staffRows * tilePx + (staffRows - 1) * innerGapPx;
+    rowCount += 1;
+  } else if (card.isSpecialAppointment && card.startTime) {
+    contentH += 40;
+    rowCount += 1;
+  }
+  if (clientRows > 0) {
+    contentH += clientRows * tilePx + (clientRows - 1) * innerGapPx;
+    if (hasEmbeddedAppt) {
+      contentH += 184;
+    }
+    rowCount += 1;
+  }
+
+  const width = Math.max(symRowW, staffRowW, clientRowW, tilePx) + cardPadPx;
+  const height =
+    cardPadPx + contentH + Math.max(0, rowCount - 1) * rowGapPx;
+
+  return { width, height };
+}
+
+function estimateRichSlotVerticalDemand(projSlot: TvProjectedSlotLike): number {
+  const isMealWithExtras =
+    projSlot.slot.slotType === 'meal' && projSlot.cards.length > 1;
+  const collectionCards = isMealWithExtras
+    ? projSlot.cards.slice(1)
+    : projSlot.cards;
+
+  const cardMetrics = collectionCards.map((card) =>
+    estimateRichCardMetrics(card, collectionCards.length)
+  );
+
+  const layout = computeAdaptiveGroupLayout({
+    items: cardMetrics,
+    containerWidth: 1440,
+    containerHeight: null,
+    gapX: 112,
+    gapY: 84,
+    maxScale: 1.0,
+    autoWrapTargetScale: 0.62,
+  });
+
+  const baseHeight = layout.scaledHeight + (isMealWithExtras ? 168 : 0);
+  return Math.min(820, Math.max(240, baseHeight));
+}
+
+/**
+ * Computes content-aware vertical space allocation for the 16:9 Speisesaal-TV
+ * 2-slot window:
+ * - Never wastes extra vertical space on a compact primary slot (e.g. a meal
+ *   or single info card) when the upcoming secondary slot has rich content
+ *   (e.g. activity groups with staff & clients) that needs the room.
+ * - Renders rich secondary slots in full ('fill') rather than stripping people
+ *   down to a tiny icon strip.
+ * - When both slots are rich, divides vertical height proportionally to their
+ *   estimated content demand (with a gentle primary emphasis, clamped to 35–65%).
+ */
+export function computeTvSlotSplitLayout(
+  primarySlot: TvProjectedSlotLike | null,
+  secondarySlot: TvProjectedSlotLike | null
+): TvSlotSplitLayout {
+  if (!primarySlot || !secondarySlot) {
+    return {
+      primaryMode: 'fill',
+      secondaryMode: 'none',
+      primaryFlexGrow: 1,
+      secondaryFlexGrow: 0,
+    };
+  }
+
+  const primaryCompact = isCompactTvSlot(primarySlot);
+  const secondaryCompact = isCompactTvSlot(secondarySlot);
+
+  if (primaryCompact && !secondaryCompact) {
+    return {
+      primaryMode: 'fit-content',
+      secondaryMode: 'fill',
+      primaryFlexGrow: 0,
+      secondaryFlexGrow: 1,
+    };
+  }
+
+  if (secondaryCompact) {
+    return {
+      primaryMode: 'fill',
+      secondaryMode: 'compact-strip',
+      primaryFlexGrow: 1,
+      secondaryFlexGrow: 0,
+    };
+  }
+
+  // Both primary and secondary have rich content (e.g. two activity slots).
+  const primaryDemand = estimateRichSlotVerticalDemand(primarySlot) * 1.12;
+  const secondaryDemand = estimateRichSlotVerticalDemand(secondarySlot);
+  const rawShare = (primaryDemand / (primaryDemand + secondaryDemand)) * 100;
+  const primaryFlexGrow = Math.round(Math.min(65, Math.max(35, rawShare)));
+  const secondaryFlexGrow = 100 - primaryFlexGrow;
+
+  return {
+    primaryMode: 'fill',
+    secondaryMode: 'fill',
+    primaryFlexGrow,
+    secondaryFlexGrow,
+  };
+}
+

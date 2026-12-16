@@ -2,6 +2,7 @@ import {
   buildChronologyTimeline,
   buildSingleClientTimeline,
   computeBalancedPeoplePerRow,
+  computeTvSlotSplitLayout,
   isProjectedNoteSymbol,
   resolveDisplayIntlLocale,
   resolveLocalizedSymbolLabel,
@@ -371,6 +372,7 @@ export function DisplayViewRenderer({
       singleCard?: boolean;
       cardCount?: number;
       hideAppointmentHeader?: boolean;
+      isSecondary?: boolean;
     } = {}
   ) => {
     const compact = Boolean(options.compact);
@@ -382,6 +384,7 @@ export function DisplayViewRenderer({
     const isDenseTv = !adaptiveScale && tvLayout && cardCount >= 4;
     const isVeryDenseTv = !adaptiveScale && tvLayout && cardCount >= 6;
     const hideAppointmentHeader = Boolean(options.hideAppointmentHeader);
+    const isSecondary = Boolean(options.isSecondary);
     const isSpecial = Boolean(card.isSpecialAppointment);
     const primaryRef = card.symbols.find((s) => s.role === 'primary');
     const altRef = card.symbols.find((s) => s.role === 'alternative');
@@ -609,7 +612,9 @@ export function DisplayViewRenderer({
         } ${
           isSpecial
             ? 'border-[#EBC27A] bg-[#FEF5E4]/65'
-            : 'border-[#E2D8C6] bg-[#FAF6EE]/80'
+            : isSecondary
+              ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
+              : 'border-[#E2D8C6] bg-[#FAF6EE]/80'
         }`}
       >
         {/* Row 1: Activity / Appointment Symbol(s) + optional CloudRain + Alt */}
@@ -859,11 +864,13 @@ export function DisplayViewRenderer({
       tvLayout?: boolean;
       focusLayout?: boolean;
       fillHeight?: boolean;
+      isSecondary?: boolean;
     } = {}
   ) => {
     if (options.tvLayout || options.focusLayout) {
       const fillHeight = Boolean(options.fillHeight);
-      const layoutKey = `${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${cardsToRender
+      const isSecondary = Boolean(options.isSecondary);
+      const layoutKey = `${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${cardsToRender
         .map(
           (c) =>
             `${c.id}:${c.staff.length}:${c.clients.length}:${c.symbols.length}:${c.clients.reduce(
@@ -879,10 +886,18 @@ export function DisplayViewRenderer({
           gapX={112}
           gapY={84}
           minScale={0.2}
-          maxScale={options.focusLayout ? 1.35 : fillHeight ? 1.25 : 0.9}
+          maxScale={
+            options.focusLayout
+              ? 1.35
+              : fillHeight
+                ? isSecondary
+                  ? 1.05
+                  : 1.25
+                : 0.9
+          }
           comfortScale={0.65}
           autoWrapTargetScale={0.65}
-          minHeightFloorPx={options.compact ? 175 : 210}
+          minHeightFloorPx={options.compact || isSecondary ? 175 : 210}
           layoutKey={layoutKey}
           items={cardsToRender.map((card) => ({
             key: card.id,
@@ -925,7 +940,8 @@ export function DisplayViewRenderer({
     compact = false,
     tvLayout = false,
     focusLayout = false,
-    fillHeight = false
+    fillHeight = false,
+    isSecondary = false
   ) => {
     const mealCard = cards[0];
     if (!mealCard) return null;
@@ -934,49 +950,64 @@ export function DisplayViewRenderer({
       mealCard.symbols.find((s) => s.role === 'primary') ?? mealCard.symbols[0];
     const foodRefs = mealCard.symbols.filter((s) => s.role === 'food');
 
-    const isSlim = compact || (tvLayout && !fillHeight);
+    const isTvFitContent = tvLayout && !fillHeight && !compact;
+    const isSlim = compact || isTvFitContent;
 
-    const anchorTileConfig = isSlim
+    const anchorTileConfig = isTvFitContent
+      ? {
+          cardClass: 'w-36 rounded-[12px] p-2.5 gap-1',
+          baseFontPx: 16,
+          minFontPx: 10.5,
+          labelHeightPx: 32,
+        }
+      : compact
+        ? {
+            cardClass: 'w-32 rounded-[12px] p-2 gap-1',
+            baseFontPx: 15,
+            minFontPx: 10,
+            labelHeightPx: 30,
+          }
+        : focusLayout
+          ? {
+              cardClass: 'w-56 rounded-[12px] p-4 gap-2',
+              baseFontPx: 24,
+              minFontPx: 14,
+              labelHeightPx: 48,
+            }
+          : {
+              cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
+              baseFontPx: 19,
+              minFontPx: 11.5,
+              labelHeightPx: 38,
+            };
+
+    const foodTileConfig = isTvFitContent
       ? {
           cardClass: 'w-32 rounded-[12px] p-2 gap-1',
-          baseFontPx: 15,
+          baseFontPx: 14.5,
           minFontPx: 10,
-          labelHeightPx: 30,
+          labelHeightPx: 28,
         }
-      : focusLayout
+      : compact
         ? {
-            cardClass: 'w-56 rounded-[12px] p-4 gap-2',
-            baseFontPx: 24,
-            minFontPx: 14,
-            labelHeightPx: 48,
+            cardClass: 'w-28 rounded-[12px] p-2 gap-1',
+            baseFontPx: 13.5,
+            minFontPx: 9.5,
+            labelHeightPx: 26,
           }
-        : {
-            cardClass: 'w-44 rounded-[12px] p-3 gap-1.5',
-            baseFontPx: 19,
-            minFontPx: 11.5,
-            labelHeightPx: 38,
-          };
-
-    const foodTileConfig = isSlim
-      ? {
-          cardClass: 'w-28 rounded-[12px] p-2 gap-1',
-          baseFontPx: 13.5,
-          minFontPx: 9.5,
-          labelHeightPx: 26,
-        }
-      : focusLayout
-        ? {
-            cardClass: 'w-52 rounded-[12px] p-4 gap-2',
-            baseFontPx: 20,
-            minFontPx: 12,
-            labelHeightPx: 40,
-          }
-        : {
-            cardClass: 'w-40 rounded-[12px] p-3 gap-1.5',
-            baseFontPx: 17,
-            minFontPx: 10.5,
-            labelHeightPx: 34,
-          };
+        : focusLayout
+          ? {
+              cardClass: 'w-52 rounded-[12px] p-4 gap-2',
+              baseFontPx: 20,
+              minFontPx: 12,
+              labelHeightPx: 40,
+            }
+          : {
+              cardClass: 'w-40 rounded-[12px] p-3 gap-1.5',
+              baseFontPx: 17,
+              minFontPx: 10.5,
+              labelHeightPx: 34,
+            };
 
     const useFlexFill = fillHeight && extraApptCards.length > 0;
 
@@ -991,12 +1022,18 @@ export function DisplayViewRenderer({
         }
       >
         <div
-          className={`flex shrink-0 flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] border-[#E7DEC9] bg-[#FAF5EB] ${
-            tvLayout || focusLayout
-              ? 'justify-center p-5 sm:p-6'
-              : isSlim
-                ? 'p-3.5'
-                : 'p-5'
+          className={`flex shrink-0 flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] ${
+            isSecondary
+              ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
+              : 'border-[#E7DEC9] bg-[#FAF5EB]'
+          } ${
+            isTvFitContent
+              ? 'justify-center p-3.5 sm:p-4'
+              : tvLayout || focusLayout
+                ? 'justify-center p-5 sm:p-6'
+                : isSlim
+                  ? 'p-3.5'
+                  : 'p-5'
           }`}
         >
           {anchorRef &&
@@ -1043,6 +1080,7 @@ export function DisplayViewRenderer({
             tvLayout,
             focusLayout,
             fillHeight: useFlexFill,
+            isSecondary,
           })}
       </div>
     );
@@ -1200,10 +1238,24 @@ export function DisplayViewRenderer({
   );
 
   /**
-   * Whisper-quiet compact preview for the TV ALS NÄCHSTES strip (~22-26% height).
+   * Compact horizontal strip renderer for intrinsically short TV secondary slots
+   * (e.g. a meal without extra overlapping appointments, a single personless info
+   * card, free time, or an empty slot). Rich slots (activities with people,
+   * multi-card slots, special appointments) render their full normal layout instead.
    */
   const renderNextStripPreview = (projSlot: ProjectedSlot) => {
-    const { slot, cards } = projSlot;
+    const { slot, cards, isFreeTime } = projSlot;
+
+    if (isFreeTime) {
+      return (
+        <div className="inline-flex items-center gap-2.5 rounded-[14px] border border-dashed border-[#CBBFA8] bg-[#FFFDF8]/80 px-4 py-2">
+          <Coffee className="h-5 w-5 shrink-0 text-[#575046]" />
+          <span className="font-display text-lg font-semibold text-[#23201B]">
+            {dt('freeTimeTitle')}
+          </span>
+        </div>
+      );
+    }
 
     if (cards.length === 0) {
       return (
@@ -1278,12 +1330,9 @@ export function DisplayViewRenderer({
           }
           if (!primaryRef) return null;
 
-          if (altRef && !card.isSpecialAppointment) {
-            return (
-              <div
-                key={card.id}
-                className="flex shrink-0 items-center gap-1.5 rounded-[14px] border border-[#E2D8C6] bg-[#FFFDF8]/90 p-1.5"
-              >
+          const tileNode =
+            altRef && !card.isSpecialAppointment ? (
+              <div className="flex shrink-0 items-center gap-1.5 rounded-[14px] border border-[#E2D8C6] bg-[#FFFDF8]/90 p-1.5">
                 {renderProjectedSymbolTile(primaryRef, `next-p-${card.id}`, {
                   cardClass: 'w-20 shrink-0 rounded-[12px] p-1.5 gap-0.5',
                   baseFontPx: 11.5,
@@ -1308,21 +1357,36 @@ export function DisplayViewRenderer({
                   imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
                 })}
               </div>
+            ) : (
+              renderProjectedSymbolTile(primaryRef, `next-s-${card.id}`, {
+                cardClass: 'w-22 shrink-0 rounded-[12px] p-1.5 gap-0.5',
+                baseFontPx: 12,
+                minFontPx: 8.5,
+                labelHeightPx: 22,
+                borderClass: card.isSpecialAppointment
+                  ? SPECIAL_TILE_BORDER
+                  : DEFAULT_TILE_BORDER,
+                noteBorderClass: DEFAULT_NOTE_BORDER,
+                labelClass: 'font-bold text-[#23201B]',
+                imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+              })
+            );
+
+          if (card.label && showCardLabels) {
+            return (
+              <div key={card.id} className="flex items-center gap-3">
+                <span
+                  lang={displayLang}
+                  className="card-label-hyphen line-clamp-2 max-w-[260px] text-right text-sm font-bold text-[#23201B]"
+                >
+                  {card.label}
+                </span>
+                {tileNode}
+              </div>
             );
           }
 
-          return renderProjectedSymbolTile(primaryRef, `next-s-${card.id}`, {
-            cardClass: 'w-22 shrink-0 rounded-[12px] p-1.5 gap-0.5',
-            baseFontPx: 12,
-            minFontPx: 8.5,
-            labelHeightPx: 22,
-            borderClass: card.isSpecialAppointment
-              ? SPECIAL_TILE_BORDER
-              : DEFAULT_TILE_BORDER,
-            noteBorderClass: DEFAULT_NOTE_BORDER,
-            labelClass: 'font-bold text-[#23201B]',
-            imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
-          });
+          return <div key={card.id}>{tileNode}</div>;
         })}
       </div>
     );
@@ -1380,6 +1444,7 @@ export function DisplayViewRenderer({
       tvLayout?: boolean;
       focusLayout?: boolean;
       fillHeight?: boolean;
+      isSecondary?: boolean;
     } = {}
   ) => {
     const { slot, cards, isFreeTime } = projSlot;
@@ -1424,7 +1489,8 @@ export function DisplayViewRenderer({
         Boolean(options.compact),
         Boolean(options.tvLayout),
         Boolean(options.focusLayout),
-        Boolean(options.fillHeight)
+        Boolean(options.fillHeight),
+        Boolean(options.isSecondary)
       );
     }
 
@@ -1762,7 +1828,7 @@ export function DisplayViewRenderer({
               );
             })()}
 
-          {/* 1. SPEISESAAL-TV VIEW (Nordic Fokus-Fluss 16:9: Left Quiet Sidebar + 75% JETZT / 25% ALS NÄCHSTES) */}
+          {/* 1. SPEISESAAL-TV VIEW (Nordic Fokus-Fluss 16:9: Left Quiet Sidebar + Content-Aware 2-Slot Stage) */}
           {payload?.mode === 'structured' &&
             isLunchRoomTvView &&
             (() => {
@@ -1778,9 +1844,13 @@ export function DisplayViewRenderer({
                 nowMins
               );
 
-              const hasSecondary = Boolean(
-                tvWindow.secondarySlot && tvWindow.secondaryKind
+              const tvSplit = computeTvSlotSplitLayout(
+                tvWindow.primarySlot,
+                tvWindow.secondarySlot
               );
+              const primaryFillsHeight = tvSplit.primaryMode === 'fill';
+              const bothFillHeight =
+                tvSplit.primaryMode === 'fill' && tvSplit.secondaryMode === 'fill';
 
               return (
                 <div className="flex h-full w-full min-h-0 min-w-0">
@@ -1811,15 +1881,26 @@ export function DisplayViewRenderer({
                       </>
                     ) : (
                       <>
-                        {/* Hero JETZT Zone (~75% height, or 100% on final slot) */}
+                        {/* Primary JETZT / ALS NÄCHSTES Zone */}
                         {tvWindow.primarySlot && tvWindow.primaryKind && (
                           <section
                             key={`primary-${tvWindow.primarySlot.slot.id}`}
-                            className={`flex min-h-0 min-w-0 flex-col rounded-[22px] border-2 border-[#D9CEBC] bg-[#FFFDF8] p-4 shadow-[0_4px_0_#D4C8B3] sm:p-5 ${
-                              hasSecondary ? 'flex-[3]' : 'flex-1'
+                            style={
+                              bothFillHeight
+                                ? { flex: `${tvSplit.primaryFlexGrow} 1 0%` }
+                                : undefined
+                            }
+                            className={`flex min-w-0 flex-col rounded-[22px] border-2 border-[#D9CEBC] bg-[#FFFDF8] shadow-[0_4px_0_#D4C8B3] ${
+                              primaryFillsHeight
+                                ? `${bothFillHeight ? '' : 'flex-1'} min-h-0 p-4 sm:p-5`
+                                : 'shrink-0 p-3.5 sm:p-4'
                             }`}
                           >
-                            <div className="mb-3.5 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-3">
+                            <div
+                              className={`flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] ${
+                                primaryFillsHeight ? 'mb-3.5 pb-3' : 'mb-3 pb-2.5'
+                              }`}
+                            >
                               <div className="flex min-w-0 items-center gap-3">
                                 <span
                                   className={
@@ -1847,50 +1928,101 @@ export function DisplayViewRenderer({
                               )}
                             </div>
 
-                            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                            <div
+                              className={
+                                primaryFillsHeight
+                                  ? 'flex min-h-0 min-w-0 flex-1 flex-col'
+                                  : 'flex min-w-0 flex-col'
+                              }
+                            >
                               {renderSlotContent(tvWindow.primarySlot, {
                                 compact: false,
                                 tvLayout: true,
-                                fillHeight: true,
+                                fillHeight: primaryFillsHeight,
                               })}
                             </div>
                           </section>
                         )}
 
-                        {/* Between-Slot Appointment Strip (tucked between JETZT and ALS NÄCHSTES) */}
+                        {/* Between-Slot Appointment Strip (tucked between Primary and Secondary) */}
                         {tvWindow.calloutAppointments.length > 0 &&
                           renderBetweenSlotStrip(tvWindow.calloutAppointments)}
 
-                        {/* Whisper-Quiet ALS NÄCHSTES Strip (~25% height) */}
-                        {tvWindow.secondarySlot && tvWindow.secondaryKind && (
-                          <section
-                            key={`secondary-${tvWindow.secondarySlot.slot.id}`}
-                            className="flex min-h-[116px] flex-[1] items-center justify-between gap-5 rounded-[16px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 px-5 py-3"
-                          >
-                            <div className="flex min-w-0 shrink-0 flex-col justify-center gap-0.5">
-                              <span className="text-[11px] font-bold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
-                                {tvWindow.secondaryKind === 'next'
-                                  ? dt('next')
-                                  : dt('following')}
-                              </span>
-                              {tvWindow.secondarySlot.slot.startTime && (
-                                <span className="font-mono text-sm font-semibold text-[#575046] tabular-nums">
-                                  {tvWindow.secondarySlot.slot.startTime}
-                                  {tvWindow.secondarySlot.slot.endTime
-                                    ? ` – ${tvWindow.secondarySlot.slot.endTime}`
-                                    : ''}
-                                </span>
-                              )}
-                              <h3 className="font-display text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
-                                {tvWindow.secondarySlot.slot.title}
-                              </h3>
-                            </div>
+                        {/* Secondary ALS NÄCHSTES / DANACH Zone */}
+                        {tvWindow.secondarySlot &&
+                          tvWindow.secondaryKind &&
+                          (tvSplit.secondaryMode === 'fill' ? (
+                            <section
+                              key={`secondary-${tvWindow.secondarySlot.slot.id}`}
+                              style={
+                                bothFillHeight
+                                  ? { flex: `${tvSplit.secondaryFlexGrow} 1 0%` }
+                                  : undefined
+                              }
+                              className={`flex min-h-0 min-w-0 flex-col rounded-[18px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 p-3.5 sm:p-4 ${
+                                bothFillHeight ? '' : 'flex-1'
+                              }`}
+                            >
+                              <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5DAC6] pb-2.5">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span className="shrink-0 rounded-[8px] border border-[#D9CEBC] bg-[#F2EADA] px-2.5 py-0.5 text-[11px] font-extrabold tracking-[0.09em] text-[#665E52] uppercase">
+                                    {tvWindow.secondaryKind === 'next'
+                                      ? dt('next')
+                                      : dt('following')}
+                                  </span>
+                                  <h3 className="font-display truncate text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
+                                    {tvWindow.secondarySlot.slot.title}
+                                  </h3>
+                                </div>
 
-                            <div className="flex min-h-0 min-w-0 flex-1 items-center justify-end overflow-hidden">
-                              {renderNextStripPreview(tvWindow.secondarySlot)}
-                            </div>
-                          </section>
-                        )}
+                                {tvWindow.secondarySlot.slot.startTime && (
+                                  <span className="shrink-0 rounded-[9px] border border-[#DFD5C3] bg-[#FFFDF8]/85 px-3 py-0.5 font-mono text-base font-semibold text-[#575046] tabular-nums sm:text-lg">
+                                    {tvWindow.secondarySlot.slot.startTime}
+                                    {tvWindow.secondarySlot.slot.endTime
+                                      ? ` – ${tvWindow.secondarySlot.slot.endTime}`
+                                      : ''}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                                {renderSlotContent(tvWindow.secondarySlot, {
+                                  compact: false,
+                                  tvLayout: true,
+                                  fillHeight: true,
+                                  isSecondary: true,
+                                })}
+                              </div>
+                            </section>
+                          ) : (
+                            <section
+                              key={`secondary-${tvWindow.secondarySlot.slot.id}`}
+                              className="flex shrink-0 items-center justify-between gap-5 rounded-[16px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 px-5 py-3"
+                            >
+                              <div className="flex min-w-0 shrink-0 flex-col justify-center gap-0.5">
+                                <span className="text-[11px] font-bold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
+                                  {tvWindow.secondaryKind === 'next'
+                                    ? dt('next')
+                                    : dt('following')}
+                                </span>
+                                {tvWindow.secondarySlot.slot.startTime && (
+                                  <span className="font-mono text-sm font-semibold text-[#575046] tabular-nums">
+                                    {tvWindow.secondarySlot.slot.startTime}
+                                    {tvWindow.secondarySlot.slot.endTime
+                                      ? ` – ${tvWindow.secondarySlot.slot.endTime}`
+                                      : ''}
+                                  </span>
+                                )}
+                                <h3 className="font-display text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
+                                  {tvWindow.secondarySlot.slot.title}
+                                </h3>
+                              </div>
+
+                              <div className="flex min-h-0 min-w-0 flex-1 items-center justify-end overflow-hidden">
+                                {renderNextStripPreview(tvWindow.secondarySlot)}
+                              </div>
+                            </section>
+                          ))}
                       </>
                     )}
                   </div>
