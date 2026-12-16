@@ -214,7 +214,7 @@ Upgrade `PersonAvatar.tsx` and `SquareSymbolCard.tsx` to carry the Magnettafel l
 - **`PersonTile` (`PersonAvatar`):**
   - Outer frame: `aspect-square rounded-[12px] bg-[#FFFFFF] border-2` with strict role border (`#187958` Staff, `#2162A8` Client, `#0F7B7F` Due Client) + laminated bottom lip (`0 2px 0` in the role's subtle shade on interactive wizard cards; clean crisp shadow on read-only displays).
   - Portrait: Full-bleed circular (`rounded-full`) centered portrait/initials.
-  - Name overlay: High-contrast edge-to-edge warm bottom banderole (`inset-x-0`, `bg-[#FFFDF8]/95 border-y`, `text-[#23201B]`) layered cleanly over the portrait inside a clipped inner frame with `FittedCardLabel` hyphenation (`max 2 lines`) — zero cut-off rounded pills.
+  - Name overlay: High-contrast edge-to-edge bottom banderole (`inset-x-0 bottom-0`, `bg-[#FFFFFF]`, thick `border-t-2` matching the card's outer role border color, no bottom border so it merges directly into the card's bottom border) layered cleanly over the portrait inside a clipped inner frame with `FittedCardLabel` hyphenation (`max 2 lines`) — zero cut-off rounded pills.
   - Interactive overlays (Wizard/Admin only — never on Displays):
     - Assigned check badge (top-left, `#1E824C` solid circle with white check)
     - Remove/delete corner trigger on assigned tiles (top-right, soft danger rounded-square with **Trashbin `<Trash2 />` icon — never `X`**)

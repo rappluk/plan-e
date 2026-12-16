@@ -45,7 +45,7 @@ export const PersonAvatar = memo(function PersonAvatar({
       portraitBorder: 'border-[3px]',
       initialsText: 'text-lg',
       initialsTextNoLabel: 'text-xl',
-      banderolePosition: 'inset-x-0 bottom-0.5 px-1',
+      banderolePosition: 'inset-x-0 bottom-0 px-1 py-0.5',
       baseFontPx: 12,
       minFontPx: 9.5,
       labelHeightPx: 20,
@@ -61,7 +61,7 @@ export const PersonAvatar = memo(function PersonAvatar({
       portraitBorder: 'border-4',
       initialsText: 'text-2xl',
       initialsTextNoLabel: 'text-3xl',
-      banderolePosition: 'inset-x-0 bottom-1 px-1.5',
+      banderolePosition: 'inset-x-0 bottom-0 px-1.5 py-0.5',
       baseFontPx: 12.5,
       minFontPx: 9,
       labelHeightPx: 21,
@@ -77,7 +77,7 @@ export const PersonAvatar = memo(function PersonAvatar({
       portraitBorder: 'border-4',
       initialsText: 'text-3xl',
       initialsTextNoLabel: 'text-4xl',
-      banderolePosition: 'inset-x-0 bottom-1.5 px-2',
+      banderolePosition: 'inset-x-0 bottom-0 px-2 py-1',
       baseFontPx: 14.5,
       minFontPx: 10,
       labelHeightPx: 25,
@@ -105,12 +105,12 @@ export const PersonAvatar = memo(function PersonAvatar({
         : `rounded-full ${sizeConfig.portraitBorder} border-[#2162A8] bg-[#2162A8] text-[#FFFDF8]`;
 
   const banderoleClasses = isPlaceholder
-    ? 'bg-[#FFFDF8]/95 border-y border-[#BFAF96] text-[#575046]'
+    ? 'bg-[var(--bg-quiet)] border-t-2 border-dashed border-[var(--border-strong)] text-[#575046]'
     : isStaff
-      ? 'bg-[#FFFDF8]/95 border-y border-[#187958]/40 text-[#23201B]'
+      ? 'bg-[#FFFFFF] border-t-2 border-[#187958] text-[#23201B]'
       : frameTone === 'teal'
-        ? 'bg-[#FFFDF8]/95 border-y border-[#0F7B7F]/40 text-[#23201B]'
-        : 'bg-[#FFFDF8]/95 border-y border-[#2162A8]/40 text-[#23201B]';
+        ? 'bg-[#FFFFFF] border-t-2 border-[#0F7B7F] text-[#23201B]'
+        : 'bg-[#FFFFFF] border-t-2 border-[#2162A8] text-[#23201B]';
 
   return (
     <div
@@ -168,7 +168,7 @@ export const PersonAvatar = memo(function PersonAvatar({
 
         {showLabel && (
           <div
-            className={`pointer-events-none absolute z-[5] flex items-center justify-center shadow-[0_1px_2px_rgba(35,32,27,0.08)] backdrop-blur-[2px] ${sizeConfig.banderolePosition} ${banderoleClasses}`}
+            className={`pointer-events-none absolute z-[5] flex items-center justify-center ${sizeConfig.banderolePosition} ${banderoleClasses}`}
           >
             <FittedCardLabel
               text={displayName}
