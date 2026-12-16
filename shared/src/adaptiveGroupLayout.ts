@@ -301,15 +301,16 @@ export function computeAdaptiveGroupLayout(
 
 /**
  * Computes a balanced maximum number of person tiles per internal row inside
- * a group card so unusually large groups wrap cleanly into symmetric rows
- * (e.g. 3+2 instead of 4+1) instead of crushing neighboring groups.
+ * a group card. Strongly prefers keeping people on a single horizontal row
+ * (avoiding awkward multi-line gaps, especially when embedded appointments sit
+ * under one client) and only wraps unusually large groups symmetrically.
  */
 export function computeBalancedPeoplePerRow(
   peopleCount: number,
   cardCount: number
 ): number {
   if (peopleCount <= 0) return 1;
-  const maxSingleRow = cardCount <= 1 ? 6 : cardCount === 2 ? 5 : 4;
+  const maxSingleRow = cardCount <= 1 ? 8 : cardCount === 2 ? 7 : 6;
   if (peopleCount <= maxSingleRow) {
     return peopleCount;
   }

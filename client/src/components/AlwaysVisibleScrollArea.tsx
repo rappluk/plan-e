@@ -34,12 +34,14 @@ export function AlwaysVisibleScrollArea({
   viewportClassName = '',
   resetKey,
   scrollbarSize = 'md',
+  reserveGutter = true,
 }: {
   children: ReactNode;
   className?: string;
   viewportClassName?: string;
   resetKey?: string | number;
   scrollbarSize?: 'md' | 'lg';
+  reserveGutter?: boolean;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -198,8 +200,14 @@ export function AlwaysVisibleScrollArea({
     }
   };
 
+  const showGutter = metrics.scrollable || reserveGutter;
+
   return (
-    <div className={`relative flex min-h-0 items-stretch gap-1.5 ${className}`}>
+    <div
+      className={`relative flex min-h-0 items-stretch ${
+        showGutter ? 'gap-1.5' : ''
+      } ${className}`}
+    >
       <div
         ref={viewportRef}
         onScroll={scheduleMeasure}
@@ -239,7 +247,7 @@ export function AlwaysVisibleScrollArea({
             }
           />
         </div>
-      ) : (
+      ) : reserveGutter ? (
         <div
           aria-hidden="true"
           className={
@@ -248,7 +256,7 @@ export function AlwaysVisibleScrollArea({
               : 'my-1.5 mr-1.5 w-3.5 shrink-0'
           }
         />
-      )}
+      ) : null}
     </div>
   );
 }

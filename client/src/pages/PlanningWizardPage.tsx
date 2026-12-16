@@ -792,8 +792,13 @@ export function PlanningWizardPage() {
         ? fullAppt.label ||
           getCardSymbolRefLabel(fullAppt.symbols[0], symbolsById)
         : '';
+      const partialTimeRange = partialAppt?.startTime
+        ? `${partialAppt.startTime}${
+            partialAppt.endTime ? `–${partialAppt.endTime}` : ''
+          }`
+        : undefined;
       const partialLabel = partialAppt
-        ? `${partialAppt.startTime ?? ''} ${
+        ? `${partialTimeRange ?? ''} ${
             partialAppt.label ||
             getCardSymbolRefLabel(partialAppt.symbols[0], symbolsById)
           }`.trim()
@@ -809,9 +814,7 @@ export function PlanningWizardPage() {
               activity: fullActivityLabel,
             }
           : undefined,
-        partialTimeOnly: apptState.isFullOverlap
-          ? undefined
-          : partialAppt?.startTime,
+        partialTimeOnly: apptState.isFullOverlap ? undefined : partialTimeRange,
         badgeText: apptState.isFullOverlap ? undefined : partialLabel,
         badgeTitle:
           apptState.isFullOverlap && fullAppt

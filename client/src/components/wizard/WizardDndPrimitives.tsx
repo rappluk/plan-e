@@ -161,7 +161,7 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
         {partialOverlayTime && !overlayBadge && (
           <span
             title={badgeTitle ?? partialOverlayTime}
-            className="font-mono tabular-nums pointer-events-none absolute top-1 right-1 z-10 rounded-[6px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[9px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+            className="font-mono tabular-nums pointer-events-none absolute top-0.5 right-0.5 z-10 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[8px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
           >
             {partialOverlayTime}
           </span>
@@ -213,9 +213,9 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
         <span
           title={t('wizard.assignedBadge')}
           aria-label={t('wizard.assignedBadge')}
-          className="pointer-events-none absolute top-1 left-1 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
+          className="pointer-events-none absolute top-0.5 left-0.5 z-10 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border-[1.5px] border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
         >
-          <Check className="h-3 w-3 stroke-[3]" />
+          <Check className="h-2.5 w-2.5 stroke-[3]" />
         </span>
       )}
       {!unassignedWarning && !(assigned && !disabled && !overlayBadge) && cornerBubble}
@@ -302,7 +302,7 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
         {partialBottomPill && (
           <span
             title={partialBottomPill.title}
-            className="font-mono tabular-nums pointer-events-none absolute top-1 left-1 z-10 max-w-[54px] truncate rounded-[6px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[9px] font-bold leading-none text-[#FFFDF8] shadow-xs"
+            className="font-mono tabular-nums pointer-events-none absolute top-0.5 left-0.5 z-10 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[7.5px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
           >
             {partialBottomPill.text}
           </span>

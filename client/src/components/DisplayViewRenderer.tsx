@@ -469,10 +469,10 @@ export function DisplayViewRenderer({
 
     const singleTileConfig = adaptiveScale
       ? {
-          cardClass: 'w-40 shrink-0 rounded-[12px] p-2.5 gap-1.5',
-          baseFontPx: 18,
-          minFontPx: 11,
-          labelHeightPx: 34,
+          cardClass: 'w-36 shrink-0 rounded-[12px] p-2 gap-1',
+          baseFontPx: 16,
+          minFontPx: 10.5,
+          labelHeightPx: 30,
           imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
         }
       : focusLayout
@@ -612,60 +612,7 @@ export function DisplayViewRenderer({
             : 'border-[#E2D8C6] bg-[#FAF6EE]/80'
         }`}
       >
-        {/* Row 1: Employees (or Special Appointment Time/Badge) — zero inner boxes/headers */}
-        {!isSpecial && card.staff.length > 0 && (
-          <div
-            className={`flex items-start justify-center ${
-              adaptiveScale
-                ? staffWraps
-                  ? 'flex-wrap gap-2.5'
-                  : 'flex-nowrap gap-2.5'
-                : `max-w-full min-w-0 flex-wrap [&>*]:max-w-full ${
-                    isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
-                  }`
-            }`}
-            style={staffRowMaxWidth ? { maxWidth: `${staffRowMaxWidth}px` } : undefined}
-          >
-            {card.staff.map((s) => (
-              <PersonAvatar
-                key={s.id}
-                person={s}
-                size={avatarSize}
-                lang={displayLang}
-                showLabel={showCardLabels}
-              />
-            ))}
-          </div>
-        )}
-
-        {isSpecial && !hideAppointmentHeader && (
-          <div className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
-            {card.startTime && (
-              <span
-                className={`rounded-[9px] border border-[#D9CEBC] bg-[#FFFDF8] font-mono font-semibold text-[#23201B] tabular-nums ${
-                  adaptiveScale
-                    ? 'px-3 py-1 text-base'
-                    : isVeryDenseTv
-                      ? 'px-2 py-0.5 text-xs'
-                      : 'px-2.5 py-1 text-sm'
-                }`}
-              >
-                {card.startTime}
-                {card.endTime ? ` – ${card.endTime}` : ''}
-              </span>
-            )}
-            <span
-              className={`inline-flex max-w-full items-center gap-1 rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] font-bold tracking-[0.06em] text-[#8E5306] uppercase ${
-                adaptiveScale ? 'px-3 py-1 text-xs' : 'px-2.5 py-1 text-[11px]'
-              }`}
-            >
-              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[#B86D0B]" />
-              <span className="truncate">{dt('specialAppointmentBadge')}</span>
-            </span>
-          </div>
-        )}
-
-        {/* Row 2: Compact Activity Symbol(s) + circular #EAE2D3 CloudRain + Alt */}
+        {/* Row 1: Activity / Appointment Symbol(s) + optional CloudRain + Alt */}
         {hasAltPair && primaryRef && altRef ? (
           <div
             className={`flex items-center justify-center ${
@@ -775,6 +722,49 @@ export function DisplayViewRenderer({
             }`}
           >
             {card.label}
+          </div>
+        )}
+
+        {/* Row 2: Employees (for normal activities) or Time Badge (for special appointments) */}
+        {!isSpecial && card.staff.length > 0 && (
+          <div
+            className={`flex items-start justify-center ${
+              adaptiveScale
+                ? staffWraps
+                  ? 'flex-wrap gap-2.5'
+                  : 'flex-nowrap gap-2.5'
+                : `max-w-full min-w-0 flex-wrap [&>*]:max-w-full ${
+                    isVeryDenseTv ? 'gap-1' : 'gap-1.5 sm:gap-2'
+                  }`
+            }`}
+            style={staffRowMaxWidth ? { maxWidth: `${staffRowMaxWidth}px` } : undefined}
+          >
+            {card.staff.map((s) => (
+              <PersonAvatar
+                key={s.id}
+                person={s}
+                size={avatarSize}
+                lang={displayLang}
+                showLabel={showCardLabels}
+              />
+            ))}
+          </div>
+        )}
+
+        {isSpecial && !hideAppointmentHeader && card.startTime && (
+          <div className="flex max-w-full min-w-0 items-center justify-center">
+            <span
+              className={`rounded-[9px] border border-[#EBC27A] bg-[#FFFDF8] font-mono font-semibold text-[#8E5306] tabular-nums ${
+                adaptiveScale
+                  ? 'px-3 py-1 text-base'
+                  : isVeryDenseTv
+                    ? 'px-2 py-0.5 text-xs'
+                    : 'px-2.5 py-1 text-sm'
+              }`}
+            >
+              {card.startTime}
+              {card.endTime ? ` – ${card.endTime}` : ''}
+            </span>
           </div>
         )}
 
@@ -1071,10 +1061,6 @@ export function DisplayViewRenderer({
       key={slot.id}
       className={index > 0 ? 'border-t border-[#E7DEC9] pt-4' : ''}
     >
-      <div className="mb-3 text-[11px] font-bold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
-        {slot.title}
-      </div>
-
       {cards.length === 0 ? (
         <div className="text-xs font-medium text-[var(--ink-muted)]">
           {dt('emptySlot')}

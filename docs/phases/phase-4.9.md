@@ -214,11 +214,11 @@ Upgrade `PersonAvatar.tsx` and `SquareSymbolCard.tsx` to carry the Magnettafel l
 - **`PersonTile` (`PersonAvatar`):**
   - Outer frame: `aspect-square rounded-[12px] bg-[#FFFFFF] border-2` with strict role border (`#187958` Staff, `#2162A8` Client, `#0F7B7F` Due Client) + laminated bottom lip (`0 2px 0` in the role's subtle shade on interactive wizard cards; clean crisp shadow on read-only displays).
   - Portrait: Full-bleed circular (`rounded-full`) centered portrait/initials.
-  - Name overlay: High-contrast warm bottom plate (`bg-[#FFFDF8]/95 text-[#23201B]`) with `FittedCardLabel` hyphenation (`max 2 lines`).
+  - Name overlay: High-contrast edge-to-edge warm bottom banderole (`inset-x-0`, `bg-[#FFFDF8]/95 border-y`, `text-[#23201B]`) layered cleanly over the portrait inside a clipped inner frame with `FittedCardLabel` hyphenation (`max 2 lines`) — zero cut-off rounded pills.
   - Interactive overlays (Wizard/Admin only — never on Displays):
     - Assigned check badge (top-left, `#1E824C` solid circle with white check)
     - Remove/delete corner trigger on assigned tiles (top-right, soft danger rounded-square with **Trashbin `<Trash2 />` icon — never `X`**)
-    - Partial appointment notice badge (compact warm amber `IBM Plex Mono` time pill at bottom center/edge `14:15`, matching the Magnettafel reference)
+    - Partial appointment notice badge (compact warm amber `IBM Plex Mono` time range pill `14:45–15:15` showing start and end time)
     - Full-slot „Verplant“ / „Weg“ overlay (translucent warm wash over portrait with legible time + label chip)
 - **`SymbolTile` (`SquareSymbolCard`):**
   - Outer frame: `aspect-square rounded-[12px] bg-[#FFFFFF] border-[1.5px] border-[#D9CEBC]` with laminated lip (`0 2px 0 #D4C8B3`), square inner pictogram container filling maximum area, bottom `FittedCardLabel` (hidden & image enlarged when `showCardLabels === false` on displays).
@@ -368,12 +368,15 @@ Apply the „Wohnzimmer × Magnettafel“ visual tokens strictly onto the existi
 2. **Main Split Stage (Locked `h-dvh w-screen overflow-hidden`, wrapped in `AutoFitContainer`):**
    - **Left Quiet Sidebar (`w-[21%] min-w-[210px] max-w-[270px]`):**
      - Surface: Plain L0b Quiet Canvas (`#F7F2E8`) separated by a clean vertical hairline (`#DED4C2`).
-     - Stacks **Tagesinfo** (`info` slots) and **Plan-Info Dienste** (e.g., *Küchendienst*: laminated square `SymbolTile` + circular blue `PersonTile`s) vertically with generous whitespace and subtle uppercase `section-label` eyebrows — calm peripheral anchor that never steals attention from `JETZT`.
+     - Stacks **Tagesinfo** (`info` slots) and **Plan-Info Dienste** (e.g., *Küchendienst*: laminated square `SymbolTile` + circular blue `PersonTile`s) vertically with generous whitespace and **no section heading text** — calm peripheral anchor that never steals attention from `JETZT`.
    - **Right Primary Focus Area (`flex-1`, L0 Dotted Canvas `#F3EDE2`):**
      - **Hero `JETZT` Zone (~72–76% vertical height):**
        - Centered warm L2 Paper stage (`bg-[#FFFDF8] border-2 border-[#D9CEBC] rounded-[22px] shadow-[0_4px_0_#D4C8B3]`).
        - Header row inside stage: Tactile warm Honey badge (`JETZT` in `#CC7B18` on `#FDF3E3` with crisp border), Fraunces slot title (`Nachmittagsangebot`), and `IBM Plex Mono` time range (`14:00 – 16:00`).
-       - Body: Existing `AdaptiveGroupCollection` rendering uniformly scaled, centered **3-row group cards** (Row 1: circular emerald Staff `PersonTile`s; Row 2: square laminated Activity `SymbolTile` + compact circular `<CloudRain />` + Rain Alt `SymbolTile`; Row 3: circular blue Client `PersonTile`s with partial-overlap appointment chips directly beneath the respective client). Zero inner green/blue container boxes and zero *"Begleitung"* / *"Teilnehmer"* text headers.
+       - Body: Existing `AdaptiveGroupCollection` rendering uniformly scaled, centered **3-row group cards**:
+         - **Normal activity groups:** Row 1: square laminated Activity `SymbolTile` (`w-36`) + compact circular `<CloudRain />` + Rain Alt `SymbolTile` (`w-36`); Row 2: circular emerald Staff `PersonTile`s; Row 3: circular blue Client `PersonTile`s (staying on a single row whenever possible — up to 6 clients in 3+ card slots, 7 in 2-card slots, 8 in 1-card slots — with partial-overlap appointment chips directly beneath the respective client).
+         - **Special appointment cards:** Row 1: square laminated Appointment `SymbolTile` matching normal activity tile size (`w-36`); Row 2: crisp `IBM Plex Mono` time range badge (`14:00 – 16:00`, no *„Besonderer Termin“* label); Row 3: circular blue Client `PersonTile`(s).
+         - Zero inner green/blue container boxes and zero *"Begleitung"* / *"Teilnehmer"* text headers.
      - **Between-Slot Appointment Strip (only when applicable):** Compact warm amber strip tucked between `JETZT` and `ALS NÄCHSTES` (`15:45 Arzttermin · Max`), never pushing a main slot off screen.
      - **Whisper-Quiet `ALS NÄCHSTES` Strip (~22–26% vertical height):**
        - Gently recessed L1/L0b soft card (`bg-[#FAF5EB]/90 border-[1.5px] border-[#DFD5C3] rounded-[16px]`) so residents immediately know what comes next without competing visually with `JETZT`.
@@ -436,7 +439,7 @@ Implementing Phase 4.9 intentionally supersedes several earlier styling and layo
 - **Symbol Picker (`SymbolPickerModal`):** 100% identical Phase 4.5 split-pane layout, toolbar, `⭐ Häufig hier`, category rail, reserved scroll gutter, subcategory filter chips, 6-col default grid, note-card CTA, and category link cards.
 - **Person Role Colors & Shapes:** Emerald Staff (`#187958`), Blue Clients (`#2162A8`), Teal Due Clients (`#0F7B7F`); circular portraits inside square `aspect-square` cards; no extra role/status/room badges on displays.
 - **Universal Delete Confirmation & Trashbin Icons:** Every delete across the entire app uses a Trashbin icon (`<Trash2 />`, never `X`) and opens `<ConfirmDialog>`.
-- **Zero-Scrollbar Displays & 3-Row Group Cards:** Strict `AutoFitContainer` + `AdaptiveGroupCollection` + `Staff → Activity(+CloudRain+Alt) → Clients`.
+- **Zero-Scrollbar Displays & 3-Row Group Cards:** Strict `AutoFitContainer` + `AdaptiveGroupCollection` + `Activity(+CloudRain+Alt) → Staff → Clients` (or `Appointment Symbol → Time Range → Clients` for special appointments).
 - **100% Air-Gapped LAN Operation:** All fonts, icons, and assets bundled locally inside the build.
 
 ---

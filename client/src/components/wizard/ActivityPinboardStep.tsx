@@ -493,11 +493,16 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
               firstPartial.symbols[0],
               symbolsById
             );
-            const fullText = `${firstPartial.startTime ?? ''} ${
+            const partialTimeRange = firstPartial.startTime
+              ? `${firstPartial.startTime}${
+                  firstPartial.endTime ? `–${firstPartial.endTime}` : ''
+                }`
+              : '';
+            const fullText = `${partialTimeRange} ${
               firstPartial.label || symLbl
             }`.trim();
             partialBottomPill = {
-              text: firstPartial.startTime || fullText,
+              text: partialTimeRange || fullText,
               title: partials
                 .map((appt) => {
                   const lbl =
@@ -965,13 +970,13 @@ export function ActivityPinboardStep({
       };
     }
 
-    // 3 columns (w-[248px]): check if 68px tiles fit without pagination, else step to 60px + bottom 44px page bar
-    const rowsWithoutPager = Math.max(1, Math.floor((railBodyHeight - 20) / 76));
-    const capacityWithoutPager = Math.min(15, rowsWithoutPager * 3);
+    // 3 columns (w-[266px]): fits 3×72px tiles + 2×10px gaps + 2×12px padding symmetrically
+    const rowsWithoutPager = Math.max(1, Math.floor((railBodyHeight - 24) / 82));
+    const capacityWithoutPager = Math.min(18, rowsWithoutPager * 3);
     if (totalClients <= capacityWithoutPager) {
       return {
         cols: 3,
-        railWidthClass: 'md:w-[248px]',
+        railWidthClass: 'md:w-[266px]',
         perPage: Math.max(totalClients, 1),
         totalPages: 1,
         needsPager: false,
@@ -980,12 +985,12 @@ export function ActivityPinboardStep({
     }
 
     const availWithPager = Math.max(140, railBodyHeight - 54 - 16);
-    const rowsWithPager = Math.max(2, Math.floor(availWithPager / 70));
+    const rowsWithPager = Math.max(2, Math.floor(availWithPager / 76));
     const perPage = rowsWithPager * 3;
     const totalPages = Math.max(1, Math.ceil(totalClients / perPage));
     return {
       cols: 3,
-      railWidthClass: 'md:w-[248px]',
+      railWidthClass: 'md:w-[266px]',
       perPage,
       totalPages,
       needsPager: totalPages > 1,
@@ -1120,7 +1125,8 @@ export function ActivityPinboardStep({
               </div>
             ) : (
               <AlwaysVisibleScrollArea
-                scrollbarSize="lg"
+                scrollbarSize="md"
+                reserveGutter={false}
                 className="min-h-0 flex-1"
                 viewportClassName="p-3"
               >
@@ -1128,7 +1134,9 @@ export function ActivityPinboardStep({
                   className={[
                     'grid justify-items-center',
                     clientPagination.cols === 3
-                      ? 'grid-cols-3 gap-x-2.5 gap-y-2.5'
+                      ? clientPagination.tileScaleMode === 'compact'
+                        ? 'grid-cols-3 gap-2'
+                        : 'grid-cols-3 gap-2.5'
                       : 'grid-cols-2 gap-3',
                   ].join(' ')}
                 >
@@ -1138,12 +1146,16 @@ export function ActivityPinboardStep({
                     const isAssigned = currentSlotAssignedClientSet.has(person.id);
                     const sizeBoxClass =
                       clientPagination.cols === 3
-                        ? 'h-[72px] w-[72px]'
+                        ? clientPagination.tileScaleMode === 'compact'
+                          ? 'h-[66px] w-[66px]'
+                          : 'h-[72px] w-[72px]'
                         : 'h-[82px] w-[82px]';
                     const scaleClass =
                       clientPagination.cols === 3
-                        ? 'scale-[0.80]'
-                        : 'scale-[0.92]';
+                        ? clientPagination.tileScaleMode === 'compact'
+                          ? 'scale-[0.75]'
+                          : 'scale-[0.818]'
+                        : 'scale-[0.932]';
 
                     return (
                       <div

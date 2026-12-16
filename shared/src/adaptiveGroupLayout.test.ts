@@ -253,18 +253,18 @@ describe('computeAdaptiveGroupLayout', () => {
 });
 
 describe('computeBalancedPeoplePerRow', () => {
-  it('keeps standard groups on a single portrait row', () => {
+  it('keeps standard and medium groups on a single portrait row whenever possible', () => {
     expect(computeBalancedPeoplePerRow(3, 3)).toBe(3);
-    expect(computeBalancedPeoplePerRow(4, 3)).toBe(4);
-    expect(computeBalancedPeoplePerRow(5, 2)).toBe(5);
-    expect(computeBalancedPeoplePerRow(6, 1)).toBe(6);
+    expect(computeBalancedPeoplePerRow(5, 3)).toBe(5);
+    expect(computeBalancedPeoplePerRow(6, 3)).toBe(6);
+    expect(computeBalancedPeoplePerRow(7, 2)).toBe(7);
+    expect(computeBalancedPeoplePerRow(8, 1)).toBe(8);
   });
 
   it('wraps unusually large groups into symmetric rows without orphans', () => {
-    expect(computeBalancedPeoplePerRow(5, 3)).toBe(3); // 3 + 2
-    expect(computeBalancedPeoplePerRow(6, 3)).toBe(3); // 3 + 3
     expect(computeBalancedPeoplePerRow(7, 3)).toBe(4); // 4 + 3
     expect(computeBalancedPeoplePerRow(8, 3)).toBe(4); // 4 + 4
-    expect(computeBalancedPeoplePerRow(7, 1)).toBe(4); // 4 + 3
+    expect(computeBalancedPeoplePerRow(8, 2)).toBe(4); // 4 + 4
+    expect(computeBalancedPeoplePerRow(9, 1)).toBe(5); // 5 + 4
   });
 });

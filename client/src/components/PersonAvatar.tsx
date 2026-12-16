@@ -37,14 +37,15 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   const sizeConfig = {
     sm: {
-      card: 'h-22 w-22 rounded-[12px] pt-1 px-1',
-      cardNoLabel: 'h-22 w-22 rounded-[12px] p-1',
+      card: 'h-22 w-22 rounded-[12px]',
+      inner: 'pt-1 px-1',
+      innerNoLabel: 'p-1',
       circle: 'h-[66px] w-[66px]',
       circleNoLabel: 'h-[74px] w-[74px]',
       portraitBorder: 'border-[3px]',
       initialsText: 'text-lg',
       initialsTextNoLabel: 'text-xl',
-      pillPosition: 'inset-x-0.5 bottom-0.5 px-1',
+      banderolePosition: 'inset-x-0 bottom-0.5 px-1',
       baseFontPx: 12,
       minFontPx: 9.5,
       labelHeightPx: 20,
@@ -52,14 +53,15 @@ export const PersonAvatar = memo(function PersonAvatar({
       nameWeight: 'font-bold',
     },
     md: {
-      card: 'h-28 w-28 rounded-[12px] pt-1.5 px-1.5',
-      cardNoLabel: 'h-28 w-28 rounded-[12px] p-1.5',
+      card: 'h-28 w-28 rounded-[12px]',
+      inner: 'pt-1.5 px-1.5',
+      innerNoLabel: 'p-1.5',
       circle: 'h-[84px] w-[84px]',
       circleNoLabel: 'h-[94px] w-[94px]',
       portraitBorder: 'border-4',
       initialsText: 'text-2xl',
       initialsTextNoLabel: 'text-3xl',
-      pillPosition: 'inset-x-1 bottom-1 px-2',
+      banderolePosition: 'inset-x-0 bottom-1 px-1.5',
       baseFontPx: 12.5,
       minFontPx: 9,
       labelHeightPx: 21,
@@ -67,14 +69,15 @@ export const PersonAvatar = memo(function PersonAvatar({
       nameWeight: 'font-extrabold',
     },
     lg: {
-      card: 'h-36 w-36 rounded-[12px] pt-2 px-2',
-      cardNoLabel: 'h-36 w-36 rounded-[12px] p-2',
+      card: 'h-36 w-36 rounded-[12px]',
+      inner: 'pt-2 px-2',
+      innerNoLabel: 'p-2',
       circle: 'h-[110px] w-[110px]',
       circleNoLabel: 'h-[122px] w-[122px]',
       portraitBorder: 'border-4',
       initialsText: 'text-3xl',
       initialsTextNoLabel: 'text-4xl',
-      pillPosition: 'inset-x-1.5 bottom-1.5 px-2.5',
+      banderolePosition: 'inset-x-0 bottom-1.5 px-2',
       baseFontPx: 14.5,
       minFontPx: 10,
       labelHeightPx: 25,
@@ -101,23 +104,19 @@ export const PersonAvatar = memo(function PersonAvatar({
         ? `rounded-full ${sizeConfig.portraitBorder} border-[#0F7B7F] bg-[#0F7B7F] text-[#FFFDF8]`
         : `rounded-full ${sizeConfig.portraitBorder} border-[#2162A8] bg-[#2162A8] text-[#FFFDF8]`;
 
-  const pillClasses = isPlaceholder
-    ? 'bg-[#FFFDF8]/95 ring-1 ring-[#BFAF96] text-[#575046]'
+  const banderoleClasses = isPlaceholder
+    ? 'bg-[#FFFDF8]/95 border-y border-[#BFAF96] text-[#575046]'
     : isStaff
-      ? 'bg-[#FFFDF8]/95 ring-1 ring-[#187958]/45 text-[#23201B]'
+      ? 'bg-[#FFFDF8]/95 border-y border-[#187958]/40 text-[#23201B]'
       : frameTone === 'teal'
-        ? 'bg-[#FFFDF8]/95 ring-1 ring-[#0F7B7F]/45 text-[#23201B]'
-        : 'bg-[#FFFDF8]/95 ring-1 ring-[#2162A8]/45 text-[#23201B]';
+        ? 'bg-[#FFFDF8]/95 border-y border-[#0F7B7F]/40 text-[#23201B]'
+        : 'bg-[#FFFDF8]/95 border-y border-[#2162A8]/40 text-[#23201B]';
 
   return (
     <div
       title={!showLabel ? displayName : undefined}
       aria-label={!showLabel ? displayName : undefined}
-      className={`relative inline-flex shrink-0 justify-center text-center ${
-        showLabel
-          ? `items-start ${sizeConfig.card}`
-          : `items-center ${sizeConfig.cardNoLabel}`
-      } ${cardClasses}`}
+      className={`relative inline-flex shrink-0 text-center ${sizeConfig.card} ${cardClasses}`}
     >
       {onRemove && (
         <button
@@ -137,44 +136,52 @@ export const PersonAvatar = memo(function PersonAvatar({
       )}
 
       <div
-        className={`shrink-0 overflow-hidden ${
-          showLabel ? sizeConfig.circle : sizeConfig.circleNoLabel
-        } ${portraitClasses}`}
+        className={`relative flex h-full w-full justify-center overflow-hidden rounded-[10px] ${
+          showLabel
+            ? `items-start ${sizeConfig.inner}`
+            : `items-center ${sizeConfig.innerNoLabel}`
+        }`}
       >
-        {person.photoUrl ? (
-          <img
-            src={person.photoUrl}
-            alt={displayName}
-            draggable={false}
-            decoding="async"
-            className="pointer-events-none h-full w-full select-none object-cover"
-          />
-        ) : (
+        <div
+          className={`shrink-0 overflow-hidden ${
+            showLabel ? sizeConfig.circle : sizeConfig.circleNoLabel
+          } ${portraitClasses}`}
+        >
+          {person.photoUrl ? (
+            <img
+              src={person.photoUrl}
+              alt={displayName}
+              draggable={false}
+              decoding="async"
+              className="pointer-events-none h-full w-full select-none object-cover"
+            />
+          ) : (
+            <div
+              className={`flex h-full w-full items-center justify-center font-black tracking-tight ${
+                showLabel ? sizeConfig.initialsText : sizeConfig.initialsTextNoLabel
+              }`}
+            >
+              {initials || <UserRound className="h-1/2 w-1/2" />}
+            </div>
+          )}
+        </div>
+
+        {showLabel && (
           <div
-            className={`flex h-full w-full items-center justify-center font-black tracking-tight ${
-              showLabel ? sizeConfig.initialsText : sizeConfig.initialsTextNoLabel
-            }`}
+            className={`pointer-events-none absolute z-[5] flex items-center justify-center shadow-[0_1px_2px_rgba(35,32,27,0.08)] backdrop-blur-[2px] ${sizeConfig.banderolePosition} ${banderoleClasses}`}
           >
-            {initials || <UserRound className="h-1/2 w-1/2" />}
+            <FittedCardLabel
+              text={displayName}
+              lang={resolvedLang}
+              baseFontPx={sizeConfig.baseFontPx}
+              minFontPx={sizeConfig.minFontPx}
+              maxHeightPx={sizeConfig.labelHeightPx}
+              lineHeight={sizeConfig.lineHeight}
+              className={sizeConfig.nameWeight}
+            />
           </div>
         )}
       </div>
-
-      {showLabel && (
-        <div
-          className={`pointer-events-none absolute z-[5] flex items-center justify-center rounded-full shadow-xs backdrop-blur-[2px] ${sizeConfig.pillPosition} ${pillClasses}`}
-        >
-          <FittedCardLabel
-            text={displayName}
-            lang={resolvedLang}
-            baseFontPx={sizeConfig.baseFontPx}
-            minFontPx={sizeConfig.minFontPx}
-            maxHeightPx={sizeConfig.labelHeightPx}
-            lineHeight={sizeConfig.lineHeight}
-            className={sizeConfig.nameWeight}
-          />
-        </div>
-      )}
     </div>
   );
 });
