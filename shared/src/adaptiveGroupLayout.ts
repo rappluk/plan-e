@@ -445,29 +445,60 @@ function estimateRichCardMetrics(
   return { width, height };
 }
 
+function estimateMealCardMetrics(mealCard: TvSlotCardLike): GroupCardMetrics {
+  const tilePx = 144; // canonical w-36 tile
+  const foodGapPx = 12;
+  const arrowAndGapsPx = 56; // arrow (28) + 2 * gap-3.5 (28)
+  const cardPadPx = 32; // p-4
+  const foodCount = mealCard.symbols.filter((s) => s.role === 'food').length;
+  const hasAnchor = mealCard.symbols.length > 0;
+  const foodCols = foodCount > 4 ? Math.ceil(foodCount / 2) : foodCount;
+  const foodRows = foodCount > 4 ? 2 : foodCount > 0 ? 1 : 0;
+
+  const foodW =
+    foodCols > 0 ? foodCols * tilePx + Math.max(0, foodCols - 1) * foodGapPx : 0;
+  const width =
+    cardPadPx +
+    (hasAnchor ? tilePx : 0) +
+    (hasAnchor && foodCount > 0 ? arrowAndGapsPx : 0) +
+    foodW;
+  const height =
+    cardPadPx +
+    Math.max(
+      hasAnchor ? tilePx : 0,
+      foodRows > 0 ? foodRows * tilePx + (foodRows - 1) * foodGapPx : 0
+    );
+
+  return { width: Math.max(tilePx + cardPadPx, width), height };
+}
+
 function estimateRichSlotVerticalDemand(projSlot: TvProjectedSlotLike): number {
   const isMealWithExtras =
     projSlot.slot.slotType === 'meal' && projSlot.cards.length > 1;
-  const collectionCards = isMealWithExtras
-    ? projSlot.cards.slice(1)
-    : projSlot.cards;
-
-  const cardMetrics = collectionCards.map((card) =>
-    estimateRichCardMetrics(card, collectionCards.length)
-  );
+  const cardMetrics: GroupCardMetrics[] = isMealWithExtras
+    ? [
+        estimateMealCardMetrics(projSlot.cards[0]),
+        ...projSlot.cards
+          .slice(1)
+          .map((card) =>
+            estimateRichCardMetrics(card, projSlot.cards.length - 1)
+          ),
+      ]
+    : projSlot.cards.map((card) =>
+        estimateRichCardMetrics(card, projSlot.cards.length)
+      );
 
   const layout = computeAdaptiveGroupLayout({
     items: cardMetrics,
-    containerWidth: 1440,
+    containerWidth: 1540,
     containerHeight: null,
     gapX: 112,
     gapY: 84,
-    maxScale: 1.0,
+    maxScale: 0.85,
     autoWrapTargetScale: 0.62,
   });
 
-  const baseHeight = layout.scaledHeight + (isMealWithExtras ? 168 : 0);
-  return Math.min(820, Math.max(240, baseHeight));
+  return Math.min(820, Math.max(240, layout.scaledHeight));
 }
 
 /**
@@ -515,8 +546,9 @@ export function computeTvSlotSplitLayout(
     };
   }
 
-  // Both primary and secondary have rich content (e.g. two activity slots).
-  const primaryDemand = estimateRichSlotVerticalDemand(primarySlot) * 1.12;
+  // Both primary and secondary have rich content (e.g. two activity slots, or a meal
+  // with overlapping special appointments paired with an activity slot).
+  const primaryDemand = estimateRichSlotVerticalDemand(primarySlot) * 1.08;
   const secondaryDemand = estimateRichSlotVerticalDemand(secondarySlot);
   const rawShare = (primaryDemand / (primaryDemand + secondaryDemand)) * 100;
   const primaryFlexGrow = Math.round(Math.min(65, Math.max(35, rawShare)));

@@ -44,6 +44,8 @@ export interface AdaptiveGroupCollectionProps {
   minHeightFloorPx?: number;
   /** Signature string that triggers re-measurement when card content changes */
   layoutKey?: string;
+  /** Cross-axis alignment of cards within each horizontal row (defaults to 'start') */
+  rowAlign?: 'start' | 'center';
 }
 
 function rowsEqual(a: number[][], b: number[][]): boolean {
@@ -74,6 +76,7 @@ export function AdaptiveGroupCollection({
   autoWrapTargetScale = 0.65,
   minHeightFloorPx = 190,
   layoutKey = '',
+  rowAlign = 'start',
 }: AdaptiveGroupCollectionProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -257,7 +260,9 @@ export function AdaptiveGroupCollection({
         {validRows.map((row, rowIdx) => (
           <div
             key={row.map((idx) => items[idx]?.key ?? idx).join('-')}
-            className="flex flex-nowrap items-start justify-center"
+            className={`flex flex-nowrap justify-center ${
+              rowAlign === 'center' ? 'items-center' : 'items-start'
+            }`}
             style={{ gap: `${gapX}px` }}
           >
             {row.map((itemIdx) => {

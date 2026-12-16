@@ -950,6 +950,124 @@ export function DisplayViewRenderer({
       mealCard.symbols.find((s) => s.role === 'primary') ?? mealCard.symbols[0];
     const foodRefs = mealCard.symbols.filter((s) => s.role === 'food');
 
+    // On TV & Focus views, place the meal card and any overlapping special appointment
+    // cards together in AdaptiveGroupCollection so they sit side-by-side first when
+    // horizontal space allows and only wrap onto a second row when needed.
+    if (extraApptCards.length > 0 && (tvLayout || focusLayout)) {
+      const canonicalMealTileConfig = {
+        cardClass: 'w-36 shrink-0 rounded-[12px] p-2 gap-1',
+        baseFontPx: 16,
+        minFontPx: 10.5,
+        labelHeightPx: 30,
+      };
+      const foodWraps = foodRefs.length > 4;
+      const foodPerRow = foodWraps ? Math.ceil(foodRefs.length / 2) : foodRefs.length;
+      const foodRowMaxWidth = foodWraps
+        ? foodPerRow * 144 + Math.max(0, foodPerRow - 1) * 12
+        : undefined;
+
+      const mealCardNode = (
+        <div
+          className={`flex w-fit shrink-0 items-center justify-center gap-3.5 rounded-[18px] border-[1.5px] p-4 ${
+            isSecondary
+              ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
+              : 'border-[#E7DEC9] bg-[#FAF5EB]'
+          }`}
+        >
+          {anchorRef &&
+            renderProjectedSymbolTile(anchorRef, 'meal-anchor', {
+              cardClass: canonicalMealTileConfig.cardClass,
+              baseFontPx: canonicalMealTileConfig.baseFontPx,
+              minFontPx: canonicalMealTileConfig.minFontPx,
+              labelHeightPx: canonicalMealTileConfig.labelHeightPx,
+              borderClass:
+                'border-[1.5px] border-[#EBB96F] bg-[#FFFFFF] shadow-[0_2px_0_#E6BE80]',
+              noteBorderClass: DEFAULT_NOTE_BORDER,
+              labelClass: 'font-bold text-[#23201B]',
+              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            })}
+
+          {foodRefs.length > 0 && (
+            <>
+              <ArrowRight className="h-7 w-7 shrink-0 text-[#CC7B18]" />
+              <div
+                className={`flex items-center justify-center gap-3 ${
+                  foodWraps ? 'flex-wrap' : 'flex-nowrap'
+                }`}
+                style={
+                  foodRowMaxWidth
+                    ? { maxWidth: `${foodRowMaxWidth}px` }
+                    : undefined
+                }
+              >
+                {foodRefs.map((symRef, idx) =>
+                  renderProjectedSymbolTile(
+                    symRef,
+                    `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                    {
+                      cardClass: canonicalMealTileConfig.cardClass,
+                      baseFontPx: canonicalMealTileConfig.baseFontPx,
+                      minFontPx: canonicalMealTileConfig.minFontPx,
+                      labelHeightPx: canonicalMealTileConfig.labelHeightPx,
+                      borderClass: DEFAULT_TILE_BORDER,
+                      noteBorderClass: DEFAULT_NOTE_BORDER,
+                      labelClass: 'font-bold text-[#23201B]',
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    }
+                  )
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      );
+
+      const layoutKey = `meal-mixed:${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${mealCard.id}:${foodRefs.length}:${extraApptCards
+        .map(
+          (c) =>
+            `${c.id}:${c.clients.length}:${c.symbols.length}:${c.label ?? ''}`
+        )
+        .join(',')}`;
+
+      return (
+        <AdaptiveGroupCollection
+          fillHeight={fillHeight}
+          rowAlign="center"
+          gapX={112}
+          gapY={84}
+          minScale={0.2}
+          maxScale={
+            focusLayout
+              ? 1.35
+              : fillHeight
+                ? isSecondary
+                  ? 1.05
+                  : 1.25
+                : 0.9
+          }
+          comfortScale={0.65}
+          autoWrapTargetScale={0.65}
+          minHeightFloorPx={compact || isSecondary ? 175 : 210}
+          layoutKey={layoutKey}
+          items={[
+            { key: `meal-${mealCard.id}`, node: mealCardNode },
+            ...extraApptCards.map((card) => ({
+              key: card.id,
+              node: renderActivityOrAppointmentCard(card, {
+                compact,
+                tvLayout,
+                focusLayout,
+                adaptiveScale: true,
+                singleCard: false,
+                cardCount: cards.length,
+                isSecondary,
+              }),
+            })),
+          ]}
+        />
+      );
+    }
+
     const isTvFitContent = tvLayout && !fillHeight && !compact;
     const isSlim = compact || isTvFitContent;
 
@@ -1009,79 +1127,90 @@ export function DisplayViewRenderer({
               labelHeightPx: 34,
             };
 
-    const useFlexFill = fillHeight && extraApptCards.length > 0;
+    const mealBoxNode = (
+      <div
+        className={`flex shrink-0 flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] ${
+          extraApptCards.length > 0 ? 'w-fit max-w-full justify-center' : ''
+        } ${
+          isSecondary
+            ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
+            : 'border-[#E7DEC9] bg-[#FAF5EB]'
+        } ${
+          isTvFitContent
+            ? 'justify-center p-3.5 sm:p-4'
+            : tvLayout || focusLayout
+              ? 'justify-center p-5 sm:p-6'
+              : isSlim
+                ? 'p-3.5'
+                : 'p-5'
+        }`}
+      >
+        {anchorRef &&
+          renderProjectedSymbolTile(anchorRef, 'meal-anchor', {
+            cardClass: anchorTileConfig.cardClass,
+            baseFontPx: anchorTileConfig.baseFontPx,
+            minFontPx: anchorTileConfig.minFontPx,
+            labelHeightPx: anchorTileConfig.labelHeightPx,
+            borderClass:
+              'border-[1.5px] border-[#EBB96F] bg-[#FFFFFF] shadow-[0_2px_0_#E6BE80]',
+            noteBorderClass: DEFAULT_NOTE_BORDER,
+            labelClass: 'font-bold text-[#23201B]',
+            imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+          })}
+
+        {foodRefs.length > 0 && (
+          <>
+            <ArrowRight className="hidden h-7 w-7 shrink-0 text-[#CC7B18] sm:block" />
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {foodRefs.map((symRef, idx) =>
+                renderProjectedSymbolTile(
+                  symRef,
+                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                  {
+                    cardClass: foodTileConfig.cardClass,
+                    baseFontPx: foodTileConfig.baseFontPx,
+                    minFontPx: foodTileConfig.minFontPx,
+                    labelHeightPx: foodTileConfig.labelHeightPx,
+                    borderClass: DEFAULT_TILE_BORDER,
+                    noteBorderClass: DEFAULT_NOTE_BORDER,
+                    labelClass: 'font-bold text-[#23201B]',
+                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                  }
+                )
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    );
+
+    if (extraApptCards.length > 0) {
+      return (
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          {mealBoxNode}
+          {extraApptCards.map((card) =>
+            renderActivityOrAppointmentCard(card, {
+              compact,
+              tvLayout,
+              focusLayout,
+              singleCard: false,
+              cardCount: cards.length,
+              isSecondary,
+            })
+          )}
+        </div>
+      );
+    }
 
     return (
       <div
         className={
-          useFlexFill
-            ? 'flex min-h-0 flex-1 flex-col gap-4'
-            : fillHeight && (tvLayout || focusLayout)
-              ? 'my-auto space-y-4'
-              : 'space-y-4'
+          fillHeight && (tvLayout || focusLayout)
+            ? 'my-auto space-y-4'
+            : 'space-y-4'
         }
       >
-        <div
-          className={`flex shrink-0 flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] ${
-            isSecondary
-              ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
-              : 'border-[#E7DEC9] bg-[#FAF5EB]'
-          } ${
-            isTvFitContent
-              ? 'justify-center p-3.5 sm:p-4'
-              : tvLayout || focusLayout
-                ? 'justify-center p-5 sm:p-6'
-                : isSlim
-                  ? 'p-3.5'
-                  : 'p-5'
-          }`}
-        >
-          {anchorRef &&
-            renderProjectedSymbolTile(anchorRef, 'meal-anchor', {
-              cardClass: anchorTileConfig.cardClass,
-              baseFontPx: anchorTileConfig.baseFontPx,
-              minFontPx: anchorTileConfig.minFontPx,
-              labelHeightPx: anchorTileConfig.labelHeightPx,
-              borderClass:
-                'border-[1.5px] border-[#EBB96F] bg-[#FFFFFF] shadow-[0_2px_0_#E6BE80]',
-              noteBorderClass: DEFAULT_NOTE_BORDER,
-              labelClass: 'font-bold text-[#23201B]',
-              imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-            })}
-
-          {foodRefs.length > 0 && (
-            <>
-              <ArrowRight className="hidden h-7 w-7 shrink-0 text-[#CC7B18] sm:block" />
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {foodRefs.map((symRef, idx) =>
-                  renderProjectedSymbolTile(
-                    symRef,
-                    `${symRef.symbol?.id ?? 'note'}-${idx}`,
-                    {
-                      cardClass: foodTileConfig.cardClass,
-                      baseFontPx: foodTileConfig.baseFontPx,
-                      minFontPx: foodTileConfig.minFontPx,
-                      labelHeightPx: foodTileConfig.labelHeightPx,
-                      borderClass: DEFAULT_TILE_BORDER,
-                      noteBorderClass: DEFAULT_NOTE_BORDER,
-                      labelClass: 'font-bold text-[#23201B]',
-                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-                    }
-                  )
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {extraApptCards.length > 0 &&
-          renderCardCollection(extraApptCards, {
-            compact,
-            tvLayout,
-            focusLayout,
-            fillHeight: useFlexFill,
-            isSecondary,
-          })}
+        {mealBoxNode}
       </div>
     );
   };

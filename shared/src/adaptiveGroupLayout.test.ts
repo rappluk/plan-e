@@ -419,6 +419,22 @@ describe('isCompactTvSlot & computeTvSlotSplitLayout', () => {
       primaryHeavy.secondaryFlexGrow
     );
     expect(primaryHeavy.secondaryFlexGrow).toBeGreaterThanOrEqual(35);
+
+    // Meal + 1 side-by-side appointment (short 1-row demand) paired with a tall
+    // activity slot containing embedded appointments gives the activity slot more height.
+    const mealWithApptVsTallActivity = computeTvSlotSplitLayout(
+      makeMealSlot(2, 1),
+      makeActivitySlot(4, {
+        staffPerGroup: 1,
+        clientsPerGroup: 4,
+        withEmbeddedAppt: true,
+      })
+    );
+    expect(mealWithApptVsTallActivity.primaryMode).toBe('fill');
+    expect(mealWithApptVsTallActivity.secondaryMode).toBe('fill');
+    expect(mealWithApptVsTallActivity.secondaryFlexGrow).toBeGreaterThan(
+      mealWithApptVsTallActivity.primaryFlexGrow
+    );
   });
 });
 
