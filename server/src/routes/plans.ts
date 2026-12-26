@@ -43,17 +43,20 @@ export function registerPlanRoutes(
 
     const date = dateParsed.data;
     const input = bodyParsed.data;
-    const existingOverrides = dbCtx.db
-      .select()
-      .from(displayOverridesTable)
-      .where(eq(displayOverridesTable.date, date))
-      .all();
+    const isPublishing = input.status === 'published';
+    if (isPublishing) {
+      const existingOverrides = dbCtx.db
+        .select()
+        .from(displayOverridesTable)
+        .where(eq(displayOverridesTable.date, date))
+        .all();
 
-    if (existingOverrides.length > 0 && !input.confirmResetOverrides) {
-      return reply.code(409).send({
-        code: 'OVERRIDES_EXIST',
-        affectedDisplayIds: existingOverrides.map((o) => o.displayId),
-      });
+      if (existingOverrides.length > 0 && !input.confirmResetOverrides) {
+        return reply.code(409).send({
+          code: 'OVERRIDES_EXIST',
+          affectedDisplayIds: existingOverrides.map((o) => o.displayId),
+        });
+      }
     }
 
     const updatedAt = new Date().toISOString();
@@ -84,8 +87,8 @@ export function registerPlanRoutes(
         })
         .run();
 
-      // Sync duty assignment history & symbol usage history idempotently (only when published)
-      if (input.status === 'published') {
+      // Sync duty assignment history, symbol usage history, and clear 2D overrides only when publishing
+      if (isPublishing) {
         syncDutyAssignmentsForPlan(
           dbCtx.db,
           templateFileStore,
@@ -100,13 +103,11 @@ export function registerPlanRoutes(
           specialAppointments: input.specialAppointments,
           usedAt: updatedAt,
         });
+        dbCtx.db
+          .delete(displayOverridesTable)
+          .where(eq(displayOverridesTable.date, date))
+          .run();
       }
-
-      // Clear any 2D overrides for this date when re-planning
-      dbCtx.db
-        .delete(displayOverridesTable)
-        .where(eq(displayOverridesTable.date, date))
-        .run();
     });
 
     saveTx();

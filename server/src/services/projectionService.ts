@@ -178,7 +178,7 @@ export function buildDisplayPayloadForPlan(
     ? (assignment?.targetClientId ?? display.targetClientId ?? null)
     : (display.targetClientId ?? null);
 
-  // 4. Build lookup maps (DSGVO Unknown Person, Duties, & conceptKey priority swap)
+  // 4. Build lookup maps (DSGVO Unknown Person, Duties, & Symbols)
   const peopleById = new Map(
     listPeople(db, { includeAllEphemeral: true }).map((p) => [p.id, p])
   );
@@ -188,38 +188,8 @@ export function buildDisplayPayloadForPlan(
     allSymbolRows.map((s) => [s.id, s])
   );
 
-  const enabledLibPriority = new Map(
-    listLibraries(db)
-      .filter((l) => l.enabled)
-      .map((l) => [l.id, l.priority])
-  );
-  const winningConceptSymbol = new Map<string, SymbolItem>();
-  const conceptCandidates = allSymbolRows
-    .filter(
-      (s) =>
-        s.conceptKey &&
-        enabledLibPriority.has(s.libraryId) &&
-        (!s.validForDate || s.validForDate === date)
-    )
-    .sort((a, b) => {
-      const pa = enabledLibPriority.get(a.libraryId) ?? 0;
-      const pb = enabledLibPriority.get(b.libraryId) ?? 0;
-      if (pb !== pa) return pb - pa;
-      return a.label.localeCompare(b.label, 'de');
-    });
-  for (const cand of conceptCandidates) {
-    if (cand.conceptKey && !winningConceptSymbol.has(cand.conceptKey)) {
-      winningConceptSymbol.set(cand.conceptKey, cand);
-    }
-  }
-
   const resolveSymbolById = (symbolId: string): SymbolItem | undefined => {
-    const raw = symbolsById.get(symbolId);
-    if (!raw) return undefined;
-    if (raw.conceptKey && winningConceptSymbol.has(raw.conceptKey)) {
-      return winningConceptSymbol.get(raw.conceptKey)!;
-    }
-    return raw;
+    return symbolsById.get(symbolId);
   };
 
   const resolvePerson = (id: string, fallbackRole: PersonRole): ResolvedPerson => {

@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import type { DatabaseContext } from '../db/index.js';
-import { dutiesTable } from '../db/schema.js';
+import { dutiesTable, symbolsTable } from '../db/schema.js';
 import {
   computeAutoAssignment,
   findDutySlotReferences,
@@ -32,6 +32,17 @@ export function registerDutyRoutes(
     const parsed = CreateDutyInputSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.flatten() });
+    }
+
+    if (parsed.data.symbolId !== null) {
+      const sym = dbCtx.db
+        .select({ id: symbolsTable.id })
+        .from(symbolsTable)
+        .where(eq(symbolsTable.id, parsed.data.symbolId))
+        .get();
+      if (!sym) {
+        return reply.code(400).send({ error: 'Symbol not found' });
+      }
     }
 
     const id = `duty-${crypto.randomUUID().slice(0, 8)}`;
@@ -74,7 +85,19 @@ export function registerDutyRoutes(
     if (parsed.data.description !== undefined) {
       updates.description = parsed.data.description?.trim() || null;
     }
-    if (parsed.data.symbolId !== undefined) updates.symbolId = parsed.data.symbolId;
+    if (parsed.data.symbolId !== undefined) {
+      if (parsed.data.symbolId !== null) {
+        const sym = dbCtx.db
+          .select({ id: symbolsTable.id })
+          .from(symbolsTable)
+          .where(eq(symbolsTable.id, parsed.data.symbolId))
+          .get();
+        if (!sym) {
+          return reply.code(400).send({ error: 'Symbol not found' });
+        }
+      }
+      updates.symbolId = parsed.data.symbolId;
+    }
     if (parsed.data.pickerCategory !== undefined) {
       updates.pickerCategory = parsed.data.pickerCategory?.trim() || null;
     }

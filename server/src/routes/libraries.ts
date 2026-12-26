@@ -1,6 +1,8 @@
 import {
   CreateLibraryInputSchema,
   DateStringSchema,
+  getSymbolCategoryPaths,
+  normalizeCategoryPaths,
   RecordSymbolUsageInputSchema,
   ReorderLibrariesInputSchema,
   UpdateLibraryInputSchema,
@@ -8,7 +10,7 @@ import {
   type SymbolCategoryMeta,
   type SymbolReference,
 } from '@plan-e/shared';
-import { eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -23,7 +25,6 @@ import {
 import {
   getLocalTodayDate,
   listAllSymbols,
-  listEnabledSymbols,
   listLibraries,
   listSymbolUsageHistory,
   mapLibraryRow,
@@ -52,6 +53,22 @@ function parseStringListField(raw: string | undefined): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function safeDecodeCategory(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return null;
+  }
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+function isSafeAsciiLikeToken(token: string): boolean {
+  return /^[\x20-\x7E]+$/.test(token) && !token.includes('"') && !token.includes('\\');
 }
 
 export function registerLibraryAndSymbolRoutes(
@@ -183,7 +200,10 @@ export function registerLibraryAndSymbolRoutes(
         return reply.code(404).send({ error: 'Library not found' });
       }
 
-      const category = decodeURIComponent(req.params.category).trim();
+      const category = safeDecodeCategory(req.params.category);
+      if (category === null) {
+        return reply.code(400).send({ error: 'Invalid category encoding' });
+      }
       if (!category) {
         return reply.code(400).send({ error: 'Category is required' });
       }
@@ -251,7 +271,10 @@ export function registerLibraryAndSymbolRoutes(
         return reply.code(404).send({ error: 'Library not found' });
       }
 
-      const category = decodeURIComponent(req.params.category).trim();
+      const category = safeDecodeCategory(req.params.category);
+      if (category === null) {
+        return reply.code(400).send({ error: 'Invalid category encoding' });
+      }
       const currentMeta = safeJsonParse<Record<string, SymbolCategoryMeta>>(
         existing.categoryMetaJson,
         {}
@@ -290,11 +313,6 @@ export function registerLibraryAndSymbolRoutes(
       .get();
     if (!existing) {
       return reply.code(404).send({ error: 'Library not found' });
-    }
-    if (existing.isBuiltin) {
-      return reply.code(400).send({
-        error: 'Built-in library cannot be deleted; disable it instead.',
-      });
     }
 
     const libSymbols = listAllSymbols(dbCtx.db, existing.id);
@@ -363,9 +381,268 @@ export function registerLibraryAndSymbolRoutes(
       if (req.query.libraryId || req.query.includeDisabled === 'true') {
         return listAllSymbols(dbCtx.db, req.query.libraryId);
       }
-      return listEnabledSymbols(dbCtx.db);
+      const today = getLocalTodayDate();
+      const rows = dbCtx.db
+        .select({ symbol: symbolsTable, priority: symbolLibrariesTable.priority })
+        .from(symbolsTable)
+        .innerJoin(
+          symbolLibrariesTable,
+          eq(symbolsTable.libraryId, symbolLibrariesTable.id)
+        )
+        .where(
+          and(
+            eq(symbolLibrariesTable.enabled, true),
+            or(
+              isNull(symbolsTable.validForDate),
+              eq(symbolsTable.validForDate, today)
+            )
+          )
+        )
+        .orderBy(desc(symbolLibrariesTable.priority), asc(symbolsTable.label))
+        .all();
+      return rows
+        .map((r) => ({ symbol: mapSymbolRow(r.symbol), priority: r.priority }))
+        .sort((a, b) => {
+          if (b.priority !== a.priority) return b.priority - a.priority;
+          return a.symbol.label.localeCompare(b.symbol.label, 'de');
+        })
+        .map((r) => r.symbol);
     }
   );
+
+  app.get<{
+    Querystring: {
+      q?: string;
+      category?: string;
+      subcategory?: string;
+      categoryPath?: string;
+      libraryId?: string;
+      limit?: string;
+      offset?: string;
+      includeDisabled?: string;
+    };
+  }>('/api/symbols/search', async (req, reply) => {
+    const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 60;
+    const rawOffset = req.query.offset ? Number.parseInt(req.query.offset, 10) : 0;
+    if (!Number.isFinite(rawLimit) || rawLimit < 1 || !Number.isFinite(rawOffset) || rawOffset < 0) {
+      return reply.code(400).send({ error: 'Invalid limit or offset query parameter' });
+    }
+    const limit = Math.min(rawLimit, 200);
+    const offset = rawOffset;
+
+    const includeAll = Boolean(req.query.libraryId || req.query.includeDisabled === 'true');
+    const conditions: SQL[] = [];
+
+    if (includeAll) {
+      conditions.push(isNull(symbolsTable.validForDate));
+      if (req.query.libraryId) {
+        conditions.push(eq(symbolsTable.libraryId, req.query.libraryId));
+      }
+    } else {
+      const today = getLocalTodayDate();
+      conditions.push(eq(symbolLibrariesTable.enabled, true));
+      conditions.push(
+        or(isNull(symbolsTable.validForDate), eq(symbolsTable.validForDate, today))!
+      );
+    }
+
+    const categoryFilter = req.query.category?.trim();
+    if (categoryFilter) {
+      const catPattern = `%${escapeLikePattern(categoryFilter.toLowerCase())}%`;
+      conditions.push(
+        sql`(
+          LOWER(${symbolsTable.category}) = ${categoryFilter.toLowerCase()}
+          OR LOWER(${symbolsTable.categoryPathsJson}) LIKE ${catPattern} ESCAPE '\\'
+        )`
+      );
+    }
+
+    const subcategoryFilter = req.query.subcategory?.trim();
+    if (subcategoryFilter) {
+      const subPattern = `%${escapeLikePattern(subcategoryFilter.toLowerCase())}%`;
+      conditions.push(
+        sql`(
+          LOWER(COALESCE(${symbolsTable.subcategory}, '')) = ${subcategoryFilter.toLowerCase()}
+          OR LOWER(${symbolsTable.categoryPathsJson}) LIKE ${subPattern} ESCAPE '\\'
+        )`
+      );
+    }
+
+    const categoryPathFilter = req.query.categoryPath?.trim();
+    const targetPathSegs = categoryPathFilter
+      ? categoryPathFilter
+          .split(/[|>›]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    if (targetPathSegs.length > 0) {
+      for (const seg of targetPathSegs) {
+        if (isSafeAsciiLikeToken(seg)) {
+          const segPattern = `%${escapeLikePattern(seg)}%`;
+          conditions.push(
+            sql`(
+              LOWER(${symbolsTable.categoryPathsJson}) LIKE ${segPattern} ESCAPE '\\'
+              OR LOWER(${symbolsTable.category}) LIKE ${segPattern} ESCAPE '\\'
+              OR LOWER(COALESCE(${symbolsTable.subcategory}, '')) LIKE ${segPattern} ESCAPE '\\'
+            )`
+          );
+        }
+      }
+    }
+
+    const rawQ = req.query.q?.trim().toLowerCase() ?? '';
+    const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
+    for (const tok of tokens) {
+      if (isSafeAsciiLikeToken(tok)) {
+        const pattern = `%${escapeLikePattern(tok)}%`;
+        conditions.push(
+          sql`(
+            LOWER(${symbolsTable.label}) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(${symbolsTable.category}) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(COALESCE(${symbolsTable.subcategory}, '')) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(${symbolsTable.categoryPathsJson}) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(${symbolsTable.tagsJson}) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(${symbolsTable.synonymsJson}) LIKE ${pattern} ESCAPE '\\'
+            OR LOWER(${symbolsTable.translationsJson}) LIKE ${pattern} ESCAPE '\\'
+          )`
+        );
+      }
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const needsJsFilter =
+      tokens.length > 0 ||
+      Boolean(categoryFilter) ||
+      Boolean(subcategoryFilter) ||
+      targetPathSegs.length > 0;
+
+    if (!needsJsFilter) {
+      const totalRow = includeAll
+        ? dbCtx.db
+            .select({ count: sql<number>`count(*)` })
+            .from(symbolsTable)
+            .where(whereClause)
+            .get()
+        : dbCtx.db
+            .select({ count: sql<number>`count(*)` })
+            .from(symbolsTable)
+            .innerJoin(
+              symbolLibrariesTable,
+              eq(symbolsTable.libraryId, symbolLibrariesTable.id)
+            )
+            .where(whereClause)
+            .get();
+      const total = Number(totalRow?.count ?? 0);
+
+      const pageRows = includeAll
+        ? dbCtx.db
+            .select({ symbol: symbolsTable })
+            .from(symbolsTable)
+            .where(whereClause)
+            .orderBy(asc(symbolsTable.label), asc(symbolsTable.id))
+            .limit(limit)
+            .offset(offset)
+            .all()
+        : dbCtx.db
+            .select({ symbol: symbolsTable })
+            .from(symbolsTable)
+            .innerJoin(
+              symbolLibrariesTable,
+              eq(symbolsTable.libraryId, symbolLibrariesTable.id)
+            )
+            .where(whereClause)
+            .orderBy(
+              desc(symbolLibrariesTable.priority),
+              asc(symbolsTable.label),
+              asc(symbolsTable.id)
+            )
+            .limit(limit)
+            .offset(offset)
+            .all();
+
+      const items = pageRows.map((r) => mapSymbolRow(r.symbol));
+      return {
+        items,
+        total,
+        hasMore: offset + items.length < total,
+      };
+    }
+
+    const candidateRows = includeAll
+      ? dbCtx.db
+          .select({ symbol: symbolsTable })
+          .from(symbolsTable)
+          .where(whereClause)
+          .orderBy(asc(symbolsTable.label), asc(symbolsTable.id))
+          .all()
+      : dbCtx.db
+          .select({ symbol: symbolsTable })
+          .from(symbolsTable)
+          .innerJoin(
+            symbolLibrariesTable,
+            eq(symbolsTable.libraryId, symbolLibrariesTable.id)
+          )
+          .where(whereClause)
+          .orderBy(
+            desc(symbolLibrariesTable.priority),
+            asc(symbolsTable.label),
+            asc(symbolsTable.id)
+          )
+          .all();
+
+    const matched = candidateRows
+      .map((r) => mapSymbolRow(r.symbol))
+      .filter((s) => {
+        const symPaths = getSymbolCategoryPaths(s);
+        if (targetPathSegs.length > 0) {
+          const matchesPrefix = symPaths.some(
+            (p) =>
+              p.length >= targetPathSegs.length &&
+              targetPathSegs.every((seg, i) => p[i].toLowerCase() === seg)
+          );
+          if (!matchesPrefix) return false;
+        }
+        if (categoryFilter) {
+          const targetCat = categoryFilter.toLowerCase();
+          if (
+            !symPaths.some((p) => p.some((seg) => seg.toLowerCase() === targetCat))
+          ) {
+            return false;
+          }
+        }
+        if (subcategoryFilter) {
+          const targetSub = subcategoryFilter.toLowerCase();
+          if (
+            !symPaths.some((p) =>
+              p.slice(1).some((seg) => seg.toLowerCase() === targetSub)
+            )
+          ) {
+            return false;
+          }
+        }
+        if (tokens.length > 0) {
+          const haystack = [
+            s.label,
+            ...symPaths.flat(),
+            ...s.tags,
+            ...s.synonyms,
+            ...Object.values(s.translations ?? {}),
+          ]
+            .join(' ')
+            .toLowerCase();
+          return tokens.every((tok) => haystack.includes(tok));
+        }
+        return true;
+      });
+
+    const total = matched.length;
+    const items = matched.slice(offset, offset + limit);
+    return {
+      items,
+      total,
+      hasMore: offset + items.length < total,
+    };
+  });
 
   app.post('/api/symbols', async (req, reply) => {
     const { fields, file } = await parseMultipartRequest(req);
@@ -379,13 +656,18 @@ export function registerLibraryAndSymbolRoutes(
     }
 
     const label = (fields.label ?? '').trim();
-    const category = (fields.category ?? 'activities').trim() || 'activities';
-    const subcategory = (fields.subcategory ?? '').trim() || null;
+    const rawCategoryPaths = fields.categoryPaths
+      ? safeJsonParse<string[][]>(fields.categoryPaths, [])
+      : [];
+    const normalizedPaths = normalizeCategoryPaths(rawCategoryPaths);
+    const category =
+      normalizedPaths[0]?.[0] ?? ((fields.category ?? 'activities').trim() || 'activities');
+    const subcategory =
+      normalizedPaths[0]?.[1] ?? ((fields.subcategory ?? '').trim() || null);
     if (!label) {
       return reply.code(400).send({ error: 'Symbol label is required' });
     }
 
-    const conceptKey = (fields.conceptKey ?? '').trim() || null;
     const rawValidDate = (fields.validForDate ?? '').trim();
     let validForDate: string | null = null;
     if (rawValidDate) {
@@ -436,7 +718,7 @@ export function registerLibraryAndSymbolRoutes(
         imageUrl: `/media/uploads/symbols/${filename}`,
         category,
         subcategory,
-        conceptKey,
+        categoryPathsJson: JSON.stringify(normalizedPaths),
         validForDate,
         tagsJson: JSON.stringify(tags),
         synonymsJson: JSON.stringify(synonyms),
@@ -468,19 +750,28 @@ export function registerLibraryAndSymbolRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
 
+    const nextPaths =
+      parsed.data.categoryPaths !== undefined
+        ? normalizeCategoryPaths(parsed.data.categoryPaths)
+        : undefined;
+
     dbCtx.db
       .update(symbolsTable)
       .set({
         label: parsed.data.label ?? existing.label,
-        category: parsed.data.category ?? existing.category,
+        category:
+          nextPaths && nextPaths.length > 0
+            ? nextPaths[0][0]
+            : (parsed.data.category ?? existing.category),
         subcategory:
-          parsed.data.subcategory !== undefined
-            ? parsed.data.subcategory?.trim() || null
-            : existing.subcategory,
-        conceptKey:
-          parsed.data.conceptKey !== undefined
-            ? parsed.data.conceptKey || null
-            : existing.conceptKey,
+          nextPaths && nextPaths.length > 0
+            ? (nextPaths[0][1] ?? null)
+            : parsed.data.subcategory !== undefined
+              ? parsed.data.subcategory?.trim() || null
+              : existing.subcategory,
+        ...(nextPaths !== undefined
+          ? { categoryPathsJson: JSON.stringify(nextPaths) }
+          : {}),
         tagsJson: parsed.data.tags
           ? JSON.stringify(parsed.data.tags)
           : existing.tagsJson,
@@ -514,9 +805,6 @@ export function registerLibraryAndSymbolRoutes(
       .get();
     if (!existing) {
       return reply.code(404).send({ error: 'Symbol not found' });
-    }
-    if (existing.imageUrl.startsWith('/media/builtin/')) {
-      return reply.code(400).send({ error: 'Cannot replace built-in pictogram image' });
     }
 
     const { file } = await parseMultipartRequest(req);
@@ -559,11 +847,6 @@ export function registerLibraryAndSymbolRoutes(
       .get();
     if (!existing) {
       return reply.code(404).send({ error: 'Symbol not found' });
-    }
-    if (existing.imageUrl.startsWith('/media/builtin/')) {
-      return reply.code(400).send({
-        error: 'Built-in symbols cannot be deleted; disable the built-in library instead.',
-      });
     }
 
     const references = findSymbolReferences(

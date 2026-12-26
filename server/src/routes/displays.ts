@@ -64,7 +64,7 @@ export function registerDisplayRoutes(
         display: 'standalone',
         display_override: ['fullscreen', 'standalone'],
         orientation,
-        background_color: '#f8fafc',
+        background_color: '#F3EDE2',
         theme_color: '#216778',
         lang: display.language || 'de',
         icons: [
