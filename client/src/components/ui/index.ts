@@ -31,7 +31,12 @@ export type {
   RadioOptionTone,
 } from './RadioOptionCard';
 
-export { ModalFooter, ModalHeader, ModalShell } from './ModalShell';
+export {
+  ModalFooter,
+  ModalHeader,
+  ModalShell,
+  registerEscapeHandler,
+} from './ModalShell';
 export type {
   ModalFooterProps,
   ModalHeaderProps,

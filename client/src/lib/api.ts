@@ -68,9 +68,34 @@ export class TemplateExistsError extends Error {
   }
 }
 
+function formatHttpErrorMessage(status: number, statusText?: string): string {
+  switch (status) {
+    case 400:
+      return 'Die Anfrage war ungültig. Bitte prüfe deine Eingaben.';
+    case 401:
+      return 'Bitte melde dich erneut an.';
+    case 403:
+      return 'Keine Berechtigung für diese Aktion.';
+    case 404:
+      return 'Der angeforderte Eintrag wurde nicht gefunden.';
+    case 500:
+    case 502:
+    case 503:
+    case 504:
+      return 'Der Server ist kurzzeitig nicht erreichbar oder hatte einen Fehler. Bitte versuche es gleich erneut.';
+    default: {
+      const cleanedStatusText = statusText?.trim();
+      return cleanedStatusText
+        ? `${cleanedStatusText} (HTTP ${status})`
+        : `Serverfehler (HTTP ${status})`;
+    }
+  }
+}
+
 async function checkJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
+    const trimmedText = text.trim();
     let parsed: {
       code?: string;
       references?: SymbolReference[];
@@ -96,7 +121,13 @@ async function checkJson<T>(res: Response): Promise<T> {
     if (res.status === 409 && parsed?.code === 'TEMPLATE_EXISTS') {
       throw new TemplateExistsError(parsed.code, parsed.error);
     }
-    throw new Error(parsed?.error || text || `HTTP ${res.status}`);
+    const parsedError =
+      typeof parsed?.error === 'string' && parsed.error.trim()
+        ? parsed.error.trim()
+        : undefined;
+    throw new Error(
+      parsedError || trimmedText || formatHttpErrorMessage(res.status, res.statusText)
+    );
   }
   return (await res.json()) as T;
 }
@@ -292,13 +323,44 @@ export async function fetchAllSymbols(libraryId?: string): Promise<SymbolItem[]>
   return checkJson<SymbolItem[]>(res);
 }
 
+export interface SymbolSearchParams {
+  q?: string;
+  category?: string;
+  subcategory?: string;
+  libraryId?: string;
+  limit?: number;
+  offset?: number;
+  includeDisabled?: boolean;
+}
+
+export interface SymbolSearchResponse {
+  items: SymbolItem[];
+  total: number;
+  hasMore: boolean;
+}
+
+export async function searchSymbols(
+  params: SymbolSearchParams = {}
+): Promise<SymbolSearchResponse> {
+  const search = new URLSearchParams();
+  if (params.q?.trim()) search.set('q', params.q.trim());
+  if (params.category?.trim()) search.set('category', params.category.trim());
+  if (params.subcategory?.trim()) search.set('subcategory', params.subcategory.trim());
+  if (params.libraryId?.trim()) search.set('libraryId', params.libraryId.trim());
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  if (params.includeDisabled) search.set('includeDisabled', 'true');
+  const qs = search.toString();
+  const res = await fetch(`/api/symbols/search${qs ? `?${qs}` : ''}`);
+  return checkJson<SymbolSearchResponse>(res);
+}
+
 export async function createCustomSymbol(params: {
   file: File;
   label: string;
   category: string;
   subcategory?: string;
   libraryId?: string;
-  conceptKey?: string;
   validForDate?: string;
   tags?: string[];
   synonyms?: string[];
@@ -309,7 +371,6 @@ export async function createCustomSymbol(params: {
   form.append('category', params.category);
   if (params.subcategory?.trim()) form.append('subcategory', params.subcategory.trim());
   if (params.libraryId) form.append('libraryId', params.libraryId);
-  if (params.conceptKey) form.append('conceptKey', params.conceptKey);
   if (params.validForDate) form.append('validForDate', params.validForDate);
   if (params.tags?.length) form.append('tags', JSON.stringify(params.tags));
   if (params.synonyms?.length) form.append('synonyms', JSON.stringify(params.synonyms));

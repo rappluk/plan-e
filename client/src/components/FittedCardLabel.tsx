@@ -177,7 +177,7 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       <span
         ref={textRef}
         lang={lang}
-        className={`card-label-hyphen w-full min-w-0 text-center ${
+        className={`card-label-hyphen w-full min-w-0 pb-[2px] text-center ${
           maxLines === 2 ? 'line-clamp-2' : 'overflow-hidden'
         } ${className}`}
         style={{

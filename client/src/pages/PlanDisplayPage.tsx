@@ -25,23 +25,39 @@ function parseSimulatedTimeParam(
   };
 }
 
+function readCachedPayload(cacheKey: string): DisplayRenderPayload | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    return raw ? (JSON.parse(raw) as DisplayRenderPayload) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function PlanDisplayPage() {
   const { displayId = 'disp-1' } = useParams<{ displayId: string }>();
   const [searchParams] = useSearchParams();
   const cacheKey = `plan-e:display-cache:${displayId}`;
 
-  const [payload, setPayload] = useState<DisplayRenderPayload | null>(() => {
-    try {
-      const raw = window.localStorage.getItem(cacheKey);
-      return raw ? (JSON.parse(raw) as DisplayRenderPayload) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [cacheState, setCacheState] = useState<{
+    key: string;
+    payload: DisplayRenderPayload | null;
+  }>(() => ({
+    key: cacheKey,
+    payload: readCachedPayload(cacheKey),
+  }));
+  const payload =
+    cacheState.key === cacheKey ? cacheState.payload : readCachedPayload(cacheKey);
   const [wsConnected, setWsConnected] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const wsRef = useRef<WebSocket | null>(null);
   const currentDateRef = useRef<string>(getLocalDateStr(new Date()));
+
+  useEffect(() => {
+    setCacheState((prev) =>
+      prev.key === cacheKey ? prev : { key: cacheKey, payload: readCachedPayload(cacheKey) }
+    );
+  }, [cacheKey]);
 
   useDisplayKiosk({
     displayId,
@@ -107,13 +123,17 @@ export function PlanDisplayPage() {
           );
         } else {
           void fetchDisplayRender(displayId, nextDateStr)
-            .then(setPayload)
+            .then((next) =>
+              setCacheState((prev) =>
+                prev.key === cacheKey ? { key: cacheKey, payload: next } : prev
+              )
+            )
             .catch(() => {});
         }
       }
     }, 15000);
     return () => window.clearInterval(interval);
-  }, [displayId]);
+  }, [displayId, cacheKey]);
 
   useEffect(() => {
     let unmounted = false;
@@ -123,7 +143,7 @@ export function PlanDisplayPage() {
 
     const updateState = (next: DisplayRenderPayload) => {
       if (unmounted) return;
-      setPayload(next);
+      setCacheState({ key: cacheKey, payload: next });
       try {
         window.localStorage.setItem(cacheKey, JSON.stringify(next));
       } catch {

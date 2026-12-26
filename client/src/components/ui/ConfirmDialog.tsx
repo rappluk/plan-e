@@ -1,5 +1,5 @@
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { Button } from './Button';
 import { ModalShell } from './ModalShell';
 
@@ -26,6 +26,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const titleId = useId();
   const resolvedConfirmLabel =
     confirmLabel ?? (destructive ? 'Löschen' : 'Bestätigen');
 
@@ -35,10 +36,16 @@ export function ConfirmDialog({
       onClose={onCancel}
       size="sm"
       zIndexClass="z-[90]"
+      ariaLabelledBy={titleId}
       hideCloseButton
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+          <Button
+            variant="secondary"
+            data-modal-initial-focus="true"
+            onClick={onCancel}
+            disabled={loading}
+          >
             {cancelLabel}
           </Button>
           <Button
@@ -73,7 +80,10 @@ export function ConfirmDialog({
         </span>
 
         <div className="min-w-0 flex-1">
-          <h3 className="font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.015em] text-[var(--ink-primary)]">
+          <h3
+            id={titleId}
+            className="font-display text-[20px] font-semibold leading-[1.25] tracking-[-0.015em] text-[var(--ink-primary)]"
+          >
             {title}
           </h3>
           <div className="mt-2 text-[14.5px] font-medium leading-[1.5] text-[var(--ink-secondary)]">

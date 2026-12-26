@@ -880,7 +880,7 @@ export function DisplayViewRenderer({
       return (
         <div
           key={card.id}
-          className={`flex w-full flex-nowrap items-center justify-center rounded-[18px] border-[1.5px] text-center ${cardGap} ${cardPadding} ${
+          className={`flex w-full min-w-0 max-w-full flex-nowrap items-center justify-center rounded-[18px] border-[1.5px] text-center ${cardGap} ${cardPadding} ${
             isSpecial
               ? 'border-[#EBC27A] bg-[#FEF5E4]/65'
               : isSecondary
@@ -891,7 +891,7 @@ export function DisplayViewRenderer({
           {/* Left: Employees */}
           {hasStaffZone && (
             <div
-              className={`flex shrink-0 flex-wrap items-center justify-center ${
+              className={`flex min-w-0 shrink flex-wrap items-center justify-center ${
                 shrunk ? 'gap-1.5' : 'gap-2'
               }`}
               style={
@@ -942,7 +942,7 @@ export function DisplayViewRenderer({
           {/* Right: Other Clients */}
           {hasClientsZone && (
             <div
-              className={`flex shrink-0 flex-wrap items-start justify-center ${
+              className={`flex min-w-0 shrink flex-wrap items-start justify-center ${
                 shrunk ? 'gap-1.5' : 'gap-2'
               }`}
               style={
@@ -2024,9 +2024,9 @@ export function DisplayViewRenderer({
             : 'display-safe-header pb-3'
         }`}
       >
-        <div className="flex w-full items-center justify-between gap-4">
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {targetClientHeaderPerson ? (
-            <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
               <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-[3px] border-[#2162A8] bg-[#2162A8] ring-2 ring-[#FFFDF8]/90 sm:h-16 sm:w-16">
                 {targetClientHeaderPerson.photoUrl ? (
                   <img
@@ -2062,8 +2062,8 @@ export function DisplayViewRenderer({
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-3">
-            {simulatedTimeLabel && (
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            {simulatedTimeLabel && !isPreview && (
               <div
                 className={`rounded-[9px] border border-[#EBB96F] bg-[#FDF3E3] font-mono font-semibold text-[#8E5306] uppercase tabular-nums ${
                   isPreview ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'

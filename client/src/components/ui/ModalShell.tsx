@@ -34,7 +34,41 @@ const SIZE_CLASSES: Record<ModalSize, string> = {
 };
 
 let openModalCount = 0;
+let initialBodyOverflow = '';
+let nextEscapeHandlerId = 0;
 const escapeStack: Array<{ id: string; close: () => void }> = [];
+let escapeListenerAttached = false;
+
+function handleGlobalEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || escapeStack.length === 0) return;
+  const top = escapeStack[escapeStack.length - 1];
+  if (!top) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  top.close();
+}
+
+export function registerEscapeHandler(handler: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const id = `esc-${++nextEscapeHandlerId}`;
+  escapeStack.push({ id, close: handler });
+  if (!escapeListenerAttached) {
+    window.addEventListener('keydown', handleGlobalEscape, true);
+    escapeListenerAttached = true;
+  }
+  let removed = false;
+  return () => {
+    if (removed) return;
+    removed = true;
+    const idx = escapeStack.findIndex((item) => item.id === id);
+    if (idx !== -1) escapeStack.splice(idx, 1);
+    if (escapeStack.length === 0 && escapeListenerAttached) {
+      window.removeEventListener('keydown', handleGlobalEscape, true);
+      escapeListenerAttached = false;
+    }
+  };
+}
 
 export function ModalShell({
   open,
@@ -57,49 +91,53 @@ export function ModalShell({
   children,
 }: ModalShellProps) {
   const autoTitleId = useId();
-  const modalId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
-    openModalCount += 1;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const prevFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+
+    if (dialog && !dialog.contains(document.activeElement)) {
+      const preferred = dialog.querySelector<HTMLElement>(
+        '[data-modal-initial-focus="true"]:not([disabled])'
+      );
+      const fallback = dialog.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      (preferred ?? fallback ?? dialog).focus({ preventScroll: true });
+    }
 
     return () => {
-      openModalCount = Math.max(0, openModalCount - 1);
-      if (openModalCount === 0) {
-        document.body.style.overflow = prevOverflow;
+      if (prevFocused && prevFocused.isConnected) {
+        prevFocused.focus({ preventScroll: true });
       }
     };
   }, [open]);
 
   useEffect(() => {
-    if (!open || !closeOnEscape || typeof window === 'undefined') return;
+    if (!open || typeof document === 'undefined') return;
+    if (openModalCount === 0) {
+      initialBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openModalCount += 1;
 
-    const entry = {
-      id: modalId,
-      close: () => onCloseRef.current(),
-    };
-    escapeStack.push(entry);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      const top = escapeStack[escapeStack.length - 1];
-      if (!top || top.id !== modalId) return;
-      event.preventDefault();
-      event.stopPropagation();
-      top.close();
-    };
-
-    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-      const idx = escapeStack.findIndex((item) => item.id === modalId);
-      if (idx !== -1) escapeStack.splice(idx, 1);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = initialBodyOverflow;
+      }
     };
-  }, [open, closeOnEscape, modalId]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !closeOnEscape) return;
+    return registerEscapeHandler(() => onCloseRef.current());
+  }, [open, closeOnEscape]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -118,10 +156,12 @@ export function ModalShell({
       className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#23201B]/45 p-3 sm:p-5 backdrop-blur-[3px]`}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className={[
           'flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-[22px]',
-          'border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card)] shadow-[var(--shadow-modal)]',
+          'border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card)] shadow-[var(--shadow-modal)] focus:outline-none',
           SIZE_CLASSES[size],
           className,
         ]

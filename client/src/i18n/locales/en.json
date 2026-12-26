@@ -525,12 +525,14 @@
     "attendanceStaffTitle": "Which employees are working today?",
     "attendanceClientsTitle": "Which clients are here today?",
     "attendanceSystemAbsentHeader": "Absent / Floating",
+    "attendanceSystemAbsentHeaderClients": "Absent / Not regularly here",
     "manageStaffLink": "Manage Employees",
     "manageClientsLink": "Manage Clients",
     "present": "Present",
     "absent": "Absent",
     "reasonSpringer": "Floating",
     "reasonOffDay": "Off day",
+    "reasonOffDayClients": "Not a regular day",
     "reasonAbsentUntil": "Absent until {{date}}",
     "reasonOneDay": "Today only",
     "reasonGuestUntil": "Guest until {{date}}",
@@ -814,7 +816,7 @@
           "Click “Save & Publish to Displays” to push today's schedule live immediately."
         ],
         "howItConnects": [
-          "Publishing updates duty rotation history and pushes the new schedule in real time via WebSockets to all connected displays.",
+          "Publishing updates duty rotation history and pushes the new schedule immediately to all connected displays.",
           "You can reopen today's schedule later anytime to adjust individual steps."
         ]
       }
