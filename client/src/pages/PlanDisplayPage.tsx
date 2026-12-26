@@ -37,7 +37,8 @@ function readCachedPayload(cacheKey: string): DisplayRenderPayload | null {
 export function PlanDisplayPage() {
   const { displayId = 'disp-1' } = useParams<{ displayId: string }>();
   const [searchParams] = useSearchParams();
-  const cacheKey = `plan-e:display-cache:${displayId}`;
+  const cacheKey = `plan-e:display-cache:v2:${displayId}`;
+  const legacyCacheKey = `plan-e:display-cache:${displayId}`;
 
   const [cacheState, setCacheState] = useState<{
     key: string;
@@ -54,10 +55,15 @@ export function PlanDisplayPage() {
   const currentDateRef = useRef<string>(getLocalDateStr(new Date()));
 
   useEffect(() => {
+    try {
+      window.localStorage.removeItem(legacyCacheKey);
+    } catch {
+      // Ignore storage errors
+    }
     setCacheState((prev) =>
       prev.key === cacheKey ? prev : { key: cacheKey, payload: readCachedPayload(cacheKey) }
     );
-  }, [cacheKey]);
+  }, [cacheKey, legacyCacheKey]);
 
   useDisplayKiosk({
     displayId,
@@ -145,6 +151,7 @@ export function PlanDisplayPage() {
       if (unmounted) return;
       setCacheState({ key: cacheKey, payload: next });
       try {
+        window.localStorage.removeItem(legacyCacheKey);
         window.localStorage.setItem(cacheKey, JSON.stringify(next));
       } catch {
         // Ignore storage quota issues
@@ -208,7 +215,7 @@ export function PlanDisplayPage() {
       if (pingTimer) window.clearInterval(pingTimer);
       wsRef.current?.close();
     };
-  }, [displayId, cacheKey]);
+  }, [displayId, cacheKey, legacyCacheKey]);
 
   return (
     <DisplayViewRenderer

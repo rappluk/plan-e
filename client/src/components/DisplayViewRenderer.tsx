@@ -1127,7 +1127,7 @@ export function DisplayViewRenderer({
 
     return (
       <div
-        className="grid min-w-0 items-start gap-3 sm:gap-4"
+        className="grid min-w-0 items-stretch gap-3 sm:gap-4"
         style={{
           gridTemplateColumns:
             cardsToRender.length === 1
@@ -1577,8 +1577,8 @@ export function DisplayViewRenderer({
           {cards.map((card) => (
             <div
               key={card.id}
-              className={`flex flex-col items-center gap-3 rounded-[14px] border border-[#E7DEC9] bg-[#FAF6EE] text-center ${
-                compact ? 'p-3' : 'p-4'
+              className={`flex items-center justify-center gap-4 rounded-[14px] border border-[#E7DEC9] bg-[#FAF6EE] text-center ${
+                compact ? 'flex-row flex-wrap p-3 sm:gap-5 xl:flex-col xl:gap-3' : 'flex-col gap-3 p-4'
               }`}
             >
               {card.symbols.map((symRef, idx) =>
@@ -1587,7 +1587,7 @@ export function DisplayViewRenderer({
                   `${symRef.symbol?.id ?? 'note'}-${idx}`,
                   {
                     cardClass: compact
-                      ? 'w-30 rounded-[12px] p-2 gap-1'
+                      ? 'w-32 rounded-[12px] p-2 gap-1'
                       : 'w-40 rounded-[12px] p-2.5 gap-1.5',
                     baseFontPx: compact ? 14 : 17,
                     minFontPx: compact ? 9.5 : 10.5,
@@ -1610,12 +1610,12 @@ export function DisplayViewRenderer({
               )}
 
               {card.clients.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2">
+                <div className="flex flex-wrap justify-center gap-2.5">
                   {card.clients.map(({ person }) => (
                     <PersonAvatar
                       key={person.id}
                       person={person}
-                      size={compact ? 'sm' : 'md'}
+                      size="md"
                       lang={displayLang}
                       showLabel={showCardLabels}
                     />
@@ -2018,16 +2018,36 @@ export function DisplayViewRenderer({
         }}
         className={`shrink-0 overflow-hidden text-[#FFFDF8] ${
           isPreview
-            ? isViewportFit
-              ? 'px-5 py-3'
-              : 'px-5 py-3.5'
+            ? targetClientHeaderPerson
+              ? 'px-3 py-2.5'
+              : isViewportFit
+                ? 'px-5 py-3'
+                : 'px-5 py-3.5'
             : 'display-safe-header pb-3'
         }`}
       >
-        <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div
+          className={`flex w-full flex-wrap items-center justify-between ${
+            isPreview && targetClientHeaderPerson
+              ? 'gap-x-2 gap-y-1.5'
+              : 'gap-x-4 gap-y-2'
+          }`}
+        >
           {targetClientHeaderPerson ? (
-            <div className="flex min-w-0 flex-1 items-center gap-3.5">
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-[3px] border-[#2162A8] bg-[#2162A8] ring-2 ring-[#FFFDF8]/90 sm:h-16 sm:w-16">
+            <div
+              className={`flex flex-1 items-center ${
+                isPreview
+                  ? 'min-w-[160px] gap-2.5'
+                  : 'min-w-[200px] gap-3.5'
+              }`}
+            >
+              <div
+                className={`shrink-0 overflow-hidden rounded-full border-[#2162A8] bg-[#2162A8] ring-2 ring-[#FFFDF8]/90 ${
+                  isPreview
+                    ? 'h-10 w-10 border-2'
+                    : 'h-14 w-14 border-[3px] sm:h-16 sm:w-16'
+                }`}
+              >
                 {targetClientHeaderPerson.photoUrl ? (
                   <img
                     src={targetClientHeaderPerson.photoUrl}
@@ -2036,16 +2056,32 @@ export function DisplayViewRenderer({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xl font-bold text-[#FFFDF8]">
-                    {clientHeaderInitials || <UserRound className="h-7 w-7" />}
+                  <div
+                    className={`flex h-full w-full items-center justify-center font-bold text-[#FFFDF8] ${
+                      isPreview ? 'text-sm' : 'text-xl'
+                    }`}
+                  >
+                    {clientHeaderInitials || (
+                      <UserRound className={isPreview ? 'h-5 w-5' : 'h-7 w-7'} />
+                    )}
                   </div>
                 )}
               </div>
               <div className="min-w-0">
-                <h1 className="font-display truncate text-2xl font-semibold tracking-[-0.015em] text-[#FFFDF8] sm:text-3xl">
+                <h1
+                  className={`font-display truncate font-semibold tracking-[-0.015em] text-[#FFFDF8] ${
+                    isPreview ? 'text-base leading-tight' : 'text-2xl sm:text-3xl'
+                  }`}
+                >
                   {targetClientHeaderPerson.name}
                 </h1>
-                <div className="truncate text-sm font-medium text-[#FFFDF8]/85 sm:text-base">
+                <div
+                  className={`font-medium text-[#FFFDF8]/85 ${
+                    isPreview
+                      ? 'whitespace-normal text-[11px] leading-snug'
+                      : 'truncate text-sm sm:text-base'
+                  }`}
+                >
                   {formattedDate}
                 </div>
               </div>
@@ -2084,9 +2120,11 @@ export function DisplayViewRenderer({
             <div
               style={{ backgroundColor: weekdayTheme.pill }}
               className={`inline-flex items-center gap-2 rounded-[12px] font-mono font-semibold text-[#FFFDF8] tabular-nums ${
-                isViewportFit
-                  ? 'px-4 py-1.5 text-2xl sm:text-[28px]'
-                  : 'px-4 py-2 text-2xl sm:text-3xl'
+                isPreview && targetClientHeaderPerson
+                  ? 'rounded-[9px] px-2.5 py-1 text-base'
+                  : isViewportFit
+                    ? 'px-4 py-1.5 text-2xl sm:text-[28px]'
+                    : 'px-4 py-2 text-2xl sm:text-3xl'
               }`}
             >
               <span>{formattedClock}</span>
@@ -2921,18 +2959,13 @@ export function DisplayViewRenderer({
                         ? getSlotTimeState(slot.startTime, slot.endTime, effectiveNow)
                         : 'upcoming';
 
-                      return (
-                        <section
-                          key={slot.id}
-                          className={`min-w-0 rounded-[18px] bg-[#FFFDF8] p-5 transition ${
-                            timeState === 'now'
-                              ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
-                              : timeState === 'past'
-                                ? 'border border-[#DFD5C3] opacity-55'
-                                : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
-                          }`}
-                        >
-                          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-3">
+                      const sectionInner = (
+                        <>
+                          <div
+                            className={`mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-3 ${
+                              timeState === 'past' ? 'pr-14 sm:pr-16' : ''
+                            }`}
+                          >
                             <div className="flex flex-wrap items-center gap-3">
                               {timeState === 'now' && (
                                 <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
@@ -2956,6 +2989,40 @@ export function DisplayViewRenderer({
                             tvLayout: payload.view.viewType === 'group_overview',
                             fillHeight: false,
                           })}
+                        </>
+                      );
+
+                      if (timeState === 'past') {
+                        return (
+                          <div key={slot.id} className="relative min-w-0">
+                            <section className="min-w-0 rounded-[18px] border border-[#DFD5C3] bg-[#FFFDF8] p-5 opacity-55 grayscale transition">
+                              {sectionInner}
+                            </section>
+                            <div
+                              aria-label={dt('done')}
+                              title={dt('done')}
+                              className="pointer-events-none absolute top-3.5 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_2px_0_#14733B] sm:h-12 sm:w-12"
+                            >
+                              <Check
+                                className="h-7 w-7 sm:h-8 sm:w-8"
+                                strokeWidth={3.5}
+                                aria-hidden="true"
+                              />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <section
+                          key={slot.id}
+                          className={`min-w-0 rounded-[18px] bg-[#FFFDF8] p-5 transition ${
+                            timeState === 'now'
+                              ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                              : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
+                          }`}
+                        >
+                          {sectionInner}
                         </section>
                       );
                     })}

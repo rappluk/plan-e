@@ -128,7 +128,7 @@ export const PersonAvatar = memo(function PersonAvatar({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -top-2 -right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
+          className="absolute -top-2 -right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--border-default)] bg-[#FFFDF8]/90 text-[var(--ink-muted)] shadow-[0_1px_2px_rgba(35,32,27,0.08)] transition-colors before:absolute before:-inset-2.5 before:content-[''] hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8] focus-visible:border-[var(--sem-danger)] focus-visible:bg-[var(--sem-danger)] focus-visible:text-[#FFFDF8] focus-visible:outline-none"
           aria-label={t('common.delete')}
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

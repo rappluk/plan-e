@@ -16,8 +16,13 @@ export interface FittedCardLabelProps {
   className?: string;
 }
 
+interface FitCacheEntry {
+  fontSize: number;
+  singleLineNoWrap: boolean;
+}
+
 const FIT_CACHE_MAX = 500;
-const FIT_CACHE = new Map<string, number>();
+const FIT_CACHE = new Map<string, FitCacheEntry>();
 
 const fontReadySubscribers = new Set<() => void>();
 let fontReadyListenerAttached = false;
@@ -42,7 +47,7 @@ function subscribeFontsReady(cb: () => void): () => void {
   };
 }
 
-function setFitCache(key: string, value: number): void {
+function setFitCache(key: string, value: FitCacheEntry): void {
   if (FIT_CACHE.size >= FIT_CACHE_MAX) {
     const oldestKey = FIT_CACHE.keys().next().value;
     if (oldestKey !== undefined) {
@@ -88,9 +93,18 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       lastWidthRef.current = roundedWidth;
 
       const cacheKey = `${text}|${lang}|${baseFontPx}|${minFontPx}|${maxHeightPx}|${lineHeight}|${maxLines}|${roundedWidth}`;
-      const cachedPx = FIT_CACHE.get(cacheKey);
-      if (cachedPx !== undefined) {
-        el.style.fontSize = `${cachedPx}px`;
+      const cached = FIT_CACHE.get(cacheKey);
+      if (cached !== undefined) {
+        el.style.fontSize = `${cached.fontSize}px`;
+        if (cached.singleLineNoWrap) {
+          el.style.whiteSpace = 'nowrap';
+          el.style.hyphens = 'none';
+          el.style.setProperty('-webkit-hyphens', 'none');
+        } else {
+          el.style.whiteSpace = '';
+          el.style.hyphens = '';
+          el.style.removeProperty('-webkit-hyphens');
+        }
         return;
       }
 
@@ -98,6 +112,9 @@ export const FittedCardLabel = memo(function FittedCardLabel({
       el.style.display = 'block';
       el.style.setProperty('-webkit-line-clamp', 'unset');
       el.style.overflow = 'visible';
+      el.style.whiteSpace = '';
+      el.style.hyphens = '';
+      el.style.removeProperty('-webkit-hyphens');
       el.style.lineHeight = String(lineHeight);
       el.style.fontSize = `${baseFontPx}px`;
 
@@ -107,8 +124,43 @@ export const FittedCardLabel = memo(function FittedCardLabel({
         el.scrollWidth <= roundedWidth + 1;
 
       let chosenPx = baseFontPx;
+      let singleLineNoWrap = false;
 
       if (!fitsSingleLine) {
+        const isSingleWord = !/\s/.test(text.trim());
+        // For long compound words (e.g. "Schubkarrenrennen"), prefer a mild
+        // single-line step-down (>= 72% baseFontPx) over awkward mid-word orphan breaks.
+        if (isSingleWord) {
+          const singleFloor = Math.max(minFontPx, Math.ceil(baseFontPx * 0.72 * 2) / 2);
+          el.style.whiteSpace = 'nowrap';
+          el.style.hyphens = 'none';
+          el.style.setProperty('-webkit-hyphens', 'none');
+          let lowSingle = Math.round(singleFloor * 2);
+          let highSingle = Math.round(baseFontPx * 2) - 1;
+          let bestSingle = -1;
+          while (lowSingle <= highSingle) {
+            const mid = Math.floor((lowSingle + highSingle) / 2);
+            const fs = mid / 2;
+            el.style.fontSize = `${fs}px`;
+            if (el.scrollWidth <= roundedWidth + 1) {
+              bestSingle = mid;
+              lowSingle = mid + 1;
+            } else {
+              highSingle = mid - 1;
+            }
+          }
+          if (bestSingle !== -1) {
+            chosenPx = bestSingle / 2;
+            singleLineNoWrap = true;
+          } else {
+            el.style.whiteSpace = '';
+            el.style.hyphens = '';
+            el.style.removeProperty('-webkit-hyphens');
+          }
+        }
+      }
+
+      if (!fitsSingleLine && !singleLineNoWrap) {
         // Step down immediately when wrapping onto 2 lines, then binary-search the 0.5px grid.
         const maxStepFs = Math.max(minFontPx, Math.floor(baseFontPx * 0.85 * 2) / 2);
         const minUnits = Math.round(minFontPx * 2);
@@ -137,8 +189,17 @@ export const FittedCardLabel = memo(function FittedCardLabel({
         chosenPx = bestUnits / 2;
       }
 
-      setFitCache(cacheKey, chosenPx);
+      setFitCache(cacheKey, { fontSize: chosenPx, singleLineNoWrap });
       el.style.fontSize = `${chosenPx}px`;
+      if (singleLineNoWrap) {
+        el.style.whiteSpace = 'nowrap';
+        el.style.hyphens = 'none';
+        el.style.setProperty('-webkit-hyphens', 'none');
+      } else {
+        el.style.whiteSpace = '';
+        el.style.hyphens = '';
+        el.style.removeProperty('-webkit-hyphens');
+      }
       el.style.display = '';
       if (maxLines === 2) {
         el.style.removeProperty('-webkit-line-clamp');

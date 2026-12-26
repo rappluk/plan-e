@@ -181,13 +181,13 @@ export function ModalShell({
         )}
 
         {splitPreview != null ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
-            <aside className="bg-magnet-dots shrink-0 border-b border-[var(--border-hairline)] p-5 md:w-[310px] md:overflow-y-auto md:border-r md:border-b-0 lg:w-[340px]">
+          <div className="pe-modal-scroll flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+            <aside className="bg-magnet-dots pe-modal-scroll shrink-0 border-b border-[var(--border-hairline)] p-5 md:w-[310px] md:overflow-y-auto md:border-r md:border-b-0 lg:w-[340px]">
               {splitPreview}
             </aside>
             <div
               className={[
-                'flex min-h-0 flex-1 flex-col bg-[var(--bg-card)] md:overflow-y-auto',
+                'pe-modal-scroll flex min-h-0 flex-1 flex-col bg-[var(--bg-card)] md:overflow-y-auto',
                 bodyClassName,
               ]
                 .filter(Boolean)
@@ -198,7 +198,7 @@ export function ModalShell({
           </div>
         ) : (
           <div
-            className={['min-h-0 flex-1 overflow-y-auto', bodyClassName]
+            className={['pe-modal-scroll min-h-0 flex-1 overflow-y-auto', bodyClassName]
               .filter(Boolean)
               .join(' ')}
           >

@@ -44,8 +44,8 @@ export interface AdaptiveGroupCollectionProps {
   minHeightFloorPx?: number;
   /** Signature string that triggers re-measurement when card content changes */
   layoutKey?: string;
-  /** Cross-axis alignment of cards within each horizontal row (defaults to 'start') */
-  rowAlign?: 'start' | 'center';
+  /** Cross-axis alignment of cards within each horizontal row (defaults to 'stretch') */
+  rowAlign?: 'start' | 'center' | 'stretch';
 }
 
 function rowsEqual(a: number[][], b: number[][]): boolean {
@@ -76,7 +76,7 @@ export function AdaptiveGroupCollection({
   autoWrapTargetScale = 0.65,
   minHeightFloorPx = 190,
   layoutKey = '',
-  rowAlign = 'start',
+  rowAlign = 'stretch',
 }: AdaptiveGroupCollectionProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -261,7 +261,11 @@ export function AdaptiveGroupCollection({
           <div
             key={row.map((idx) => items[idx]?.key ?? idx).join('-')}
             className={`flex flex-nowrap justify-center ${
-              rowAlign === 'center' ? 'items-center' : 'items-start'
+              rowAlign === 'center'
+                ? 'items-center'
+                : rowAlign === 'start'
+                  ? 'items-start'
+                  : 'items-stretch'
             }`}
             style={{ gap: `${gapX}px` }}
           >
@@ -272,7 +276,11 @@ export function AdaptiveGroupCollection({
                 <div
                   key={item.key}
                   data-adaptive-card-idx={itemIdx}
-                  className="shrink-0"
+                  className={
+                    rowAlign === 'stretch'
+                      ? 'flex shrink-0 flex-col [&>*]:h-full [&>*]:justify-center'
+                      : 'shrink-0'
+                  }
                 >
                   {item.node}
                 </div>

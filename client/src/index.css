@@ -295,6 +295,30 @@
   background: #9C8E77;
 }
 
+/* Subtle Warm Thin Scrollbar for Rounded Modals */
+.pe-modal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #C7B9A2 transparent;
+}
+
+.pe-modal-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.pe-modal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pe-modal-scroll::-webkit-scrollbar-thumb {
+  background: #C7B9A2;
+  border-radius: 9999px;
+}
+
+.pe-modal-scroll::-webkit-scrollbar-thumb:hover {
+  background: #A89982;
+}
+
 /* Preserved Touch & DnD Utilities */
 .touch-drag-item {
   touch-action: none;
