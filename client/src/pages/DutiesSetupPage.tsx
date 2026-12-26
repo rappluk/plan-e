@@ -23,7 +23,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import { PersonAvatar } from '../components/PersonAvatar';
@@ -60,7 +60,7 @@ function emptyDutyForm(): DutyFormState {
   return {
     name: '',
     description: '',
-    symbolId: 'sym-kitchen-duty',
+    symbolId: null,
     pickerCategory: DEFAULT_DUTY_PICKER_CATEGORY,
     assigneeCount: 1,
     excludedClientIds: [],
@@ -105,16 +105,27 @@ function DutyHistoryPanel({
             return (
               <div
                 key={client.id}
-                className="flex flex-col items-center gap-1.5 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] p-2 shadow-[0_2px_0_#D4C8B3]"
+                className={`flex flex-col items-center gap-1.5 rounded-[12px] border-[1.5px] p-2 shadow-[0_2px_0_#D4C8B3] ${
+                  isExcluded
+                    ? 'border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)]/70'
+                    : 'border-[var(--border-default)] bg-[var(--bg-card)]'
+                }`}
               >
-                <PersonAvatar person={client} size="sm" />
-                <span className="font-mono tabular-nums text-[11px] font-semibold text-[var(--ink-secondary)]">
-                  {isExcluded
-                    ? t('duties.excludedBadge')
-                    : lastDate
+                <div className={isExcluded ? 'opacity-75 grayscale' : ''}>
+                  <PersonAvatar person={client} size="sm" />
+                </div>
+                {isExcluded ? (
+                  <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--sem-danger-deep)] bg-[var(--sem-danger)] px-2 py-0.5 text-[11px] font-extrabold text-[#FFFDF8]">
+                    <Ban className="h-3 w-3" aria-hidden="true" />
+                    {t('duties.excludedBadge')}
+                  </span>
+                ) : (
+                  <span className="font-mono tabular-nums text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    {lastDate
                       ? formatLocalizedDate(lastDate, i18n.language)
                       : t('duties.neverDone')}
-                </span>
+                  </span>
+                )}
               </div>
             );
           })}
@@ -174,6 +185,10 @@ function DutyFormFields({
   onOpenSymbolPicker: () => void;
 }) {
   const { t } = useTranslation();
+  const fieldIdPrefix = useId();
+  const nameInputId = `${fieldIdPrefix}-name`;
+  const descInputId = `${fieldIdPrefix}-desc`;
+  const categorySelectId = `${fieldIdPrefix}-category`;
   const selectedSym = value.symbolId ? symbolsById.get(value.symbolId) : undefined;
 
   const toggleExcluded = (clientId: string) => {
@@ -217,8 +232,9 @@ function DutyFormFields({
         </button>
 
         <div className="flex-1 space-y-4">
-          <FormField label={t('duties.nameLabel')} required>
+          <FormField label={t('duties.nameLabel')} htmlFor={nameInputId} required>
             <TextInput
+              id={nameInputId}
               required
               autoFocus
               value={value.name}
@@ -227,8 +243,13 @@ function DutyFormFields({
             />
           </FormField>
 
-          <FormField label={t('duties.descriptionLabel')} hint={t('duties.descriptionHelp')}>
+          <FormField
+            label={t('duties.descriptionLabel')}
+            htmlFor={descInputId}
+            hint={t('duties.descriptionHelp')}
+          >
             <TextInput
+              id={descInputId}
               maxLength={240}
               value={value.description}
               onChange={(e) => onChange({ ...value, description: e.target.value })}
@@ -237,8 +258,9 @@ function DutyFormFields({
           </FormField>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label={t('duties.pickerCategoryLabel')}>
+            <FormField label={t('duties.pickerCategoryLabel')} htmlFor={categorySelectId}>
               <SelectField
+                id={categorySelectId}
                 value={value.pickerCategory ?? ''}
                 onChange={(e) =>
                   onChange({
@@ -332,6 +354,10 @@ function DutyFormFields({
                 <button
                   key={client.id}
                   type="button"
+                  aria-pressed={!excluded}
+                  aria-label={`${client.name}: ${
+                    excluded ? t('duties.excludedBadge') : t('duties.eligibleBadge')
+                  }`}
                   onClick={() => toggleExcluded(client.id)}
                   className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] border-[1.5px] p-2 transition-all ${
                     excluded
@@ -339,7 +365,7 @@ function DutyFormFields({
                       : 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] hover:border-[var(--sem-success)]'
                   }`}
                 >
-                  <div className={`relative ${excluded ? 'grayscale' : ''}`}>
+                  <div className={`relative ${excluded ? 'grayscale' : ''}`} aria-hidden="true">
                     <PersonAvatar person={client} size="sm" />
                     {!excluded && (
                       <span className="absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs ring-2 ring-[#FFFFFF]">
@@ -348,6 +374,7 @@ function DutyFormFields({
                     )}
                   </div>
                   <span
+                    aria-hidden="true"
                     className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-[11px] font-extrabold ${
                       excluded
                         ? 'border-[var(--sem-danger-deep)] bg-[var(--sem-danger)] text-[#FFFDF8]'
@@ -372,15 +399,19 @@ function DutyFormFields({
 }
 
 export function DutiesSetupPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language === 'en';
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [createForm, setCreateForm] = useState<DutyFormState>(emptyDutyForm);
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<DutyFormState | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [editModalHistoryOpen, setEditModalHistoryOpen] = useState(false);
 
   const [pickerFor, setPickerFor] = useState<'create' | 'edit' | null>(null);
@@ -395,11 +426,19 @@ export function DutiesSetupPage() {
   const [historyByDutyId, setHistoryByDutyId] = useState<
     Record<string, DutyHistoryResponse>
   >({});
+  const [historyErrorByDutyId, setHistoryErrorByDutyId] = useState<
+    Record<string, string>
+  >({});
   const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetchBootstrap();
-    setBoot(res);
+    try {
+      const res = await fetchBootstrap();
+      setBoot(res);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   useEffect(() => {
@@ -434,9 +473,20 @@ export function DutiesSetupPage() {
 
   const ensureHistoryLoaded = useCallback(async (dutyId: string) => {
     setLoadingHistoryId(dutyId);
+    setHistoryErrorByDutyId((prev) => {
+      if (!prev[dutyId]) return prev;
+      const next = { ...prev };
+      delete next[dutyId];
+      return next;
+    });
     try {
       const hist = await fetchDutyHistory(dutyId);
       setHistoryByDutyId((prev) => ({ ...prev, [dutyId]: hist }));
+    } catch (err) {
+      setHistoryErrorByDutyId((prev) => ({
+        ...prev,
+        [dutyId]: err instanceof Error ? err.message : String(err),
+      }));
     } finally {
       setLoadingHistoryId(null);
     }
@@ -446,6 +496,7 @@ export function DutiesSetupPage() {
     e.preventDefault();
     if (!createForm.name.trim() || creating) return;
     setCreating(true);
+    setCreateError(null);
     try {
       await createDuty({
         name: createForm.name.trim(),
@@ -458,6 +509,8 @@ export function DutiesSetupPage() {
       setCreateForm(emptyDutyForm());
       setAddModalOpen(false);
       await load();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : String(err));
     } finally {
       setCreating(false);
     }
@@ -465,6 +518,7 @@ export function DutiesSetupPage() {
 
   const startEdit = (duty: Duty) => {
     setEditingId(duty.id);
+    setEditError(null);
     setEditModalHistoryOpen(false);
     setEditForm({
       name: duty.name,
@@ -480,6 +534,7 @@ export function DutiesSetupPage() {
     e.preventDefault();
     if (!editingId || !editForm || !editForm.name.trim() || savingEdit) return;
     setSavingEdit(true);
+    setEditError(null);
     try {
       await updateDuty(editingId, {
         name: editForm.name.trim(),
@@ -492,6 +547,8 @@ export function DutiesSetupPage() {
       setEditingId(null);
       setEditForm(null);
       await load();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingEdit(false);
     }
@@ -550,8 +607,27 @@ export function DutiesSetupPage() {
 
   if (!boot) {
     return (
-      <div className="bg-magnet-dots flex h-dvh items-center justify-center text-[15px] font-semibold text-[var(--ink-secondary)]">
-        {t('common.loading')}
+      <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
+        <AdminHeader
+          title={t('duties.pageTitle')}
+          subtitle={t('duties.pageSubtitle')}
+          backTo="/admin/people-duties"
+          backLabel={t('dashboard.backToPeopleDuties')}
+        />
+        <div className="flex flex-1 items-center justify-center p-5 text-[15px] font-semibold text-[var(--ink-secondary)]">
+          {loadError ? (
+            <div className="w-full max-w-md space-y-4">
+              <NoticeBanner tone="danger">{loadError}</NoticeBanner>
+              <div className="flex justify-center">
+                <Button variant="primary" onClick={() => void load()}>
+                  Erneut versuchen
+                </Button>
+              </div>
+            </div>
+          ) : (
+            t('common.loading')
+          )}
+        </div>
       </div>
     );
   }
@@ -570,9 +646,6 @@ export function DutiesSetupPage() {
           {/* Top Header Row */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <div className="mb-1 text-[11.5px] font-extrabold tracking-[0.09em] text-[var(--role-due)] uppercase">
-                {t('duties.pageTitle')}
-              </div>
               <h2 className="font-display text-[26px] sm:text-[30px] font-semibold leading-[1.16] tracking-[-0.02em] text-[var(--ink-primary)]">
                 {t('duties.createTitle')}
               </h2>
@@ -585,12 +658,28 @@ export function DutiesSetupPage() {
               variant="primary"
               size="lg"
               iconLeft={<Plus className="h-5 w-5" />}
-              onClick={() => setAddModalOpen(true)}
+              onClick={() => {
+                setCreateError(null);
+                setAddModalOpen(true);
+              }}
               className="shrink-0"
             >
               {t('duties.createButton')}
             </Button>
           </div>
+
+          {loadError && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                  Erneut versuchen
+                </Button>
+              }
+            >
+              {loadError}
+            </NoticeBanner>
+          )}
 
           {/* Stacked Paper Card List */}
           <section className="space-y-4">
@@ -611,8 +700,8 @@ export function DutiesSetupPage() {
 
                 return (
                   <Card key={duty.id} variant="paper" padding="md" className="space-y-4">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex min-w-0 items-center gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex min-w-[240px] flex-1 items-center gap-4">
                         {/* Square Laminated SymbolTile */}
                         <div className="flex aspect-square h-20 w-20 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2 shadow-[0_2px_0_#D4C8B3]">
                           {sym ? (
@@ -638,9 +727,13 @@ export function DutiesSetupPage() {
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             <span className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--role-due-border)] bg-[var(--role-due-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--role-due-deep)]">
                               <Users className="h-3.5 w-3.5" />
-                              {t('duties.capacityBadge', {
-                                count: duty.assigneeCount,
-                              })}
+                              {isEn
+                                ? duty.assigneeCount === 1
+                                  ? '1 client'
+                                  : `${duty.assigneeCount} clients`
+                                : duty.assigneeCount === 1
+                                  ? '1 Klient'
+                                  : `${duty.assigneeCount} Klienten`}
                             </span>
                             {duty.excludedClientIds.length > 0 && (
                               <span className="font-mono tabular-nums inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--sem-danger-deep)]">
@@ -677,7 +770,7 @@ export function DutiesSetupPage() {
                           iconLeft={<Pencil className="h-4 w-4" />}
                           onClick={() => startEdit(duty)}
                         >
-                          {t('wizard.editStep')}
+                          {isEn ? 'Edit' : 'Bearbeiten'}
                         </Button>
                         <Button
                           variant="danger-soft"
@@ -721,7 +814,12 @@ export function DutiesSetupPage() {
                     )}
 
                     {isHistoryOpen && (
-                      <Card variant="well" padding="sm">
+                      <Card variant="well" padding="sm" className="space-y-3">
+                        {historyErrorByDutyId[duty.id] && (
+                          <NoticeBanner tone="danger">
+                            {historyErrorByDutyId[duty.id]}
+                          </NoticeBanner>
+                        )}
                         <DutyHistoryPanel
                           duty={duty}
                           clients={clients}
@@ -749,7 +847,7 @@ export function DutiesSetupPage() {
         title={t('duties.createTitle')}
         headerIcon={<Plus className="h-5 w-5" />}
         headerIconTone="due"
-        closeLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
         footer={
           <>
             <Button
@@ -775,8 +873,9 @@ export function DutiesSetupPage() {
         <form
           id="create-duty-form"
           onSubmit={(e) => void handleCreate(e)}
-          className="p-5 sm:p-6"
+          className="space-y-4 p-5 sm:p-6"
         >
+          {createError && <NoticeBanner tone="danger">{createError}</NoticeBanner>}
           <DutyFormFields
             value={createForm}
             clients={eligibleClients}
@@ -798,11 +897,11 @@ export function DutiesSetupPage() {
           }
         }}
         size="lg"
-        title={editingDuty?.name ?? t('wizard.editStep')}
+        title={editingDuty?.name ?? (isEn ? 'Edit' : 'Bearbeiten')}
         subtitle={t('duties.pageTitle')}
         headerIcon={<Pencil className="h-5 w-5" />}
         headerIconTone="due"
-        closeLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
         footer={
           <>
             <Button
@@ -834,6 +933,7 @@ export function DutiesSetupPage() {
             onSubmit={(e) => void handleSaveEdit(e)}
             className="space-y-6 p-5 sm:p-6"
           >
+            {editError && <NoticeBanner tone="danger">{editError}</NoticeBanner>}
             <DutyFormFields
               value={editForm}
               clients={eligibleClients}
@@ -862,7 +962,12 @@ export function DutiesSetupPage() {
               </button>
 
               {editModalHistoryOpen && (
-                <Card variant="well" padding="sm" className="mt-3">
+                <Card variant="well" padding="sm" className="mt-3 space-y-3">
+                  {historyErrorByDutyId[editingDuty.id] && (
+                    <NoticeBanner tone="danger">
+                      {historyErrorByDutyId[editingDuty.id]}
+                    </NoticeBanner>
+                  )}
                   <DutyHistoryPanel
                     duty={editingDuty}
                     clients={clients}

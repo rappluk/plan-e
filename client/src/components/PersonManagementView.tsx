@@ -15,6 +15,7 @@ import {
 } from '@plan-e/shared';
 import {
   Calendar,
+  CalendarClock,
   Camera,
   Check,
   Clock,
@@ -29,7 +30,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createPerson,
@@ -192,6 +193,9 @@ function PersonScheduleBoxes({
   onChangeEphemeralUntilDate: (date: string) => void;
 }) {
   const { t } = useTranslation();
+  const fieldIdPrefix = useId();
+  const ephDateId = `${fieldIdPrefix}-eph-date`;
+  const ephUntilId = `${fieldIdPrefix}-eph-until`;
 
   return (
     <div className="space-y-5">
@@ -235,7 +239,7 @@ function PersonScheduleBoxes({
               isStaff
                 ? 'people.affiliationAdjacentStaffTitle'
                 : 'people.affiliationAdjacentClientTitle'
-            )}
+            ).replace(/^andere Gruppe/i, 'Nachbargruppe')}
             description={t(
               isStaff
                 ? 'people.affiliationAdjacentStaffDesc'
@@ -258,8 +262,13 @@ function PersonScheduleBoxes({
               {affiliation === 'ephemeral' && (
                 <div className="space-y-2.5 rounded-[13px] border-[1.5px] border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] p-3.5">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <FormField label={t('people.affiliationEphemeralDateLabel')} required>
+                    <FormField
+                      label={t('people.affiliationEphemeralDateLabel')}
+                      htmlFor={ephDateId}
+                      required
+                    >
                       <TextInput
+                        id={ephDateId}
                         type="date"
                         required
                         value={ephemeralDate}
@@ -276,6 +285,7 @@ function PersonScheduleBoxes({
 
                     <FormField
                       label={t('people.affiliationEphemeralUntilLabel')}
+                      htmlFor={ephUntilId}
                       hint={
                         ephemeralUntilDate ? (
                           <button
@@ -289,6 +299,7 @@ function PersonScheduleBoxes({
                       }
                     >
                       <TextInput
+                        id={ephUntilId}
                         type="date"
                         min={ephemeralDate}
                         value={ephemeralUntilDate}
@@ -397,6 +408,8 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const [symbolUsage, setSymbolUsage] = useState<SymbolUsageStat[]>([]);
   const [todayDate, setTodayDate] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AffiliationChoice>('core');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -407,13 +420,18 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   );
 
   const load = useCallback(async () => {
-    const boot = await fetchBootstrap();
-    setPeople(boot.people.filter((p) => p.role === role));
-    setRecurringAppointments(boot.recurringAppointments ?? []);
-    setSymbols(boot.symbols);
-    setLibraries(boot.libraries ?? []);
-    setSymbolUsage(boot.symbolUsage ?? []);
-    setTodayDate(boot.todayDate);
+    try {
+      const boot = await fetchBootstrap();
+      setPeople(boot.people.filter((p) => p.role === role));
+      setRecurringAppointments(boot.recurringAppointments ?? []);
+      setSymbols(boot.symbols);
+      setLibraries(boot.libraries ?? []);
+      setSymbolUsage(boot.symbolUsage ?? []);
+      setTodayDate(boot.todayDate);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
   }, [role]);
 
   useEffect(() => {
@@ -478,9 +496,12 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const handleUploadExistingPhoto = async (personId: string, file: File | null) => {
     if (!file || busy) return;
     setBusy(true);
+    setActionError(null);
     try {
       await uploadPersonPhoto(personId, file);
       await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -489,10 +510,14 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const handleRemoveExistingPhoto = async (personId: string) => {
     if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
       await deletePersonPhoto(personId);
       setPendingDeletePhotoPerson(null);
       await load();
+    } catch (err) {
+      setPendingDeletePhotoPerson(null);
+      setActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -501,6 +526,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
   const handleDelete = async (id: string) => {
     if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
       await deletePerson(id);
       if (editingPersonId === id) {
@@ -508,6 +534,9 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
       }
       setPendingDeletePerson(null);
       await load();
+    } catch (err) {
+      setPendingDeletePerson(null);
+      setActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -532,12 +561,6 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
           {/* Top Header Row: Fraunces Title/Intro + Primary Add Button */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <div
-                className="mb-1 text-[11.5px] font-extrabold tracking-[0.09em] uppercase"
-                style={{ color: isStaff ? 'var(--role-staff)' : 'var(--role-client)' }}
-              >
-                {t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
-              </div>
               <h2 className="font-display text-[26px] sm:text-[30px] font-semibold leading-[1.16] tracking-[-0.02em] text-[var(--ink-primary)]">
                 {t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
               </h2>
@@ -557,6 +580,23 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
             </Button>
           </div>
 
+          {loadError && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                  Erneut versuchen
+                </Button>
+              }
+            >
+              {loadError}
+            </NoticeBanner>
+          )}
+
+          {actionError && (
+            <NoticeBanner tone="danger">{actionError}</NoticeBanner>
+          )}
+
           <NoticeBanner tone="info" icon={<ShieldAlert className="h-[18px] w-[18px]" />}>
             {t('people.dsgvoHint')}
           </NoticeBanner>
@@ -568,6 +608,11 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
               onChange={setActiveTab}
               fullWidth
               ariaLabel={t(isStaff ? 'people.staffPageTitle' : 'people.clientsPageTitle')}
+              className={
+                isStaff
+                  ? '[&_[aria-selected=true]>span:last-of-type]:!bg-[var(--role-staff-soft)] [&_[aria-selected=true]>span:last-of-type]:!text-[var(--role-staff-deep)]'
+                  : ''
+              }
               options={tabs.map((tab) => ({
                 value: tab.id,
                 label: tab.label,
@@ -605,18 +650,20 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                     key={person.id}
                     variant="paper"
                     padding="sm"
-                    className="relative flex h-full flex-col items-center gap-3 pt-5"
+                    className="flex h-full flex-col items-center gap-3 pt-3"
                   >
-                    {/* Top-right danger-soft Trash2 delete button */}
-                    <button
-                      type="button"
-                      onClick={() => setPendingDeletePerson(person)}
-                      aria-label={t('people.deletePersonAria', { name: person.name })}
-                      title={t('people.deletePersonAria', { name: person.name })}
-                      className="absolute top-3 right-3 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[11px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_2px_0_#DF9B97] transition-all hover:bg-[#FADDDD] active:translate-y-[1px]"
-                    >
-                      <Trash2 className="h-4.5 w-4.5" />
-                    </button>
+                    {/* Dedicated top row so delete never overlaps the circular portrait */}
+                    <div className="flex w-full items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeletePerson(person)}
+                        aria-label={t('people.deletePersonAria', { name: person.name })}
+                        title={t('people.deletePersonAria', { name: person.name })}
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[11px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_2px_0_#DF9B97] transition-all hover:bg-[#FADDDD] active:translate-y-[1px]"
+                      >
+                        <Trash2 className="h-4.5 w-4.5" />
+                      </button>
+                    </div>
 
                     <PersonAvatar person={person} size="lg" />
 
@@ -665,7 +712,11 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                         <span className="inline-flex items-center gap-1 rounded-[9px] border border-[var(--role-client-border)] bg-[var(--role-client-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--role-client-deep)]">
                           <Repeat className="h-3 w-3" />
                           <span>
-                            {t('people.recurringCountChip', { count: recurringCount })}
+                            {i18n.language === 'en'
+                              ? `${recurringCount} recurring`
+                              : recurringCount === 1
+                                ? '1 Serientermin'
+                                : `${recurringCount} Serientermine`}
                           </span>
                         </span>
                       )}
@@ -697,7 +748,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                             onClick={() => setPendingDeletePhotoPerson(person)}
                             title={t('people.removePhoto')}
                             aria-label={t('people.removePhoto')}
-                            className="flex min-w-[44px] shrink-0 cursor-pointer items-center justify-center bg-[var(--sem-danger-soft)]/50 px-3 text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger-soft)]"
+                            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center bg-[var(--sem-danger-soft)]/50 px-3 text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger-soft)]"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -829,6 +880,7 @@ function AddPersonModal({
 }) {
   const { t } = useTranslation();
   const isStaff = role === 'staff';
+  const addNameInputId = useId();
 
   const [name, setName] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -918,7 +970,7 @@ function AddPersonModal({
       title={t(isStaff ? 'people.addStaffTitle' : 'people.addClientTitle')}
       headerIcon={isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />}
       headerIconTone={isStaff ? 'staff' : 'client'}
-      closeLabel={t('common.cancel')}
+      closeLabel={t('common.close')}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -947,10 +999,12 @@ function AddPersonModal({
         <div className="flex flex-wrap items-end gap-4">
           <FormField
             label={t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
+            htmlFor={addNameInputId}
             required
             className="min-w-52 flex-1"
           >
             <TextInput
+              id={addNameInputId}
               required
               autoFocus
               value={name}
@@ -1029,7 +1083,17 @@ function PersonDetailModal({
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
+  const isEn = i18n.language === 'en';
   const isStaff = person.role === 'staff';
+  const detailIdPrefix = useId();
+  const detailNameId = `${detailIdPrefix}-name`;
+  const detailEphUntilId = `${detailIdPrefix}-eph-until`;
+  const absStartId = `${detailIdPrefix}-abs-start`;
+  const absEndId = `${detailIdPrefix}-abs-end`;
+  const absReasonId = `${detailIdPrefix}-abs-reason`;
+  const recLabelId = `${detailIdPrefix}-rec-label`;
+  const recStartId = `${detailIdPrefix}-rec-start`;
+  const recEndId = `${detailIdPrefix}-rec-end`;
   const initialChoices = deriveChoicesFromPerson(person);
 
   const [name, setName] = useState(person.name);
@@ -1203,10 +1267,14 @@ function PersonDetailModal({
   const handleDeleteRecurring = async (id: string) => {
     if (saving) return;
     setSaving(true);
+    setErrorMsg(null);
     try {
       await deleteRecurringAppointment(id);
       setPendingDeleteRecurring(null);
       await onChanged();
+    } catch (err) {
+      setPendingDeleteRecurring(null);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -1228,7 +1296,7 @@ function PersonDetailModal({
           isStaff ? <UserCheck className="h-5 w-5" /> : <Users className="h-5 w-5" />
         }
         headerIconTone={isStaff ? 'staff' : 'client'}
-        closeLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
         footer={
           <>
             <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -1255,10 +1323,12 @@ function PersonDetailModal({
 
             <FormField
               label={t(isStaff ? 'people.staffNameLabel' : 'people.clientNameLabel')}
+              htmlFor={detailNameId}
               required
               className="min-w-52 flex-1"
             >
               <TextInput
+                id={detailNameId}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -1274,7 +1344,12 @@ function PersonDetailModal({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    void uploadPersonPhoto(person.id, file).then(() => onChanged());
+                    setErrorMsg(null);
+                    void uploadPersonPhoto(person.id, file)
+                      .then(() => onChanged())
+                      .catch((err) => {
+                        setErrorMsg(err instanceof Error ? err.message : String(err));
+                      });
                   }
                   e.target.value = '';
                 }}
@@ -1301,6 +1376,7 @@ function PersonDetailModal({
 
                 <FormField
                   label={t('people.affiliationEphemeralUntilLabel')}
+                  htmlFor={detailEphUntilId}
                   hint={
                     ephemeralUntilDate ? (
                       <button
@@ -1314,6 +1390,7 @@ function PersonDetailModal({
                   }
                 >
                   <TextInput
+                    id={detailEphUntilId}
                     type="date"
                     min={person.validForDate}
                     value={ephemeralUntilDate}
@@ -1385,38 +1462,51 @@ function PersonDetailModal({
               </div>
             )}
 
-            <div className="flex flex-wrap items-end gap-2.5 pt-1">
-              <FormField label={t('people.absenceFrom')} className="w-[155px]">
-                <TextInput
-                  type="date"
-                  value={absStart}
-                  onChange={(e) => setAbsStart(e.target.value)}
-                  className="font-mono tabular-nums"
-                />
-              </FormField>
-              <FormField label={t('people.absenceTo')} className="w-[155px]">
-                <TextInput
-                  type="date"
-                  value={absEnd}
-                  onChange={(e) => setAbsEnd(e.target.value)}
-                  className="font-mono tabular-nums"
-                />
-              </FormField>
-              <FormField label={t('people.absenceReasonPlaceholder')} className="min-w-40 flex-1">
-                <TextInput
-                  value={absReason}
-                  onChange={(e) => setAbsReason(e.target.value)}
-                  placeholder={t('people.absenceReasonPlaceholder')}
-                />
-              </FormField>
-              <Button
-                variant="secondary"
-                iconLeft={<Plus className="h-4 w-4" />}
-                onClick={handleAddAbsence}
-                disabled={!absStart || !absEnd}
-              >
-                {t('people.absenceAddBtn')}
-              </Button>
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <FormField label={t('people.absenceFrom')} htmlFor={absStartId}>
+                  <TextInput
+                    id={absStartId}
+                    type="date"
+                    value={absStart}
+                    onChange={(e) => setAbsStart(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                </FormField>
+                <FormField label={t('people.absenceTo')} htmlFor={absEndId}>
+                  <TextInput
+                    id={absEndId}
+                    type="date"
+                    value={absEnd}
+                    onChange={(e) => setAbsEnd(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                </FormField>
+              </div>
+              <div className="flex flex-wrap items-end gap-2.5">
+                <FormField
+                  label={isEn ? 'Reason (optional)' : 'Grund (optional)'}
+                  htmlFor={absReasonId}
+                  className="min-w-[200px] flex-1"
+                >
+                  <TextInput
+                    id={absReasonId}
+                    value={absReason}
+                    onChange={(e) => setAbsReason(e.target.value)}
+                    placeholder={
+                      isEn ? 'e.g. vacation, appointment' : 'z. B. Urlaub, Arzttermin'
+                    }
+                  />
+                </FormField>
+                <Button
+                  variant="secondary"
+                  iconLeft={<Plus className="h-4 w-4" />}
+                  onClick={handleAddAbsence}
+                  disabled={!absStart || !absEnd}
+                >
+                  {t('people.absenceAddBtn').replace(/^\+\s*/, '')}
+                </Button>
+              </div>
             </div>
           </Card>
 
@@ -1435,7 +1525,7 @@ function PersonDetailModal({
                     iconLeft={<Plus className="h-4 w-4" />}
                     onClick={() => setRecDraft(emptyRecurringDraft())}
                   >
-                    {t('people.recurringAddBtn')}
+                    {t('people.recurringAddBtn').replace(/^\+\s*/, '')}
                   </Button>
                 )}
               </div>
@@ -1455,17 +1545,26 @@ function PersonDetailModal({
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-1 shadow-[0_2px_0_#D4C8B3]">
-                        {sym && (
+                        {sym ? (
                           <img
                             src={sym.imageUrl}
                             alt={sym.label}
                             className="h-full w-full object-contain"
                           />
+                        ) : (
+                          <CalendarClock
+                            className="h-6 w-6 text-[var(--ink-muted)]"
+                            aria-hidden="true"
+                          />
                         )}
                       </div>
                       <div className="min-w-0">
                         <div className="truncate text-[14.5px] font-bold text-[var(--ink-primary)]">
-                          {rule.label || sym?.label || rule.symbolId}
+                          {rule.label ||
+                            sym?.label ||
+                            (isEn
+                              ? 'Symbol no longer available'
+                              : 'Symbol nicht mehr verfügbar')}
                         </div>
                         <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--ink-secondary)]">
                           <span className="font-mono tabular-nums">
@@ -1547,8 +1646,12 @@ function PersonDetailModal({
                     </button>
 
                     <div className="min-w-52 flex-1 space-y-3">
-                      <FormField label={t('people.recurringLabelPlaceholder')}>
+                      <FormField
+                        label={t('people.recurringLabelPlaceholder')}
+                        htmlFor={recLabelId}
+                      >
                         <TextInput
+                          id={recLabelId}
                           value={recDraft.label}
                           onChange={(e) =>
                             setRecDraft({ ...recDraft, label: e.target.value })
@@ -1581,8 +1684,9 @@ function PersonDetailModal({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
-                        <FormField label="Beginn" className="w-36">
+                        <FormField label="Beginn" htmlFor={recStartId} className="w-36">
                           <TimeInput
+                            id={recStartId}
                             step={300}
                             value={recDraft.startTime}
                             onChange={(e) =>
@@ -1591,8 +1695,9 @@ function PersonDetailModal({
                           />
                         </FormField>
                         {!recDraft.endsDay && (
-                          <FormField label="Ende" className="w-36">
+                          <FormField label="Ende" htmlFor={recEndId} className="w-36">
                             <TimeInput
+                              id={recEndId}
                               step={300}
                               value={recDraft.endTime}
                               onChange={(e) =>
@@ -1641,7 +1746,7 @@ function PersonDetailModal({
                                     : [...recDraft.weekdays, day].sort((a, b) => a - b),
                                 })
                               }
-                              className={`min-h-[38px] min-w-[42px] cursor-pointer rounded-[9px] border-[1.5px] px-2.5 py-1 text-[12.5px] font-bold transition-all ${
+                              className={`min-h-[44px] min-w-[44px] cursor-pointer rounded-[9px] border-[1.5px] px-2.5 py-1 text-[12.5px] font-bold transition-all ${
                                 active
                                   ? 'border-[#184B82] bg-[#2162A8] text-[#FFFDF8] shadow-[0_2px_0_#184B82]'
                                   : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
@@ -1715,7 +1820,7 @@ function PersonDetailModal({
             ? `Soll der Serientermin „${
                 pendingDeleteRecurring.label ||
                 symbolsById.get(pendingDeleteRecurring.symbolId)?.label ||
-                pendingDeleteRecurring.symbolId
+                (isEn ? 'Symbol no longer available' : 'Symbol nicht mehr verfügbar')
               }“ wirklich dauerhaft gelöscht werden?`
             : ''
         }

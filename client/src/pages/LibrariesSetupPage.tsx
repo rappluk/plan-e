@@ -1,4 +1,6 @@
 import {
+  formatCategoryPath,
+  getSymbolCategoryPaths,
   KNOWN_SYMBOL_CATEGORIES,
   resolveCategoryAppearance,
   type SymbolItem,
@@ -22,7 +24,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import {
@@ -43,18 +45,19 @@ import {
   deleteLibrary,
   deleteLibraryCategoryImage,
   deleteSymbol,
-  fetchAllSymbols,
   fetchLibraries,
   getLibraryExportUrl,
   importLibraryZip,
   reorderLibraries,
   replaceSymbolImage,
+  searchSymbols,
   updateLibrary,
   updateSymbol,
   uploadLibraryCategoryImage,
 } from '../lib/api';
 
 const LANG_SUGGESTIONS = ['en', 'tr', 'uk', 'ar', 'pl', 'fr', 'de-simple'];
+const ADMIN_PAGE_SIZE = 60;
 
 interface TranslationRow {
   lang: string;
@@ -64,8 +67,15 @@ interface TranslationRow {
 export function LibrariesSetupPage() {
   const { t } = useTranslation();
   const [libraries, setLibraries] = useState<SymbolLibrary[]>([]);
-  const [allSymbols, setAllSymbols] = useState<SymbolItem[]>([]);
+  const [countsByLib, setCountsByLib] = useState<Record<string, number>>({});
+  const [pagedSymbols, setPagedSymbols] = useState<SymbolItem[]>([]);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [loadingSymbols, setLoadingSymbols] = useState(false);
+  const [observedCategoriesByLib, setObservedCategoriesByLib] = useState<
+    Record<string, string[]>
+  >({});
   const [selectedLibId, setSelectedLibId] = useState<string>('');
+  const searchReqIdRef = useRef(0);
 
   // Create library form
   const [newLibName, setNewLibName] = useState('');
@@ -75,7 +85,6 @@ export function LibrariesSetupPage() {
   const [symLabel, setSymLabel] = useState('');
   const [symCat, setSymCat] = useState('activities');
   const [symSubcategory, setSymSubcategory] = useState('');
-  const [symConceptKey, setSymConceptKey] = useState('');
   const [symTags, setSymTags] = useState('');
   const [symSynonyms, setSymSynonyms] = useState('');
   const [symFile, setSymFile] = useState<File | null>(null);
@@ -83,17 +92,26 @@ export function LibrariesSetupPage() {
   // Collapsible category appearance editor
   const [categoryEditorOpen, setCategoryEditorOpen] = useState(false);
 
+  // Admin browser filter & pagination (keeps 10,000+ symbol libraries responsive)
+  const [browserSearch, setBrowserSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [browserCategory, setBrowserCategory] = useState('');
+  const [browserPage, setBrowserPage] = useState(0);
+
   // Edit symbol modal
   const [editingSym, setEditingSym] = useState<SymbolItem | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editCat, setEditCat] = useState('activities');
   const [editSubcategory, setEditSubcategory] = useState('');
-  const [editConceptKey, setEditConceptKey] = useState('');
+  const [editCategoryPathsText, setEditCategoryPathsText] = useState('');
   const [editTags, setEditTags] = useState('');
   const [editSynonyms, setEditSynonyms] = useState('');
   const [editTranslations, setEditTranslations] = useState<TranslationRow[]>([]);
 
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [conflictRefs, setConflictRefs] = useState<SymbolReference[] | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,39 +125,151 @@ export function LibrariesSetupPage() {
     category: string;
   } | null>(null);
 
-  const load = useCallback(async () => {
-    const [libs, syms] = await Promise.all([fetchLibraries(), fetchAllSymbols()]);
+  const loadLibrariesAndCounts = useCallback(async (): Promise<SymbolLibrary[]> => {
+    const libs = await fetchLibraries();
+    const countEntries = await Promise.all(
+      libs.map(async (lib) => {
+        const res = await searchSymbols({
+          libraryId: lib.id,
+          limit: 1,
+          offset: 0,
+          includeDisabled: true,
+        });
+        return [lib.id, res.total] as const;
+      })
+    );
     setLibraries(libs);
-    setAllSymbols(syms);
+    setCountsByLib(Object.fromEntries(countEntries));
     setSelectedLibId((prev) =>
       prev && libs.some((l) => l.id === prev) ? prev : libs[0]?.id ?? ''
     );
+    return libs;
   }, []);
+
+  const loadSymbolsPage = useCallback(
+    async (opts?: { libId?: string; q?: string; category?: string; page?: number }) => {
+      const libId = opts?.libId ?? selectedLibId;
+      if (!libId) {
+        setPagedSymbols([]);
+        setTotalFiltered(0);
+        return;
+      }
+      const q = opts?.q ?? debouncedSearch;
+      const category = opts?.category ?? browserCategory;
+      const page = opts?.page ?? browserPage;
+      const reqId = ++searchReqIdRef.current;
+      setLoadingSymbols(true);
+      try {
+        const res = await searchSymbols({
+          libraryId: libId,
+          q: q.trim() || undefined,
+          category: category || undefined,
+          limit: ADMIN_PAGE_SIZE,
+          offset: page * ADMIN_PAGE_SIZE,
+          includeDisabled: true,
+        });
+        if (searchReqIdRef.current !== reqId) return;
+        setPagedSymbols(res.items);
+        setTotalFiltered(res.total);
+        setLoadError(null);
+        if (res.items.length > 0) {
+          setObservedCategoriesByLib((prev) => {
+            const existing = new Set(prev[libId] ?? []);
+            let changed = false;
+            for (const sym of res.items) {
+              for (const p of getSymbolCategoryPaths(sym)) {
+                const cat = p[0]?.trim();
+                if (cat && !existing.has(cat)) {
+                  existing.add(cat);
+                  changed = true;
+                }
+              }
+            }
+            if (!changed) return prev;
+            return { ...prev, [libId]: Array.from(existing) };
+          });
+        }
+      } catch (err) {
+        if (searchReqIdRef.current !== reqId) return;
+        setLoadError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (searchReqIdRef.current === reqId) {
+          setLoadingSymbols(false);
+        }
+      }
+    },
+    [selectedLibId, debouncedSearch, browserCategory, browserPage]
+  );
+
+  const load = useCallback(async () => {
+    try {
+      await loadLibrariesAndCounts();
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
+  }, [loadLibrariesAndCounts]);
+
+  const refreshAll = useCallback(async () => {
+    const libs = await loadLibrariesAndCounts();
+    const targetLibId =
+      selectedLibId && libs.some((l) => l.id === selectedLibId)
+        ? selectedLibId
+        : libs[0]?.id ?? '';
+    await loadSymbolsPage({ libId: targetLibId });
+  }, [loadLibrariesAndCounts, loadSymbolsPage, selectedLibId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(browserSearch);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [browserSearch]);
+
+  useEffect(() => {
+    setBrowserPage(0);
+  }, [selectedLibId, debouncedSearch, browserCategory]);
+
+  useEffect(() => {
+    if (!selectedLibId) {
+      setPagedSymbols([]);
+      setTotalFiltered(0);
+      return;
+    }
+    void loadSymbolsPage({ libId: selectedLibId });
+  }, [selectedLibId, debouncedSearch, browserCategory, browserPage, loadSymbolsPage]);
 
   const selectedLibrary = useMemo(
     () => libraries.find((l) => l.id === selectedLibId) ?? null,
     [libraries, selectedLibId]
   );
 
-  const symbolsInSelected = useMemo(
-    () => allSymbols.filter((s) => s.libraryId === selectedLibId),
-    [allSymbols, selectedLibId]
-  );
+  const selectedLibTotal = selectedLibId ? countsByLib[selectedLibId] ?? 0 : 0;
+
+  const totalBrowserPages = Math.max(1, Math.ceil(totalFiltered / ADMIN_PAGE_SIZE));
+  const clampedBrowserPage = Math.min(browserPage, totalBrowserPages - 1);
+
+  useEffect(() => {
+    if (browserPage !== clampedBrowserPage) {
+      setBrowserPage(clampedBrowserPage);
+    }
+  }, [browserPage, clampedBrowserPage]);
 
   const dynamicCategories = useMemo(() => {
-    const fromSyms = allSymbols.map((s) => s.category);
-    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSyms]));
-  }, [allSymbols]);
+    const observed = Object.values(observedCategoriesByLib).flat();
+    const metaCats = libraries.flatMap((l) => Object.keys(l.categoryMeta ?? {}));
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...metaCats, ...observed]));
+  }, [observedCategoriesByLib, libraries]);
 
   const categoriesInSelected = useMemo(() => {
     if (!selectedLibrary) return [];
     const set = new Set<string>();
-    for (const s of symbolsInSelected) {
-      if (s.category.trim()) set.add(s.category.trim());
+    for (const c of observedCategoriesByLib[selectedLibrary.id] ?? []) {
+      if (c.trim()) set.add(c.trim());
     }
     for (const k of Object.keys(selectedLibrary.categoryMeta ?? {})) {
       if (k.trim()) set.add(k.trim());
@@ -153,44 +283,30 @@ export function LibrariesSetupPage() {
       .filter((c) => !knownSet.has(c))
       .sort((a, b) => a.localeCompare(b, 'de'));
     return [...ordered, ...custom];
-  }, [selectedLibrary, symbolsInSelected]);
+  }, [selectedLibrary, observedCategoriesByLib]);
 
   const uploadSubcategorySuggestions = useMemo(() => {
     const target = symCat.trim();
-    const subs = allSymbols
+    const subs = pagedSymbols
       .filter((s) => (!target || s.category === target) && Boolean(s.subcategory?.trim()))
       .map((s) => s.subcategory!.trim());
     return Array.from(new Set(subs)).sort((a, b) => a.localeCompare(b, 'de'));
-  }, [allSymbols, symCat]);
+  }, [pagedSymbols, symCat]);
 
   const editSubcategorySuggestions = useMemo(() => {
     const target = editCat.trim();
-    const subs = allSymbols
+    const subs = pagedSymbols
       .filter((s) => (!target || s.category === target) && Boolean(s.subcategory?.trim()))
       .map((s) => s.subcategory!.trim());
     return Array.from(new Set(subs)).sort((a, b) => a.localeCompare(b, 'de'));
-  }, [allSymbols, editCat]);
-
-  const knownConceptKeys = useMemo(() => {
-    const keys = allSymbols
-      .map((s) => s.conceptKey)
-      .filter((k): k is string => Boolean(k));
-    return Array.from(new Set(keys)).sort();
-  }, [allSymbols]);
-
-  const countsByLib = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const s of allSymbols) {
-      map.set(s.libraryId, (map.get(s.libraryId) ?? 0) + 1);
-    }
-    return map;
-  }, [allSymbols]);
+  }, [pagedSymbols, editCat]);
 
   const handleCreateLibrary = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newLibName.trim() || busy) return;
     setBusy(true);
     setConflictRefs(null);
+    setErrorMsg(null);
     try {
       const created = await createLibrary({
         name: newLibName.trim(),
@@ -199,7 +315,9 @@ export function LibrariesSetupPage() {
       setNewLibName('');
       setNewLibDesc('');
       setSelectedLibId(created.id);
-      await load();
+      await loadLibrariesAndCounts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -213,9 +331,12 @@ export function LibrariesSetupPage() {
     nextOrder.splice(targetIdx, 0, moved);
 
     setBusy(true);
+    setErrorMsg(null);
     try {
       const updated = await reorderLibraries(nextOrder.map((l) => l.id));
       setLibraries(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -224,9 +345,12 @@ export function LibrariesSetupPage() {
   const handleToggleLibrary = async (lib: SymbolLibrary) => {
     setBusy(true);
     setConflictRefs(null);
+    setErrorMsg(null);
     try {
       await updateLibrary(lib.id, { enabled: !lib.enabled });
-      await load();
+      await loadLibrariesAndCounts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -239,7 +363,7 @@ export function LibrariesSetupPage() {
     try {
       await deleteLibrary(lib.id);
       setPendingDeleteLibrary(null);
-      await load();
+      await refreshAll();
     } catch (err) {
       setPendingDeleteLibrary(null);
       if (err instanceof ConflictError) {
@@ -266,7 +390,8 @@ export function LibrariesSetupPage() {
           count: res.symbolCount,
         })
       );
-      await load();
+      await loadLibrariesAndCounts();
+      await loadSymbolsPage({ libId: res.library.id, page: 0 });
     } catch (err) {
       setStatusBanner(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -276,9 +401,14 @@ export function LibrariesSetupPage() {
 
   const handleUploadSymbol = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!symFile || !symLabel.trim() || !selectedLibId || busy) return;
+    if (!symLabel.trim() || !selectedLibId || busy) return;
+    if (!symFile) {
+      setErrorMsg(t('symbolPicker.uploadImageLabel'));
+      return;
+    }
     setBusy(true);
     setConflictRefs(null);
+    setErrorMsg(null);
     try {
       const splitCsv = (raw: string) =>
         raw
@@ -292,17 +422,17 @@ export function LibrariesSetupPage() {
         label: symLabel.trim(),
         category: symCat.trim() || 'activities',
         subcategory: symSubcategory.trim() || undefined,
-        conceptKey: symConceptKey.trim() || undefined,
         tags: splitCsv(symTags),
         synonyms: splitCsv(symSynonyms),
       });
       setSymLabel('');
       setSymSubcategory('');
-      setSymConceptKey('');
       setSymTags('');
       setSymSynonyms('');
       setSymFile(null);
-      await load();
+      await refreshAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -313,12 +443,17 @@ export function LibrariesSetupPage() {
     setEditLabel(sym.label);
     setEditCat(sym.category);
     setEditSubcategory(sym.subcategory ?? '');
-    setEditConceptKey(sym.conceptKey ?? '');
+    setEditCategoryPathsText(
+      getSymbolCategoryPaths(sym)
+        .map((p) => p.join(' > '))
+        .join('\n')
+    );
     setEditTags(sym.tags.join(', '));
     setEditSynonyms(sym.synonyms.join(', '));
     setEditTranslations(
       Object.entries(sym.translations ?? {}).map(([lang, label]) => ({ lang, label }))
     );
+    setEditError(null);
     setConflictRefs(null);
   };
 
@@ -326,6 +461,7 @@ export function LibrariesSetupPage() {
     e.preventDefault();
     if (!editingSym || !editLabel.trim() || busy) return;
     setBusy(true);
+    setEditError(null);
     try {
       const splitCsv = (raw: string) =>
         raw
@@ -340,18 +476,35 @@ export function LibrariesSetupPage() {
         if (k && v) nextTranslations[k] = v;
       }
 
+      const parsedPaths = editCategoryPathsText
+        .split('\n')
+        .map((line) =>
+          line
+            .split(/[|>›]+/)
+            .map((seg) => seg.trim())
+            .filter(Boolean)
+        )
+        .filter((p) => p.length > 0);
+      const fallbackPath = [
+        editCat.trim() || 'activities',
+        ...(editSubcategory.trim() ? [editSubcategory.trim()] : []),
+      ];
+      const nextCategoryPaths = parsedPaths.length > 0 ? parsedPaths : [fallbackPath];
+
       await updateSymbol(editingSym.id, {
         label: editLabel.trim(),
-        category: editCat.trim() || 'activities',
-        subcategory: editSubcategory.trim() || null,
-        conceptKey: editConceptKey.trim() || null,
+        category: nextCategoryPaths[0][0],
+        subcategory: nextCategoryPaths[0][1] ?? null,
+        categoryPaths: nextCategoryPaths,
         tags: splitCsv(editTags),
         synonyms: splitCsv(editSynonyms),
         translations: nextTranslations,
         customProps: editingSym.customProps,
       });
       setEditingSym(null);
-      await load();
+      await refreshAll();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -360,10 +513,13 @@ export function LibrariesSetupPage() {
   const handleReplaceSymbolImage = async (file: File | null) => {
     if (!editingSym || !file || busy) return;
     setBusy(true);
+    setEditError(null);
     try {
       const updated = await replaceSymbolImage(editingSym.id, file);
       setEditingSym(updated);
-      await load();
+      await loadSymbolsPage();
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -376,7 +532,7 @@ export function LibrariesSetupPage() {
       await deleteSymbol(sym.id);
       setPendingDeleteSymbol(null);
       setEditingSym(null);
-      await load();
+      await refreshAll();
     } catch (err) {
       setPendingDeleteSymbol(null);
       if (err instanceof ConflictError) {
@@ -396,6 +552,7 @@ export function LibrariesSetupPage() {
     colorHex: string | null
   ) => {
     setBusy(true);
+    setErrorMsg(null);
     try {
       const updated = await updateLibrary(libraryId, {
         categoryMeta: {
@@ -403,6 +560,8 @@ export function LibrariesSetupPage() {
         },
       });
       setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -415,9 +574,12 @@ export function LibrariesSetupPage() {
   ) => {
     if (!file || busy) return;
     setBusy(true);
+    setErrorMsg(null);
     try {
       const updated = await uploadLibraryCategoryImage(libraryId, category, file);
       setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -426,6 +588,7 @@ export function LibrariesSetupPage() {
   const handleConfirmDeleteCategoryImage = async () => {
     if (!pendingDeleteCategoryImage || busy) return;
     setBusy(true);
+    setErrorMsg(null);
     try {
       const updated = await deleteLibraryCategoryImage(
         pendingDeleteCategoryImage.libraryId,
@@ -433,6 +596,9 @@ export function LibrariesSetupPage() {
       );
       setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setPendingDeleteCategoryImage(null);
+    } catch (err) {
+      setPendingDeleteCategoryImage(null);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -467,12 +633,6 @@ export function LibrariesSetupPage() {
         ))}
       </datalist>
 
-      <datalist id="setup-concept-datalist">
-        {knownConceptKeys.map((k) => (
-          <option key={k} value={k} />
-        ))}
-      </datalist>
-
       <datalist id="setup-lang-datalist">
         {LANG_SUGGESTIONS.map((l) => (
           <option key={l} value={l} />
@@ -481,6 +641,37 @@ export function LibrariesSetupPage() {
 
       <div className="pe-scroll min-h-0 flex-1 overscroll-y-contain">
         <main className="mx-auto max-w-6xl space-y-7 px-5 py-7 sm:px-6 sm:py-8">
+          {loadError && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                  Erneut versuchen
+                </Button>
+              }
+            >
+              {loadError}
+            </NoticeBanner>
+          )}
+
+          {errorMsg && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setErrorMsg(null)}
+                  aria-label={t('common.cancel')}
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[9px] text-[var(--sem-danger-deep)] hover:bg-[#FFFFFF]/70"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
+            >
+              {errorMsg}
+            </NoticeBanner>
+          )}
+
           {statusBanner && (
             <NoticeBanner
               tone="info"
@@ -591,7 +782,7 @@ export function LibrariesSetupPage() {
           <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {libraries.map((lib, idx) => {
               const isSelected = lib.id === selectedLibId;
-              const count = countsByLib.get(lib.id) ?? 0;
+              const count = countsByLib[lib.id] ?? 0;
               return (
                 <Card
                   key={lib.id}
@@ -655,7 +846,7 @@ export function LibrariesSetupPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <a
                         href={getLibraryExportUrl(lib.id)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3 py-1.5 text-[13px] font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] transition-colors hover:bg-[var(--bg-card-sub)]"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3 py-1.5 text-[13px] font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] transition-colors hover:bg-[var(--bg-card-sub)]"
                       >
                         <Download className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
                         <span>{t('libraries.exportZip')}</span>
@@ -680,7 +871,7 @@ export function LibrariesSetupPage() {
                         onClick={() => void handleMovePriority(idx, -1)}
                         title={t('libraries.moveUp')}
                         aria-label={t('libraries.moveUp')}
-                        className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         <ArrowUp className="h-4 w-4" />
                       </button>
@@ -690,7 +881,7 @@ export function LibrariesSetupPage() {
                         onClick={() => void handleMovePriority(idx, 1)}
                         title={t('libraries.moveDown')}
                         aria-label={t('libraries.moveDown')}
-                        className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         <ArrowDown className="h-4 w-4" />
                       </button>
@@ -709,7 +900,7 @@ export function LibrariesSetupPage() {
                   {selectedLibrary.name}
                 </h2>
                 <span className="font-mono tabular-nums text-[13.5px] font-semibold text-[var(--ink-secondary)]">
-                  {t('libraries.symbolCount', { count: symbolsInSelected.length })}
+                  {t('libraries.symbolCount', { count: selectedLibTotal })}
                 </span>
               </div>
 
@@ -752,17 +943,10 @@ export function LibrariesSetupPage() {
                         <input
                           type="file"
                           accept="image/*"
-                          required
                           className="hidden"
                           onChange={(e) => setSymFile(e.target.files?.[0] ?? null)}
                         />
                       </label>
-                      <TextInput
-                        list="setup-concept-datalist"
-                        value={symConceptKey}
-                        onChange={(e) => setSymConceptKey(e.target.value)}
-                        placeholder={t('libraries.symbolConceptKey')}
-                      />
                       <TextInput
                         value={symTags}
                         onChange={(e) => setSymTags(e.target.value)}
@@ -815,7 +999,7 @@ export function LibrariesSetupPage() {
                   {categoryEditorOpen && (
                     <div className="grid gap-3 border-t border-[#D7CCB7] p-4 sm:grid-cols-2 lg:grid-cols-3">
                       {categoriesInSelected.map((cat) => {
-                        const catSymbols = symbolsInSelected.filter(
+                        const catSymbols = pagedSymbols.filter(
                           (s) => s.category === cat
                         );
                         const appearance = resolveCategoryAppearance(
@@ -826,6 +1010,10 @@ export function LibrariesSetupPage() {
                         const catLabel = t(`symbolPicker.categories.${cat}`, cat);
                         const activeColor =
                           appearance.customColorHex ?? appearance.theme.pillBorder;
+                        const canShowExactCatCount =
+                          selectedLibTotal <= ADMIN_PAGE_SIZE &&
+                          !debouncedSearch.trim() &&
+                          !browserCategory;
 
                         return (
                           <div
@@ -857,16 +1045,18 @@ export function LibrariesSetupPage() {
                                     {catLabel}
                                   </div>
                                 </div>
-                                <div className="font-mono tabular-nums text-[12px] font-semibold text-[var(--ink-muted)]">
-                                  {t('libraries.symbolCount', {
-                                    count: catSymbols.length,
-                                  })}
-                                </div>
+                                {canShowExactCatCount && (
+                                  <div className="font-mono tabular-nums text-[12px] font-semibold text-[var(--ink-muted)]">
+                                    {t('libraries.symbolCount', {
+                                      count: catSymbols.length,
+                                    })}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-bold text-[var(--ink-primary)] hover:border-[var(--border-strong)]">
+                              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-2.5 py-1 text-[12px] font-bold text-[var(--ink-primary)] hover:border-[var(--border-strong)]">
                                 <input
                                   type="color"
                                   value={activeColor}
@@ -899,13 +1089,13 @@ export function LibrariesSetupPage() {
                                   }
                                   title={t('libraries.categoryColorReset')}
                                   aria-label={t('libraries.categoryColorReset')}
-                                  className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:bg-[var(--bg-card-sub)]"
+                                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:bg-[var(--bg-card-sub)]"
                                 >
                                   <RotateCcw className="h-3.5 w-3.5" />
                                 </button>
                               )}
 
-                              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-[12px] font-bold text-[var(--brand-petrol-deep)] hover:bg-[#D6EAEF]">
+                              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-[12px] font-bold text-[var(--brand-petrol-deep)] hover:bg-[#D6EAEF]">
                                 <Upload className="h-3.5 w-3.5" />
                                 <span>{t('libraries.categoryImageChoose')}</span>
                                 <input
@@ -935,7 +1125,7 @@ export function LibrariesSetupPage() {
                                   }
                                   title={t('libraries.categoryImageRemove')}
                                   aria-label={t('libraries.categoryImageRemove')}
-                                  className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] hover:bg-[#FADDDD]"
+                                  className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] hover:bg-[#FADDDD]"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -949,27 +1139,109 @@ export function LibrariesSetupPage() {
                 </Card>
               )}
 
+              {/* Search, Category Filter & Pagination Controls */}
+              {selectedLibTotal > 0 && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                    <div className="min-w-[200px] flex-1 sm:max-w-xs">
+                      <TextInput
+                        type="search"
+                        value={browserSearch}
+                        onChange={(e) => setBrowserSearch(e.target.value)}
+                        placeholder={t('symbolPicker.searchPlaceholder')}
+                        aria-label={t('symbolPicker.searchPlaceholder')}
+                      />
+                    </div>
+                    <select
+                      value={browserCategory}
+                      onChange={(e) => setBrowserCategory(e.target.value)}
+                      aria-label={t('libraries.symbolCategory')}
+                      className="min-h-[44px] rounded-[11px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-3 py-2 text-[13.5px] font-bold text-[var(--ink-primary)] focus:border-[var(--brand-petrol)] focus:outline-none"
+                    >
+                      <option value="">{t('symbolPicker.allCategories')}</option>
+                      {categoriesInSelected.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {t(`symbolPicker.categories.${cat}`, cat)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[12.5px] font-semibold text-[var(--ink-secondary)] tabular-nums">
+                      {totalFiltered === 0
+                        ? '0'
+                        : `${clampedBrowserPage * ADMIN_PAGE_SIZE + 1}–${Math.min(
+                            (clampedBrowserPage + 1) * ADMIN_PAGE_SIZE,
+                            totalFiltered
+                          )} / ${totalFiltered}`}
+                    </span>
+                    {totalBrowserPages > 1 && (
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={clampedBrowserPage <= 0 || loadingSymbols}
+                          onClick={() => setBrowserPage((p) => Math.max(0, p - 1))}
+                        >
+                          ←
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={
+                            clampedBrowserPage >= totalBrowserPages - 1 || loadingSymbols
+                          }
+                          onClick={() =>
+                            setBrowserPage((p) => Math.min(totalBrowserPages - 1, p + 1))
+                          }
+                        >
+                          →
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* 6-Column Laminated SymbolTile Browser */}
-              {symbolsInSelected.length === 0 ? (
+              {selectedLibTotal === 0 ? (
                 <div className="py-10 text-center text-[15px] font-semibold text-[var(--ink-muted)]">
                   {t('libraries.emptyLibrary')}
                 </div>
+              ) : loadingSymbols && pagedSymbols.length === 0 ? (
+                <div className="py-10 text-center text-[15px] font-semibold text-[var(--ink-muted)]">
+                  {t('common.loading')}
+                </div>
+              ) : pagedSymbols.length === 0 ? (
+                <div className="py-10 text-center text-[15px] font-semibold text-[var(--ink-muted)]">
+                  {t('symbolPicker.noResults')}
+                </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                  {symbolsInSelected.map((sym) => {
+                <div
+                  className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 ${
+                    loadingSymbols ? 'opacity-65' : ''
+                  }`}
+                >
+                  {pagedSymbols.map((sym) => {
                     const theme = resolveCategoryAppearance(
                       sym.category,
                       [selectedLibrary],
                       [sym]
                     ).theme;
-                    const catLabel = t(`symbolPicker.categories.${sym.category}`, sym.category);
-                    const subLabel = sym.subcategory?.trim();
+                    const symPaths = getSymbolCategoryPaths(sym);
+                    const primaryPathLabel = symPaths[0]
+                      ? formatCategoryPath(symPaths[0])
+                      : t(`symbolPicker.categories.${sym.category}`, sym.category);
+                    const allPathsTitle = symPaths
+                      .map((p) => formatCategoryPath(p))
+                      .join('\n');
+                    const extraCount = Math.max(0, symPaths.length - 1);
                     return (
                       <button
                         key={sym.id}
                         type="button"
                         onClick={() => openEditSymbol(sym)}
-                        title={subLabel ? `${catLabel} › ${subLabel}` : catLabel}
+                        title={allPathsTitle}
                         className="group flex aspect-square cursor-pointer flex-col items-center justify-between gap-1.5 rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2.5 text-center shadow-[0_2px_0_#D4C8B3] transition-all hover:-translate-y-[1px] hover:border-[var(--brand-petrol)] active:translate-y-[1px]"
                       >
                         <div className="flex w-full items-center justify-between gap-1">
@@ -979,14 +1251,21 @@ export function LibrariesSetupPage() {
                             aria-hidden="true"
                           />
                           <span className="truncate text-[10px] font-bold text-[var(--ink-muted)]">
-                            {subLabel ? `${catLabel} › ${subLabel}` : catLabel}
+                            {primaryPathLabel}
                           </span>
+                          {extraCount > 0 && (
+                            <span className="shrink-0 rounded-[5px] bg-[var(--bg-well)] px-1 font-mono text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                              +{extraCount}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex min-h-0 flex-1 items-center justify-center p-1">
                           <img
                             src={sym.imageUrl}
                             alt={sym.label}
+                            loading="lazy"
+                            decoding="async"
                             className="max-h-full max-w-full object-contain"
                           />
                         </div>
@@ -995,11 +1274,6 @@ export function LibrariesSetupPage() {
                           <div className="line-clamp-2 text-[12.5px] font-bold leading-tight text-[var(--ink-primary)]">
                             {sym.label}
                           </div>
-                          {sym.conceptKey && (
-                            <div className="font-mono mt-0.5 truncate text-[9.5px] font-semibold text-[var(--ink-muted)]">
-                              {sym.conceptKey}
-                            </div>
-                          )}
                         </div>
                       </button>
                     );
@@ -1022,10 +1296,10 @@ export function LibrariesSetupPage() {
         subtitle={editingSym?.label}
         headerIcon={<Images className="h-5 w-5" />}
         headerIconTone="petrol"
-        closeLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
         footer={
           <>
-            {editingSym && !editingSym.imageUrl.startsWith('/media/builtin/') ? (
+            {editingSym ? (
               <Button
                 variant="danger-soft"
                 iconLeft={<Trash2 className="h-4 w-4" />}
@@ -1065,6 +1339,7 @@ export function LibrariesSetupPage() {
             onSubmit={(e) => void handleSaveSymbolEdit(e)}
             className="space-y-5 p-5 sm:p-6"
           >
+            {editError && <NoticeBanner tone="danger">{editError}</NoticeBanner>}
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex aspect-square h-24 w-24 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-2 shadow-[0_2px_0_#D4C8B3]">
                 <img
@@ -1073,8 +1348,7 @@ export function LibrariesSetupPage() {
                   className="h-full w-full object-contain"
                 />
               </div>
-              {!editingSym.imageUrl.startsWith('/media/builtin/') && (
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[12px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-4 py-2 text-[14px] font-bold text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-colors hover:bg-[var(--bg-card-sub)]">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[12px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-4 py-2 text-[14px] font-bold text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-colors hover:bg-[var(--bg-card-sub)]">
                   <Upload className="h-4 w-4 text-[var(--ink-secondary)]" />
                   <span>{t('libraries.replaceImage')}</span>
                   <input
@@ -1086,7 +1360,6 @@ export function LibrariesSetupPage() {
                     }
                   />
                 </label>
-              )}
             </div>
 
             <div className="space-y-4">
@@ -1099,7 +1372,7 @@ export function LibrariesSetupPage() {
                 />
               </FormField>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <FormField label={t('libraries.symbolCategory')} required>
                   <TextInput
                     required
@@ -1118,16 +1391,17 @@ export function LibrariesSetupPage() {
                     placeholder={t('libraries.symbolSubcategoryPlaceholder')}
                   />
                 </FormField>
-                <FormField label={t('libraries.symbolConceptKey')}>
-                  <TextInput
-                    list="setup-concept-datalist"
-                    value={editConceptKey}
-                    onChange={(e) => setEditConceptKey(e.target.value)}
-                    placeholder={t('libraries.symbolConceptKey')}
-                    className="font-mono"
-                  />
-                </FormField>
               </div>
+
+              <FormField label="Kategoriepfade (ein Pfad pro Zeile, z. B. Bewegung > Verkehr > Landverkehr)">
+                <textarea
+                  rows={3}
+                  value={editCategoryPathsText}
+                  onChange={(e) => setEditCategoryPathsText(e.target.value)}
+                  placeholder="Bewegung > Verkehr > Landverkehr"
+                  className="w-full rounded-[11px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-3 py-2 font-mono text-[12.5px] font-semibold text-[var(--ink-primary)] focus:border-[var(--brand-petrol)] focus:outline-none"
+                />
+              </FormField>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField label={t('libraries.symbolTags')}>

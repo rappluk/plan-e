@@ -387,12 +387,12 @@ function serializeDraftToPortableFile(
       out.allowAlternative = true;
     }
     if (slot.slotType !== 'duty' && slot.fixedSymbolId) {
-      out.symbol = sym?.conceptKey ?? sym?.id ?? slot.fixedSymbolId;
+      out.symbol = sym?.label ?? sym?.id ?? slot.fixedSymbolId;
     }
     if (slot.slotType === 'duty' && duty) {
       out.duty = {
         name: duty.name,
-        symbol: dutySym?.conceptKey ?? dutySym?.id ?? duty.symbolId ?? null,
+        symbol: dutySym?.label ?? dutySym?.id ?? duty.symbolId ?? null,
         assigneeCount: duty.assigneeCount,
         ...(Object.keys(duty.nameTranslations ?? {}).length > 0
           ? { nameTranslations: duty.nameTranslations }
@@ -696,7 +696,7 @@ export function TemplatesSetupPage() {
             title: 'Mittagessen',
             slotType: 'meal',
             fillMode: 'prompt_daily',
-            fixedSymbolId: symbolsById.has('sym-lunch') ? 'sym-lunch' : null,
+            fixedSymbolId: null,
             pickerCategory: getDefaultSlotPickerCategory('meal'),
             alternativePickerCategory: null,
           },
@@ -1802,7 +1802,7 @@ export function TemplatesSetupPage() {
                             <SelectField
                               value={safeStepMin}
                               onChange={(e) => setTimelineStepMin(Number(e.target.value))}
-                              className="font-mono tabular-nums !min-h-[34px] !w-auto cursor-pointer !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] font-semibold"
+                              className="font-mono tabular-nums !min-h-[44px] !w-auto cursor-pointer !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] font-semibold"
                             >
                               {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
                                 <option key={stepOpt} value={stepOpt}>

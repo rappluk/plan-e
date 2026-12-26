@@ -86,9 +86,12 @@ export function DisplaysOverviewPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [devTime, setDevTime] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   // Create / Edit Modal State
   const [formState, setFormState] = useState<DisplayFormState | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [savingForm, setSavingForm] = useState(false);
 
   // Universal Delete Confirmation State
@@ -98,12 +101,18 @@ export function DisplaysOverviewPage() {
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const load = useCallback(async () => {
-    const boot = await fetchBootstrap();
-    setDisplays(boot.displays);
-    setTemplates(boot.templates);
-    setViews(boot.views);
-    setAssignments(boot.displayAssignments ?? []);
-    setClients(boot.people.filter((p) => isClientEligibleForDuties(p)));
+    try {
+      const boot = await fetchBootstrap();
+      setDisplays(boot.displays);
+      setTemplates(boot.templates);
+      setViews(boot.views);
+      setAssignments(boot.displayAssignments ?? []);
+      setClients(boot.people.filter((p) => isClientEligibleForDuties(p)));
+      setLoadError(null);
+      setHasLoaded(true);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   useEffect(() => {
@@ -146,14 +155,47 @@ export function DisplaysOverviewPage() {
 
   const copyDisplayUrl = async (displayId: string) => {
     const fullUrl = `${window.location.origin}${buildDisplayHref(displayId)}`;
-    await navigator.clipboard.writeText(fullUrl);
-    setCopiedId(displayId);
-    window.setTimeout(() => setCopiedId(null), 2000);
+    let copied = false;
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        copied = true;
+      } catch {
+        // Fallback below for insecure HTTP LAN contexts
+      }
+    }
+
+    if (!copied) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = fullUrl;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        textarea.style.pointerEvents = 'none';
+        document.body.appendChild(textarea);
+        textarea.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      setErrorMsg(null);
+      setCopiedId(displayId);
+      window.setTimeout(() => setCopiedId(null), 2000);
+    } else {
+      setErrorMsg(`Link konnte nicht kopiert werden: ${fullUrl}`);
+    }
   };
 
   const openCreateModal = () => {
     const defaults = getDefaultViewConfig('group_overview');
     setErrorMsg(null);
+    setFormError(null);
     setFormState({
       mode: 'create',
       name: '',
@@ -179,6 +221,7 @@ export function DisplaysOverviewPage() {
       }
     }
     setErrorMsg(null);
+    setFormError(null);
     setFormState({
       mode: 'edit',
       displayId: disp.id,
@@ -211,6 +254,8 @@ export function DisplaysOverviewPage() {
 
     setSavingForm(true);
     setErrorMsg(null);
+    setFormError(null);
+    let partialMutationStarted = false;
     try {
       if (formState.mode === 'create') {
         const created = await createDisplay({
@@ -242,12 +287,13 @@ export function DisplaysOverviewPage() {
             showCardLabels: formState.showCardLabels,
           },
         });
-        setDisplays((prev) => prev.map((d) => (d.id === displayId ? updated : d)));
+        partialMutationStarted = true;
 
         const viewTypeChanged = original && original.viewType !== formState.viewType;
-        if (viewTypeChanged) {
-          setAssignments((prev) => prev.filter((a) => a.displayId !== displayId));
-        }
+        const nextAssignmentUpdates: Array<{
+          templateId: string;
+          saved: DisplayViewAssignment | null;
+        }> = [];
 
         // Sync any template-specific view overrides
         for (const tpl of templates) {
@@ -260,11 +306,7 @@ export function DisplaysOverviewPage() {
           if (!nextViewId) {
             if (prevViewId) {
               await deleteDisplayAssignment(displayId, tpl.id);
-              setAssignments((prev) =>
-                prev.filter(
-                  (a) => !(a.displayId === displayId && a.templateId === tpl.id)
-                )
-              );
+              nextAssignmentUpdates.push({ templateId: tpl.id, saved: null });
             }
           } else {
             const savedAssign = await updateDisplayAssignment(displayId, {
@@ -272,25 +314,42 @@ export function DisplaysOverviewPage() {
               viewId: nextViewId,
               targetClientId: resolvedTargetClientId,
             });
-            setAssignments((prev) => {
-              const exists = prev.some(
-                (a) => a.displayId === displayId && a.templateId === tpl.id
-              );
-              return exists
-                ? prev.map((a) =>
-                    a.displayId === displayId && a.templateId === tpl.id
-                      ? savedAssign
-                      : a
-                  )
-                : [...prev, savedAssign];
-            });
+            nextAssignmentUpdates.push({ templateId: tpl.id, saved: savedAssign });
           }
         }
+
+        // Apply state updates only after all calls succeed
+        setDisplays((prev) => prev.map((d) => (d.id === displayId ? updated : d)));
+        setAssignments((prev) => {
+          let next = viewTypeChanged ? prev.filter((a) => a.displayId !== displayId) : prev;
+          for (const upd of nextAssignmentUpdates) {
+            if (!upd.saved) {
+              next = next.filter(
+                (a) => !(a.displayId === displayId && a.templateId === upd.templateId)
+              );
+            } else {
+              const saved = upd.saved;
+              const exists = next.some(
+                (a) => a.displayId === displayId && a.templateId === upd.templateId
+              );
+              next = exists
+                ? next.map((a) =>
+                    a.displayId === displayId && a.templateId === upd.templateId ? saved : a
+                  )
+                : [...next, saved];
+            }
+          }
+          return next;
+        });
 
         setFormState(null);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setFormError(msg);
+      if (partialMutationStarted) {
+        await load();
+      }
     } finally {
       setSavingForm(false);
     }
@@ -346,8 +405,27 @@ export function DisplaysOverviewPage() {
             </Button>
           </div>
 
+          {loadError && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                  Erneut versuchen
+                </Button>
+              }
+            >
+              {loadError}
+            </NoticeBanner>
+          )}
+
           {errorMsg && (
             <NoticeBanner tone="danger">{errorMsg}</NoticeBanner>
+          )}
+
+          {!hasLoaded && !loadError && (
+            <div className="py-12 text-center text-[15px] font-semibold text-[var(--ink-secondary)]">
+              {t('common.loading')}
+            </div>
           )}
 
           {/* Dev Time Simulator (DEV only) */}
@@ -541,7 +619,7 @@ export function DisplaysOverviewPage() {
                             )
                           }
                           onClick={() => void copyDisplayUrl(disp.id)}
-                          className="min-h-[34px] px-2.5 text-xs"
+                          className="min-h-[44px] px-3 text-xs"
                         >
                           {copiedId === disp.id
                             ? t('dashboard.copied')
@@ -604,7 +682,7 @@ export function DisplaysOverviewPage() {
         subtitle={t('displaysPage.subtitle')}
         headerIcon={<Monitor className="h-5 w-5" />}
         headerIconTone="petrol"
-        closeLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
         bodyClassName="p-5 sm:p-6"
         footer={
           <>
@@ -635,6 +713,7 @@ export function DisplaysOverviewPage() {
             onSubmit={(e) => void handleFormSubmit(e)}
             className="space-y-4"
           >
+            {formError && <NoticeBanner tone="danger">{formError}</NoticeBanner>}
             <FormField
               label={t('displaysPage.nameLabel')}
               htmlFor="display-form-name"
@@ -897,17 +976,21 @@ export function DisplaysOverviewPage() {
                     prev ? { ...prev, showCardLabels: !prev.showCardLabels } : prev
                   )
                 }
-                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                  formState.showCardLabels
-                    ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)]'
-                    : 'border-[#BFB29A] bg-[#D9CEBC]'
-                }`}
+                className="inline-flex min-h-[44px] min-w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2"
               >
                 <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-[#FFFDF8] shadow-xs transition-transform ${
-                    formState.showCardLabels ? 'translate-x-6' : 'translate-x-1'
+                  className={`relative inline-flex h-7 w-12 items-center rounded-full border transition-colors ${
+                    formState.showCardLabels
+                      ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)]'
+                      : 'border-[#BFB29A] bg-[#D9CEBC]'
                   }`}
-                />
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-[#FFFDF8] shadow-xs transition-transform ${
+                      formState.showCardLabels ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </span>
               </button>
             </div>
 

@@ -41,6 +41,7 @@ export function AdminDashboard() {
   const isEn = i18n.language === 'en';
 
   const [data, setData] = useState<BootstrapPayload | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
@@ -50,8 +51,13 @@ export function AdminDashboard() {
   const randomTimerRef = useRef<number | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetchBootstrap();
-    setData(res);
+    try {
+      const res = await fetchBootstrap();
+      setData(res);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   useEffect(() => {
@@ -118,8 +124,19 @@ export function AdminDashboard() {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-magnet-dots">
         <AdminHeader />
-        <div className="flex flex-1 items-center justify-center text-[15px] font-medium text-[var(--ink-secondary)]">
-          {t('common.loading')}
+        <div className="flex flex-1 items-center justify-center p-5 text-[15px] font-medium text-[var(--ink-secondary)]">
+          {loadError ? (
+            <div className="w-full max-w-md space-y-4">
+              <NoticeBanner tone="danger">{loadError}</NoticeBanner>
+              <div className="flex justify-center">
+                <Button variant="primary" onClick={() => void load()}>
+                  {isEn ? 'Retry' : 'Erneut versuchen'}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            t('common.loading')
+          )}
         </div>
       </div>
     );
@@ -163,24 +180,23 @@ export function AdminDashboard() {
             </p>
           </section>
 
+          {loadError && (
+            <NoticeBanner
+              tone="danger"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                  {isEn ? 'Retry' : 'Erneut versuchen'}
+                </Button>
+              }
+            >
+              {loadError}
+            </NoticeBanner>
+          )}
+
           {/* Primary Hero Card: Heute planen / Tagesplan bearbeiten */}
           <section className="space-y-3">
             {!hasPlanToday ? (
-              <Card
-                variant="hero"
-                heroTone="honey"
-                padding="none"
-                role="link"
-                tabIndex={0}
-                onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigate(`/admin/plan/${data.todayDate}`);
-                  }
-                }}
-                className="cursor-pointer transition-transform duration-100 hover:-translate-y-[1px]"
-              >
+              <Card variant="hero" heroTone="honey" padding="none">
                 <CardHeader
                   kicker={isEn ? 'DAILY PLANNING' : 'TÄGLICHE PLANUNG'}
                   kickerTone="honey"
@@ -208,8 +224,7 @@ export function AdminDashboard() {
                       variant="danger-soft"
                       size="md"
                       iconLeft={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => {
                         setResetError(null);
                         setConfirmReset(true);
                       }}
@@ -229,10 +244,7 @@ export function AdminDashboard() {
                     variant="warm"
                     size="lg"
                     iconRight={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/admin/plan/${data.todayDate}`);
-                    }}
+                    onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
                   >
                     {hasDraftToday
                       ? isEn
@@ -245,21 +257,7 @@ export function AdminDashboard() {
                 </CardFooter>
               </Card>
             ) : (
-              <Card
-                variant="hero"
-                heroTone="petrol"
-                padding="none"
-                role="link"
-                tabIndex={0}
-                onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigate(`/admin/plan/${data.todayDate}`);
-                  }
-                }}
-                className="cursor-pointer transition-transform duration-100 hover:-translate-y-[1px]"
-              >
+              <Card variant="hero" heroTone="petrol" padding="none">
                 <CardHeader
                   kicker={isEn ? 'ACTIVE TODAY' : 'HEUTE AKTIV'}
                   kickerTone="petrol"
@@ -286,8 +284,7 @@ export function AdminDashboard() {
                     variant="danger-soft"
                     size="md"
                     iconLeft={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    onClick={() => {
                       setResetError(null);
                       setConfirmReset(true);
                     }}
@@ -298,10 +295,7 @@ export function AdminDashboard() {
                     variant="primary"
                     size="lg"
                     iconRight={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/admin/plan/${data.todayDate}`);
-                    }}
+                    onClick={() => navigate(`/admin/plan/${data.todayDate}`)}
                   >
                     {isEn ? 'Open overview & edit' : 'Übersicht öffnen & anpassen'}
                   </Button>
@@ -394,6 +388,7 @@ export function AdminDashboard() {
                       loading={creatingRandom}
                       disabled={data.templates.length === 0}
                       onClick={() => void handleCreateRandomPlan()}
+                      className="min-h-[44px]"
                     >
                       {creatingRandom
                         ? t('dashboard.devRandomPlanCreating')

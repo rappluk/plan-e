@@ -28,7 +28,11 @@ export function AdminHeader({
   const toggleLanguage = () => {
     const next = i18n.language === 'de' ? 'en' : 'de';
     void i18n.changeLanguage(next);
-    window.localStorage.setItem('plan-e:lang', next);
+    try {
+      window.localStorage.setItem('plan-e:lang', next);
+    } catch {
+      // Ignore storage access errors (e.g. restricted kiosk/private contexts)
+    }
   };
 
   const todayFormatted = useMemo(() => {
@@ -56,7 +60,7 @@ export function AdminHeader({
             <Link
               to="/admin"
               aria-label={t('app.title')}
-              className="shrink-0 rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
             >
               <img
                 src="/plane.svg"
@@ -70,7 +74,7 @@ export function AdminHeader({
           {backTo && (
             <Link
               to={backTo}
-              className="inline-flex min-h-[40px] shrink-0 select-none items-center gap-1.5 rounded-[10px] border-[1.5px] border-transparent px-3 text-sm font-bold text-[var(--ink-secondary)] transition-colors duration-100 hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
+              className="inline-flex min-h-[44px] shrink-0 select-none items-center gap-1.5 rounded-[10px] border-[1.5px] border-transparent px-3 text-sm font-bold text-[var(--ink-secondary)] transition-colors duration-100 hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{backLabel ?? t('common.backToHome')}</span>
@@ -125,6 +129,7 @@ export function AdminHeader({
             onClick={toggleLanguage}
             iconLeft={<Languages className="h-4 w-4" aria-hidden="true" />}
             aria-label={i18n.language === 'de' ? 'Switch language to English' : 'Sprache auf Deutsch umstellen'}
+            className="min-h-[44px] min-w-[44px]"
           >
             <span className="font-mono text-xs font-semibold">{i18n.language.toUpperCase()}</span>
           </Button>
