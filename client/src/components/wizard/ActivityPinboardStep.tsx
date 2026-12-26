@@ -7,8 +7,6 @@ import {
   type TemplateSlot,
 } from '@plan-e/shared';
 import {
-  ChevronLeft,
-  ChevronRight,
   CloudRain,
   Plus,
   RotateCcw,
@@ -233,9 +231,11 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
           }}
           title={t('wizard.clearAlternative')}
           aria-label={t('wizard.clearAlternative')}
-          className="absolute -top-2 -left-2 z-20 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-[7px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
+          className="group/clear absolute -top-4 -left-4 z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sem-danger)]"
         >
-          <Trash2 className="h-3 w-3" aria-hidden="true" />
+          <span className="flex h-6 w-6 items-center justify-center rounded-[7px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors group-hover/clear:border-[var(--sem-danger)] group-hover/clear:bg-[var(--sem-danger)] group-hover/clear:text-[#FFFDF8]">
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
         </button>
       )}
     </div>
@@ -388,7 +388,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       )}
 
       {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-start justify-center gap-3 px-3 pr-5 sm:justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-3 pr-5">
         {/* Left Cluster: Staff directly on warm paper */}
         <div
           className={[
@@ -436,7 +436,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
 
         {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt */}
-        <div className="flex shrink-0 items-center justify-center gap-2 sm:ml-auto">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
           <ActivitySymbolTile
             slotId={slotId}
             cardId={card.id}
@@ -606,7 +606,7 @@ const TrailingAddGroupCard = memo(function TrailingAddGroupCard({
           <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
         </span>
         <span className="text-[15px] font-bold text-[var(--ink-primary)]">
-          + Neue Gruppe
+          Neue Gruppe
         </span>
         <span className="max-w-[220px] text-[12.5px] font-medium leading-snug text-[var(--ink-secondary)]">
           Tippen oder Person bzw. Symbol direkt hierher ziehen
@@ -615,177 +615,6 @@ const TrailingAddGroupCard = memo(function TrailingAddGroupCard({
     </div>
   );
 });
-
-const PinboardDroppablePageButton = memo(function PinboardDroppablePageButton({
-  slotId,
-  pageIndex,
-  isCurrent,
-  onSelectPage,
-}: {
-  slotId: string;
-  pageIndex: number;
-  isCurrent: boolean;
-  onSelectPage: (pageIndex: number) => void;
-}) {
-  const { isOver, active, setNodeRef } = useDroppable({
-    id: `drop-pinboard-page:${slotId}:${pageIndex}`,
-    resizeObserverConfig: DROPPABLE_NO_RESIZE_OBSERVER,
-    data: {
-      kind: 'pinboard-page',
-      slotId,
-      pageIndex,
-    } satisfies WizardDropData,
-  });
-
-  const isDragging = Boolean(active);
-
-  // 450ms Drag-Hover Auto-Flip!
-  useEffect(() => {
-    if (!isOver || !isDragging || isCurrent) return;
-    const timer = window.setTimeout(() => {
-      onSelectPage(pageIndex);
-    }, 450);
-    return () => window.clearTimeout(timer);
-  }, [isOver, isDragging, isCurrent, onSelectPage, pageIndex]);
-
-  return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      onClick={() => onSelectPage(pageIndex)}
-      className={[
-        'min-h-[44px] cursor-pointer select-none rounded-[11px] border-[1.5px] px-3.5 text-[13.5px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
-        isCurrent
-          ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_2px_0_#14434F]'
-          : isOver && isDragging
-            ? 'scale-105 border-[var(--accent-honey)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)] ring-2 ring-[var(--accent-honey)]/40'
-            : 'border-[#CFC2AB] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] hover:bg-[var(--bg-card-sub)]',
-      ].join(' ')}
-    >
-      Seite {pageIndex + 1}
-    </button>
-  );
-});
-
-const QuickBarAddGroupButton = memo(function QuickBarAddGroupButton({
-  slot,
-  onAdd,
-}: {
-  slot: TemplateSlot;
-  onAdd: (slot: TemplateSlot) => void;
-}) {
-  const { isOver, active, setNodeRef } = useDroppable({
-    id: `drop-add-group-bar:${slot.id}`,
-    resizeObserverConfig: DROPPABLE_NO_RESIZE_OBSERVER,
-    data: { kind: 'add-group', slotId: slot.id } satisfies WizardDropData,
-  });
-
-  const isDragging = Boolean(active);
-
-  return (
-    <Button
-      ref={setNodeRef}
-      variant="dashed"
-      size="md"
-      iconLeft={<Plus className="h-4 w-4" aria-hidden="true" />}
-      onClick={() => onAdd(slot)}
-      className={
-        isOver && isDragging
-          ? 'scale-105 !border-[var(--brand-petrol)] !bg-[var(--brand-petrol-soft)] !text-[var(--brand-petrol-deep)] ring-2 ring-[var(--brand-petrol)]/40'
-          : ''
-      }
-    >
-      Neue Gruppe
-    </Button>
-  );
-});
-
-type PinboardItem =
-  | { kind: 'card'; card: AssociationCard }
-  | { kind: 'add-group' };
-
-function estimateGroupCardHeight(card: AssociationCard, isTwoCol: boolean): number {
-  const staffCount = card.staffIds.length + 1;
-  const clientCount = card.clientIds.length + 1;
-  const staffWraps = staffCount > (isTwoCol ? 2 : 4) ? 1 : 0;
-  const clientCols = isTwoCol ? 5 : 7;
-  const clientRows = Math.max(1, Math.ceil(clientCount / clientCols));
-  return 198 + staffWraps * 82 + (clientRows - 1) * 82;
-}
-
-function paginatePinboardItems(
-  cards: AssociationCard[],
-  availHeight: number,
-  isTwoCol: boolean
-): PinboardItem[][] {
-  const allItems: PinboardItem[] = [
-    ...cards.map((card): PinboardItem => ({ kind: 'card', card })),
-    { kind: 'add-group' },
-  ];
-
-  const safeHeight = Math.max(240, availHeight - 40); // account for p-5 (20px top + 20px bottom)
-  const gapY = 20; // gap-5
-
-  const pages: PinboardItem[][] = [];
-  let currentPage: PinboardItem[] = [];
-
-  if (!isTwoCol) {
-    let usedH = 0;
-    for (const item of allItems) {
-      const itemH =
-        item.kind === 'card' ? estimateGroupCardHeight(item.card, false) : 196;
-      const needed = currentPage.length === 0 ? itemH : usedH + gapY + itemH;
-      if (currentPage.length > 0 && needed > safeHeight) {
-        pages.push(currentPage);
-        currentPage = [item];
-        usedH = itemH;
-      } else {
-        currentPage.push(item);
-        usedH = needed;
-      }
-    }
-    if (currentPage.length > 0) pages.push(currentPage);
-    return pages;
-  }
-
-  // 2-column CSS grid row packing
-  let usedH = 0;
-  let pendingLeftH: number | null = null;
-  for (const item of allItems) {
-    const itemH =
-      item.kind === 'card' ? estimateGroupCardHeight(item.card, true) : 196;
-    if (pendingLeftH === null) {
-      const needed = currentPage.length === 0 ? itemH : usedH + gapY + itemH;
-      if (currentPage.length > 0 && needed > safeHeight) {
-        pages.push(currentPage);
-        currentPage = [item];
-        pendingLeftH = itemH;
-        usedH = 0;
-      } else {
-        currentPage.push(item);
-        pendingLeftH = itemH;
-      }
-    } else {
-      const rowH = Math.max(pendingLeftH, itemH);
-      const prevRowsCount = Math.floor((currentPage.length - 1) / 2);
-      const needed = prevRowsCount === 0 ? rowH : usedH + gapY + rowH;
-      if (prevRowsCount > 0 && needed > safeHeight) {
-        // Move the pending left item + this item to a new page, or close current page with pending left item
-        const leftItem = currentPage.pop()!;
-        pages.push(currentPage);
-        currentPage = [leftItem, item];
-        usedH = Math.max(pendingLeftH, itemH);
-        pendingLeftH = null;
-      } else {
-        currentPage.push(item);
-        usedH = needed;
-        pendingLeftH = null;
-      }
-    }
-  }
-  if (currentPage.length > 0) pages.push(currentPage);
-  return pages;
-}
 
 export function ActivityPinboardStep({
   slot,
@@ -863,10 +692,6 @@ export function ActivityPinboardStep({
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
   const [railBodyHeight, setRailBodyHeight] = useState<number>(520);
-  const [pinboardHeight, setPinboardHeight] = useState<number>(520);
-
-  const [clientPage, setClientPage] = useState(0);
-  const [groupPage, setGroupPage] = useState(0);
 
   useEffect(() => {
     const updateVp = () => setViewportWidth(window.innerWidth);
@@ -881,18 +706,13 @@ export function ActivityPinboardStep({
       if (railGridAreaRef.current) {
         setRailBodyHeight(railGridAreaRef.current.clientHeight);
       }
-      if (pinboardStageRef.current) {
-        setPinboardHeight(pinboardStageRef.current.clientHeight);
-      }
     });
     if (railGridAreaRef.current) ro.observe(railGridAreaRef.current);
-    if (pinboardStageRef.current) ro.observe(pinboardStageRef.current);
     if (workspaceRef.current) ro.observe(workspaceRef.current);
     return () => ro.disconnect();
   }, []);
 
   const isDesktopRail = viewportWidth >= 768; // md+
-  const isTwoColPinboard = viewportWidth >= 1280; // xl+
 
   // Drop-back target on Client Pool Rail
   const {
@@ -934,113 +754,62 @@ export function ActivityPinboardStep({
 
   const totalClients = sortedPoolClients.ordered.length;
 
-  // Client Pool Adaptive Zero-Scroll Grid & Touch Pagination Math
-  const clientPagination = useMemo(() => {
+  // Client Pool Adaptive Column Layout Math
+  const clientLayout = useMemo(() => {
     if (!isDesktopRail) {
-      // < md Narrow Portrait fallback: auto-wrapping top tray, compact toggle only if > 12 clients
-      const perPage = 12;
-      const pagesCount = Math.max(1, Math.ceil(totalClients / perPage));
       return {
         cols: 6,
         railWidthClass: 'w-full',
-        perPage,
-        totalPages: pagesCount,
-        needsPager: totalClients > 12,
         tileScaleMode: 'compact' as const,
       };
     }
 
-    // md+ Vertical Magnetic Client Rail
+    // md+ Vertical Magnetic Client Rail (keep 2 compact columns on md/tablet portrait)
     const useThreeCols =
-      totalClients >= 9 ||
-      (totalClients > 0 && Math.ceil(totalClients / 2) * 96 + 20 > railBodyHeight);
+      viewportWidth >= 1024 &&
+      (totalClients >= 9 ||
+        (totalClients > 0 && Math.ceil(totalClients / 2) * 96 + 20 > railBodyHeight));
 
     if (!useThreeCols) {
-      // 1-8 clients in 2 columns (w-[216px])
-      const fitRows = Math.max(1, Math.floor((railBodyHeight - 20) / 96));
-      const perPage = Math.max(2, fitRows * 2);
-      const totalPages = Math.max(1, Math.ceil(totalClients / perPage));
       return {
         cols: 2,
-        railWidthClass: 'md:w-[216px]',
-        perPage,
-        totalPages,
-        needsPager: totalPages > 1,
+        railWidthClass: 'md:w-[196px] lg:w-[216px]',
         tileScaleMode: 'normal' as const,
       };
     }
 
-    // 3 columns (w-[266px]): fits 3×72px tiles + 2×10px gaps + 2×12px padding symmetrically
-    const rowsWithoutPager = Math.max(1, Math.floor((railBodyHeight - 24) / 82));
-    const capacityWithoutPager = Math.min(18, rowsWithoutPager * 3);
-    if (totalClients <= capacityWithoutPager) {
+    const rowsWithoutCompact = Math.max(1, Math.floor((railBodyHeight - 24) / 82));
+    const capacityWithoutCompact = Math.min(18, rowsWithoutCompact * 3);
+    if (totalClients <= capacityWithoutCompact) {
       return {
         cols: 3,
-        railWidthClass: 'md:w-[266px]',
-        perPage: Math.max(totalClients, 1),
-        totalPages: 1,
-        needsPager: false,
+        railWidthClass: 'md:w-[244px] lg:w-[266px]',
         tileScaleMode: 'medium' as const,
       };
     }
 
-    const availWithPager = Math.max(140, railBodyHeight - 54 - 16);
-    const rowsWithPager = Math.max(2, Math.floor(availWithPager / 76));
-    const perPage = rowsWithPager * 3;
-    const totalPages = Math.max(1, Math.ceil(totalClients / perPage));
     return {
       cols: 3,
-      railWidthClass: 'md:w-[266px]',
-      perPage,
-      totalPages,
-      needsPager: totalPages > 1,
+      railWidthClass: 'md:w-[244px] lg:w-[266px]',
       tileScaleMode: 'compact' as const,
     };
-  }, [isDesktopRail, railBodyHeight, totalClients]);
-
-  const safeClientPage = Math.min(
-    clientPage,
-    Math.max(0, clientPagination.totalPages - 1)
-  );
-  const visiblePoolClients = clientPagination.needsPager
-    ? sortedPoolClients.ordered.slice(
-        safeClientPage * clientPagination.perPage,
-        (safeClientPage + 1) * clientPagination.perPage
-      )
-    : sortedPoolClients.ordered;
-
-  // Group Pinboard Pagination Math (STRICTLY ZERO SCROLLBARS!)
-  const pinboardPages = useMemo(() => {
-    const firstPass = paginatePinboardItems(
-      cards,
-      pinboardHeight,
-      isTwoColPinboard
-    );
-    if (firstPass.length <= 1) return firstPass;
-    // Account for the 60px pinned Pinboard Page Bar when > 1 page
-    return paginatePinboardItems(
-      cards,
-      Math.max(240, pinboardHeight - 60),
-      isTwoColPinboard
-    );
-  }, [cards, isTwoColPinboard, pinboardHeight]);
-
-  const totalGroupPages = Math.max(1, pinboardPages.length);
-  const safeGroupPage = Math.min(groupPage, totalGroupPages - 1);
-  const visiblePinboardItems = pinboardPages[safeGroupPage] ?? [];
+  }, [isDesktopRail, railBodyHeight, totalClients, viewportWidth]);
 
   useEffect(() => {
     if (jumpToLastPageSignal === 0) return;
-    setGroupPage(Math.max(0, pinboardPages.length - 1));
-  }, [jumpToLastPageSignal, pinboardPages.length]);
+    const rafId = window.requestAnimationFrame(() => {
+      const viewport =
+        pinboardStageRef.current?.querySelector<HTMLElement>('.overflow-y-auto');
+      if (viewport) {
+        viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [jumpToLastPageSignal]);
 
   const activeCardCount = useMemo(
     () => cards.filter((c) => !exitingCardIds.has(c.id)).length,
     [cards, exitingCardIds]
-  );
-
-  const hasAddGroupCardOnCurrentPage = visiblePinboardItems.some(
-    (item) => item.kind === 'add-group'
   );
 
   return (
@@ -1054,7 +823,7 @@ export function ActivityPinboardStep({
           ref={setClientPoolDropRef}
           className={[
             'relative flex shrink-0 flex-col overflow-hidden border-b border-[#D7CCB7] transition-colors md:border-r md:border-b-0',
-            clientPagination.railWidthClass,
+            clientLayout.railWidthClass,
             isClientReturnOver
               ? 'bg-[#EAF2FB] ring-2 ring-dashed ring-[#2162A8] ring-inset'
               : isClientFromCardDrag
@@ -1091,38 +860,45 @@ export function ActivityPinboardStep({
                 {t('people.noClientsYet')}
               </div>
             ) : !isDesktopRail ? (
-              <div className="flex flex-wrap items-center gap-1.5 overflow-hidden px-3 py-2">
-                {sortedPoolClients.ordered.map((person) => {
-                  const meta = activityClientApptMetaById.get(person.id);
-                  const isDisabled = meta?.disabled ?? false;
-                  const isAssigned = currentSlotAssignedClientSet.has(person.id);
-                  return (
-                    <div
-                      key={person.id}
-                      className="flex h-[62px] w-[62px] items-center justify-center"
-                    >
-                      <div className="origin-center scale-[0.69] transform-gpu">
-                        <DraggablePersonChip
-                          person={person}
-                          disabled={isDisabled}
-                          blockingAppointment={meta?.blockingAppointment}
-                          onBlockedClick={
-                            meta?.blockingAppointment
-                              ? onBlockedClientClick
-                              : undefined
-                          }
-                          unassignedWarning={false}
-                          assigned={isAssigned && !isDisabled}
-                          dimmed={isDisabled}
-                          partialOverlayTime={meta?.partialTimeOnly}
-                          overlayBadge={meta?.overlayBadge}
-                          badgeTitle={meta?.badgeTitle}
-                        />
+              <AlwaysVisibleScrollArea
+                scrollbarSize="md"
+                reserveGutter={false}
+                className="max-h-[152px] min-h-0"
+                viewportClassName="px-3 py-2"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {sortedPoolClients.ordered.map((person) => {
+                    const meta = activityClientApptMetaById.get(person.id);
+                    const isDisabled = meta?.disabled ?? false;
+                    const isAssigned = currentSlotAssignedClientSet.has(person.id);
+                    return (
+                      <div
+                        key={person.id}
+                        className="flex h-[62px] w-[62px] items-center justify-center"
+                      >
+                        <div className="origin-center scale-[0.69] transform-gpu">
+                          <DraggablePersonChip
+                            person={person}
+                            disabled={isDisabled}
+                            blockingAppointment={meta?.blockingAppointment}
+                            onBlockedClick={
+                              meta?.blockingAppointment
+                                ? onBlockedClientClick
+                                : undefined
+                            }
+                            unassignedWarning={false}
+                            assigned={isAssigned && !isDisabled}
+                            dimmed={isDisabled}
+                            partialOverlayTime={meta?.partialTimeOnly}
+                            overlayBadge={meta?.overlayBadge}
+                            badgeTitle={meta?.badgeTitle}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              </AlwaysVisibleScrollArea>
             ) : (
               <AlwaysVisibleScrollArea
                 scrollbarSize="md"
@@ -1133,8 +909,8 @@ export function ActivityPinboardStep({
                 <div
                   className={[
                     'grid justify-items-center',
-                    clientPagination.cols === 3
-                      ? clientPagination.tileScaleMode === 'compact'
+                    clientLayout.cols === 3
+                      ? clientLayout.tileScaleMode === 'compact'
                         ? 'grid-cols-3 gap-2'
                         : 'grid-cols-3 gap-2.5'
                       : 'grid-cols-2 gap-3',
@@ -1145,14 +921,14 @@ export function ActivityPinboardStep({
                     const isDisabled = meta?.disabled ?? false;
                     const isAssigned = currentSlotAssignedClientSet.has(person.id);
                     const sizeBoxClass =
-                      clientPagination.cols === 3
-                        ? clientPagination.tileScaleMode === 'compact'
+                      clientLayout.cols === 3
+                        ? clientLayout.tileScaleMode === 'compact'
                           ? 'h-[66px] w-[66px]'
                           : 'h-[72px] w-[72px]'
                         : 'h-[82px] w-[82px]';
                     const scaleClass =
-                      clientPagination.cols === 3
-                        ? clientPagination.tileScaleMode === 'compact'
+                      clientLayout.cols === 3
+                        ? clientLayout.tileScaleMode === 'compact'
                           ? 'scale-[0.75]'
                           : 'scale-[0.818]'
                         : 'scale-[0.932]';

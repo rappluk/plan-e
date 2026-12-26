@@ -998,7 +998,7 @@ export function SpecialAppointmentModal({
                 helperText={`(${t('wizard.appointmentModeTimeRangeHint')})`}
               />
 
-              <OrDivider label="-- ODER --" />
+              <OrDivider label="— ODER —" />
 
               <RadioOptionCard
                 name="appointment-mode"
@@ -1071,7 +1071,7 @@ export function SpecialAppointmentModal({
                         type="button"
                         onClick={() => setEndTime(targetEnd)}
                         className={[
-                          'font-mono tabular-nums min-h-[36px] cursor-pointer rounded-[9px] border-[1.5px] px-3 text-[12.5px] font-semibold transition-all',
+                          'font-mono tabular-nums min-h-[44px] cursor-pointer rounded-[9px] border-[1.5px] px-3 text-[12.5px] font-semibold transition-all',
                           isChipActive
                             ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_1.5px_0_#14434F]'
                             : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-primary)] shadow-[0_1.5px_0_#CFC2AB] hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]',
@@ -1185,7 +1185,7 @@ export function SpecialAppointmentModal({
                             type="button"
                             onClick={() => setRecurrenceType(modeKey)}
                             className={[
-                              'min-h-[38px] cursor-pointer rounded-[9px] border-[1.5px] px-3.5 text-[13px] font-bold transition-all',
+                              'min-h-[44px] cursor-pointer rounded-[9px] border-[1.5px] px-3.5 text-[13px] font-bold transition-all',
                               active
                                 ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_1.5px_0_#14434F]'
                                 : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)]',
@@ -1217,7 +1217,7 @@ export function SpecialAppointmentModal({
                                 )
                               }
                               className={[
-                                'min-h-[38px] min-w-[42px] cursor-pointer rounded-[9px] border-[1.5px] px-2.5 text-[12.5px] font-bold transition-all',
+                                'min-h-[44px] min-w-[44px] cursor-pointer rounded-[9px] border-[1.5px] px-2.5 text-[12.5px] font-bold transition-all',
                                 active
                                   ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_1.5px_0_#14434F]'
                                   : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#CFC2AB] hover:border-[var(--brand-petrol)]',

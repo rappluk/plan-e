@@ -10,7 +10,6 @@ import {
   isSlotConfigured,
   type AssociationCard,
   type Duty,
-  type DutyAutoAssignMode,
   type Person,
   type SlotSection,
   type SymbolItem,
@@ -31,14 +30,13 @@ import {
   Plus,
   Repeat,
   RotateCcw,
-  Shuffle,
   Sparkles,
   StickyNote,
   Trash2,
   Users,
   Utensils,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlwaysVisibleScrollArea } from '../AlwaysVisibleScrollArea';
 import { FittedCardLabel } from '../FittedCardLabel';
@@ -49,6 +47,7 @@ import {
   Card,
   CardContent,
   CardHeader,
+  ConfirmDialog,
   FormField,
   NoticeBanner,
   TextInput,
@@ -372,6 +371,9 @@ export function MealSlotEditor({
   onUpdateCard: (next: AssociationCard) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const [pendingRemoveFoodIndex, setPendingRemoveFoodIndex] = useState<
+    number | null
+  >(null);
 
   const anchorSymbolId =
     slot.fixedSymbolId ??
@@ -464,11 +466,13 @@ export function MealSlotEditor({
                       >
                         <button
                           type="button"
-                          onClick={() => removeFoodAt(idx)}
+                          onClick={() => setPendingRemoveFoodIndex(idx)}
                           aria-label={t('common.delete')}
-                          className="absolute -top-2 -right-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
+                          className="group/del absolute -top-4 -right-4 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sem-danger)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="flex h-6 w-6 items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors group-hover/del:border-[var(--sem-danger)] group-hover/del:bg-[var(--sem-danger)] group-hover/del:text-[#FFFDF8]">
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
                         </button>
 
                         <button
@@ -511,11 +515,13 @@ export function MealSlotEditor({
                     >
                       <button
                         type="button"
-                        onClick={() => removeFoodAt(idx)}
+                        onClick={() => setPendingRemoveFoodIndex(idx)}
                         aria-label={t('common.delete')}
-                        className="absolute -top-2 -right-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors hover:border-[var(--sem-danger)] hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
+                        className="group/del absolute -top-4 -right-4 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sem-danger)]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="flex h-6 w-6 items-center justify-center rounded-[8px] border-[1.5px] border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] shadow-[0_1.5px_0_#DF9B97] transition-colors group-hover/del:border-[var(--sem-danger)] group-hover/del:bg-[var(--sem-danger)] group-hover/del:text-[#FFFDF8]">
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
                       </button>
 
                       <button
@@ -550,7 +556,7 @@ export function MealSlotEditor({
                 >
                   <Plus className="h-6 w-6 stroke-[2.3]" aria-hidden="true" />
                   <span className="text-[11.5px] font-bold leading-tight">
-                    + Speise / Getränk hinzufügen
+                    Speise / Getränk hinzufügen
                   </span>
                 </button>
               </div>
@@ -558,6 +564,34 @@ export function MealSlotEditor({
           </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={pendingRemoveFoodIndex !== null}
+        title={t('common.delete')}
+        message={(() => {
+          if (pendingRemoveFoodIndex === null) return '';
+          const ref = foodRefs[pendingRemoveFoodIndex];
+          if (!ref) return '';
+          if (isNoteSymbolRef(ref)) {
+            return `„${ref.noteText?.trim() ?? ''}“ wirklich entfernen?`;
+          }
+          const sym = ref.symbolId ? symbolsById.get(ref.symbolId) : undefined;
+          const label = ref.customLabel || sym?.label || '';
+          return label
+            ? `„${label}“ wirklich entfernen?`
+            : 'Eintrag wirklich entfernen?';
+        })()}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onCancel={() => setPendingRemoveFoodIndex(null)}
+        onConfirm={() => {
+          if (pendingRemoveFoodIndex !== null) {
+            removeFoodAt(pendingRemoveFoodIndex);
+          }
+          setPendingRemoveFoodIndex(null);
+        }}
+      />
     </div>
   );
 }
@@ -696,10 +730,7 @@ export function DutyStepWorkspace({
   longestSinceClientIds,
   excludedSet,
   lastAssignedByClientId,
-  autoFillBadge,
   shortfall,
-  busyMode,
-  onSuggest,
   onUpdateCard,
 }: {
   slot: TemplateSlot;
@@ -712,10 +743,7 @@ export function DutyStepWorkspace({
   longestSinceClientIds: Set<string>;
   excludedSet: Set<string>;
   lastAssignedByClientId: Record<string, string | null>;
-  autoFillBadge: boolean;
   shortfall: boolean;
-  busyMode: DutyAutoAssignMode | null;
-  onSuggest: (mode: DutyAutoAssignMode) => void;
   onUpdateCard: (next: AssociationCard) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -844,8 +872,9 @@ export function DutyStepWorkspace({
         <AlwaysVisibleScrollArea
           scrollbarSize="lg"
           className="min-h-0 flex-1"
-          viewportClassName="space-y-4 p-3.5"
+          viewportClassName="p-3.5"
         >
+          <div className="space-y-4">
           {dutyLongestSinceClients.length > 0 && (
             <div className="rounded-[14px] border-[1.5px] border-[#0F7B7F] bg-[#E6F5F5] p-3">
               <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#0F7B7F]">
@@ -875,6 +904,7 @@ export function DutyStepWorkspace({
               </div>
             </div>
           )}
+          </div>
         </AlwaysVisibleScrollArea>
 
         {isClientReturnOver && (
@@ -1123,21 +1153,9 @@ export function ReviewStepSection({
       <div className="grid gap-4 md:grid-cols-2">
         <Card
           variant={staffStepIdx >= 0 ? 'interactive' : 'paper'}
-          role={staffStepIdx >= 0 ? 'button' : undefined}
-          tabIndex={staffStepIdx >= 0 ? 0 : undefined}
           onClick={
             staffStepIdx >= 0
               ? () => onOpenStepFromReview(staffStepIdx)
-              : undefined
-          }
-          onKeyDown={
-            staffStepIdx >= 0
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onOpenStepFromReview(staffStepIdx);
-                  }
-                }
               : undefined
           }
           className={staffStepIdx >= 0 ? 'cursor-pointer' : ''}
@@ -1150,6 +1168,7 @@ export function ReviewStepSection({
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="min-h-[44px]"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenStepFromReview(staffStepIdx);
@@ -1173,21 +1192,9 @@ export function ReviewStepSection({
 
         <Card
           variant={clientsStepIdx >= 0 ? 'interactive' : 'paper'}
-          role={clientsStepIdx >= 0 ? 'button' : undefined}
-          tabIndex={clientsStepIdx >= 0 ? 0 : undefined}
           onClick={
             clientsStepIdx >= 0
               ? () => onOpenStepFromReview(clientsStepIdx)
-              : undefined
-          }
-          onKeyDown={
-            clientsStepIdx >= 0
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onOpenStepFromReview(clientsStepIdx);
-                  }
-                }
               : undefined
           }
           className={clientsStepIdx >= 0 ? 'cursor-pointer' : ''}
@@ -1200,6 +1207,7 @@ export function ReviewStepSection({
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="min-h-[44px]"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenStepFromReview(clientsStepIdx);
@@ -1226,20 +1234,8 @@ export function ReviewStepSection({
       {activeTemplate.enableSpecialAppointments && (
         <Card
           variant={apptsIdx >= 0 ? 'interactive' : 'paper'}
-          role={apptsIdx >= 0 ? 'button' : undefined}
-          tabIndex={apptsIdx >= 0 ? 0 : undefined}
           onClick={
             apptsIdx >= 0 ? () => onOpenStepFromReview(apptsIdx) : undefined
-          }
-          onKeyDown={
-            apptsIdx >= 0
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onOpenStepFromReview(apptsIdx);
-                  }
-                }
-              : undefined
           }
           className={apptsIdx >= 0 ? 'cursor-pointer' : ''}
         >
@@ -1251,6 +1247,7 @@ export function ReviewStepSection({
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="min-h-[44px]"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenStepFromReview(apptsIdx);
@@ -1318,20 +1315,8 @@ export function ReviewStepSection({
             <Card
               key={slot.id}
               variant={canEdit ? 'interactive' : 'paper'}
-              role={canEdit ? 'button' : undefined}
-              tabIndex={canEdit ? 0 : undefined}
               onClick={
                 canEdit ? () => onOpenStepFromReview(targetIdx) : undefined
-              }
-              onKeyDown={
-                canEdit
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onOpenStepFromReview(targetIdx);
-                      }
-                    }
-                  : undefined
               }
               className={canEdit ? 'cursor-pointer' : ''}
             >
@@ -1357,6 +1342,7 @@ export function ReviewStepSection({
                     <Button
                       variant="secondary"
                       size="sm"
+                      className="min-h-[44px]"
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenStepFromReview(targetIdx);

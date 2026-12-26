@@ -1,6 +1,6 @@
 import {
   applyOptimisticSymbolUsage,
-  buildExpandedCategoryModel,
+  buildCategoryBranchModel,
   buildFrequentCategorySections,
   buildPickerCategoryList,
   formatLocalizedDate,
@@ -39,7 +39,7 @@ import { createCustomSymbol, recordSymbolUsage } from '../lib/api';
 import { AlwaysVisibleScrollArea } from './AlwaysVisibleScrollArea';
 import { FittedCardLabel } from './FittedCardLabel';
 import { NoteCardModal } from './NoteCardModal';
-import { Button, FormField, SegmentedTabs, TextInput } from './ui';
+import { Button, FormField, registerEscapeHandler, SegmentedTabs, TextInput } from './ui';
 
 export interface SymbolPickerModalProps {
   symbols: SymbolItem[];
@@ -60,7 +60,8 @@ export interface SymbolPickerModalProps {
 }
 
 const FREQUENT_KEY = '__frequent__';
-const ALL_SUBCATEGORIES = '__all__';
+const VISIBLE_BATCH_SIZE = 72;
+const SEARCH_DEBOUNCE_MS = 120;
 const COLUMNS_STORAGE_KEY = 'plan-e.symbolPicker.columnsPerRow';
 const COLUMN_OPTIONS = [4, 5, 6, 7, 8] as const;
 type ColumnsPerRow = (typeof COLUMN_OPTIONS)[number];
@@ -146,6 +147,7 @@ const PickerSymbolTile = memo(function PickerSymbolTile({
           src={symbol.imageUrl}
           alt=""
           draggable={false}
+          loading="lazy"
           decoding="async"
           className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
         />
@@ -185,22 +187,68 @@ export function SymbolPickerModal({
 
   const categoryList = useMemo(() => buildPickerCategoryList(symbols), [symbols]);
 
-  const [activeCategory, setActiveCategory] = useState<string>(() => {
+  const [activePath, setActivePath] = useState<string[]>(() => {
     if (
       initialCategory &&
       initialCategory !== 'all' &&
       symbols.some((s) => s.category === initialCategory)
     ) {
-      return initialCategory;
+      return [initialCategory];
     }
-    return FREQUENT_KEY;
+    return [];
   });
+  const activeCategory = activePath[0] ?? FREQUENT_KEY;
+  const activePathKey = activePath.join('\0');
 
-  const [activeSubcategory, setActiveSubcategory] = useState<string>(ALL_SUBCATEGORIES);
+  const userSelectedCategoryRef = useRef(false);
+  const lastInitialCategoryRef = useRef<string | null | undefined>(initialCategory);
+
+  useEffect(() => {
+    const initialChanged = lastInitialCategoryRef.current !== initialCategory;
+    if (initialChanged) {
+      lastInitialCategoryRef.current = initialCategory;
+      userSelectedCategoryRef.current = false;
+    }
+    if (userSelectedCategoryRef.current) return;
+    if (
+      initialCategory &&
+      initialCategory !== 'all' &&
+      symbols.some((s) => s.category === initialCategory)
+    ) {
+      if (initialChanged || activePath.length === 0) {
+        setActivePath([initialCategory]);
+      }
+    } else if (initialChanged) {
+      setActivePath([]);
+    }
+  }, [initialCategory, symbols, activePath.length]);
+
   const [query, setQuery] = useState('');
-  const isSearching = query.trim().length > 0;
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const isSearching = debouncedQuery.trim().length > 0;
+  const [visibleLimit, setVisibleLimit] = useState<number>(VISIBLE_BATCH_SIZE);
   const [columnsPerRow, setColumnsPerRow] = useState<ColumnsPerRow>(readStoredColumnsPerRow);
   const [showSettings, setShowSettings] = useState(false);
+
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+
+  // Debounce search query so typing stays 60fps even with 10,000+ symbols
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  // Reset incremental render slice when switching category path or search query
+  useEffect(() => {
+    setVisibleLimit(VISIBLE_BATCH_SIZE);
+  }, [activePathKey, debouncedQuery]);
 
   // Floating upload sheet state
   const [showUpload, setShowUpload] = useState(false);
@@ -272,27 +320,27 @@ export function SymbolPickerModal({
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [showSettings]);
 
-  // Staged Escape handling: note modal -> upload sheet -> settings popover -> clear search -> close modal
+  // Staged Escape handling via shared ModalShell LIFO stack:
+  // register once on mount so child modals (NoteCardModal / ConfirmDialog) stay above us,
+  // while inline overlays (upload sheet -> settings popover -> clear search -> close) unwind in order.
+  const escapeHandlerRef = useRef<() => void>(() => {});
+  escapeHandlerRef.current = () => {
+    if (showNoteModal) {
+      setShowNoteModal(false);
+    } else if (showUpload) {
+      setShowUpload(false);
+    } else if (showSettings) {
+      setShowSettings(false);
+    } else if (query.length > 0) {
+      setQuery('');
+    } else {
+      onClose();
+    }
+  };
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (showNoteModal) {
-        setShowNoteModal(false);
-      } else if (showUpload) {
-        setShowUpload(false);
-      } else if (showSettings) {
-        setShowSettings(false);
-      } else if (query.length > 0) {
-        setQuery('');
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [showNoteModal, showUpload, showSettings, query, onClose]);
+    return registerEscapeHandler(() => escapeHandlerRef.current());
+  }, []);
 
   const categorySuggestions = useMemo(() => {
     const existing = categoryList.map((entry) => entry.category);
@@ -327,10 +375,10 @@ export function SymbolPickerModal({
       usageStats,
       templateId,
       slotId,
-      query,
+      query: debouncedQuery,
       categoryLabels: categoryLabelsMap,
     });
-  }, [isSearching, symbols, usageStats, templateId, slotId, query, categoryLabelsMap]);
+  }, [isSearching, symbols, usageStats, templateId, slotId, debouncedQuery, categoryLabelsMap]);
 
   const frequentModel = useMemo(() => {
     return rankSymbolsForPicker({
@@ -354,44 +402,45 @@ export function SymbolPickerModal({
     });
   }, [symbols, usageStats, templateId, slotId]);
 
-  const expandedCategory = useMemo(() => {
-    if (activeCategory === FREQUENT_KEY) return null;
-    return buildExpandedCategoryModel({
+  const branchModel = useMemo(() => {
+    if (activePath.length === 0) return null;
+    return buildCategoryBranchModel({
       symbols,
-      category: activeCategory,
+      path: activePath,
       usageStats,
       templateId,
       slotId,
     });
-  }, [activeCategory, symbols, usageStats, templateId, slotId]);
+  }, [activePath, symbols, usageStats, templateId, slotId]);
 
   const categoryTopFrequent = useMemo(() => {
-    if (!expandedCategory || expandedCategory.allCards.length <= 8) return [];
+    if (!branchModel || activePath.length !== 1 || branchModel.allCards.length <= 8) return [];
     const ranked = rankSymbolsForPicker({
-      symbols,
+      symbols: branchModel.allCards,
       usageStats,
       templateId,
       slotId,
       slotType,
-      activeCategory: expandedCategory.category,
+      activeCategory: 'all',
     });
     return ranked.topFrequent.slice(0, columnsPerRow);
-  }, [expandedCategory, symbols, usageStats, templateId, slotId, slotType, columnsPerRow]);
+  }, [branchModel, activePath.length, usageStats, templateId, slotId, slotType, columnsPerRow]);
 
   const handleSelectRailItem = (nextKey: string) => {
+    userSelectedCategoryRef.current = true;
     setQuery('');
-    setActiveCategory(nextKey);
-    setActiveSubcategory(ALL_SUBCATEGORIES);
+    if (nextKey === FREQUENT_KEY) {
+      setActivePath([]);
+    } else {
+      setActivePath([nextKey]);
+    }
   };
 
   const openUploadSheet = (prefillQuery?: string) => {
     const fallbackCat =
       initialCategory && initialCategory !== 'all' ? initialCategory : 'activities';
-    const activeCat = activeCategory !== FREQUENT_KEY ? activeCategory : fallbackCat;
-    const activeSub =
-      activeCategory !== FREQUENT_KEY && activeSubcategory !== ALL_SUBCATEGORIES
-        ? activeSubcategory
-        : '';
+    const activeCat = activePath[0] ?? fallbackCat;
+    const activeSub = activePath[1] ?? '';
 
     setUploadCategory(activeCat);
     setUploadSubcategory(activeSub);
@@ -429,7 +478,15 @@ export function SymbolPickerModal({
 
   const handleInlineUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uploadFile || !uploadLabel.trim() || uploading) return;
+    if (uploading) return;
+    if (!uploadLabel.trim()) {
+      setUploadError(t('symbolPicker.uploadLabelPlaceholder'));
+      return;
+    }
+    if (!uploadFile) {
+      setUploadError(t('symbolPicker.uploadImageLabel'));
+      return;
+    }
     setUploading(true);
     setUploadError(null);
     try {
@@ -469,10 +526,28 @@ export function SymbolPickerModal({
       ? resolveCategoryAppearance(activeCategory, libraries, symbols).theme
       : null;
 
-  const selectedSubcategoryGroup =
-    expandedCategory && activeSubcategory !== ALL_SUBCATEGORIES
-      ? expandedCategory.subcategories.find((s) => s.name === activeSubcategory)
-      : undefined;
+  const activeListTotalCount = isSearching
+    ? searchResults.length
+    : branchModel
+      ? branchModel.allCards.length
+      : 0;
+  const hasMoreTiles = activeListTotalCount > visibleLimit;
+
+  useEffect(() => {
+    if (!hasMoreTiles) return;
+    const node = loadMoreRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE);
+        }
+      },
+      { rootMargin: '240px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMoreTiles, visibleLimit]);
 
   const modalContent = (
     <div
@@ -566,7 +641,7 @@ export function SymbolPickerModal({
                         type="button"
                         onClick={() => handleChangeColumns(cols)}
                         aria-pressed={isActive}
-                        className={`min-h-[40px] cursor-pointer rounded-[9px] font-mono text-sm font-semibold tabular-nums transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
+                        className={`min-h-[44px] cursor-pointer rounded-[9px] font-mono text-sm font-semibold tabular-nums transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
                           isActive
                             ? 'border-[1.5px] border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_2px_0_#14434F]'
                             : 'border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-well)]'
@@ -601,13 +676,13 @@ export function SymbolPickerModal({
           {/* Left Category Rail (vertical 248px on md+, horizontal scrollable pill strip on narrow screens) */}
           <nav
             aria-label={t('symbolPicker.categoriesAria')}
-            className="flex shrink-0 flex-row gap-1 overflow-x-auto overscroll-contain touch-pan-x border-b border-[#D7CCB7] bg-[var(--bg-well)] px-2.5 py-2 md:w-[248px] md:flex-col md:gap-1 md:overflow-x-hidden md:overflow-y-auto md:touch-pan-y md:border-r md:border-b-0 md:p-2"
+            className="flex shrink-0 flex-row gap-1 overflow-x-auto overscroll-contain touch-pan-x border-b border-[#D7CCB7] bg-[var(--bg-well)] px-2.5 py-2 md:hidden"
           >
             <button
               type="button"
               onClick={() => handleSelectRailItem(FREQUENT_KEY)}
               aria-current={!isSearching && activeCategory === FREQUENT_KEY ? 'page' : undefined}
-              className={`inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none md:w-full ${
+              className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
                 !isSearching && activeCategory === FREQUENT_KEY
                   ? 'border-[var(--brand-petrol)] bg-[var(--bg-card)] font-extrabold text-[var(--ink-primary)] shadow-[0_2px_0_#C9BCA7]'
                   : 'border-transparent font-bold text-[var(--ink-secondary)] hover:bg-[#E2D8C6] hover:text-[var(--ink-primary)]'
@@ -625,8 +700,6 @@ export function SymbolPickerModal({
               </span>
             </button>
 
-            <div className="my-1 hidden border-t border-[#D7CCB7] md:block" />
-
             {categoryList.map((entry) => {
               const theme = resolveCategoryAppearance(entry.category, libraries, symbols).theme;
               const isActive = !isSearching && activeCategory === entry.category;
@@ -636,7 +709,7 @@ export function SymbolPickerModal({
                   type="button"
                   onClick={() => handleSelectRailItem(entry.category)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none md:w-full ${
+                  className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
                     isActive
                       ? 'border-[var(--brand-petrol)] bg-[var(--bg-card)] font-extrabold text-[var(--ink-primary)] shadow-[0_2px_0_#C9BCA7]'
                       : 'border-transparent font-bold text-[var(--ink-secondary)] hover:bg-[#E2D8C6] hover:text-[var(--ink-primary)]'
@@ -664,11 +737,82 @@ export function SymbolPickerModal({
             })}
           </nav>
 
+          <AlwaysVisibleScrollArea
+            className="hidden min-h-0 w-[248px] shrink-0 border-r border-[#D7CCB7] bg-[var(--bg-well)] md:flex"
+            viewportClassName="p-2"
+            scrollbarSize="md"
+          >
+            <nav
+              aria-label={t('symbolPicker.categoriesAria')}
+              className="flex flex-col gap-1"
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectRailItem(FREQUENT_KEY)}
+                aria-current={!isSearching && activeCategory === FREQUENT_KEY ? 'page' : undefined}
+                className={`inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
+                  !isSearching && activeCategory === FREQUENT_KEY
+                    ? 'border-[var(--brand-petrol)] bg-[var(--bg-card)] font-extrabold text-[var(--ink-primary)] shadow-[0_2px_0_#C9BCA7]'
+                    : 'border-transparent font-bold text-[var(--ink-secondary)] hover:bg-[#E2D8C6] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Star
+                    className={`h-4 w-4 shrink-0 ${
+                      !isSearching && activeCategory === FREQUENT_KEY
+                        ? 'fill-[var(--accent-honey)] text-[var(--accent-honey)]'
+                        : 'text-[var(--accent-honey)]'
+                    }`}
+                  />
+                  <span className="truncate">{t('symbolPicker.frequentRailLabel')}</span>
+                </span>
+              </button>
+
+              <div className="my-1 border-t border-[#D7CCB7]" />
+
+              {categoryList.map((entry) => {
+                const theme = resolveCategoryAppearance(entry.category, libraries, symbols).theme;
+                const isActive = !isSearching && activeCategory === entry.category;
+                return (
+                  <button
+                    key={entry.category}
+                    type="button"
+                    onClick={() => handleSelectRailItem(entry.category)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[11px] border-[1.5px] px-2.5 py-1.5 text-left text-sm transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
+                      isActive
+                        ? 'border-[var(--brand-petrol)] bg-[var(--bg-card)] font-extrabold text-[var(--ink-primary)] shadow-[0_2px_0_#C9BCA7]'
+                        : 'border-transparent font-bold text-[var(--ink-secondary)] hover:bg-[#E2D8C6] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: theme.pillBorder }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{getCategoryLabel(entry.category)}</span>
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-[7px] px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums ${
+                        isActive
+                          ? 'bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol)]'
+                          : 'bg-[#DFD4C1] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {entry.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          </AlwaysVisibleScrollArea>
+
           {/* Right Content Area */}
           <AlwaysVisibleScrollArea
             className="min-h-0 flex-1 bg-magnet-dots"
             viewportClassName="p-2.5 sm:p-3.5"
-            resetKey={`${isSearching ? 'search' : activeCategory}:${activeSubcategory}`}
+            resetKey={`${isSearching ? 'search' : activePathKey}`}
           >
             <main>
               {isSearching ? (
@@ -687,8 +831,20 @@ export function SymbolPickerModal({
                         </h2>
                       </div>
                       <div className={gridClass}>
-                        {searchResults.map((sym) => renderTile(sym))}
+                        {searchResults.slice(0, visibleLimit).map((sym) => renderTile(sym))}
                       </div>
+                      {searchResults.length > visibleLimit && (
+                        <div ref={loadMoreRef} className="flex justify-center pt-2">
+                          <Button
+                            variant="secondary"
+                            size="md"
+                            onClick={() => setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE)}
+                          >
+                            +{Math.min(VISIBLE_BATCH_SIZE, searchResults.length - visibleLimit)}{' '}
+                            ({visibleLimit}/{searchResults.length})
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -814,13 +970,18 @@ export function SymbolPickerModal({
                                         src={appearance.imageUrl}
                                         alt=""
                                         draggable={false}
+                                        loading="lazy"
+                                        decoding="async"
                                         className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
                                       />
                                     ) : (
                                       <LayoutGrid className="h-5 w-5 opacity-60" />
                                     )}
                                   </div>
-                                  <span className="line-clamp-2 text-sm leading-tight font-bold">
+                                  <span
+                                    title={catLabel}
+                                    className="min-w-0 flex-1 truncate text-sm leading-tight font-bold"
+                                  >
                                     {catLabel}
                                   </span>
                                 </div>
@@ -848,132 +1009,127 @@ export function SymbolPickerModal({
                     )}
                   </div>
                 )
-              ) : expandedCategory && activeCategoryTheme ? (
+              ) : branchModel && activeCategoryTheme ? (
                 <div className="space-y-3.5">
-                  {/* Category Header */}
+                  {/* Category Header with Interactive Breadcrumb Trail */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className="h-3 w-3 shrink-0 rounded-full"
                         style={{ backgroundColor: activeCategoryTheme.pillBorder }}
                         aria-hidden="true"
                       />
-                      <h2 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
-                        {getCategoryLabel(expandedCategory.category)}
-                      </h2>
+                      {branchModel.breadcrumbs.map((crumbPath, idx) => {
+                        const segName = crumbPath[crumbPath.length - 1];
+                        const displayName =
+                          idx === 0 ? getCategoryLabel(segName) : segName;
+                        const isLast = idx === branchModel.breadcrumbs.length - 1;
+                        return (
+                          <div key={crumbPath.join('\0')} className="flex items-center gap-1.5">
+                            {idx > 0 && (
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {isLast ? (
+                              <h2 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
+                                {displayName}
+                              </h2>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setActivePath(crumbPath)}
+                                className="cursor-pointer rounded-[8px] px-1.5 py-0.5 text-[15px] font-bold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+                              >
+                                {displayName}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                       <span
-                        className="rounded-[7px] px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+                        className="ml-1 rounded-[7px] px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
                         style={{
                           backgroundColor: activeCategoryTheme.pillBg,
                           color: activeCategoryTheme.pillText,
                         }}
                       >
-                        {expandedCategory.totalCount}
+                        {branchModel.totalCount}
                       </span>
                     </div>
                   </div>
 
-                  {/* Subcategory Filter Chips */}
-                  {expandedCategory.subcategories.length > 0 && (
+                  {/* Child Category Drill-Down Chips (supports arbitrary depth) */}
+                  {branchModel.childNodes.length > 0 && (
                     <div
                       role="group"
                       aria-label={t('symbolPicker.subcategoriesAria')}
                       className="flex flex-wrap gap-1.5"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setActiveSubcategory(ALL_SUBCATEGORIES)}
-                        aria-pressed={activeSubcategory === ALL_SUBCATEGORIES}
-                        className={`min-h-[36px] cursor-pointer rounded-[9px] border-[1.5px] px-3 py-1 text-xs font-bold transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px] ${
-                          activeSubcategory === ALL_SUBCATEGORIES
-                            ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_2px_0_#14434F]'
-                            : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
-                        }`}
-                      >
-                        {t('symbolPicker.allCategories')} ({expandedCategory.totalCount})
-                      </button>
-
-                      {expandedCategory.subcategories.map((sub) => {
-                        const isSubActive = activeSubcategory === sub.name;
-                        return (
-                          <button
-                            key={sub.name}
-                            type="button"
-                            onClick={() => setActiveSubcategory(sub.name)}
-                            aria-pressed={isSubActive}
-                            className={`min-h-[36px] cursor-pointer rounded-[9px] border-[1.5px] px-3 py-1 text-xs font-bold transition focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px] ${
-                              isSubActive
-                                ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-[0_2px_0_#14434F]'
-                                : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
-                            }`}
-                          >
-                            {sub.name} ({sub.totalCount})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Category Body */}
-                  {expandedCategory.subcategories.length === 0 ? (
-                    <div className={gridClass}>
-                      {expandedCategory.allCards.map((sym) => renderTile(sym))}
-                    </div>
-                  ) : selectedSubcategoryGroup ? (
-                    <div className={gridClass}>
-                      {selectedSubcategoryGroup.allCards.map((sym) => renderTile(sym))}
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {categoryTopFrequent.length > 0 && (
-                        <section
-                          className="space-y-2 rounded-[16px] border-[1.5px] p-2.5"
-                          style={{
-                            backgroundColor: `${activeCategoryTheme.zoneBg}70`,
-                            borderColor: activeCategoryTheme.zoneBorder,
-                          }}
+                      {branchModel.childNodes.map((child) => (
+                        <button
+                          key={child.pathKey}
+                          type="button"
+                          onClick={() => setActivePath(child.path)}
+                          className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D4C8B3] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--bg-card-sub)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px]"
                         >
-                          <h3
-                            className="text-[11.5px] font-bold uppercase tracking-[0.08em]"
-                            style={{ color: activeCategoryTheme.pillText }}
-                          >
-                            {t('symbolPicker.frequentSectionTitle')}
-                          </h3>
-                          <div className={gridClass}>
-                            {categoryTopFrequent.map((sym) => renderTile(sym))}
-                          </div>
-                        </section>
-                      )}
-
-                      {expandedCategory.subcategories.map((sub) => (
-                        <section key={sub.name} className="space-y-2">
-                          <h3 className="text-sm font-extrabold text-[var(--ink-primary)]">
-                            {sub.name}{' '}
-                            <span className="font-mono text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
-                              ({sub.totalCount})
-                            </span>
-                          </h3>
-                          <div className={gridClass}>
-                            {sub.allCards.map((sym) => renderTile(sym))}
-                          </div>
-                        </section>
+                          <span>{child.name}</span>
+                          <span className="rounded-[6px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
+                            {child.totalCount}
+                          </span>
+                          {child.children.length > 0 && (
+                            <ChevronRight
+                              className="h-3.5 w-3.5 text-[var(--ink-muted)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
                       ))}
-
-                      {expandedCategory.directCards.length > 0 && (
-                        <section className="space-y-2">
-                          <h3 className="text-sm font-extrabold text-[var(--ink-primary)]">
-                            {t('symbolPicker.directCardsSectionTitle')}{' '}
-                            <span className="font-mono text-xs font-semibold text-[var(--ink-muted)] tabular-nums">
-                              ({expandedCategory.directCards.length})
-                            </span>
-                          </h3>
-                          <div className={gridClass}>
-                            {expandedCategory.directCards.map((sym) => renderTile(sym))}
-                          </div>
-                        </section>
-                      )}
                     </div>
                   )}
+
+                  {/* Frequent strip at root category level */}
+                  {categoryTopFrequent.length > 0 && (
+                    <section
+                      className="space-y-2 rounded-[16px] border-[1.5px] p-2.5"
+                      style={{
+                        backgroundColor: `${activeCategoryTheme.zoneBg}70`,
+                        borderColor: activeCategoryTheme.zoneBorder,
+                      }}
+                    >
+                      <h3
+                        className="text-[11.5px] font-bold uppercase tracking-[0.08em]"
+                        style={{ color: activeCategoryTheme.pillText }}
+                      >
+                        {t('symbolPicker.frequentSectionTitle')}
+                      </h3>
+                      <div className={gridClass}>
+                        {categoryTopFrequent.map((sym) => renderTile(sym))}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Unique Symbols in This Branch (incremental 72-tile batches) */}
+                  <div className="space-y-3">
+                    <div className={gridClass}>
+                      {branchModel.allCards
+                        .slice(0, visibleLimit)
+                        .map((sym) => renderTile(sym))}
+                    </div>
+                    {branchModel.allCards.length > visibleLimit && (
+                      <div ref={loadMoreRef} className="flex justify-center pt-2">
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          onClick={() => setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE)}
+                        >
+                          +{Math.min(VISIBLE_BATCH_SIZE, branchModel.allCards.length - visibleLimit)}{' '}
+                          ({visibleLimit}/{branchModel.allCards.length})
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) : null}
             </main>
@@ -1059,9 +1215,11 @@ export function SymbolPickerModal({
                   <input
                     type="file"
                     accept="image/*"
-                    required
                     className="hidden"
-                    onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      setUploadFile(e.target.files?.[0] ?? null);
+                      setUploadError(null);
+                    }}
                   />
                 </label>
 

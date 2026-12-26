@@ -1,7 +1,7 @@
 import { ImagePlus, StickyNote, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FormField, ModalShell, TextInput } from './ui';
+import { Button, ConfirmDialog, FormField, ModalShell, TextInput } from './ui';
 
 export interface NoteCardModalProps {
   open: boolean;
@@ -26,12 +26,14 @@ export function NoteCardModal({
 }: NoteCardModalProps) {
   const { t } = useTranslation();
   const [text, setText] = useState(initialText);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const formId = useId();
   const inputId = useId();
 
   useEffect(() => {
     if (open) {
       setText(initialText);
+      setRemoveConfirmOpen(false);
     }
   }, [open, initialText]);
 
@@ -44,6 +46,7 @@ export function NoteCardModal({
   };
 
   return (
+    <>
     <ModalShell
       open={open}
       onClose={onClose}
@@ -57,7 +60,7 @@ export function NoteCardModal({
       subtitle={t('symbolPicker.noteModalHint')}
       headerIcon={<StickyNote className="h-5 w-5" />}
       headerIconTone="honey"
-      closeLabel={t('common.cancel')}
+      closeLabel={t('common.close')}
       footer={
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -76,7 +79,7 @@ export function NoteCardModal({
                 variant="danger-soft"
                 size="sm"
                 iconLeft={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                onClick={onRemove}
+                onClick={() => setRemoveConfirmOpen(true)}
               >
                 {t('symbolPicker.noteModalRemove')}
               </Button>
@@ -132,5 +135,23 @@ export function NoteCardModal({
         </FormField>
       </form>
     </ModalShell>
+    <ConfirmDialog
+      open={removeConfirmOpen}
+      title={t('symbolPicker.noteModalRemove')}
+      message={
+        trimmed
+          ? `„${trimmed}“ wirklich entfernen?`
+          : t('symbolPicker.noteModalHint')
+      }
+      confirmLabel={t('symbolPicker.noteModalRemove')}
+      cancelLabel={t('common.cancel')}
+      destructive
+      onCancel={() => setRemoveConfirmOpen(false)}
+      onConfirm={() => {
+        setRemoveConfirmOpen(false);
+        onRemove?.();
+      }}
+    />
+  </>
   );
 }

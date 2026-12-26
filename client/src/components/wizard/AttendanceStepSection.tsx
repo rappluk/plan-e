@@ -16,7 +16,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPerson, uploadPersonPhoto } from '../../lib/api';
 import { AlwaysVisibleScrollArea } from '../AlwaysVisibleScrollArea';
@@ -47,12 +47,16 @@ export function OneDayPersonModal({
 }) {
   const { t } = useTranslation();
   const formId = useId();
+  const nameInputId = useId();
+  const expiryInputId = useId();
   const isStaff = role === 'staff';
   const [name, setName] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const createdPersonRef = useRef<Person | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +68,8 @@ export function OneDayPersonModal({
       return null;
     });
     setBusy(false);
+    setError(null);
+    createdPersonRef.current = null;
   }, [open]);
 
   useEffect(() => {
@@ -76,24 +82,52 @@ export function OneDayPersonModal({
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoFile(file);
     setPhotoPreview(file ? URL.createObjectURL(file) : null);
+    setError(null);
+  };
+
+  const handleClose = () => {
+    if (busy) return;
+    if (createdPersonRef.current) {
+      const pending = createdPersonRef.current;
+      createdPersonRef.current = null;
+      onCreated(pending);
+      return;
+    }
+    onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || busy) return;
-    if (expiryDate && expiryDate < targetDate) return;
+    if (expiryDate && expiryDate < targetDate) {
+      setError(t('wizard.oneDayGuestExpiryHint'));
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
-      let created = await createPerson({
-        name: name.trim(),
-        role,
-        validForDate: targetDate,
-        validUntilDate: expiryDate || null,
-      });
+      let created = createdPersonRef.current;
+      if (!created) {
+        created = await createPerson({
+          name: name.trim(),
+          role,
+          validForDate: targetDate,
+          validUntilDate: expiryDate || null,
+        });
+        createdPersonRef.current = created;
+      }
       if (photoFile) {
         created = await uploadPersonPhoto(created.id, photoFile);
       }
+      createdPersonRef.current = null;
       onCreated(created);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (createdPersonRef.current && photoFile) {
+        setError(`Person angelegt, Foto-Upload fehlgeschlagen: ${message}`);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -102,9 +136,7 @@ export function OneDayPersonModal({
   return (
     <ModalShell
       open={open}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={handleClose}
       size="sm"
       zIndexClass="z-[80]"
       title={t(isStaff ? 'wizard.addOneDayStaffTitle' : 'wizard.oneDayGuestSection')}
@@ -113,7 +145,7 @@ export function OneDayPersonModal({
       headerIconTone={isStaff ? 'staff' : 'client'}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={handleClose}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -138,8 +170,9 @@ export function OneDayPersonModal({
         onSubmit={(e) => void handleSubmit(e)}
         className="space-y-4 p-5 sm:p-6"
       >
-        <FormField label="Name" required>
+        <FormField htmlFor={nameInputId} label="Name" required>
           <TextInput
+            id={nameInputId}
             required
             autoFocus
             value={name}
@@ -150,13 +183,16 @@ export function OneDayPersonModal({
 
         <div className="space-y-2 rounded-[14px] border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3.5">
           <FormField
-            htmlFor="one-day-guest-expiry"
+            htmlFor={expiryInputId}
             label={t('wizard.oneDayGuestExpiryLabel')}
             hint={
               expiryDate ? (
                 <button
                   type="button"
-                  onClick={() => setExpiryDate('')}
+                  onClick={() => {
+                    setExpiryDate('');
+                    setError(null);
+                  }}
                   className="cursor-pointer font-bold text-[var(--brand-petrol)] hover:underline"
                 >
                   {t('wizard.oneDayGuestExpiryClear')}
@@ -165,11 +201,14 @@ export function OneDayPersonModal({
             }
           >
             <TextInput
-              id="one-day-guest-expiry"
+              id={expiryInputId}
               type="date"
               min={targetDate}
               value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)}
+              onChange={(e) => {
+                setExpiryDate(e.target.value);
+                setError(null);
+              }}
               className="font-mono tabular-nums"
             />
           </FormField>
@@ -196,6 +235,8 @@ export function OneDayPersonModal({
             onChange={(e) => handleSelectPhoto(e.target.files?.[0] ?? null)}
           />
         </label>
+
+        {error && <NoticeBanner tone="danger">{error}</NoticeBanner>}
       </form>
     </ModalShell>
   );
@@ -225,6 +266,8 @@ export function AdjacentPeopleModal({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const createdPersonRef = useRef<Person | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -236,6 +279,8 @@ export function AdjacentPeopleModal({
       return null;
     });
     setBusy(false);
+    setError(null);
+    createdPersonRef.current = null;
   }, [open, role]);
 
   useEffect(() => {
@@ -248,25 +293,59 @@ export function AdjacentPeopleModal({
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoFile(file);
     setPhotoPreview(file ? URL.createObjectURL(file) : null);
+    setError(null);
+  };
+
+  const handleCloseModal = () => {
+    if (busy) return;
+    if (createdPersonRef.current) {
+      onCreatedAdjacent(createdPersonRef.current);
+      createdPersonRef.current = null;
+    }
+    onClose();
+  };
+
+  const resetCreateForm = () => {
+    if (createdPersonRef.current) {
+      onCreatedAdjacent(createdPersonRef.current);
+      createdPersonRef.current = null;
+    }
+    setNewName('');
+    handleSelectPhoto(null);
+    setError(null);
+    setShowCreateForm(false);
   };
 
   const handleCreateAdjacent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || busy) return;
     setBusy(true);
+    setError(null);
     try {
-      let created = await createPerson({
-        name: newName.trim(),
-        role,
-        presenceMode: 'adjacent',
-      });
+      let created = createdPersonRef.current;
+      if (!created) {
+        created = await createPerson({
+          name: newName.trim(),
+          role,
+          presenceMode: 'adjacent',
+        });
+        createdPersonRef.current = created;
+      }
       if (photoFile) {
         created = await uploadPersonPhoto(created.id, photoFile);
       }
+      createdPersonRef.current = null;
       onCreatedAdjacent(created);
       setNewName('');
       handleSelectPhoto(null);
       setShowCreateForm(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (createdPersonRef.current && photoFile) {
+        setError(`Person angelegt, Foto-Upload fehlgeschlagen: ${message}`);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -277,9 +356,7 @@ export function AdjacentPeopleModal({
   return (
     <ModalShell
       open={open}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
+      onClose={handleCloseModal}
       size="md"
       zIndexClass="z-[80]"
       title={t(
@@ -289,7 +366,7 @@ export function AdjacentPeopleModal({
       headerIconTone={isStaff ? 'staff' : 'client'}
       footer={
         <div className="ml-auto">
-          <Button variant="primary" disabled={busy} onClick={onClose}>
+          <Button variant="primary" disabled={busy} onClick={handleCloseModal}>
             {t('common.save')}
           </Button>
         </div>
@@ -376,8 +453,8 @@ export function AdjacentPeopleModal({
                 <button
                   type="button"
                   aria-label={t('common.cancel')}
-                  onClick={() => setShowCreateForm(false)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] text-[var(--ink-secondary)] hover:bg-[var(--bg-well)]"
+                  onClick={resetCreateForm}
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-[var(--ink-secondary)] hover:bg-[var(--bg-well)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -412,6 +489,8 @@ export function AdjacentPeopleModal({
                   />
                 </label>
               </div>
+
+              {error && <NoticeBanner tone="danger">{error}</NoticeBanner>}
 
               <div className="flex justify-end">
                 <Button
@@ -502,7 +581,9 @@ export function AttendanceStepSection({
       person.regularWeekdays.length > 0 &&
       !person.regularWeekdays.includes(getIsoWeekday(targetDate))
     ) {
-      return t('wizard.reasonOffDay');
+      return t(
+        isStaff ? 'wizard.reasonOffDay' : 'wizard.reasonOffDayClients'
+      );
     }
     return null;
   };
@@ -672,7 +753,11 @@ export function AttendanceStepSection({
       {systemAbsentPeople.length > 0 && (
         <Card variant="well" padding="sm">
           <div className="mb-2.5 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
-            {t('wizard.attendanceSystemAbsentHeader')}
+            {t(
+              isStaff
+                ? 'wizard.attendanceSystemAbsentHeader'
+                : 'wizard.attendanceSystemAbsentHeaderClients'
+            )}
           </div>
           <div className="flex flex-wrap items-start gap-2.5">
             {systemAbsentPeople.map(renderPersonButton)}

@@ -52,7 +52,7 @@ export function WizardStepInfoBar({
             size="sm"
             iconLeft={<Info className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => setOpen(true)}
-            className="min-h-[34px] shrink-0 px-2.5 py-1 text-[12.5px]"
+            className="min-h-[44px] shrink-0 px-3 py-1.5 text-[12.5px]"
           >
             {t('wizard.moreInfoBtn')}
           </Button>
@@ -66,7 +66,7 @@ export function WizardStepInfoBar({
         title={stepTitle}
         headerIcon={<Info className="h-5 w-5" />}
         headerIconTone="petrol"
-        closeLabel={t('wizard.infoModalClose')}
+        closeLabel={t('common.close')}
         footer={
           <div className="ml-auto">
             <Button variant="primary" onClick={() => setOpen(false)}>

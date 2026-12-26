@@ -237,6 +237,10 @@ export function PlanningWizardPage() {
     slot: TemplateSlot;
     card: AssociationCard;
   } | null>(null);
+  const [pendingClearAlternative, setPendingClearAlternative] = useState<{
+    slotId: string;
+    card: AssociationCard;
+  } | null>(null);
   const [exitingCardIds, setExitingCardIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -906,9 +910,9 @@ export function PlanningWizardPage() {
 
   const handleClearAlternative = useCallback(
     (slotId: string, card: AssociationCard) => {
-      updateCard(slotId, setCardSymbolByRole(card, 'alternative', null));
+      setPendingClearAlternative({ slotId, card });
     },
-    [updateCard]
+    []
   );
 
   const handleAssignStaff = useCallback(
@@ -2041,9 +2045,9 @@ export function PlanningWizardPage() {
 
   return (
     <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
-      {/* Pinned 64px L2 Paper Top Header (#FFFDF8) */}
-      <header className="relative z-30 h-16 shrink-0 border-b border-[var(--border-hairline)] bg-[#FFFDF8]">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      {/* Pinned L2 Paper Top Header (#FFFDF8) */}
+      <header className="relative z-30 min-h-16 shrink-0 border-b border-[var(--border-hairline)] bg-[#FFFDF8]">
+        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-2.5 px-4 py-1.5 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <Button
               variant="ghost"
@@ -2074,7 +2078,7 @@ export function PlanningWizardPage() {
             )}
 
             {/* Fraunces Step Title */}
-            <h1 className="font-display min-w-0 truncate py-0.5 text-[19px] font-semibold leading-snug tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[22px]">
+            <h1 className="font-display min-w-0 line-clamp-2 py-0.5 text-[17px] font-semibold leading-tight tracking-[-0.015em] text-[var(--ink-primary)] sm:text-[21px]">
               {stepTitle(currentStep)}
             </h1>
 
@@ -2093,6 +2097,7 @@ export function PlanningWizardPage() {
                 aria-expanded={stepMenuOpen}
                 aria-label={t('wizard.stepMenuLabel')}
                 onClick={() => setStepMenuOpen((v) => !v)}
+                className="min-h-[44px]"
                 iconRight={
                   <ChevronDown
                     className={`h-4 w-4 transition-transform duration-150 ${
@@ -2210,6 +2215,7 @@ export function PlanningWizardPage() {
                   disabled={saving}
                   loading={saving}
                   iconLeft={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+                  className="min-h-[44px]"
                   onClick={() => void handlePublish()}
                 >
                   <span className="hidden sm:inline">
@@ -2322,14 +2328,9 @@ export function PlanningWizardPage() {
               longestSinceClientIds={longestSinceClientIds}
               excludedSet={dutyExcludedSet}
               lastAssignedByClientId={dutyLastAssignedMap}
-              autoFillBadge={Boolean(
-                dutyMetaBySlotId[currentStep.slot.id]?.autoFilled
-              )}
               shortfall={Boolean(
                 dutyMetaBySlotId[currentStep.slot.id]?.shortfall
               )}
-              busyMode={dutyBusyBySlotId[currentStep.slot.id] ?? null}
-              onSuggest={(mode) => void handleDutySuggest(currentStep.slot, mode)}
               onUpdateCard={(next) => {
                 const slot = currentStep.slot;
                 setDutyMetaBySlotId((prev) =>
@@ -2545,12 +2546,7 @@ export function PlanningWizardPage() {
                         longestSinceClientIds={longestSinceClientIds}
                         excludedSet={dutyExcludedSet}
                         lastAssignedByClientId={dutyLastAssignedMap}
-                        autoFillBadge={Boolean(
-                          dutyMetaBySlotId[slot.id]?.autoFilled
-                        )}
                         shortfall={Boolean(dutyMetaBySlotId[slot.id]?.shortfall)}
-                        busyMode={dutyBusyBySlotId[slot.id] ?? null}
-                        onSuggest={(mode) => void handleDutySuggest(slot, mode)}
                         onUpdateCard={(next) => {
                           setDutyMetaBySlotId((prev) =>
                             prev[slot.id]?.autoFilled
@@ -3251,6 +3247,30 @@ export function PlanningWizardPage() {
             );
           }
           setPendingDeleteCard(null);
+        }}
+      />
+
+      {/* Rain Alternative Clear Confirmation */}
+      <ConfirmDialog
+        open={Boolean(pendingClearAlternative)}
+        title={t('wizard.clearAlternative')}
+        message="Möchtest du die Regen-Alternative wirklich entfernen?"
+        confirmLabel={t('wizard.clearAlternative')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onCancel={() => setPendingClearAlternative(null)}
+        onConfirm={() => {
+          if (pendingClearAlternative) {
+            updateCard(
+              pendingClearAlternative.slotId,
+              setCardSymbolByRole(
+                pendingClearAlternative.card,
+                'alternative',
+                null
+              )
+            );
+          }
+          setPendingClearAlternative(null);
         }}
       />
 
