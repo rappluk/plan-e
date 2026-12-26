@@ -25,7 +25,9 @@
   - Added idempotent migration `remove_builtin_lib_v1` in `bootstrap.ts` and defaulted starter meal slots' `pickerCategory` to `null` (library-agnostic start on `⭐ Häufig hier`).
   - Refactored `seedPeople.ts` (`seedSymbolUsageFrequencies`) to be library-agnostic (label-matching heuristics + deterministic spread across active symbols).
   - Added SQLite indexes on `symbols(library_id, category)`, `symbols(category)`, and `symbols(label)` (`db/schema.ts`, `db/index.ts`).
-  - Added paginated server-side search endpoint `GET /api/symbols/search?q=&category=&subcategory=&libraryId=&limit=&offset=`.
+  - Added in-memory `SymbolIndexCache` (`server/src/services/symbolIndexCache.ts`, keyed per `AppDb` via `WeakMap` + `forDate` + `PRAGMA data_version` and explicit invalidation on library/symbol mutations) providing O(1) `resolveRef()` and pre-normalized search entries. Eliminated N+1 full-table symbol scans in `TemplateFileStore.resolveSymbolRef()` and stopped `TemplateFileStore.listViews()` from re-resolving slots.
+  - Added `?symbols=referenced` support on `GET /api/bootstrap` (returning only symbols referenced by templates, duties, recurring appointments, `todayPlan`, and `symbolUsage`, plus ephemeral `validForDate` symbols and compact `symbolCategories` counts — dropping the response from ~9.3 MB to ~30–60 KB). Kept full symbol array as the default when `symbols` is omitted for backward compatibility.
+  - Added paginated server-side search endpoint `GET /api/symbols/search?q=&category=&subcategory=&libraryId=&limit=&offset=` plus cached picker endpoints `GET /api/symbols/picker/overview`, `GET /api/symbols/picker/branch`, and `GET /api/symbols/picker/search`.
   - Built modular importer under `server/src/scripts/symbolPacks/`:
     - `types.ts`: `SymbolPackAdapter`, `NormalizedSymbol`, `NormalizedSymbolPack`.
     - `imageProcessor.ts`: `sharp`-powered `500px` WebP transcoding (with `--format png|svg|webp`).
@@ -36,8 +38,10 @@
   - Added `server/src/testHelpers.ts` (`seedTestSymbolLibrary`) and `server/src/symbolPacks.test.ts` (ARASAAC transform, local folder 500px WebP + ZIP + idempotent upsert, paginated `/api/symbols/search`, 10k-symbol benchmark).
 - **@plan-e/client**:
   - Removed `conceptKey` inputs/badges and `/media/builtin/` guards across `api.ts`, `LibrariesSetupPage.tsx`, and `TemplatesSetupPage.tsx`.
-  - `SymbolPickerModal.tsx`: added `120ms` debounced search, incremental batch rendering (`72` tiles + `IntersectionObserver` sentinel + Load More button), and `loading="lazy" decoding="async"`.
-  - `LibrariesSetupPage.tsx`: added search box, category filter dropdown, `60`/page pagination, and `loading="lazy" decoding="async"`.
+  - `client/src/lib/api.ts`: switched `fetchBootstrap` default to `?symbols=referenced` with in-flight request deduplication (eliminating duplicate React StrictMode fetches) and added `fetchEnabledSymbols`, `fetchPickerOverview`, `fetchPickerBranch`, and `fetchPickerSearch`.
+  - `SymbolPickerModal.tsx`: migrated category overview, arbitrary-depth branch browsing, and global umlaut-folding search to the cached server endpoints (`AbortController` cancellation, `120ms` debounced search, `72`-tile server pagination via `IntersectionObserver`, `loading="lazy" decoding="async"`, explicit `width`/`height` dimensions).
+  - Updated `PlanningWizardPage.tsx`, `TemplatesSetupPage.tsx`, `DutiesSetupPage.tsx`, and `PersonManagementView.tsx` to upsert newly selected symbols into local `symbols` state and read `boot.symbolCategories` for `pickerCategory` dropdowns; updated `AdminDashboard.tsx` dev random-plan button to lazily fetch `/api/symbols` on click.
+  - `LibrariesSetupPage.tsx`: added search box, category filter dropdown, `60`/page pagination, `loading="lazy" decoding="async"`, and explicit `width`/`height` dimensions.
 
 ## CLI Usage
 ```bash
