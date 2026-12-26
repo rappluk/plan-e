@@ -171,7 +171,6 @@ describe('@plan-e/shared schemas', () => {
           file: 'images/0-zoo.png',
           label: 'Zoo-Besuch',
           category: 'activities',
-          conceptKey: 'activity:zoo',
           tags: ['tiere', 'draußen'],
           synonyms: ['tierpark'],
           translations: { en: 'Zoo Trip' },
@@ -180,7 +179,7 @@ describe('@plan-e/shared schemas', () => {
       ],
     });
     expect(parsed.success).toBe(true);
-    expect(parsed.data?.symbols[0].conceptKey).toBe('activity:zoo');
+    expect(parsed.data?.symbols[0].label).toBe('Zoo-Besuch');
   });
 
   it('ranks symbols by context category, slot/global frequency, and umlaut-folded synonyms', () => {
@@ -192,7 +191,7 @@ describe('@plan-e/shared schemas', () => {
         imageUrl: '/lunch.svg',
         category: 'meals',
         subcategory: null,
-        conceptKey: 'meal:lunch',
+        categoryPaths: [],
         validForDate: null,
         tags: [],
         synonyms: [],
@@ -206,7 +205,7 @@ describe('@plan-e/shared schemas', () => {
         imageUrl: '/walk.svg',
         category: 'activities',
         subcategory: null,
-        conceptKey: 'activity:walk',
+        categoryPaths: [],
         validForDate: null,
         tags: ['draußen'],
         synonyms: ['park'],
@@ -220,7 +219,7 @@ describe('@plan-e/shared schemas', () => {
         imageUrl: '/games.svg',
         category: 'activities',
         subcategory: null,
-        conceptKey: 'activity:games',
+        categoryPaths: [],
         validForDate: null,
         tags: ['drinnen'],
         synonyms: ['brettspiel'],

@@ -13,6 +13,7 @@ import type {
   Template,
   TemplateSlot,
 } from './schemas.js';
+import { getSymbolCategoryPaths } from './symbolCategories.js';
 import {
   cleanSlotEntriesForPublish,
   cleanSpecialAppointmentsForPublish,
@@ -43,6 +44,46 @@ function pickRandom<T>(items: readonly T[], rng: () => number): T | undefined {
   if (items.length === 0) return undefined;
   return items[Math.floor(rng() * items.length)];
 }
+
+function matchCategoryPool(
+  symbols: readonly SymbolItem[],
+  exactKeys: readonly string[],
+  categorySubstrings: readonly string[]
+): SymbolItem[] {
+  const exactSet = new Set(exactKeys.map((k) => k.toLowerCase()));
+  const subs = categorySubstrings.map((s) => s.toLowerCase());
+  return symbols.filter((s) => {
+    const segments = getSymbolCategoryPaths(s)
+      .flat()
+      .map((seg) => seg.trim().toLowerCase());
+    if (segments.some((seg) => exactSet.has(seg))) return true;
+    return segments.some((seg) => subs.some((token) => seg.includes(token)));
+  });
+}
+
+function resolveSlotPreferredPool(
+  symbols: readonly SymbolItem[],
+  pickerCategory: string | null | undefined,
+  fallback: SymbolItem[]
+): SymbolItem[] {
+  const target = pickerCategory?.trim().toLowerCase();
+  if (!target || target === 'all') return fallback;
+  const matched = symbols.filter((s) =>
+    getSymbolCategoryPaths(s).some((p) =>
+      p.some((seg) => seg.trim().toLowerCase() === target)
+    )
+  );
+  return matched.length > 0 ? matched : fallback;
+}
+
+const MEAL_STAPLE_LABELS = new Set([
+  'frühstück',
+  'mittagessen',
+  'abendessen',
+  'tee-zeit',
+  'mahlzeit',
+  'vesper',
+]);
 
 function buildRandomSpecialAppointments(
   template: Template,
@@ -230,14 +271,31 @@ export function buildRandomizedDailyPlan(
     }
   }
 
-  // 3. Symbol pools (category-aware with safe fallbacks)
-  const activitySymbolsRaw = symbols.filter((s) => s.category === 'activities');
-  const activitySymbols = activitySymbolsRaw.length > 0 ? activitySymbolsRaw : symbols;
+  // 3. Symbol pools (library-agnostic: supports legacy keys + ARASAAC/German native categories)
+  const foodSymbolsRaw = matchCategoryPool(
+    symbols,
+    ['food'],
+    [
+      'gastronomie',
+      'speisen',
+      'getränke',
+      'ernährung',
+      'lebensmittel',
+      'obst',
+      'gemüse',
+      'dessert',
+      'backen',
+      'essen',
+      'trinken',
+    ]
+  );
+  const mealCategoryRaw = matchCategoryPool(symbols, ['meals', 'mahlzeiten'], ['mahlzeit']);
+  const mealLabelMatches = symbols.filter((s) =>
+    MEAL_STAPLE_LABELS.has(s.label.trim().toLowerCase())
+  );
+  const mealSymbolsRaw =
+    mealCategoryRaw.length > 0 ? mealCategoryRaw : mealLabelMatches;
 
-  const mealSymbolsRaw = symbols.filter((s) => s.category === 'meals');
-  const mealSymbols = mealSymbolsRaw.length > 0 ? mealSymbolsRaw : symbols;
-
-  const foodSymbolsRaw = symbols.filter((s) => s.category === 'food');
   const foodSymbols =
     foodSymbolsRaw.length > 0
       ? foodSymbolsRaw
@@ -245,25 +303,67 @@ export function buildRandomizedDailyPlan(
         ? mealSymbolsRaw
         : symbols;
 
-  const dutySymbolsRaw = symbols.filter((s) => s.category === 'duties');
+  const mealSymbols = mealSymbolsRaw.length > 0 ? mealSymbolsRaw : foodSymbols;
+
+  const activitySymbolsRaw = matchCategoryPool(
+    symbols,
+    ['activities'],
+    [
+      'aktivität',
+      'bewegung',
+      'sport',
+      'hobby',
+      'freizeit',
+      'spiel',
+      'musik',
+      'alltagsroutine',
+      'geschäfte & orte',
+      'landverkehr',
+      'lernaufgabe',
+      'ausflug',
+      'feste & feiern',
+    ]
+  );
+  const activitySymbols = activitySymbolsRaw.length > 0 ? activitySymbolsRaw : symbols;
+
+  const dutySymbolsRaw = matchCategoryPool(
+    symbols,
+    ['duties'],
+    ['dienst', 'hausarbeit', 'reinigung', 'kochen & küche', 'küche']
+  );
   const dutySymbols = dutySymbolsRaw.length > 0 ? dutySymbolsRaw : symbols;
 
-  const apptSymbolsRaw = symbols.filter(
-    (s) => s.category === 'therapy' || s.category === 'hygiene'
+  const apptSymbolsRaw = matchCategoryPool(
+    symbols,
+    ['appointments', 'therapy', 'hygiene'],
+    [
+      'termin',
+      'therapie',
+      'medizin',
+      'untersuchung',
+      'gesundheit',
+      'körperpflege',
+      'hygiene',
+      'pflege',
+    ]
   );
   const appointmentSymbols =
     apptSymbolsRaw.length > 0 ? apptSymbolsRaw : activitySymbols;
 
-  const infoSymbolsRaw = symbols.filter(
-    (s) => s.category !== 'meals' && s.category !== 'food'
-  );
+  const mealOrFoodIds = new Set([...mealSymbolsRaw, ...foodSymbolsRaw].map((s) => s.id));
+  const infoSymbolsRaw = symbols.filter((s) => !mealOrFoodIds.has(s.id));
   const infoSymbols = infoSymbolsRaw.length > 0 ? infoSymbolsRaw : symbols;
 
   // 4. Special Appointments
+  const specialAppointmentPool = resolveSlotPreferredPool(
+    symbols,
+    template.specialAppointmentsPickerCategory,
+    appointmentSymbols
+  );
   const specialAppointments = buildRandomSpecialAppointments(
     template,
     presentClientIds,
-    appointmentSymbols,
+    specialAppointmentPool,
     rng,
     createCardId
   );
@@ -287,11 +387,16 @@ export function buildRandomizedDailyPlan(
     }
 
     if (slot.slotType === 'meal') {
+      const slotFoodPool = resolveSlotPreferredPool(
+        symbols,
+        slot.pickerCategory,
+        foodSymbols
+      );
       const primaryId = slot.fixedSymbolId ?? pickRandom(mealSymbols, rng)?.id;
       const cardSymbols: AssociationCard['symbols'] = primaryId
         ? [{ symbolId: primaryId, role: 'primary' }]
         : [];
-      const availableFoods = shuffle(foodSymbols, rng).filter(
+      const availableFoods = shuffle(slotFoodPool, rng).filter(
         (s) => s.id !== primaryId
       );
       const foodCount = Math.min(availableFoods.length, rng() < 0.5 ? 1 : 2);
@@ -310,7 +415,12 @@ export function buildRandomizedDailyPlan(
     }
 
     if (slot.slotType === 'info') {
-      const symbolId = slot.fixedSymbolId ?? pickRandom(infoSymbols, rng)?.id;
+      const slotInfoPool = resolveSlotPreferredPool(
+        symbols,
+        slot.pickerCategory,
+        infoSymbols
+      );
+      const symbolId = slot.fixedSymbolId ?? pickRandom(slotInfoPool, rng)?.id;
       rawSlotEntries[slot.id] = [
         {
           id: createCardId(),
@@ -332,10 +442,15 @@ export function buildRandomizedDailyPlan(
       );
       const count = Math.min(duty?.assigneeCount ?? 1, eligibleClients.length);
       const chosenClients = shuffle(eligibleClients, rng).slice(0, count);
+      const slotDutyPool = resolveSlotPreferredPool(
+        symbols,
+        duty?.pickerCategory ?? slot.pickerCategory,
+        dutySymbols
+      );
       const symbolId =
         duty?.symbolId ??
         slot.fixedSymbolId ??
-        pickRandom(dutySymbols, rng)?.id;
+        pickRandom(slotDutyPool, rng)?.id;
 
       rawSlotEntries[slot.id] = [
         {
@@ -387,7 +502,17 @@ export function buildRandomizedDailyPlan(
       groups[idx % groupCount].clientIds.push(clientId);
     });
 
-    const shuffledActivities = shuffle(activitySymbols, rng);
+    const slotActivityPool = resolveSlotPreferredPool(
+      symbols,
+      slot.pickerCategory,
+      activitySymbols
+    );
+    const slotAltPool = resolveSlotPreferredPool(
+      symbols,
+      slot.alternativePickerCategory ?? slot.pickerCategory,
+      slotActivityPool
+    );
+    const shuffledActivities = shuffle(slotActivityPool, rng);
     groups.forEach((group, idx) => {
       const primary =
         shuffledActivities.length > 0
@@ -399,13 +524,13 @@ export function buildRandomizedDailyPlan(
         group.symbols.push({ symbolId: slot.fixedSymbolId, role: 'primary' });
       }
 
-      if (slot.allowAlternative && activitySymbols.length > 0) {
+      if (slot.allowAlternative && slotAltPool.length > 0) {
         const primaryId = group.symbols[0]?.symbolId;
-        const altCandidates = activitySymbols.filter((s) => s.id !== primaryId);
+        const altCandidates = slotAltPool.filter((s) => s.id !== primaryId);
         const altSymbol =
           altCandidates.length > 0
             ? pickRandom(altCandidates, rng)
-            : pickRandom(activitySymbols, rng);
+            : pickRandom(slotAltPool, rng);
         if (altSymbol) {
           group.symbols.push({ symbolId: altSymbol.id, role: 'alternative' });
         }

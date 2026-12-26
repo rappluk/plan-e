@@ -1,6 +1,7 @@
 import type { SlotType, SymbolItem, SymbolUsageStat } from './schemas.js';
 import {
   CANONICAL_NEIGHBORHOOD_CATEGORIES,
+  getSymbolCategoryPaths,
   KNOWN_SYMBOL_CATEGORIES,
 } from './symbolCategories.js';
 
@@ -225,12 +226,24 @@ export function buildPickerNeighborhoodModel({
   const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
 
   const byCategory = new Map<string, SymbolItem[]>();
+  const seenPerCategory = new Map<string, Set<string>>();
   for (const sym of symbols) {
-    const bucket = byCategory.get(sym.category);
-    if (bucket) {
-      bucket.push(sym);
-    } else {
-      byCategory.set(sym.category, [sym]);
+    for (const path of getSymbolCategoryPaths(sym)) {
+      const root = path[0];
+      if (!root) continue;
+      let seen = seenPerCategory.get(root);
+      if (!seen) {
+        seen = new Set<string>();
+        seenPerCategory.set(root, seen);
+      }
+      if (seen.has(sym.id)) continue;
+      seen.add(sym.id);
+      const bucket = byCategory.get(root);
+      if (bucket) {
+        bucket.push(sym);
+      } else {
+        byCategory.set(root, [sym]);
+      }
     }
   }
 
@@ -334,22 +347,35 @@ export function buildExpandedCategoryModel({
   const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
 
   const allCards = symbols
-    .filter((s) => s.category === category)
+    .filter((s) => getSymbolCategoryPaths(s).some((p) => p[0] === category))
     .sort((a, b) => compareSymbolsByUsage(a, b, metricsMap));
 
   const subBuckets = new Map<string, SymbolItem[]>();
+  const seenPerSub = new Map<string, Set<string>>();
   const directCards: SymbolItem[] = [];
 
   for (const sym of allCards) {
-    const subName = sym.subcategory?.trim();
-    if (subName) {
+    const matchingPaths = getSymbolCategoryPaths(sym).filter((p) => p[0] === category);
+    let placedInSub = false;
+    for (const p of matchingPaths) {
+      const subName = p[1]?.trim();
+      if (!subName) continue;
+      placedInSub = true;
+      let seen = seenPerSub.get(subName);
+      if (!seen) {
+        seen = new Set<string>();
+        seenPerSub.set(subName, seen);
+      }
+      if (seen.has(sym.id)) continue;
+      seen.add(sym.id);
       const bucket = subBuckets.get(subName);
       if (bucket) {
         bucket.push(sym);
       } else {
         subBuckets.set(subName, [sym]);
       }
-    } else {
+    }
+    if (!placedInSub) {
       directCards.push(sym);
     }
   }
@@ -434,11 +460,23 @@ function scoreGlobalSearchMatch(
     ...sym.tags,
     ...Object.values(sym.translations ?? {}),
   ];
-  const subcategory = sym.subcategory?.trim() ?? '';
-  const localizedCategoryLabel = categoryLabels?.[sym.category]?.trim() ?? '';
-  const categoryTerms = localizedCategoryLabel
-    ? [localizedCategoryLabel, sym.category]
-    : [sym.category];
+  const paths = getSymbolCategoryPaths(sym);
+  const subcategoryTerms = Array.from(
+    new Set(
+      paths.flatMap((p) => p.slice(1)).filter(Boolean)
+    )
+  );
+  const rootCategories = Array.from(
+    new Set(paths.map((p) => p[0]).filter(Boolean))
+  );
+  const categoryTerms = Array.from(
+    new Set(
+      rootCategories.flatMap((root) => {
+        const localized = categoryLabels?.[root]?.trim();
+        return localized && localized !== root ? [localized, root] : [root];
+      })
+    )
+  );
 
   let best = 0;
 
@@ -456,10 +494,11 @@ function scoreGlobalSearchMatch(
     best = 50;
   }
 
-  if (subcategory) {
-    if (best < 48 && isExactText(subcategory, rawQuery, foldedQuery)) {
+  for (const subTerm of subcategoryTerms) {
+    if (best < 48 && isExactText(subTerm, rawQuery, foldedQuery)) {
       best = 48;
-    } else if (best < 42 && isPrefixText(subcategory, rawQuery, foldedQuery)) {
+      break;
+    } else if (best < 42 && isPrefixText(subTerm, rawQuery, foldedQuery)) {
       best = 42;
     }
   }
@@ -476,7 +515,7 @@ function scoreGlobalSearchMatch(
     best = 30;
   }
 
-  if (best < 25 && subcategory && matchesText(subcategory, rawQuery, foldedQuery)) {
+  if (best < 25 && subcategoryTerms.some((s) => matchesText(s, rawQuery, foldedQuery))) {
     best = 25;
   }
 
@@ -488,7 +527,7 @@ function scoreGlobalSearchMatch(
     const allFields = [
       sym.label,
       ...secondaryTerms,
-      ...(subcategory ? [subcategory] : []),
+      ...subcategoryTerms,
       ...categoryTerms,
     ];
     const everyTokenMatches = tokens.every((tok) =>
@@ -564,32 +603,254 @@ export interface PickerCategoryEntry {
 }
 
 export function buildPickerCategoryList(symbols: SymbolItem[]): PickerCategoryEntry[] {
-  const counts = new Map<string, number>();
+  const uniqueIdsByRoot = new Map<string, Set<string>>();
   for (const sym of symbols) {
-    const cat = sym.category.trim();
-    if (!cat) continue;
-    counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    for (const path of getSymbolCategoryPaths(sym)) {
+      const cat = path[0]?.trim();
+      if (!cat) continue;
+      let set = uniqueIdsByRoot.get(cat);
+      if (!set) {
+        set = new Set<string>();
+        uniqueIdsByRoot.set(cat, set);
+      }
+      set.add(sym.id);
+    }
   }
 
   const knownSet = new Set<string>(KNOWN_SYMBOL_CATEGORIES);
   const result: PickerCategoryEntry[] = [];
 
   for (const knownCat of KNOWN_SYMBOL_CATEGORIES) {
-    const count = counts.get(knownCat) ?? 0;
+    const count = uniqueIdsByRoot.get(knownCat)?.size ?? 0;
     if (count > 0) {
       result.push({ category: knownCat, count });
     }
   }
 
-  const customCats = Array.from(counts.keys())
+  const customCats = Array.from(uniqueIdsByRoot.keys())
     .filter((cat) => !knownSet.has(cat))
     .sort((a, b) => a.localeCompare(b, 'de'));
 
   for (const customCat of customCats) {
-    result.push({ category: customCat, count: counts.get(customCat)! });
+    result.push({ category: customCat, count: uniqueIdsByRoot.get(customCat)!.size });
   }
 
   return result;
+}
+
+export interface CategoryTreeNode {
+  name: string;
+  path: string[];
+  pathKey: string;
+  totalCount: number;
+  directCount: number;
+  imageUrl: string | null;
+  children: CategoryTreeNode[];
+}
+
+export function categoryPathKey(path: readonly string[]): string {
+  return path.map((s) => s.trim()).join('\0');
+}
+
+export function buildCategoryTree(symbols: SymbolItem[]): CategoryTreeNode[] {
+  interface MutableNode {
+    name: string;
+    path: string[];
+    uniqueIds: Set<string>;
+    directIds: Set<string>;
+    imageUrl: string | null;
+    children: Map<string, MutableNode>;
+  }
+
+  const roots = new Map<string, MutableNode>();
+
+  for (const sym of symbols) {
+    const paths = getSymbolCategoryPaths(sym);
+    for (const p of paths) {
+      if (p.length === 0) continue;
+      let levelMap = roots;
+      const walked: string[] = [];
+      for (let i = 0; i < p.length; i += 1) {
+        const seg = p[i];
+        walked.push(seg);
+        let node = levelMap.get(seg);
+        if (!node) {
+          node = {
+            name: seg,
+            path: [...walked],
+            uniqueIds: new Set<string>(),
+            directIds: new Set<string>(),
+            imageUrl: sym.imageUrl,
+            children: new Map<string, MutableNode>(),
+          };
+          levelMap.set(seg, node);
+        }
+        node.uniqueIds.add(sym.id);
+        if (i === p.length - 1) {
+          node.directIds.add(sym.id);
+        }
+        levelMap = node.children;
+      }
+    }
+  }
+
+  const knownOrder = new Map<string, number>();
+  KNOWN_SYMBOL_CATEGORIES.forEach((cat, idx) => knownOrder.set(cat, idx));
+
+  const finalize = (nodeMap: Map<string, MutableNode>, isRoot: boolean): CategoryTreeNode[] => {
+    const arr = Array.from(nodeMap.values()).map((n) => ({
+      name: n.name,
+      path: n.path,
+      pathKey: categoryPathKey(n.path),
+      totalCount: n.uniqueIds.size,
+      directCount: n.directIds.size,
+      imageUrl: n.imageUrl,
+      children: finalize(n.children, false),
+    }));
+
+    arr.sort((a, b) => {
+      if (isRoot) {
+        const ia = knownOrder.get(a.name) ?? Number.MAX_SAFE_INTEGER;
+        const ib = knownOrder.get(b.name) ?? Number.MAX_SAFE_INTEGER;
+        if (ia !== ib) return ia - ib;
+      }
+      return a.name.localeCompare(b.name, 'de');
+    });
+
+    return arr;
+  };
+
+  return finalize(roots, true);
+}
+
+export interface CategoryBranchModel {
+  path: string[];
+  breadcrumbs: string[][];
+  totalCount: number;
+  childNodes: CategoryTreeNode[];
+  directCards: SymbolItem[];
+  allCards: SymbolItem[];
+}
+
+export interface BuildCategoryBranchParams {
+  symbols: SymbolItem[];
+  path: string[];
+  usageStats: SymbolUsageStat[];
+  templateId?: string;
+  slotId?: string;
+}
+
+/**
+ * Computes the navigation model for any arbitrary-depth category tree branch,
+ * counting unique symbol IDs across multi-category paths and sorting cards by usage.
+ */
+export function buildCategoryBranchModel({
+  symbols,
+  path,
+  usageStats,
+  templateId,
+  slotId,
+}: BuildCategoryBranchParams): CategoryBranchModel {
+  const cleanPath = path.map((s) => s.trim()).filter(Boolean);
+  const breadcrumbs = cleanPath.map((_, idx) => cleanPath.slice(0, idx + 1));
+  const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
+
+  const subtreeIds = new Set<string>();
+  const directIds = new Set<string>();
+  const allCardsRaw: SymbolItem[] = [];
+  const directCardsRaw: SymbolItem[] = [];
+
+  interface MutableChild {
+    name: string;
+    path: string[];
+    uniqueIds: Set<string>;
+    directIds: Set<string>;
+    imageUrl: string | null;
+    subChildren: Set<string>;
+  }
+  const childMap = new Map<string, MutableChild>();
+
+  const matchesPrefix = (symPath: string[]): boolean => {
+    if (symPath.length < cleanPath.length) return false;
+    return cleanPath.every((seg, i) => symPath[i] === seg);
+  };
+
+  for (const sym of symbols) {
+    const symPaths = getSymbolCategoryPaths(sym);
+    let inSubtree = false;
+    let hasDeeper = false;
+
+    for (const sp of symPaths) {
+      if (!matchesPrefix(sp)) continue;
+      inSubtree = true;
+
+      if (sp.length > cleanPath.length) {
+        hasDeeper = true;
+        const childName = sp[cleanPath.length];
+        let child = childMap.get(childName);
+        if (!child) {
+          child = {
+            name: childName,
+            path: [...cleanPath, childName],
+            uniqueIds: new Set<string>(),
+            directIds: new Set<string>(),
+            imageUrl: sym.imageUrl,
+            subChildren: new Set<string>(),
+          };
+          childMap.set(childName, child);
+        }
+        child.uniqueIds.add(sym.id);
+        if (sp.length === cleanPath.length + 1) {
+          child.directIds.add(sym.id);
+        } else {
+          child.subChildren.add(sp[cleanPath.length + 1]);
+        }
+      }
+    }
+
+    if (inSubtree && !subtreeIds.has(sym.id)) {
+      subtreeIds.add(sym.id);
+      allCardsRaw.push(sym);
+      if (!hasDeeper && !directIds.has(sym.id)) {
+        directIds.add(sym.id);
+        directCardsRaw.push(sym);
+      }
+    }
+  }
+
+  allCardsRaw.sort((a, b) => compareSymbolsByUsage(a, b, metricsMap));
+  directCardsRaw.sort((a, b) => compareSymbolsByUsage(a, b, metricsMap));
+
+  const childNodes: CategoryTreeNode[] = Array.from(childMap.values())
+    .map((c) => ({
+      name: c.name,
+      path: c.path,
+      pathKey: categoryPathKey(c.path),
+      totalCount: c.uniqueIds.size,
+      directCount: c.directIds.size,
+      imageUrl: c.imageUrl,
+      children: Array.from(c.subChildren)
+        .sort((a, b) => a.localeCompare(b, 'de'))
+        .map((subName) => ({
+          name: subName,
+          path: [...c.path, subName],
+          pathKey: categoryPathKey([...c.path, subName]),
+          totalCount: 0,
+          directCount: 0,
+          imageUrl: null,
+          children: [],
+        })),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+  return {
+    path: cleanPath,
+    breadcrumbs,
+    totalCount: allCardsRaw.length,
+    childNodes,
+    directCards: directCardsRaw,
+    allCards: allCardsRaw,
+  };
 }
 
 export interface FrequentCategorySection {
@@ -613,15 +874,25 @@ export function buildFrequentCategorySections({
 }: BuildFrequentCategorySectionsParams): FrequentCategorySection[] {
   const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
   const byCategory = new Map<string, SymbolItem[]>();
+  const seenPerCategory = new Map<string, Set<string>>();
 
   for (const sym of symbols) {
-    const cat = sym.category.trim();
-    if (!cat) continue;
-    const bucket = byCategory.get(cat);
-    if (bucket) {
-      bucket.push(sym);
-    } else {
-      byCategory.set(cat, [sym]);
+    for (const path of getSymbolCategoryPaths(sym)) {
+      const cat = path[0]?.trim();
+      if (!cat) continue;
+      let seen = seenPerCategory.get(cat);
+      if (!seen) {
+        seen = new Set<string>();
+        seenPerCategory.set(cat, seen);
+      }
+      if (seen.has(sym.id)) continue;
+      seen.add(sym.id);
+      const bucket = byCategory.get(cat);
+      if (bucket) {
+        bucket.push(sym);
+      } else {
+        byCategory.set(cat, [sym]);
+      }
     }
   }
 

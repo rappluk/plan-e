@@ -12,6 +12,8 @@ import {
 import {
   TEMPLATE_SLOT_WEIGHT_BONUS,
   applyOptimisticSymbolUsage,
+  buildCategoryBranchModel,
+  buildCategoryTree,
   buildExpandedCategoryModel,
   buildFrequentCategorySections,
   buildPickerCategoryList,
@@ -31,12 +33,12 @@ function makeSym(
 ): SymbolItem {
   return {
     id,
-    libraryId: 'lib-builtin',
+    libraryId: 'lib-test',
     label,
-    imageUrl: `/media/builtin/${id}.svg`,
+    imageUrl: `/media/uploads/test/${id}.webp`,
     category,
     subcategory: null,
-    conceptKey: null,
+    categoryPaths: [],
     validForDate: null,
     tags: [],
     synonyms: [],
@@ -755,6 +757,65 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
     const placesAppearance = resolveCategoryAppearance('places', libraries, symbols);
     expect(placesAppearance.customColorHex).toBe('#222222');
     expect(placesAppearance.customImageUrl).toBeNull();
-    expect(placesAppearance.imageUrl).toBe('/media/builtin/p1.svg');
+    expect(placesAppearance.imageUrl).toBe('/media/uploads/test/p1.webp');
+  });
+
+  it('builds a multi-category arbitrary-depth tree with unique parent counts and deep search', () => {
+    const bus = makeSym('sym-bus', 'Bus', 'Bewegung', {
+      categoryPaths: [
+        ['Bewegung', 'Verkehr'],
+        ['Bewegung', 'Verkehr', 'Transportweg', 'Landverkehr'],
+        ['Ort', 'Haltestelle'],
+      ],
+    });
+    const train = makeSym('sym-train', 'Zug', 'Bewegung', {
+      categoryPaths: [['Bewegung', 'Verkehr', 'Transportweg', 'Schienenverkehr']],
+    });
+    const apple = makeSym('sym-apple', 'Apfel', 'Ernährung', {
+      categoryPaths: [['Ernährung', 'Obst']],
+    });
+
+    const tree = buildCategoryTree([bus, train, apple]);
+    expect(tree.map((n) => n.name)).toEqual(['Bewegung', 'Ernährung', 'Ort']);
+
+    const bewegung = tree.find((n) => n.name === 'Bewegung')!;
+    expect(bewegung.totalCount).toBe(2); // bus counted ONCE despite 2 paths under Bewegung!
+    const verkehr = bewegung.children.find((n) => n.name === 'Verkehr')!;
+    expect(verkehr.totalCount).toBe(2);
+    const transportweg = verkehr.children.find((n) => n.name === 'Transportweg')!;
+    expect(transportweg.children.map((c) => c.name)).toEqual([
+      'Landverkehr',
+      'Schienenverkehr',
+    ]);
+
+    const branch = buildCategoryBranchModel({
+      symbols: [bus, train, apple],
+      path: ['Bewegung', 'Verkehr', 'Transportweg'],
+      usageStats: [],
+    });
+    expect(branch.breadcrumbs).toEqual([
+      ['Bewegung'],
+      ['Bewegung', 'Verkehr'],
+      ['Bewegung', 'Verkehr', 'Transportweg'],
+    ]);
+    expect(branch.totalCount).toBe(2);
+    expect(branch.childNodes.map((c) => c.name)).toEqual([
+      'Landverkehr',
+      'Schienenverkehr',
+    ]);
+
+    const hits = searchAllSymbolsGlobal({
+      symbols: [bus, train, apple],
+      usageStats: [],
+      query: 'haltestelle',
+    });
+    expect(hits.map((s) => s.id)).toEqual(['sym-bus']);
+
+    const pickerList = buildPickerCategoryList([bus, train, apple]);
+    expect(pickerList).toEqual([
+      { category: 'Bewegung', count: 2 },
+      { category: 'Ernährung', count: 1 },
+      { category: 'Ort', count: 1 },
+    ]);
   });
 });

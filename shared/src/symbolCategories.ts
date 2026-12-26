@@ -400,3 +400,59 @@ export function getSubcategoryShade(categoryKey: string, subIndex: number): stri
   ];
   return variants[((subIndex % variants.length) + variants.length) % variants.length];
 }
+
+export const CATEGORY_PATH_SEPARATOR = ' › ';
+
+export function formatCategoryPath(path: readonly string[]): string {
+  return path.join(CATEGORY_PATH_SEPARATOR);
+}
+
+/**
+ * Cleans, deduplicates (case-insensitively), and prunes redundant strict ancestor
+ * paths when a more specific descendant path is already present on the same symbol.
+ * Example: [["Bewegung", "Verkehr"], ["Bewegung", "Verkehr", "Landverkehr"]]
+ *          -> [["Bewegung", "Verkehr", "Landverkehr"]].
+ */
+export function normalizeCategoryPaths(paths: readonly (readonly string[])[]): string[][] {
+  const cleaned: string[][] = [];
+  const seenExact = new Set<string>();
+
+  for (const rawPath of paths) {
+    const segs = rawPath.map((s) => s.trim()).filter(Boolean);
+    if (segs.length === 0) continue;
+    const key = segs.map((s) => s.toLowerCase()).join('\0');
+    if (seenExact.has(key)) continue;
+    seenExact.add(key);
+    cleaned.push(segs);
+  }
+
+  // Prune any path that is a strict prefix of another path
+  const lowered = cleaned.map((segs) => segs.map((s) => s.toLowerCase()));
+  return cleaned.filter((_segs, i) => {
+    const pi = lowered[i];
+    return !lowered.some(
+      (pj, j) =>
+        j !== i &&
+        pj.length > pi.length &&
+        pi.every((seg, idx) => pj[idx] === seg)
+    );
+  });
+}
+
+/**
+ * Returns all normalized hierarchical category paths for a symbol.
+ * Falls back cleanly to `[[category, subcategory?]]` for legacy symbols without `categoryPaths`.
+ */
+export function getSymbolCategoryPaths(
+  sym: Pick<SymbolItem, 'category' | 'subcategory' | 'categoryPaths'>
+): string[][] {
+  const rawPaths = sym.categoryPaths;
+  if (Array.isArray(rawPaths) && rawPaths.length > 0) {
+    const normalized = normalizeCategoryPaths(rawPaths);
+    if (normalized.length > 0) return normalized;
+  }
+  const root = sym.category.trim();
+  if (!root) return [];
+  const sub = sym.subcategory?.trim();
+  return sub ? [[root, sub]] : [[root]];
+}

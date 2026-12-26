@@ -187,6 +187,12 @@ export const UpdateLibraryInputSchema = z.object({
 });
 export type UpdateLibraryInput = z.infer<typeof UpdateLibraryInputSchema>;
 
+export const CategoryPathSchema = z.array(z.string().trim().min(1)).min(1);
+export type CategoryPath = z.infer<typeof CategoryPathSchema>;
+
+export const CategoryPathsSchema = z.array(CategoryPathSchema);
+export type CategoryPaths = z.infer<typeof CategoryPathsSchema>;
+
 export const SymbolItemSchema = z.object({
   id: z.string().min(1),
   libraryId: z.string().min(1),
@@ -194,7 +200,7 @@ export const SymbolItemSchema = z.object({
   imageUrl: z.string().min(1),
   category: z.string().min(1),
   subcategory: z.string().nullable().default(null),
-  conceptKey: z.string().nullable().default(null),
+  categoryPaths: CategoryPathsSchema.default([]),
   validForDate: DateStringSchema.nullable().default(null),
   tags: z.array(z.string()),
   synonyms: z.array(z.string()),
@@ -207,7 +213,7 @@ export const UpdateSymbolInputSchema = z.object({
   label: z.string().trim().min(1).max(80).optional(),
   category: z.string().trim().min(1).max(40).optional(),
   subcategory: z.string().trim().max(40).nullable().optional(),
-  conceptKey: z.string().trim().max(80).nullable().optional(),
+  categoryPaths: CategoryPathsSchema.optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
   synonyms: z.array(z.string().trim().min(1)).optional(),
   translations: z.record(z.string(), z.string()).optional(),
@@ -275,7 +281,7 @@ export const LibraryZipManifestSchema = z.object({
       label: z.string().trim().min(1),
       category: z.string().trim().min(1),
       subcategory: z.string().trim().min(1).optional(),
-      conceptKey: z.string().trim().min(1).optional(),
+      categoryPaths: CategoryPathsSchema.optional(),
       tags: z.array(z.string()).default([]),
       synonyms: z.array(z.string()).default([]),
       translations: z.record(z.string(), z.string()).default({}),

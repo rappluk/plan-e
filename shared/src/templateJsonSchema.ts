@@ -105,7 +105,7 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         symbol: {
           type: ['string', 'null'],
           minLength: 1,
-          description: 'Symbol ID or canonical conceptKey for the duty.',
+          description: 'Symbol ID or German symbol label for the duty.',
         },
         pickerCategory: {
           type: ['string', 'null'],
@@ -167,7 +167,7 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         symbol: {
           type: ['string', 'null'],
           minLength: 1,
-          description: 'Fixed symbol ID or canonical conceptKey.',
+          description: 'Fixed symbol ID or German symbol label.',
         },
         duty: {
           anyOf: [{ $ref: '#/definitions/PortableDutySpec' }, { type: 'null' }],

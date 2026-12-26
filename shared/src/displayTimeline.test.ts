@@ -16,12 +16,12 @@ import type { ProjectedCard, ProjectedSlot, SymbolItem } from './schemas.js';
 function makeSymbol(id: string, label: string): SymbolItem {
   return {
     id,
-    libraryId: 'lib-builtin',
+    libraryId: 'lib-test',
     label,
-    imageUrl: `/media/builtin/${id}.svg`,
+    imageUrl: `/media/uploads/test/${id}.webp`,
     category: 'activities',
     subcategory: null,
-    conceptKey: null,
+    categoryPaths: [],
     validForDate: null,
     tags: [],
     synonyms: [],

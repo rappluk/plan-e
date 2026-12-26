@@ -38,17 +38,16 @@ function makePerson(id: string, name: string, role: 'staff' | 'client'): Person 
 function makeSymbol(
   id: string,
   label: string,
-  category: string,
-  conceptKey: string | null = null
+  category: string
 ): SymbolItem {
   return {
     id,
-    libraryId: 'lib-builtin',
+    libraryId: 'lib-test',
     label,
-    imageUrl: `/media/builtin/${id}.svg`,
+    imageUrl: `/media/uploads/test/${id}.webp`,
     category,
     subcategory: null,
-    conceptKey,
+    categoryPaths: [],
     validForDate: null,
     tags: [],
     synonyms: [],
@@ -58,19 +57,19 @@ function makeSymbol(
 }
 
 const SAMPLE_SYMBOLS: SymbolItem[] = [
-  makeSymbol('sym-breakfast', 'Frühstück', 'meals', 'meal:breakfast'),
-  makeSymbol('sym-lunch', 'Mittagessen', 'meals', 'meal:lunch'),
-  makeSymbol('sym-coffee-break', 'Tee-Zeit', 'meals', 'meal:teatime'),
-  makeSymbol('sym-walk', 'Spaziergang', 'activities', 'activity:walk'),
-  makeSymbol('sym-games', 'Gesellschaftsspiele', 'activities', 'activity:games'),
-  makeSymbol('sym-music', 'Musik & Singen', 'activities', 'activity:music'),
-  makeSymbol('sym-crafts', 'Basteln & Malen', 'activities', 'activity:crafts'),
-  makeSymbol('sym-food-pasta', 'Nudeln', 'food', 'food:pasta'),
-  makeSymbol('sym-food-soup', 'Suppe', 'food', 'food:soup'),
-  makeSymbol('sym-food-salad', 'Salat', 'food', 'food:salad'),
-  makeSymbol('sym-kitchen-duty', 'Küchendienst', 'duties', 'duty:kitchen'),
-  makeSymbol('sym-physio', 'Physiotherapie', 'therapy', 'therapy:physio'),
-  makeSymbol('sym-brush-teeth', 'Zähneputzen', 'hygiene', 'hygiene:brush-teeth'),
+  makeSymbol('sym-breakfast', 'Frühstück', 'meals'),
+  makeSymbol('sym-lunch', 'Mittagessen', 'meals'),
+  makeSymbol('sym-coffee-break', 'Tee-Zeit', 'meals'),
+  makeSymbol('sym-walk', 'Spaziergang', 'activities'),
+  makeSymbol('sym-games', 'Gesellschaftsspiele', 'activities'),
+  makeSymbol('sym-music', 'Musik & Singen', 'activities'),
+  makeSymbol('sym-crafts', 'Basteln & Malen', 'activities'),
+  makeSymbol('sym-food-pasta', 'Nudeln', 'food'),
+  makeSymbol('sym-food-soup', 'Suppe', 'food'),
+  makeSymbol('sym-food-salad', 'Salat', 'food'),
+  makeSymbol('sym-kitchen-duty', 'Küchendienst', 'duties'),
+  makeSymbol('sym-physio', 'Physiotherapie', 'therapy'),
+  makeSymbol('sym-brush-teeth', 'Zähneputzen', 'hygiene'),
 ];
 
 const SAMPLE_STAFF: Person[] = [
@@ -405,5 +404,81 @@ describe('buildRandomizedDailyPlan', () => {
         duties: SAMPLE_DUTIES,
       })
     ).toThrow('No templates available to generate a plan');
+  });
+
+  it('matches native German ARASAAC categories for meals, food, activities, duties, and appointments', () => {
+    const arasaacSymbols: SymbolItem[] = [
+      makeSymbol('ar-food-1', 'Nudeln', 'Gastronomie & Speisen'),
+      makeSymbol('ar-drink-1', 'Apfelsaft', 'Getränke'),
+      makeSymbol('ar-act-1', 'Fußball', 'Bewegung & Sport'),
+      makeSymbol('ar-act-2', 'Puzzle', 'Freizeit'),
+      makeSymbol('ar-duty-1', 'Abwaschen', 'Kochen & Küche'),
+      makeSymbol('ar-appt-1', 'Zahnarzt', 'Medizin & Therapie'),
+      makeSymbol('ar-appt-2', 'Zähne putzen', 'Körperpflege'),
+      makeSymbol('ar-meal-1', 'Mittagessen', 'Alltagsroutinen'),
+    ];
+    const dutyNoSym: Duty = {
+      id: 'duty-kitchen',
+      name: 'Küchendienst',
+      nameTranslations: {},
+      description: null,
+      symbolId: null,
+      pickerCategory: null,
+      assigneeCount: 1,
+      excludedClientIds: [],
+    };
+    const tplNoFixed: Template = {
+      ...BASIC_TEMPLATE,
+      slots: BASIC_TEMPLATE.slots.map((s) => ({
+        ...s,
+        fixedSymbolId: null,
+        pickerCategory: null,
+      })),
+    };
+
+    const plan = buildRandomizedDailyPlan({
+      templates: [tplNoFixed],
+      people: [...SAMPLE_STAFF, ...SAMPLE_CLIENTS],
+      symbols: arasaacSymbols,
+      duties: [dutyNoSym],
+      rng: createSeededRng(42),
+    });
+
+    const symById = new Map(arasaacSymbols.map((s) => [s.id, s]));
+
+    const lunchCards = plan.slotEntries['slot-lunch'] ?? [];
+    expect(lunchCards).toHaveLength(1);
+    const primaryLunch = symById.get(lunchCards[0].symbols[0].symbolId!);
+    expect(primaryLunch?.label).toBe('Mittagessen');
+    const foodEntries = lunchCards[0].symbols.filter((s) => s.role === 'food');
+    expect(foodEntries.length).toBeGreaterThanOrEqual(1);
+    for (const f of foodEntries) {
+      expect(['Gastronomie & Speisen', 'Getränke']).toContain(
+        symById.get(f.symbolId!)?.category
+      );
+    }
+
+    const afternoonCards = plan.slotEntries['slot-afternoon'] ?? [];
+    expect(afternoonCards.length).toBeGreaterThanOrEqual(1);
+    for (const g of afternoonCards) {
+      for (const sr of g.symbols) {
+        expect(['Bewegung & Sport', 'Freizeit', 'Alltagsroutinen']).toContain(
+          symById.get(sr.symbolId!)?.category
+        );
+      }
+    }
+
+    const dutyCards = plan.slotEntries['slot-duty-kitchen'] ?? [];
+    expect(dutyCards).toHaveLength(1);
+    expect(symById.get(dutyCards[0].symbols[0].symbolId!)?.category).toBe(
+      'Kochen & Küche'
+    );
+
+    expect(plan.specialAppointments.length).toBeGreaterThanOrEqual(1);
+    for (const a of plan.specialAppointments) {
+      expect(['Medizin & Therapie', 'Körperpflege']).toContain(
+        symById.get(a.symbols[0].symbolId!)?.category
+      );
+    }
   });
 });
