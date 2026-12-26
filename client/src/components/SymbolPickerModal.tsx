@@ -1,13 +1,10 @@
 import {
   applyOptimisticSymbolUsage,
-  buildCategoryBranchModel,
-  buildFrequentCategorySections,
-  buildPickerCategoryList,
   formatLocalizedDate,
   KNOWN_SYMBOL_CATEGORIES,
-  rankSymbolsForPicker,
   resolveCategoryAppearance,
-  searchAllSymbolsGlobal,
+  type PickerBranchChildNode,
+  type PickerOverviewResponse,
   type SlotType,
   type SymbolItem,
   type SymbolLibrary,
@@ -18,6 +15,7 @@ import {
   ChevronRight,
   ImagePlus,
   LayoutGrid,
+  Loader2,
   Search,
   SlidersHorizontal,
   Star,
@@ -35,14 +33,20 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { createCustomSymbol, recordSymbolUsage } from '../lib/api';
+import {
+  createCustomSymbol,
+  fetchPickerBranch,
+  fetchPickerOverview,
+  fetchPickerSearch,
+  recordSymbolUsage,
+} from '../lib/api';
 import { AlwaysVisibleScrollArea } from './AlwaysVisibleScrollArea';
 import { FittedCardLabel } from './FittedCardLabel';
 import { NoteCardModal } from './NoteCardModal';
 import { Button, FormField, registerEscapeHandler, SegmentedTabs, TextInput } from './ui';
 
 export interface SymbolPickerModalProps {
-  symbols: SymbolItem[];
+  symbols?: SymbolItem[];
   libraries?: SymbolLibrary[];
   selectedSymbolId?: string;
   initialCategory?: string | null;
@@ -61,6 +65,8 @@ export interface SymbolPickerModalProps {
 
 const FREQUENT_KEY = '__frequent__';
 const VISIBLE_BATCH_SIZE = 72;
+const OVERVIEW_TOP_LIMIT = 16; // Max columnsPerRow (8) * 2 rows
+const BRANCH_TOP_LIMIT = 8; // Max columnsPerRow (8) * 1 row
 const SEARCH_DEBOUNCE_MS = 120;
 const COLUMNS_STORAGE_KEY = 'plan-e.symbolPicker.columnsPerRow';
 const COLUMN_OPTIONS = [4, 5, 6, 7, 8] as const;
@@ -102,6 +108,10 @@ function mergeSymbolUsageStats(
     byKey.set(`${stat.symbolId}::${stat.contextKey}`, stat);
   }
   return Array.from(byKey.values());
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
 }
 
 interface PickerSymbolTileProps {
@@ -146,6 +156,8 @@ const PickerSymbolTile = memo(function PickerSymbolTile({
         <img
           src={symbol.imageUrl}
           alt=""
+          width={96}
+          height={96}
           draggable={false}
           loading="lazy"
           decoding="async"
@@ -167,8 +179,24 @@ const PickerSymbolTile = memo(function PickerSymbolTile({
   );
 });
 
+interface BranchState {
+  path: string[];
+  breadcrumbs: string[][];
+  totalCount: number;
+  childNodes: PickerBranchChildNode[];
+  topFrequent: SymbolItem[];
+  items: SymbolItem[];
+  hasMore: boolean;
+}
+
+interface SearchState {
+  items: SymbolItem[];
+  total: number;
+  hasMore: boolean;
+}
+
 export function SymbolPickerModal({
-  symbols,
+  symbols = [],
   libraries = [],
   selectedSymbolId,
   initialCategory,
@@ -185,70 +213,39 @@ export function SymbolPickerModal({
 }: SymbolPickerModalProps) {
   const { t, i18n } = useTranslation();
 
-  const categoryList = useMemo(() => buildPickerCategoryList(symbols), [symbols]);
+  const [overview, setOverview] = useState<PickerOverviewResponse | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [overviewVersion, setOverviewVersion] = useState(0);
 
-  const [activePath, setActivePath] = useState<string[]>(() => {
-    if (
-      initialCategory &&
-      initialCategory !== 'all' &&
-      symbols.some((s) => s.category === initialCategory)
-    ) {
-      return [initialCategory];
-    }
-    return [];
-  });
+  const [activePath, setActivePath] = useState<string[]>([]);
   const activeCategory = activePath[0] ?? FREQUENT_KEY;
   const activePathKey = activePath.join('\0');
 
   const userSelectedCategoryRef = useRef(false);
   const lastInitialCategoryRef = useRef<string | null | undefined>(initialCategory);
 
-  useEffect(() => {
-    const initialChanged = lastInitialCategoryRef.current !== initialCategory;
-    if (initialChanged) {
-      lastInitialCategoryRef.current = initialCategory;
-      userSelectedCategoryRef.current = false;
-    }
-    if (userSelectedCategoryRef.current) return;
-    if (
-      initialCategory &&
-      initialCategory !== 'all' &&
-      symbols.some((s) => s.category === initialCategory)
-    ) {
-      if (initialChanged || activePath.length === 0) {
-        setActivePath([initialCategory]);
-      }
-    } else if (initialChanged) {
-      setActivePath([]);
-    }
-  }, [initialCategory, symbols, activePath.length]);
+  const [branchState, setBranchState] = useState<BranchState | null>(null);
+  const [branchLoading, setBranchLoading] = useState(false);
+  const [branchLoadingMore, setBranchLoadingMore] = useState(false);
+  const [branchError, setBranchError] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const isSearching = debouncedQuery.trim().length > 0;
-  const [visibleLimit, setVisibleLimit] = useState<number>(VISIBLE_BATCH_SIZE);
+  const [searchState, setSearchState] = useState<SearchState>({
+    items: [],
+    total: 0,
+    hasMore: false,
+  });
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
   const [columnsPerRow, setColumnsPerRow] = useState<ColumnsPerRow>(readStoredColumnsPerRow);
   const [showSettings, setShowSettings] = useState(false);
 
   const loadMoreRef = useRef<HTMLDivElement>(null);
-
-  // Debounce search query so typing stays 60fps even with 10,000+ symbols
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setDebouncedQuery('');
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setDebouncedQuery(query);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  // Reset incremental render slice when switching category path or search query
-  useEffect(() => {
-    setVisibleLimit(VISIBLE_BATCH_SIZE);
-  }, [activePathKey, debouncedQuery]);
 
   // Floating upload sheet state
   const [showUpload, setShowUpload] = useState(false);
@@ -275,6 +272,72 @@ export function SymbolPickerModal({
       mountedRef.current = false;
     };
   }, []);
+
+  // Load lightweight server-side picker overview (categories + topFrequent + category sections)
+  useEffect(() => {
+    const controller = new AbortController();
+    setOverviewLoading(true);
+    setOverviewError(null);
+
+    void fetchPickerOverview({
+      templateId,
+      slotId,
+      slotType,
+      preferredCategory:
+        initialCategory && initialCategory !== 'all' ? initialCategory : undefined,
+      date: planDate,
+      limit: OVERVIEW_TOP_LIMIT,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setOverview(res);
+        setOverviewLoading(false);
+      })
+      .catch((err) => {
+        if (isAbortError(err) || !mountedRef.current) return;
+        setOverviewError(err instanceof Error ? err.message : 'Failed to load symbols');
+        setOverviewLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [templateId, slotId, slotType, initialCategory, planDate, overviewVersion]);
+
+  // Apply initialCategory once overview categories are known
+  useEffect(() => {
+    const initialChanged = lastInitialCategoryRef.current !== initialCategory;
+    if (initialChanged) {
+      lastInitialCategoryRef.current = initialCategory;
+      userSelectedCategoryRef.current = false;
+    }
+    if (userSelectedCategoryRef.current) return;
+    if (!overview) return;
+
+    if (
+      initialCategory &&
+      initialCategory !== 'all' &&
+      overview.categories.some((c) => c.category === initialCategory)
+    ) {
+      setActivePath((prev) =>
+        prev.length === 1 && prev[0] === initialCategory ? prev : [initialCategory]
+      );
+    } else if (initialChanged) {
+      setActivePath([]);
+    }
+  }, [initialCategory, overview]);
+
+  // Debounce search query so typing stays 60fps even with 10,000+ symbols
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   // Lock background page scroll and rubber-band bounce while modal is open
   useEffect(() => {
@@ -320,9 +383,7 @@ export function SymbolPickerModal({
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [showSettings]);
 
-  // Staged Escape handling via shared ModalShell LIFO stack:
-  // register once on mount so child modals (NoteCardModal / ConfirmDialog) stay above us,
-  // while inline overlays (upload sheet -> settings popover -> clear search -> close) unwind in order.
+  // Staged Escape handling via shared ModalShell LIFO stack
   const escapeHandlerRef = useRef<() => void>(() => {});
   escapeHandlerRef.current = () => {
     if (showNoteModal) {
@@ -342,6 +403,8 @@ export function SymbolPickerModal({
     return registerEscapeHandler(() => escapeHandlerRef.current());
   }, []);
 
+  const categoryList = overview?.categories ?? [];
+
   const categorySuggestions = useMemo(() => {
     const existing = categoryList.map((entry) => entry.category);
     return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...existing]));
@@ -349,11 +412,17 @@ export function SymbolPickerModal({
 
   const subcategorySuggestions = useMemo(() => {
     const targetCat = uploadCategory.trim();
-    const subs = symbols
+    const fromBranch =
+      branchState && branchState.path[0] === targetCat
+        ? branchState.childNodes.map((n) => n.name)
+        : [];
+    const fromProps = symbols
       .filter((s) => (!targetCat || s.category === targetCat) && Boolean(s.subcategory?.trim()))
       .map((s) => s.subcategory!.trim());
-    return Array.from(new Set(subs)).sort((a, b) => a.localeCompare(b, 'de'));
-  }, [symbols, uploadCategory]);
+    return Array.from(new Set([...fromBranch, ...fromProps])).sort((a, b) =>
+      a.localeCompare(b, 'de')
+    );
+  }, [branchState, symbols, uploadCategory]);
 
   const getCategoryLabel = useCallback(
     (categoryKey: string) => t(`symbolPicker.categories.${categoryKey}`, categoryKey),
@@ -368,63 +437,205 @@ export function SymbolPickerModal({
     return map;
   }, [categorySuggestions, getCategoryLabel]);
 
-  const searchResults = useMemo(() => {
-    if (!isSearching) return [];
-    return searchAllSymbolsGlobal({
-      symbols,
-      usageStats,
+  // Map representative symbols from overview so rail dots & category cards resolve images cleanly
+  const representativeSymbolsByCat = useMemo(() => {
+    const map = new Map<string, SymbolItem>();
+    for (const section of overview?.frequentCategorySections ?? []) {
+      if (section.representativeSymbol) {
+        map.set(section.category, section.representativeSymbol);
+      }
+    }
+    return map;
+  }, [overview]);
+
+  // Server-side global search (runs in ~5-15ms across 13k+ pre-normalized entries)
+  useEffect(() => {
+    if (!isSearching) {
+      setSearchState({ items: [], total: 0, hasMore: false });
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setSearchLoading(true);
+    setSearchError(null);
+
+    void fetchPickerSearch({
+      q: debouncedQuery,
       templateId,
       slotId,
-      query: debouncedQuery,
+      date: planDate,
+      limit: VISIBLE_BATCH_SIZE,
+      offset: 0,
       categoryLabels: categoryLabelsMap,
-    });
-  }, [isSearching, symbols, usageStats, templateId, slotId, debouncedQuery, categoryLabelsMap]);
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setSearchState(res);
+        setSearchLoading(false);
+      })
+      .catch((err) => {
+        if (isAbortError(err) || !mountedRef.current) return;
+        setSearchError(err instanceof Error ? err.message : 'Search failed');
+        setSearchLoading(false);
+      });
 
-  const frequentModel = useMemo(() => {
-    return rankSymbolsForPicker({
-      symbols,
-      usageStats,
-      templateId,
-      slotId,
-      slotType,
-      activeCategory: 'all',
-      preferredCategory:
-        initialCategory && initialCategory !== 'all' ? initialCategory : undefined,
-    });
-  }, [symbols, usageStats, templateId, slotId, slotType, initialCategory]);
+    return () => controller.abort();
+  }, [isSearching, debouncedQuery, templateId, slotId, planDate, categoryLabelsMap]);
 
-  const frequentCategorySections = useMemo(() => {
-    return buildFrequentCategorySections({
-      symbols,
-      usageStats,
-      templateId,
-      slotId,
-    });
-  }, [symbols, usageStats, templateId, slotId]);
+  // Server-side branch browsing for active category path
+  useEffect(() => {
+    if (isSearching || activePath.length === 0) {
+      if (activePath.length === 0) {
+        setBranchState(null);
+        setBranchLoading(false);
+        setBranchError(null);
+      }
+      return;
+    }
 
-  const branchModel = useMemo(() => {
-    if (activePath.length === 0) return null;
-    return buildCategoryBranchModel({
-      symbols,
+    const controller = new AbortController();
+    setBranchLoading(true);
+    setBranchError(null);
+
+    void fetchPickerBranch({
       path: activePath,
-      usageStats,
       templateId,
       slotId,
-    });
-  }, [activePath, symbols, usageStats, templateId, slotId]);
+      date: planDate,
+      limit: VISIBLE_BATCH_SIZE,
+      offset: 0,
+      topFrequentLimit: BRANCH_TOP_LIMIT,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setBranchState(res);
+        setBranchLoading(false);
+      })
+      .catch((err) => {
+        if (isAbortError(err) || !mountedRef.current) return;
+        setBranchError(err instanceof Error ? err.message : 'Failed to load category');
+        setBranchLoading(false);
+      });
 
-  const categoryTopFrequent = useMemo(() => {
-    if (!branchModel || activePath.length !== 1 || branchModel.allCards.length <= 8) return [];
-    const ranked = rankSymbolsForPicker({
-      symbols: branchModel.allCards,
-      usageStats,
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSearching, activePathKey, templateId, slotId, planDate, overviewVersion]);
+
+  const handleLoadMoreSearch = useCallback(() => {
+    if (searchLoading || searchLoadingMore || !searchState.hasMore || !isSearching) return;
+    setSearchLoadingMore(true);
+    const nextOffset = searchState.items.length;
+
+    void fetchPickerSearch({
+      q: debouncedQuery,
       templateId,
       slotId,
-      slotType,
-      activeCategory: 'all',
-    });
-    return ranked.topFrequent.slice(0, columnsPerRow);
-  }, [branchModel, activePath.length, usageStats, templateId, slotId, slotType, columnsPerRow]);
+      date: planDate,
+      limit: VISIBLE_BATCH_SIZE,
+      offset: nextOffset,
+      categoryLabels: categoryLabelsMap,
+    })
+      .then((res) => {
+        if (!mountedRef.current) return;
+        setSearchState((prev) => ({
+          items: [...prev.items, ...res.items],
+          total: res.total,
+          hasMore: res.hasMore,
+        }));
+      })
+      .catch(() => {
+        // Keep current items on transient load-more failure
+      })
+      .finally(() => {
+        if (mountedRef.current) setSearchLoadingMore(false);
+      });
+  }, [
+    searchLoading,
+    searchLoadingMore,
+    searchState.hasMore,
+    searchState.items.length,
+    isSearching,
+    debouncedQuery,
+    templateId,
+    slotId,
+    planDate,
+    categoryLabelsMap,
+  ]);
+
+  const handleLoadMoreBranch = useCallback(() => {
+    if (branchLoading || branchLoadingMore || !branchState?.hasMore || activePath.length === 0) {
+      return;
+    }
+    setBranchLoadingMore(true);
+    const nextOffset = branchState.items.length;
+    const requestedPathKey = activePathKey;
+
+    void fetchPickerBranch({
+      path: activePath,
+      templateId,
+      slotId,
+      date: planDate,
+      limit: VISIBLE_BATCH_SIZE,
+      offset: nextOffset,
+      topFrequentLimit: BRANCH_TOP_LIMIT,
+    })
+      .then((res) => {
+        if (!mountedRef.current) return;
+        setBranchState((prev) => {
+          if (!prev || prev.path.join('\0') !== requestedPathKey) return prev;
+          return {
+            ...prev,
+            items: [...prev.items, ...res.items],
+            totalCount: res.totalCount,
+            hasMore: res.hasMore,
+          };
+        });
+      })
+      .catch(() => {
+        // Keep current items on transient load-more failure
+      })
+      .finally(() => {
+        if (mountedRef.current) setBranchLoadingMore(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    branchLoading,
+    branchLoadingMore,
+    branchState?.hasMore,
+    branchState?.items.length,
+    activePathKey,
+    templateId,
+    slotId,
+    planDate,
+  ]);
+
+  const hasMoreTiles = isSearching
+    ? searchState.hasMore
+    : Boolean(branchState?.hasMore);
+
+  useEffect(() => {
+    if (!hasMoreTiles) return;
+    const node = loadMoreRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          if (isSearching) {
+            handleLoadMoreSearch();
+          } else {
+            handleLoadMoreBranch();
+          }
+        }
+      },
+      { rootMargin: '240px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMoreTiles, isSearching, handleLoadMoreSearch, handleLoadMoreBranch]);
 
   const handleSelectRailItem = (nextKey: string) => {
     userSelectedCategoryRef.current = true;
@@ -497,6 +708,7 @@ export function SymbolPickerModal({
         subcategory: uploadSubcategory.trim() || undefined,
         validForDate: isOneOff && planDate ? planDate : undefined,
       });
+      setOverviewVersion((v) => v + 1);
       onSymbolCreated?.(created);
       handleChoose(created);
     } catch (err) {
@@ -518,36 +730,25 @@ export function SymbolPickerModal({
 
   const gridClass = GRID_CLASS_BY_COLUMNS[columnsPerRow];
   const frequentLimit = columnsPerRow * 2;
-  const frequentTopSymbols = frequentModel.results.slice(0, frequentLimit);
-  const hasUsageHistory = frequentModel.topFrequent.length > 0;
+  const frequentTopSymbols = (overview?.topFrequent ?? []).slice(0, frequentLimit);
+  const hasUsageHistory = overview?.hasUsageHistory ?? false;
+  const frequentCategorySections = overview?.frequentCategorySections ?? [];
 
   const activeCategoryTheme =
     activeCategory !== FREQUENT_KEY
-      ? resolveCategoryAppearance(activeCategory, libraries, symbols).theme
+      ? resolveCategoryAppearance(
+          activeCategory,
+          libraries,
+          representativeSymbolsByCat.has(activeCategory)
+            ? [representativeSymbolsByCat.get(activeCategory)!]
+            : undefined
+        ).theme
       : null;
 
-  const activeListTotalCount = isSearching
-    ? searchResults.length
-    : branchModel
-      ? branchModel.allCards.length
-      : 0;
-  const hasMoreTiles = activeListTotalCount > visibleLimit;
-
-  useEffect(() => {
-    if (!hasMoreTiles) return;
-    const node = loadMoreRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE);
-        }
-      },
-      { rootMargin: '240px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasMoreTiles, visibleLimit]);
+  const categoryTopFrequent =
+    branchState && activePath.length === 1
+      ? branchState.topFrequent.slice(0, columnsPerRow)
+      : [];
 
   const modalContent = (
     <div
@@ -673,7 +874,7 @@ export function SymbolPickerModal({
 
         {/* Split-Pane Body */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
-          {/* Left Category Rail (vertical 248px on md+, horizontal scrollable pill strip on narrow screens) */}
+          {/* Left Category Rail (horizontal scrollable pill strip on narrow screens) */}
           <nav
             aria-label={t('symbolPicker.categoriesAria')}
             className="flex shrink-0 flex-row gap-1 overflow-x-auto overscroll-contain touch-pan-x border-b border-[#D7CCB7] bg-[var(--bg-well)] px-2.5 py-2 md:hidden"
@@ -701,7 +902,12 @@ export function SymbolPickerModal({
             </button>
 
             {categoryList.map((entry) => {
-              const theme = resolveCategoryAppearance(entry.category, libraries, symbols).theme;
+              const rep = representativeSymbolsByCat.get(entry.category);
+              const theme = resolveCategoryAppearance(
+                entry.category,
+                libraries,
+                rep ? [rep] : undefined
+              ).theme;
               const isActive = !isSearching && activeCategory === entry.category;
               return (
                 <button
@@ -737,6 +943,7 @@ export function SymbolPickerModal({
             })}
           </nav>
 
+          {/* Vertical 248px Rail on md+ */}
           <AlwaysVisibleScrollArea
             className="hidden min-h-0 w-[248px] shrink-0 border-r border-[#D7CCB7] bg-[var(--bg-well)] md:flex"
             viewportClassName="p-2"
@@ -771,7 +978,12 @@ export function SymbolPickerModal({
               <div className="my-1 border-t border-[#D7CCB7]" />
 
               {categoryList.map((entry) => {
-                const theme = resolveCategoryAppearance(entry.category, libraries, symbols).theme;
+                const rep = representativeSymbolsByCat.get(entry.category);
+                const theme = resolveCategoryAppearance(
+                  entry.category,
+                  libraries,
+                  rep ? [rep] : undefined
+                ).theme;
                 const isActive = !isSearching && activeCategory === entry.category;
                 return (
                   <button
@@ -812,12 +1024,22 @@ export function SymbolPickerModal({
           <AlwaysVisibleScrollArea
             className="min-h-0 flex-1 bg-magnet-dots"
             viewportClassName="p-2.5 sm:p-3.5"
-            resetKey={`${isSearching ? 'search' : activePathKey}`}
+            resetKey={`${isSearching ? `search:${debouncedQuery}` : activePathKey}`}
           >
             <main>
               {isSearching ? (
                 <div className="space-y-4">
-                  {searchResults.length === 0 ? (
+                  {searchError ? (
+                    <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 px-4 pt-6 text-center">
+                      <p className="text-sm font-bold text-[var(--sem-danger-deep)]" role="alert">
+                        {searchError}
+                      </p>
+                    </div>
+                  ) : searchLoading && searchState.items.length === 0 ? (
+                    <div className="flex min-h-[180px] items-center justify-center gap-2 text-sm font-bold text-[var(--ink-secondary)]">
+                      <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                    </div>
+                  ) : searchState.total === 0 ? (
                     <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 px-4 pt-6 text-center">
                       <p className="text-base font-bold text-[var(--ink-secondary)]">
                         {t('symbolPicker.noResults')}
@@ -827,21 +1049,25 @@ export function SymbolPickerModal({
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-[var(--ink-primary)]">
-                          {t('symbolPicker.searchResultsTitle', { count: searchResults.length })}
+                          {t('symbolPicker.searchResultsTitle', { count: searchState.total })}
                         </h2>
+                        {searchLoading && (
+                          <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                        )}
                       </div>
                       <div className={gridClass}>
-                        {searchResults.slice(0, visibleLimit).map((sym) => renderTile(sym))}
+                        {searchState.items.map((sym) => renderTile(sym))}
                       </div>
-                      {searchResults.length > visibleLimit && (
+                      {searchState.hasMore && (
                         <div ref={loadMoreRef} className="flex justify-center pt-2">
                           <Button
                             variant="secondary"
                             size="md"
-                            onClick={() => setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE)}
+                            loading={searchLoadingMore}
+                            onClick={handleLoadMoreSearch}
                           >
-                            +{Math.min(VISIBLE_BATCH_SIZE, searchResults.length - visibleLimit)}{' '}
-                            ({visibleLimit}/{searchResults.length})
+                            +{Math.min(VISIBLE_BATCH_SIZE, searchState.total - searchState.items.length)}{' '}
+                            ({searchState.items.length}/{searchState.total})
                           </Button>
                         </div>
                       )}
@@ -879,7 +1105,24 @@ export function SymbolPickerModal({
                   </div>
                 </div>
               ) : activeCategory === FREQUENT_KEY ? (
-                symbols.length === 0 ? (
+                overviewError ? (
+                  <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-3 px-4 text-center">
+                    <p className="text-sm font-bold text-[var(--sem-danger-deep)]" role="alert">
+                      {overviewError}
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => setOverviewVersion((v) => v + 1)}
+                    >
+                      {t('common.retry', 'Erneut versuchen')}
+                    </Button>
+                  </div>
+                ) : overviewLoading && !overview ? (
+                  <div className="flex h-full min-h-[260px] items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                  </div>
+                ) : (overview?.totalSymbols ?? 0) === 0 ? (
                   <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-4 px-4 text-center">
                     <p className="text-base font-bold text-[var(--ink-secondary)]">
                       {t('symbolPicker.noResults')}
@@ -943,7 +1186,9 @@ export function SymbolPickerModal({
                             const appearance = resolveCategoryAppearance(
                               section.category,
                               libraries,
-                              section.symbols
+                              section.representativeSymbol
+                                ? [section.representativeSymbol]
+                                : undefined
                             );
                             const catLabel = getCategoryLabel(section.category);
                             return (
@@ -969,6 +1214,8 @@ export function SymbolPickerModal({
                                       <img
                                         src={appearance.imageUrl}
                                         alt=""
+                                        width={40}
+                                        height={40}
                                         draggable={false}
                                         loading="lazy"
                                         decoding="async"
@@ -998,7 +1245,17 @@ export function SymbolPickerModal({
                     )}
                   </div>
                 )
-              ) : branchModel && activeCategoryTheme ? (
+              ) : branchError ? (
+                <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 px-4 text-center">
+                  <p className="text-sm font-bold text-[var(--sem-danger-deep)]" role="alert">
+                    {branchError}
+                  </p>
+                </div>
+              ) : branchLoading && !branchState ? (
+                <div className="flex min-h-[260px] items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                </div>
+              ) : branchState && activeCategoryTheme ? (
                 <div className="space-y-3.5">
                   {/* Category Header with Interactive Breadcrumb Trail */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1008,11 +1265,11 @@ export function SymbolPickerModal({
                         style={{ backgroundColor: activeCategoryTheme.pillBorder }}
                         aria-hidden="true"
                       />
-                      {branchModel.breadcrumbs.map((crumbPath, idx) => {
+                      {branchState.breadcrumbs.map((crumbPath, idx) => {
                         const segName = crumbPath[crumbPath.length - 1];
                         const displayName =
                           idx === 0 ? getCategoryLabel(segName) : segName;
-                        const isLast = idx === branchModel.breadcrumbs.length - 1;
+                        const isLast = idx === branchState.breadcrumbs.length - 1;
                         return (
                           <div key={crumbPath.join('\0')} className="flex items-center gap-1.5">
                             {idx > 0 && (
@@ -1044,19 +1301,22 @@ export function SymbolPickerModal({
                           color: activeCategoryTheme.pillText,
                         }}
                       >
-                        {branchModel.totalCount}
+                        {branchState.totalCount}
                       </span>
+                      {branchLoading && (
+                        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                      )}
                     </div>
                   </div>
 
                   {/* Child Category Drill-Down Chips (supports arbitrary depth) */}
-                  {branchModel.childNodes.length > 0 && (
+                  {branchState.childNodes.length > 0 && (
                     <div
                       role="group"
                       aria-label={t('symbolPicker.subcategoriesAria')}
                       className="flex flex-wrap gap-1.5"
                     >
-                      {branchModel.childNodes.map((child) => (
+                      {branchState.childNodes.map((child) => (
                         <button
                           key={child.pathKey}
                           type="button"
@@ -1067,7 +1327,7 @@ export function SymbolPickerModal({
                           <span className="rounded-[6px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
                             {child.totalCount}
                           </span>
-                          {child.children.length > 0 && (
+                          {child.totalCount > child.directCount && (
                             <ChevronRight
                               className="h-3.5 w-3.5 text-[var(--ink-muted)]"
                               aria-hidden="true"
@@ -1099,22 +1359,21 @@ export function SymbolPickerModal({
                     </section>
                   )}
 
-                  {/* Unique Symbols in This Branch (incremental 72-tile batches) */}
+                  {/* Unique Symbols in This Branch (server-paginated 72-tile batches) */}
                   <div className="space-y-3">
                     <div className={gridClass}>
-                      {branchModel.allCards
-                        .slice(0, visibleLimit)
-                        .map((sym) => renderTile(sym))}
+                      {branchState.items.map((sym) => renderTile(sym))}
                     </div>
-                    {branchModel.allCards.length > visibleLimit && (
+                    {branchState.hasMore && (
                       <div ref={loadMoreRef} className="flex justify-center pt-2">
                         <Button
                           variant="secondary"
                           size="md"
-                          onClick={() => setVisibleLimit((prev) => prev + VISIBLE_BATCH_SIZE)}
+                          loading={branchLoadingMore}
+                          onClick={handleLoadMoreBranch}
                         >
-                          +{Math.min(VISIBLE_BATCH_SIZE, branchModel.allCards.length - visibleLimit)}{' '}
-                          ({visibleLimit}/{branchModel.allCards.length})
+                          +{Math.min(VISIBLE_BATCH_SIZE, branchState.totalCount - branchState.items.length)}{' '}
+                          ({branchState.items.length}/{branchState.totalCount})
                         </Button>
                       </div>
                     )}

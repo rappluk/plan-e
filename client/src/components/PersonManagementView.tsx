@@ -1847,6 +1847,9 @@ function PersonDetailModal({
           onSymbolCreated={onSymbolCreated}
           onUsageRecorded={onUsageRecorded}
           onSelect={(sym) => {
+            if (!symbols.some((s) => s.id === sym.id)) {
+              onSymbolCreated(sym);
+            }
             setRecDraft((prev) => (prev ? { ...prev, symbolId: sym.id } : prev));
             setRecPickerOpen(false);
           }}

@@ -2797,6 +2797,11 @@ export function PlanningWizardPage() {
               );
             }}
             onSelect={(sym) => {
+              setBoot((prev) =>
+                prev && !prev.symbols.some((s) => s.id === sym.id)
+                  ? { ...prev, symbols: [...prev.symbols, sym] }
+                  : prev
+              );
               if (pickerTarget.mode === 'appointment_draft') {
                 setAppointmentDraftSymbolId(sym.id);
                 setAppointmentDraftNoteText(null);

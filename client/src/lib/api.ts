@@ -19,11 +19,15 @@ import type {
   ImportTemplatePreviewInput,
   ImportTemplatePreviewResponse,
   Person,
+  PickerBranchResponse,
+  PickerOverviewResponse,
+  PickerSearchResponse,
   PreviewDisplayPlanInput,
   RecordSymbolUsageInput,
   RecurringAppointment,
   ResolveTemplateIssuesInput,
   SaveDailyPlanInput,
+  SlotType,
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
@@ -132,10 +136,34 @@ async function checkJson<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchBootstrap(date?: string): Promise<BootstrapPayload> {
-  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
-  const res = await fetch(`/api/bootstrap${qs}`);
-  return checkJson<BootstrapPayload>(res);
+const inFlightBootstrap = new Map<string, Promise<BootstrapPayload>>();
+
+export async function fetchBootstrap(
+  date?: string,
+  options?: { symbols?: 'referenced' | 'all' }
+): Promise<BootstrapPayload> {
+  const params = new URLSearchParams();
+  if (date) params.set('date', date);
+  const symbolMode = options?.symbols ?? 'referenced';
+  if (symbolMode !== 'all') {
+    params.set('symbols', symbolMode);
+  }
+  const qs = params.toString();
+  const url = `/api/bootstrap${qs ? `?${qs}` : ''}`;
+
+  const existing = inFlightBootstrap.get(url);
+  if (existing) return existing;
+
+  const promise = fetch(url)
+    .then((res) => checkJson<BootstrapPayload>(res))
+    .finally(() => {
+      if (inFlightBootstrap.get(url) === promise) {
+        inFlightBootstrap.delete(url);
+      }
+    });
+
+  inFlightBootstrap.set(url, promise);
+  return promise;
 }
 
 // People & Photos
@@ -321,6 +349,87 @@ export async function fetchAllSymbols(libraryId?: string): Promise<SymbolItem[]>
     : '?includeDisabled=true';
   const res = await fetch(`/api/symbols${qs}`);
   return checkJson<SymbolItem[]>(res);
+}
+
+export async function fetchEnabledSymbols(date?: string): Promise<SymbolItem[]> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  const res = await fetch(`/api/symbols${qs}`);
+  return checkJson<SymbolItem[]>(res);
+}
+
+export async function fetchPickerOverview(params: {
+  templateId?: string;
+  slotId?: string;
+  slotType?: SlotType;
+  preferredCategory?: string;
+  date?: string;
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<PickerOverviewResponse> {
+  const search = new URLSearchParams();
+  if (params.templateId) search.set('templateId', params.templateId);
+  if (params.slotId) search.set('slotId', params.slotId);
+  if (params.slotType) search.set('slotType', params.slotType);
+  if (params.preferredCategory) search.set('preferredCategory', params.preferredCategory);
+  if (params.date) search.set('date', params.date);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  const qs = search.toString();
+  const res = await fetch(`/api/symbols/picker/overview${qs ? `?${qs}` : ''}`, {
+    signal: params.signal,
+  });
+  return checkJson<PickerOverviewResponse>(res);
+}
+
+export async function fetchPickerBranch(params: {
+  path: string[];
+  templateId?: string;
+  slotId?: string;
+  date?: string;
+  limit?: number;
+  offset?: number;
+  topFrequentLimit?: number;
+  signal?: AbortSignal;
+}): Promise<PickerBranchResponse> {
+  const search = new URLSearchParams();
+  search.set('path', JSON.stringify(params.path));
+  if (params.templateId) search.set('templateId', params.templateId);
+  if (params.slotId) search.set('slotId', params.slotId);
+  if (params.date) search.set('date', params.date);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  if (params.topFrequentLimit !== undefined) {
+    search.set('topFrequentLimit', String(params.topFrequentLimit));
+  }
+  const res = await fetch(`/api/symbols/picker/branch?${search.toString()}`, {
+    signal: params.signal,
+  });
+  return checkJson<PickerBranchResponse>(res);
+}
+
+export async function fetchPickerSearch(params: {
+  q: string;
+  templateId?: string;
+  slotId?: string;
+  date?: string;
+  limit?: number;
+  offset?: number;
+  categoryLabels?: Record<string, string>;
+  signal?: AbortSignal;
+}): Promise<PickerSearchResponse> {
+  const search = new URLSearchParams();
+  search.set('q', params.q);
+  if (params.templateId) search.set('templateId', params.templateId);
+  if (params.slotId) search.set('slotId', params.slotId);
+  if (params.date) search.set('date', params.date);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  if (params.offset !== undefined) search.set('offset', String(params.offset));
+  if (params.categoryLabels && Object.keys(params.categoryLabels).length > 0) {
+    search.set('categoryLabels', JSON.stringify(params.categoryLabels));
+  }
+  const res = await fetch(`/api/symbols/picker/search?${search.toString()}`, {
+    signal: params.signal,
+  });
+  return checkJson<PickerSearchResponse>(res);
 }
 
 export interface SymbolSearchParams {

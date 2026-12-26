@@ -462,9 +462,10 @@ export function DutiesSetupPage() {
     [boot]
   );
   const availablePickerCategories = useMemo(() => {
+    const fromMeta = (boot?.symbolCategories ?? []).map((c) => c.category);
     const fromSymbols = (boot?.symbols ?? []).map((s) => s.category);
-    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSymbols]));
-  }, [boot?.symbols]);
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromMeta, ...fromSymbols]));
+  }, [boot?.symbolCategories, boot?.symbols]);
 
   const editingDuty = useMemo(
     () => (boot?.duties ?? []).find((d) => d.id === editingId) ?? null,
@@ -1033,6 +1034,11 @@ export function DutiesSetupPage() {
             );
           }}
           onSelect={(sym) => {
+            setBoot((prev) =>
+              prev && !prev.symbols.some((s) => s.id === sym.id)
+                ? { ...prev, symbols: [...prev.symbols, sym] }
+                : prev
+            );
             if (pickerFor === 'create') {
               setCreateForm((prev) => ({ ...prev, symbolId: sym.id }));
             } else if (pickerFor === 'edit') {

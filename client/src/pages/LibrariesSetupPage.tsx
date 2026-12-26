@@ -1264,6 +1264,8 @@ export function LibrariesSetupPage() {
                           <img
                             src={sym.imageUrl}
                             alt={sym.label}
+                            width={96}
+                            height={96}
                             loading="lazy"
                             decoding="async"
                             className="max-h-full max-w-full object-contain"

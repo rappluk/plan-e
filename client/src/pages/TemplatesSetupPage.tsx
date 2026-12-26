@@ -612,9 +612,10 @@ export function TemplatesSetupPage() {
   const dutiesById = useMemo(() => new Map(duties.map((d) => [d.id, d])), [duties]);
 
   const availablePickerCategories = useMemo(() => {
+    const fromMeta = (boot?.symbolCategories ?? []).map((c) => c.category);
     const fromSymbols = (boot?.symbols ?? []).map((s) => s.category);
-    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromSymbols]));
-  }, [boot?.symbols]);
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...fromMeta, ...fromSymbols]));
+  }, [boot?.symbolCategories, boot?.symbols]);
 
   const editingTemplate = useMemo(
     () => boot?.templates.find((tpl) => tpl.id === editingTemplateId) ?? null,
@@ -4295,6 +4296,11 @@ export function TemplatesSetupPage() {
               )
             }
             onSelect={(sym) => {
+              setBoot((prev) =>
+                prev && !prev.symbols.some((s) => s.id === sym.id)
+                  ? { ...prev, symbols: [...prev.symbols, sym] }
+                  : prev
+              );
               if (pickerTarget.kind === 'slot_fixed') {
                 updateSlot(pickerTarget.slotId, (prev) => ({
                   ...prev,

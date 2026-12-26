@@ -26,7 +26,7 @@ import {
   ListActionRow,
   NoticeBanner,
 } from '../components/ui';
-import { fetchBootstrap, resetDailyPlan, saveDailyPlan } from '../lib/api';
+import { fetchBootstrap, fetchEnabledSymbols, resetDailyPlan, saveDailyPlan } from '../lib/api';
 
 function getTimeOfDayGreeting(isEn: boolean): string {
   const hour = new Date().getHours();
@@ -96,10 +96,11 @@ export function AdminDashboard() {
     setConfirmReset(false);
     setResetError(null);
     try {
+      const allSymbols = await fetchEnabledSymbols(data.todayDate);
       const plan = buildRandomizedDailyPlan({
         templates: data.templates,
         people: data.people,
-        symbols: data.symbols,
+        symbols: allSymbols,
         duties: data.duties,
         todayDate: data.todayDate,
       });
