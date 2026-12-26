@@ -986,21 +986,10 @@ export function SymbolPickerModal({
                                   </span>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <span
-                                    className="rounded-[7px] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums"
-                                    style={{
-                                      backgroundColor: appearance.theme.pillBg,
-                                      color: appearance.theme.pillText,
-                                    }}
-                                  >
-                                    {section.totalCount}
-                                  </span>
-                                  <ChevronRight
-                                    className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5"
-                                    aria-hidden="true"
-                                  />
-                                </div>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5"
+                                  aria-hidden="true"
+                                />
                               </button>
                             );
                           })}
