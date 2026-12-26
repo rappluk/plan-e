@@ -913,11 +913,64 @@ export const WsDisplayMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type WsDisplayMessage = z.infer<typeof WsDisplayMessageSchema>;
 
+export const SymbolCategorySummarySchema = z.object({
+  category: z.string().min(1),
+  count: z.number().int().nonnegative(),
+});
+export type SymbolCategorySummary = z.infer<typeof SymbolCategorySummarySchema>;
+
+export const PickerCategorySectionSummarySchema = z.object({
+  category: z.string().min(1),
+  totalCount: z.number().int().nonnegative(),
+  representativeSymbol: SymbolItemSchema.nullable(),
+});
+export type PickerCategorySectionSummary = z.infer<
+  typeof PickerCategorySectionSummarySchema
+>;
+
+export const PickerOverviewResponseSchema = z.object({
+  categories: z.array(SymbolCategorySummarySchema),
+  topFrequent: z.array(SymbolItemSchema),
+  hasUsageHistory: z.boolean(),
+  frequentCategorySections: z.array(PickerCategorySectionSummarySchema),
+  totalSymbols: z.number().int().nonnegative(),
+});
+export type PickerOverviewResponse = z.infer<typeof PickerOverviewResponseSchema>;
+
+export const PickerBranchChildNodeSchema = z.object({
+  name: z.string(),
+  path: z.array(z.string()),
+  pathKey: z.string(),
+  totalCount: z.number().int().nonnegative(),
+  directCount: z.number().int().nonnegative(),
+  imageUrl: z.string().nullable(),
+});
+export type PickerBranchChildNode = z.infer<typeof PickerBranchChildNodeSchema>;
+
+export const PickerBranchResponseSchema = z.object({
+  path: z.array(z.string()),
+  breadcrumbs: z.array(z.array(z.string())),
+  totalCount: z.number().int().nonnegative(),
+  childNodes: z.array(PickerBranchChildNodeSchema),
+  topFrequent: z.array(SymbolItemSchema),
+  items: z.array(SymbolItemSchema),
+  hasMore: z.boolean(),
+});
+export type PickerBranchResponse = z.infer<typeof PickerBranchResponseSchema>;
+
+export const PickerSearchResponseSchema = z.object({
+  items: z.array(SymbolItemSchema),
+  total: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+});
+export type PickerSearchResponse = z.infer<typeof PickerSearchResponseSchema>;
+
 export const BootstrapPayloadSchema = z.object({
   people: z.array(PersonSchema),
   recurringAppointments: z.array(RecurringAppointmentSchema).default([]),
   libraries: z.array(SymbolLibrarySchema),
   symbols: z.array(SymbolItemSchema),
+  symbolCategories: z.array(SymbolCategorySummarySchema).optional(),
   symbolUsage: z.array(SymbolUsageStatSchema).default([]),
   duties: z.array(DutySchema).default([]),
   templates: z.array(TemplateSchema),
