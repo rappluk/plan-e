@@ -1123,6 +1123,7 @@ export function SpecialAppointmentModal({
                       <button
                         key={client.id}
                         type="button"
+                        aria-label={client.name}
                         aria-pressed={selected}
                         onClick={() => toggleClient(client.id)}
                         className={[
@@ -1132,11 +1133,10 @@ export function SpecialAppointmentModal({
                             : 'opacity-55 hover:opacity-85',
                         ].join(' ')}
                       >
-                        <div className="relative">
+                        <div aria-hidden="true" className="relative">
                           <PersonAvatar person={client} size="sm" />
                           {selected && (
                             <span
-                              aria-hidden="true"
                               className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 flex h-5.5 w-5.5 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
                             >
                               <Check className="h-3.5 w-3.5 stroke-[3]" />
@@ -1453,14 +1453,14 @@ export function SpecialAppointmentsStep({
           }
         />
 
-        <div className="flex shrink-0 flex-row gap-1.5">
+        <div className="flex shrink-0 flex-row items-center self-center gap-1.5">
           <Button
             variant="secondary"
             aria-label={t('wizard.editStep')}
             title={t('wizard.editStep')}
             onClick={() => startEdit(appt)}
             iconLeft={<Pencil className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="h-auto w-11 !px-0"
+            className="h-11 w-11 !px-0"
           />
           <Button
             variant="danger-soft"
@@ -1468,7 +1468,7 @@ export function SpecialAppointmentsStep({
             title={t('common.delete')}
             onClick={() => setPendingDeleteAppt(appt)}
             iconLeft={<Trash2 className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="h-auto w-11 !px-0"
+            className="h-11 w-11 !px-0"
           />
         </div>
       </div>

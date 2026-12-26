@@ -45,7 +45,8 @@ export function OneDayPersonModal({
   onCreated: (person: Person) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language.startsWith('en');
   const formId = useId();
   const nameInputId = useId();
   const expiryInputId = useId();
@@ -140,7 +141,15 @@ export function OneDayPersonModal({
       size="sm"
       zIndexClass="z-[80]"
       title={t(isStaff ? 'wizard.addOneDayStaffTitle' : 'wizard.oneDayGuestSection')}
-      subtitle={t(isStaff ? 'wizard.addOneDayStaffHint' : 'wizard.oneDayGuestHint')}
+      subtitle={
+        isEn
+          ? isStaff
+            ? 'Added for today, or optionally through an expiry date — removed automatically afterward.'
+            : 'Name (and optional photo) for today or through an expiry date — removed automatically afterward.'
+          : isStaff
+            ? 'Für heute oder optional mit Ablaufdatum für mehrere Tage — wird danach automatisch entfernt.'
+            : 'Name (und optionales Foto) für heute oder optional mit Ablaufdatum — wird danach automatisch entfernt.'
+      }
       headerIcon={<UserPlus className="h-5 w-5" />}
       headerIconTone={isStaff ? 'staff' : 'client'}
       footer={
@@ -259,7 +268,8 @@ export function AdjacentPeopleModal({
   onCreatedAdjacent: (person: Person) => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language.startsWith('en');
   const isStaff = role === 'staff';
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -367,7 +377,7 @@ export function AdjacentPeopleModal({
       footer={
         <div className="ml-auto">
           <Button variant="primary" disabled={busy} onClick={handleCloseModal}>
-            {t('common.save')}
+            {isEn ? 'Done' : 'Fertig'}
           </Button>
         </div>
       }

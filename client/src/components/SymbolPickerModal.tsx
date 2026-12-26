@@ -728,9 +728,23 @@ export function SymbolPickerModal({
     />
   );
 
+  const dedupeByNormalizedLabel = (items: SymbolItem[]): SymbolItem[] => {
+    const seen = new Set<string>();
+    const result: SymbolItem[] = [];
+    for (const sym of items) {
+      const key = sym.label.trim().toLocaleLowerCase('de');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(sym);
+    }
+    return result;
+  };
+
   const gridClass = GRID_CLASS_BY_COLUMNS[columnsPerRow];
   const frequentLimit = columnsPerRow * 2;
-  const frequentTopSymbols = (overview?.topFrequent ?? []).slice(0, frequentLimit);
+  const frequentTopSymbols = dedupeByNormalizedLabel(
+    overview?.topFrequent ?? []
+  ).slice(0, frequentLimit);
   const hasUsageHistory = overview?.hasUsageHistory ?? false;
   const frequentCategorySections = overview?.frequentCategorySections ?? [];
 
@@ -747,7 +761,7 @@ export function SymbolPickerModal({
 
   const categoryTopFrequent =
     branchState && activePath.length === 1
-      ? branchState.topFrequent.slice(0, columnsPerRow)
+      ? dedupeByNormalizedLabel(branchState.topFrequent).slice(0, columnsPerRow)
       : [];
 
   const modalContent = (

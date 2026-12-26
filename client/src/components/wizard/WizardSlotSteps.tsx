@@ -185,7 +185,7 @@ export function TemplateSelectionStep({
                       <span className="font-display text-[19px] font-semibold leading-snug text-[var(--ink-primary)]">
                         {tpl.name}
                       </span>
-                      {!isExpanded && totalSlotCount > 0 && (
+                      {totalSlotCount > 0 && (
                         <span className="font-mono tabular-nums rounded-[7px] bg-[var(--bg-well)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
                           {t('wizard.templateSummaryItems', {
                             count: totalSlotCount,
@@ -410,7 +410,6 @@ export function MealSlotEditor({
         <CardHeader
           icon={<Utensils className="h-5 w-5" />}
           iconTone="honey"
-          kicker="MAHLZEIT"
           title={slot.title}
         />
         <CardContent padding="md" className="pt-1">
@@ -1066,33 +1065,35 @@ export function DutyStepWorkspace({
                   );
                 })}
 
-                <QuickAssignPlusTile
-                  acceptRole="client"
-                  availablePeople={availableClients}
-                  tileSizeClass="h-22 w-22"
-                  onQuickAssign={(pid) => {
-                    if (pid && !card.clientIds.includes(pid)) {
-                      onUpdateCard({
-                        ...card,
-                        staffIds: [],
-                        clientIds: [...card.clientIds, pid],
-                      });
+                {!capacityMet && (
+                  <QuickAssignPlusTile
+                    acceptRole="client"
+                    availablePeople={availableClients}
+                    tileSizeClass="h-22 w-22"
+                    onQuickAssign={(pid) => {
+                      if (pid && !card.clientIds.includes(pid)) {
+                        onUpdateCard({
+                          ...card,
+                          staffIds: [],
+                          clientIds: [...card.clientIds, pid],
+                        });
+                      }
+                    }}
+                    renderPersonCornerBubble={(person) =>
+                      longestSinceClientIds.has(person.id) ? (
+                        <span
+                          title={t('wizard.dutyLongestSinceBubble')}
+                          className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 inline-flex h-5.5 w-5.5 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[#0F7B7F] text-[#FFFDF8] shadow-xs"
+                        >
+                          <History className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      ) : null
                     }
-                  }}
-                  renderPersonCornerBubble={(person) =>
-                    longestSinceClientIds.has(person.id) ? (
-                      <span
-                        title={t('wizard.dutyLongestSinceBubble')}
-                        className="pointer-events-none absolute -top-1.5 -left-1.5 z-10 inline-flex h-5.5 w-5.5 items-center justify-center rounded-full border-2 border-[#FFFDF8] bg-[#0F7B7F] text-[#FFFDF8] shadow-xs"
-                      >
-                        <History className="h-3 w-3" aria-hidden="true" />
-                      </span>
-                    ) : null
-                  }
-                  getPersonFrameTone={(person) =>
-                    longestSinceClientIds.has(person.id) ? 'teal' : 'default'
-                  }
-                />
+                    getPersonFrameTone={(person) =>
+                      longestSinceClientIds.has(person.id) ? 'teal' : 'default'
+                    }
+                  />
+                )}
               </div>
             </div>
           </Card>

@@ -161,7 +161,7 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
         {partialOverlayTime && !overlayBadge && (
           <span
             title={badgeTitle ?? partialOverlayTime}
-            className="font-mono tabular-nums pointer-events-none absolute top-0.5 right-0.5 z-10 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[8px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
+            className="font-mono tabular-nums pointer-events-none absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[7.5px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
           >
             {partialOverlayTime}
           </span>
@@ -299,15 +299,15 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
             frameTone={frameTone}
           />
         </div>
-        {partialBottomPill && (
-          <span
-            title={partialBottomPill.title}
-            className="font-mono tabular-nums pointer-events-none absolute top-0.5 left-0.5 z-10 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[7.5px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
-          >
-            {partialBottomPill.text}
-          </span>
-        )}
       </div>
+      {partialBottomPill && (
+        <span
+          title={partialBottomPill.title}
+          className="font-mono tabular-nums pointer-events-none mt-0.5 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9px] font-bold leading-none tracking-[-0.03em] text-[#FFFDF8] shadow-xs"
+        >
+          {partialBottomPill.text}
+        </span>
+      )}
       {cornerBubble}
       {extraBadges}
     </div>

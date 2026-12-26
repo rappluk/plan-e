@@ -1433,6 +1433,39 @@ export function PlanningWizardPage() {
     []
   );
 
+  const dndAccessibility = useMemo(() => {
+    const isEn = i18n.language.startsWith('en');
+    return {
+      screenReaderInstructions: {
+        draggable: isEn
+          ? 'Press space bar to pick up an item. Use arrow keys to move, space bar to drop, or escape to cancel.'
+          : 'Leertaste drücken, um das Element aufzunehmen. Pfeiltasten zum Verschieben, Leertaste zum Ablegen oder Escape zum Abbrechen.',
+      },
+      announcements: {
+        onDragStart: () =>
+          isEn ? 'Item picked up.' : 'Element aufgenommen.',
+        onDragOver: ({ over }: { over: { id: string | number } | null }) =>
+          over
+            ? isEn
+              ? 'Item is over a drop zone.'
+              : 'Element befindet sich über einem Ablagefeld.'
+            : isEn
+              ? 'Item is no longer over a drop zone.'
+              : 'Element befindet sich über keinem Ablagefeld.',
+        onDragEnd: ({ over }: { over: { id: string | number } | null }) =>
+          over
+            ? isEn
+              ? 'Item dropped.'
+              : 'Element abgelegt.'
+            : isEn
+              ? 'Item returned to starting position.'
+              : 'Element zur Ausgangsposition zurückgelegt.',
+        onDragCancel: () =>
+          isEn ? 'Drag cancelled.' : 'Verschieben abgebrochen.',
+      },
+    };
+  }, [i18n.language]);
+
   if (!boot || !activeTemplate || !currentStep) {
     return (
       <div className="bg-magnet-dots flex h-dvh items-center justify-center text-[15px] font-medium text-[var(--ink-secondary)]">
@@ -2168,14 +2201,7 @@ export function PlanningWizardPage() {
                                     : 'bg-[var(--bg-well)] text-[var(--ink-secondary)]',
                               ].join(' ')}
                             >
-                              {configured && !isActive ? (
-                                <Check
-                                  className="h-3.5 w-3.5 stroke-[2.8]"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                idx + 1
-                              )}
+                              {idx + 1}
                             </span>
                             <div className="min-w-0">
                               <div className="truncate font-bold">
@@ -2192,11 +2218,16 @@ export function PlanningWizardPage() {
                                 )}
                             </div>
                           </div>
-                          {isActive && (
+                          {isActive ? (
                             <span className="shrink-0 rounded-[7px] bg-[#FFFDF8] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-petrol)]">
                               {t('wizard.currentStepBadge')}
                             </span>
-                          )}
+                          ) : configured ? (
+                            <Check
+                              className="h-4 w-4 shrink-0 stroke-[2.8] text-[var(--sem-success)]"
+                              aria-hidden="true"
+                            />
+                          ) : null}
                         </button>
                       );
                     })}
@@ -2244,6 +2275,7 @@ export function PlanningWizardPage() {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DndContext
             sensors={sensors}
+            accessibility={dndAccessibility}
             collisionDetection={trashAwareCollisionDetection}
             measuring={DND_MEASURING_CONFIG}
             autoScroll={false}
@@ -2303,6 +2335,7 @@ export function PlanningWizardPage() {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DndContext
             sensors={sensors}
+            accessibility={dndAccessibility}
             collisionDetection={trashAwareCollisionDetection}
             measuring={DND_MEASURING_CONFIG}
             autoScroll={DND_AUTO_SCROLL_CONFIG}
@@ -2528,6 +2561,7 @@ export function PlanningWizardPage() {
                   return (
                     <DndContext
                       sensors={sensors}
+                      accessibility={dndAccessibility}
                       collisionDetection={trashAwareCollisionDetection}
                       measuring={DND_MEASURING_CONFIG}
                       autoScroll={DND_AUTO_SCROLL_CONFIG}
