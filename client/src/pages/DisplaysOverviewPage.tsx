@@ -451,7 +451,7 @@ export function DisplaysOverviewPage() {
                         size="sm"
                         variant={devTime === preset ? 'warm' : 'secondary'}
                         onClick={() => setDevTime(preset)}
-                        className="font-mono tabular-nums px-2.5"
+                        className="font-mono tabular-nums min-h-[44px] px-2.5"
                       >
                         {preset}
                       </Button>
@@ -521,8 +521,9 @@ export function DisplaysOverviewPage() {
                           variant="danger-soft"
                           size="sm"
                           iconLeft={<Trash2 className="h-4 w-4" />}
-                          aria-label={t('displaysPage.deleteBtn')}
+                          aria-label={`${t('displaysPage.deleteBtn')}: ${disp.name}`}
                           onClick={() => setDeleteTarget(disp)}
+                          className="min-h-[44px]"
                         >
                           {t('common.delete')}
                         </Button>
@@ -575,7 +576,7 @@ export function DisplaysOverviewPage() {
                       )}
 
                       {/* Quiet secondary properties line */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-0.5 text-[13px] font-medium text-[var(--ink-secondary)]">
+                      <div className="flex flex-col gap-1.5 px-0.5 text-[13px] font-medium text-[var(--ink-secondary)]">
                         {(disp.viewType === 'group_overview' ||
                           disp.viewType === 'custom_sections') && (
                           <span className="inline-flex items-center gap-1.5">
@@ -618,6 +619,11 @@ export function DisplaysOverviewPage() {
                               <Copy className="h-3.5 w-3.5" />
                             )
                           }
+                          aria-label={`${
+                            copiedId === disp.id
+                              ? t('dashboard.copied')
+                              : t('dashboard.copyUrl')
+                          }: ${disp.name}`}
                           onClick={() => void copyDisplayUrl(disp.id)}
                           className="min-h-[44px] px-3 text-xs"
                         >
@@ -635,7 +641,9 @@ export function DisplaysOverviewPage() {
                         variant="secondary"
                         size="sm"
                         iconLeft={<Pencil className="h-4 w-4" />}
+                        aria-label={`${t('templates.editTemplateBtn')}: ${disp.name}`}
                         onClick={() => openEditModal(disp)}
+                        className="min-h-[44px]"
                       >
                         {t('templates.editTemplateBtn')}
                       </Button>
@@ -643,22 +651,24 @@ export function DisplaysOverviewPage() {
                         variant="ghost"
                         size="sm"
                         iconLeft={<Smartphone className="h-4 w-4" />}
+                        aria-label={`${t('pwa.installApp')}: ${disp.name}`}
                         onClick={() => setShowInstallGuide(true)}
+                        className="min-h-[44px]"
                       >
                         {t('pwa.installApp')}
                       </Button>
                     </div>
 
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      iconRight={<ExternalLink className="h-4 w-4" />}
-                      onClick={() =>
-                        window.open(displayHref, '_blank', 'noopener,noreferrer')
-                      }
+                    <a
+                      href={displayHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${t('dashboard.openDisplay')}: ${disp.name}`}
+                      className="inline-flex min-h-[44px] shrink-0 select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] px-3.5 text-sm font-bold leading-none text-[#FFFDF8] shadow-[var(--shadow-btn-primary)] transition-[transform,background-color,box-shadow] duration-100 ease-out hover:bg-[#1C5766] active:translate-y-[1.5px] active:shadow-[0_1px_0_#174B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
                     >
-                      {t('dashboard.openDisplay')}
-                    </Button>
+                      <span>{t('dashboard.openDisplay')}</span>
+                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
                   </CardFooter>
                 </Card>
               );
@@ -1061,7 +1071,7 @@ export function DisplaysOverviewPage() {
             </>
           ) : null
         }
-        confirmLabel={t('displaysPage.deleteConfirm')}
+        confirmLabel={t('common.delete')}
         cancelLabel={t('common.cancel')}
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => {

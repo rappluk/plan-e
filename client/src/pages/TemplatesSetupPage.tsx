@@ -1331,7 +1331,7 @@ export function TemplatesSetupPage() {
                   iconLeft={<Plus className="h-4 w-4" />}
                   onClick={() => void handleCreateTemplate()}
                 >
-                  {t('templates.newTemplateBtn')}
+                  {t('templates.newTemplateBtn').replace(/^\+\s*/, '')}
                 </Button>
               </div>
             </Card>
@@ -1349,19 +1349,21 @@ export function TemplatesSetupPage() {
                     <Card
                       variant="paper"
                       padding="md"
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openTemplateForEditing(tpl)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openTemplateForEditing(tpl);
-                        }
-                      }}
-                      className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3.5 transition-[border-color,transform] duration-120 hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-6"
+                      className="flex min-w-0 flex-1 flex-col justify-between gap-3.5 transition-[border-color,transform] duration-120 hover:border-[var(--brand-petrol)] sm:p-6"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openTemplateForEditing(tpl)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openTemplateForEditing(tpl);
+                            }
+                          }}
+                          className="min-w-0 flex-1 cursor-pointer space-y-1 rounded-[8px] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                        >
                           <div className="flex flex-wrap items-center gap-2.5">
                             <span className="font-display text-[20px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
                               {tpl.name}
@@ -1385,17 +1387,16 @@ export function TemplatesSetupPage() {
                           size="sm"
                           disabled={busyAction}
                           iconLeft={<Copy className="h-4 w-4" />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleDuplicate(tpl.id);
-                          }}
+                          aria-label={`${t('templates.duplicateBtn')}: ${tpl.name}`}
+                          onClick={() => void handleDuplicate(tpl.id)}
+                          className="min-h-[44px]"
                         >
                           {t('templates.duplicateBtn')}
                         </Button>
                       </div>
 
                       {issueCount > 0 && (
-                        <div onClick={(e) => e.stopPropagation()}>
+                        <div>
                           <NoticeBanner
                             tone="warning"
                             title={t('templates.unresolvedBannerTitle')}
@@ -1405,6 +1406,7 @@ export function TemplatesSetupPage() {
                                 size="sm"
                                 iconLeft={<Sparkles className="h-3.5 w-3.5" />}
                                 onClick={() => openResolveModalForTemplate(tpl)}
+                                className="min-h-[44px]"
                               >
                                 {t('templates.resolveNowBtn')}
                               </Button>
@@ -1448,7 +1450,7 @@ export function TemplatesSetupPage() {
                             error: null,
                           })
                         }
-                        aria-label={t('common.delete')}
+                        aria-label={`${t('common.delete')}: ${tpl.name}`}
                         title={t('common.delete')}
                         iconLeft={<Trash2 className="h-5 w-5" />}
                         className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
@@ -1476,7 +1478,7 @@ export function TemplatesSetupPage() {
                   <a
                     href={getTemplateExportUrl(draft.id)}
                     download={`${draft.id}.json`}
-                    className="inline-flex min-h-[40px] select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3.5 text-sm font-bold leading-none text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-[transform,background-color,border-color,box-shadow] duration-100 ease-out hover:border-[#B9AA8F] hover:bg-[var(--bg-card-sub)] active:translate-y-[1.5px] active:shadow-[0_0.5px_0_#CFC2AB]"
+                    className="inline-flex min-h-[44px] select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3.5 text-sm font-bold leading-none text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-[transform,background-color,border-color,box-shadow] duration-100 ease-out hover:border-[#B9AA8F] hover:bg-[var(--bg-card-sub)] active:translate-y-[1.5px] active:shadow-[0_0.5px_0_#CFC2AB]"
                   >
                     <Download className="h-4 w-4 shrink-0" />
                     <span>{t('templates.exportFileBtn')}</span>
@@ -1488,6 +1490,7 @@ export function TemplatesSetupPage() {
                     disabled={busyAction}
                     iconLeft={<Copy className="h-4 w-4" />}
                     onClick={() => void handleDuplicate(draft.id)}
+                    className="min-h-[44px]"
                   >
                     {t('templates.duplicateBtn')}
                   </Button>
@@ -1497,6 +1500,7 @@ export function TemplatesSetupPage() {
                     size="sm"
                     iconLeft={<Code2 className="h-4 w-4" />}
                     onClick={openJsonModal}
+                    className="min-h-[44px]"
                   >
                     {t('templates.jsonCodeBtn')}
                   </Button>
@@ -1520,6 +1524,7 @@ export function TemplatesSetupPage() {
                             error: null,
                           })
                         }
+                        className="min-h-[44px]"
                       >
                         {t('templates.deleteBtn')}
                       </Button>
@@ -2071,10 +2076,8 @@ export function TemplatesSetupPage() {
                                   >
                                     {/* Top-Edge Pull Resizer */}
                                     <div
-                                      role="slider"
                                       aria-label={t('templates.dragToResizeTop')}
-                                      aria-valuetext={liveTimeLabel}
-                                      title={t('templates.dragToResizeTop')}
+                                      title={`${t('templates.dragToResizeTop')} (${liveTimeLabel})`}
                                       style={{ touchAction: 'none' }}
                                       onClick={(e) => e.stopPropagation()}
                                       onPointerDown={(e) => {
@@ -2142,10 +2145,8 @@ export function TemplatesSetupPage() {
 
                                     {/* Left Tactile Drag Grip Strip (Move) */}
                                     <div
-                                      role="slider"
                                       aria-label={t('templates.dragToMove')}
-                                      aria-valuetext={liveTimeLabel}
-                                      title={t('templates.dragToMove')}
+                                      title={`${t('templates.dragToMove')} (${liveTimeLabel})`}
                                       style={{ touchAction: 'none' }}
                                       onClick={(e) => e.stopPropagation()}
                                       onPointerDown={(e) => {
@@ -2344,10 +2345,8 @@ export function TemplatesSetupPage() {
 
                                     {/* Bottom-Edge Pull Resizer */}
                                     <div
-                                      role="slider"
                                       aria-label={t('templates.dragToResizeBottom')}
-                                      aria-valuetext={liveTimeLabel}
-                                      title={t('templates.dragToResizeBottom')}
+                                      title={`${t('templates.dragToResizeBottom')} (${liveTimeLabel})`}
                                       style={{ touchAction: 'none' }}
                                       onClick={(e) => e.stopPropagation()}
                                       onPointerDown={(e) => {
@@ -2428,7 +2427,7 @@ export function TemplatesSetupPage() {
                                   <Button
                                     variant="danger-soft"
                                     onClick={() => setPendingDelete({ kind: 'slot', slot })}
-                                    aria-label={t('common.delete')}
+                                    aria-label={`${t('common.delete')}: ${slot.title}`}
                                     title={t('common.delete')}
                                     iconLeft={<Trash2 className="h-4 w-4 sm:h-5 sm:w-5" />}
                                     className={`${sideBtnWidth} shrink-0 self-stretch !min-h-0 rounded-[14px] !px-0`}
@@ -2543,7 +2542,7 @@ export function TemplatesSetupPage() {
                                   <Button
                                     variant="danger-soft"
                                     onClick={() => setPendingDelete({ kind: 'slot', slot })}
-                                    aria-label={t('common.delete')}
+                                    aria-label={`${t('common.delete')}: ${slot.title}`}
                                     title={t('common.delete')}
                                     iconLeft={<Trash2 className="h-5 w-5" />}
                                     className="w-12 shrink-0 self-stretch rounded-[14px] !px-0 sm:w-14"
@@ -2563,7 +2562,7 @@ export function TemplatesSetupPage() {
                         onClick={() => setAddModalSection('chronology')}
                         className="min-h-[56px]"
                       >
-                        {t('templates.addChronologySlotBtn')}
+                        {t('templates.addChronologySlotBtn').replace(/^\+\s*/, '')}
                       </Button>
                     </Card>
                   </section>
@@ -2722,7 +2721,7 @@ export function TemplatesSetupPage() {
                           <Button
                             variant="danger-soft"
                             onClick={() => setPendingDelete({ kind: 'slot', slot })}
-                            aria-label={t('common.delete')}
+                            aria-label={`${t('common.delete')}: ${slot.title}`}
                             title={t('common.delete')}
                             iconLeft={<Trash2 className="h-5 w-5" />}
                             className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
@@ -2741,7 +2740,7 @@ export function TemplatesSetupPage() {
                   onClick={() => setAddModalSection('plan_info')}
                   className="min-h-[56px]"
                 >
-                  {t('templates.addPlanInfoSlotBtn')}
+                  {t('templates.addPlanInfoSlotBtn').replace(/^\+\s*/, '')}
                 </Button>
               </Card>
             )}
@@ -2810,9 +2809,11 @@ export function TemplatesSetupPage() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[13px] font-semibold text-[var(--ink-secondary)]">
-                                  {t(`displaysPage.viewTypes.${view.viewType}`)}
-                                </div>
+                                {t(`displaysPage.viewTypes.${view.viewType}`) !== view.name && (
+                                  <div className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+                                    {t(`displaysPage.viewTypes.${view.viewType}`)}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
@@ -2854,7 +2855,7 @@ export function TemplatesSetupPage() {
                           <Button
                             variant="danger-soft"
                             onClick={() => setPendingDelete({ kind: 'view', view })}
-                            aria-label={t('templates.viewDeleteBtn')}
+                            aria-label={`${t('templates.viewDeleteBtn')}: ${view.name}`}
                             title={t('templates.viewDeleteBtn')}
                             iconLeft={<Trash2 className="h-5 w-5" />}
                             className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
@@ -2873,7 +2874,7 @@ export function TemplatesSetupPage() {
                   onClick={addNewView}
                   className="min-h-[56px]"
                 >
-                  {t('templates.addViewBtn')}
+                  {t('templates.addViewBtn').replace(/^\+\s*/, '')}
                 </Button>
               </Card>
             )}

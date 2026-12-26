@@ -24,7 +24,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import {
@@ -65,15 +65,34 @@ interface TranslationRow {
 }
 
 export function LibrariesSetupPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'en' ? 'en-US' : 'de-DE';
+  const formatCount = useCallback(
+    (count: number) => count.toLocaleString(locale),
+    [locale]
+  );
+  const fieldIdPrefix = useId();
+  const newLibNameId = `${fieldIdPrefix}-new-lib-name`;
+  const newLibDescId = `${fieldIdPrefix}-new-lib-desc`;
+  const symLabelId = `${fieldIdPrefix}-sym-label`;
+  const symCatId = `${fieldIdPrefix}-sym-cat`;
+  const symSubcatId = `${fieldIdPrefix}-sym-subcat`;
+  const symFileId = `${fieldIdPrefix}-sym-file`;
+  const symTagsId = `${fieldIdPrefix}-sym-tags`;
+  const symSynonymsId = `${fieldIdPrefix}-sym-synonyms`;
+  const editLabelId = `${fieldIdPrefix}-edit-label`;
+  const editCatId = `${fieldIdPrefix}-edit-cat`;
+  const editSubcatId = `${fieldIdPrefix}-edit-subcat`;
+  const editPathsId = `${fieldIdPrefix}-edit-paths`;
+  const editTagsId = `${fieldIdPrefix}-edit-tags`;
+  const editSynonymsId = `${fieldIdPrefix}-edit-synonyms`;
+  const browserSearchId = `${fieldIdPrefix}-browser-search`;
+  const browserCategoryId = `${fieldIdPrefix}-browser-category`;
   const [libraries, setLibraries] = useState<SymbolLibrary[]>([]);
   const [countsByLib, setCountsByLib] = useState<Record<string, number>>({});
   const [pagedSymbols, setPagedSymbols] = useState<SymbolItem[]>([]);
   const [totalFiltered, setTotalFiltered] = useState(0);
   const [loadingSymbols, setLoadingSymbols] = useState(false);
-  const [observedCategoriesByLib, setObservedCategoriesByLib] = useState<
-    Record<string, string[]>
-  >({});
   const [selectedLibId, setSelectedLibId] = useState<string>('');
   const searchReqIdRef = useRef(0);
 
@@ -129,6 +148,10 @@ export function LibrariesSetupPage() {
     const libs = await fetchLibraries();
     const countEntries = await Promise.all(
       libs.map(async (lib) => {
+        if (lib.categories !== undefined) {
+          const total = lib.categories.reduce((sum, c) => sum + c.count, 0);
+          return [lib.id, total] as const;
+        }
         const res = await searchSymbols({
           libraryId: lib.id,
           limit: 1,
@@ -172,23 +195,6 @@ export function LibrariesSetupPage() {
         setPagedSymbols(res.items);
         setTotalFiltered(res.total);
         setLoadError(null);
-        if (res.items.length > 0) {
-          setObservedCategoriesByLib((prev) => {
-            const existing = new Set(prev[libId] ?? []);
-            let changed = false;
-            for (const sym of res.items) {
-              for (const p of getSymbolCategoryPaths(sym)) {
-                const cat = p[0]?.trim();
-                if (cat && !existing.has(cat)) {
-                  existing.add(cat);
-                  changed = true;
-                }
-              }
-            }
-            if (!changed) return prev;
-            return { ...prev, [libId]: Array.from(existing) };
-          });
-        }
       } catch (err) {
         if (searchReqIdRef.current !== reqId) return;
         setLoadError(err instanceof Error ? err.message : String(err));
@@ -260,16 +266,25 @@ export function LibrariesSetupPage() {
   }, [browserPage, clampedBrowserPage]);
 
   const dynamicCategories = useMemo(() => {
-    const observed = Object.values(observedCategoriesByLib).flat();
+    const libCats = libraries.flatMap((l) => (l.categories ?? []).map((c) => c.name));
     const metaCats = libraries.flatMap((l) => Object.keys(l.categoryMeta ?? {}));
-    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...metaCats, ...observed]));
-  }, [observedCategoriesByLib, libraries]);
+    return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...metaCats, ...libCats]));
+  }, [libraries]);
+
+  const categoryCountsInSelected = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of selectedLibrary?.categories ?? []) {
+      const name = c.name.trim();
+      if (name) map.set(name, c.count);
+    }
+    return map;
+  }, [selectedLibrary]);
 
   const categoriesInSelected = useMemo(() => {
     if (!selectedLibrary) return [];
     const set = new Set<string>();
-    for (const c of observedCategoriesByLib[selectedLibrary.id] ?? []) {
-      if (c.trim()) set.add(c.trim());
+    for (const c of selectedLibrary.categories ?? []) {
+      if (c.name.trim()) set.add(c.name.trim());
     }
     for (const k of Object.keys(selectedLibrary.categoryMeta ?? {})) {
       if (k.trim()) set.add(k.trim());
@@ -283,7 +298,16 @@ export function LibrariesSetupPage() {
       .filter((c) => !knownSet.has(c))
       .sort((a, b) => a.localeCompare(b, 'de'));
     return [...ordered, ...custom];
-  }, [selectedLibrary, observedCategoriesByLib]);
+  }, [selectedLibrary]);
+
+  useEffect(() => {
+    if (!selectedLibrary) return;
+    const defaultCat = categoriesInSelected[0] ?? 'activities';
+    setSymCat((prev) => {
+      if (!prev || prev === 'activities') return defaultCat;
+      return prev;
+    });
+  }, [selectedLibrary?.id, categoriesInSelected]);
 
   const uploadSubcategorySuggestions = useMemo(() => {
     const target = symCat.trim();
@@ -559,7 +583,11 @@ export function LibrariesSetupPage() {
           [category]: { colorHex },
         },
       });
-      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      setLibraries((prev) =>
+        prev.map((l) =>
+          l.id === updated.id ? { ...updated, categories: l.categories } : l
+        )
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -577,7 +605,11 @@ export function LibrariesSetupPage() {
     setErrorMsg(null);
     try {
       const updated = await uploadLibraryCategoryImage(libraryId, category, file);
-      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      setLibraries((prev) =>
+        prev.map((l) =>
+          l.id === updated.id ? { ...updated, categories: l.categories } : l
+        )
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -594,7 +626,11 @@ export function LibrariesSetupPage() {
         pendingDeleteCategoryImage.libraryId,
         pendingDeleteCategoryImage.category
       );
-      setLibraries((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      setLibraries((prev) =>
+        prev.map((l) =>
+          l.id === updated.id ? { ...updated, categories: l.categories } : l
+        )
+      );
       setPendingDeleteCategoryImage(null);
     } catch (err) {
       setPendingDeleteCategoryImage(null);
@@ -645,7 +681,12 @@ export function LibrariesSetupPage() {
             <NoticeBanner
               tone="danger"
               action={
-                <Button variant="secondary" size="sm" onClick={() => void load()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void load()}
+                  className="min-h-[44px]"
+                >
                   Erneut versuchen
                 </Button>
               }
@@ -730,15 +771,19 @@ export function LibrariesSetupPage() {
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <TextInput
+                      id={newLibNameId}
                       required
                       value={newLibName}
                       onChange={(e) => setNewLibName(e.target.value)}
                       placeholder={t('libraries.libraryNamePlaceholder')}
+                      aria-label={t('libraries.libraryNamePlaceholder')}
                     />
                     <TextInput
+                      id={newLibDescId}
                       value={newLibDesc}
                       onChange={(e) => setNewLibDesc(e.target.value)}
                       placeholder={t('libraries.libraryDescPlaceholder')}
+                      aria-label={t('libraries.libraryDescPlaceholder')}
                     />
                   </div>
                   <div>
@@ -816,23 +861,26 @@ export function LibrariesSetupPage() {
                         </p>
                       )}
                       <div className="font-mono tabular-nums mt-2 text-[12.5px] font-semibold text-[var(--brand-petrol)]">
-                        {t('libraries.symbolCount', { count })}
+                        {t('libraries.symbolCount', { count: formatCount(count) as unknown as number })}
                       </div>
                     </div>
 
                     <button
                       type="button"
+                      aria-label={`${lib.name}: ${
+                        lib.enabled ? t('libraries.enabled') : t('libraries.disabled')
+                      }`}
                       onClick={(e) => {
                         e.stopPropagation();
                         void handleToggleLibrary(lib);
                       }}
-                      className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-colors ${
+                      className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] px-3 py-1.5 text-[12px] font-bold transition-colors ${
                         lib.enabled
                           ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
                           : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                       }`}
                     >
-                      <Power className="h-3.5 w-3.5" />
+                      <Power className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {lib.enabled ? t('libraries.enabled') : t('libraries.disabled')}
                       </span>
@@ -848,7 +896,7 @@ export function LibrariesSetupPage() {
                         href={getLibraryExportUrl(lib.id)}
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3 py-1.5 text-[13px] font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#CFC2AB] transition-colors hover:bg-[var(--bg-card-sub)]"
                       >
-                        <Download className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+                        <Download className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
                         <span>{t('libraries.exportZip')}</span>
                       </a>
 
@@ -856,8 +904,10 @@ export function LibrariesSetupPage() {
                         <Button
                           variant="danger-soft"
                           size="sm"
-                          iconLeft={<Trash2 className="h-3.5 w-3.5" />}
+                          iconLeft={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                          aria-label={`${t('common.delete')}: ${lib.name}`}
                           onClick={() => setPendingDeleteLibrary(lib)}
+                          className="min-h-[44px]"
                         >
                           {t('common.delete')}
                         </Button>
@@ -870,20 +920,20 @@ export function LibrariesSetupPage() {
                         disabled={idx === 0 || busy}
                         onClick={() => void handleMovePriority(idx, -1)}
                         title={t('libraries.moveUp')}
-                        aria-label={t('libraries.moveUp')}
+                        aria-label={`${t('libraries.moveUp')}: ${lib.name}`}
                         className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                       >
-                        <ArrowUp className="h-4 w-4" />
+                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         disabled={idx === libraries.length - 1 || busy}
                         onClick={() => void handleMovePriority(idx, 1)}
                         title={t('libraries.moveDown')}
-                        aria-label={t('libraries.moveDown')}
+                        aria-label={`${t('libraries.moveDown')}: ${lib.name}`}
                         className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-secondary)] shadow-[0_1.5px_0_#D4C8B3] transition-colors hover:bg-[var(--bg-card-sub)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                       >
-                        <ArrowDown className="h-4 w-4" />
+                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -900,7 +950,7 @@ export function LibrariesSetupPage() {
                   {selectedLibrary.name}
                 </h2>
                 <span className="font-mono tabular-nums text-[13.5px] font-semibold text-[var(--ink-secondary)]">
-                  {t('libraries.symbolCount', { count: selectedLibTotal })}
+                  {t('libraries.symbolCount', { count: formatCount(selectedLibTotal) as unknown as number })}
                 </span>
               </div>
 
@@ -916,31 +966,40 @@ export function LibrariesSetupPage() {
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <TextInput
+                        id={symLabelId}
                         required
                         value={symLabel}
                         onChange={(e) => setSymLabel(e.target.value)}
                         placeholder={t('libraries.symbolLabel')}
+                        aria-label={t('libraries.symbolLabel')}
                       />
                       <TextInput
+                        id={symCatId}
                         required
                         list="setup-category-datalist"
                         value={symCat}
                         onChange={(e) => setSymCat(e.target.value)}
-                        placeholder={t('libraries.symbolCategory')}
+                        placeholder={i18n.language === 'en' ? 'Category' : 'Kategorie'}
+                        aria-label={t('libraries.symbolCategory')}
                       />
                       <TextInput
+                        id={symSubcatId}
                         list="setup-upload-subcategory-datalist"
                         value={symSubcategory}
                         onChange={(e) => setSymSubcategory(e.target.value)}
                         aria-label={t('libraries.symbolSubcategory')}
                         placeholder={t('libraries.symbolSubcategoryPlaceholder')}
                       />
-                      <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[11px] border-2 border-dashed border-[#BFB29A] bg-[#FFFFFF] px-3.5 py-2 text-[13px] font-bold text-[var(--brand-petrol-deep)] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/50">
-                        <Upload className="h-4 w-4 shrink-0" />
+                      <label
+                        htmlFor={symFileId}
+                        className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[11px] border-2 border-dashed border-[#BFB29A] bg-[#FFFFFF] px-3.5 py-2 text-[13px] font-bold text-[var(--brand-petrol-deep)] transition-colors hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/50"
+                      >
+                        <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">
                           {symFile ? symFile.name : t('symbolPicker.uploadImageLabel')}
                         </span>
                         <input
+                          id={symFileId}
                           type="file"
                           accept="image/*"
                           className="hidden"
@@ -948,14 +1007,18 @@ export function LibrariesSetupPage() {
                         />
                       </label>
                       <TextInput
+                        id={symTagsId}
                         value={symTags}
                         onChange={(e) => setSymTags(e.target.value)}
                         placeholder={t('libraries.symbolTags')}
+                        aria-label={t('libraries.symbolTags')}
                       />
                       <TextInput
+                        id={symSynonymsId}
                         value={symSynonyms}
                         onChange={(e) => setSymSynonyms(e.target.value)}
                         placeholder={t('libraries.symbolSynonyms')}
+                        aria-label={t('libraries.symbolSynonyms')}
                       />
                     </div>
                     <Button
@@ -1010,10 +1073,7 @@ export function LibrariesSetupPage() {
                         const catLabel = t(`symbolPicker.categories.${cat}`, cat);
                         const activeColor =
                           appearance.customColorHex ?? appearance.theme.pillBorder;
-                        const canShowExactCatCount =
-                          selectedLibTotal <= ADMIN_PAGE_SIZE &&
-                          !debouncedSearch.trim() &&
-                          !browserCategory;
+                        const catCount = categoryCountsInSelected.get(cat);
 
                         return (
                           <div
@@ -1045,10 +1105,10 @@ export function LibrariesSetupPage() {
                                     {catLabel}
                                   </div>
                                 </div>
-                                {canShowExactCatCount && (
+                                {catCount !== undefined && (
                                   <div className="font-mono tabular-nums text-[12px] font-semibold text-[var(--ink-muted)]">
                                     {t('libraries.symbolCount', {
-                                      count: catSymbols.length,
+                                      count: formatCount(catCount) as unknown as number,
                                     })}
                                   </div>
                                 )}
@@ -1145,35 +1205,49 @@ export function LibrariesSetupPage() {
                   <div className="flex flex-1 flex-wrap items-center gap-2.5">
                     <div className="min-w-[200px] flex-1 sm:max-w-xs">
                       <TextInput
+                        id={browserSearchId}
+                        name="symbol-search"
                         type="search"
                         value={browserSearch}
                         onChange={(e) => setBrowserSearch(e.target.value)}
-                        placeholder={t('symbolPicker.searchPlaceholder')}
+                        placeholder={
+                          i18n.language === 'en' ? 'Search symbols…' : 'Symbole suchen…'
+                        }
                         aria-label={t('symbolPicker.searchPlaceholder')}
                       />
                     </div>
                     <select
+                      id={browserCategoryId}
+                      name="symbol-category"
                       value={browserCategory}
                       onChange={(e) => setBrowserCategory(e.target.value)}
                       aria-label={t('libraries.symbolCategory')}
                       className="min-h-[44px] rounded-[11px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-3 py-2 text-[13.5px] font-bold text-[var(--ink-primary)] focus:border-[var(--brand-petrol)] focus:outline-none"
                     >
                       <option value="">{t('symbolPicker.allCategories')}</option>
-                      {categoriesInSelected.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {t(`symbolPicker.categories.${cat}`, cat)}
-                        </option>
-                      ))}
+                      {categoriesInSelected.map((cat) => {
+                        const catCount = categoryCountsInSelected.get(cat);
+                        const catLabel = t(`symbolPicker.categories.${cat}`, cat);
+                        return (
+                          <option key={cat} value={cat}>
+                            {catCount !== undefined
+                              ? `${catLabel} (${formatCount(catCount)})`
+                              : catLabel}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[12.5px] font-semibold text-[var(--ink-secondary)] tabular-nums">
                       {totalFiltered === 0
                         ? '0'
-                        : `${clampedBrowserPage * ADMIN_PAGE_SIZE + 1}–${Math.min(
-                            (clampedBrowserPage + 1) * ADMIN_PAGE_SIZE,
-                            totalFiltered
-                          )} / ${totalFiltered}`}
+                        : `${formatCount(clampedBrowserPage * ADMIN_PAGE_SIZE + 1)}–${formatCount(
+                            Math.min(
+                              (clampedBrowserPage + 1) * ADMIN_PAGE_SIZE,
+                              totalFiltered
+                            )
+                          )} / ${formatCount(totalFiltered)}`}
                     </span>
                     {totalBrowserPages > 1 && (
                       <>
@@ -1181,7 +1255,11 @@ export function LibrariesSetupPage() {
                           variant="secondary"
                           size="sm"
                           disabled={clampedBrowserPage <= 0 || loadingSymbols}
+                          aria-label={
+                            i18n.language === 'en' ? 'Previous page' : 'Vorherige Seite'
+                          }
                           onClick={() => setBrowserPage((p) => Math.max(0, p - 1))}
+                          className="min-h-[44px] min-w-[44px]"
                         >
                           ←
                         </Button>
@@ -1191,9 +1269,13 @@ export function LibrariesSetupPage() {
                           disabled={
                             clampedBrowserPage >= totalBrowserPages - 1 || loadingSymbols
                           }
+                          aria-label={
+                            i18n.language === 'en' ? 'Next page' : 'Nächste Seite'
+                          }
                           onClick={() =>
                             setBrowserPage((p) => Math.min(totalBrowserPages - 1, p + 1))
                           }
+                          className="min-h-[44px] min-w-[44px]"
                         >
                           →
                         </Button>
@@ -1365,8 +1447,9 @@ export function LibrariesSetupPage() {
             </div>
 
             <div className="space-y-4">
-              <FormField label={t('libraries.symbolLabel')} required>
+              <FormField label={t('libraries.symbolLabel')} htmlFor={editLabelId} required>
                 <TextInput
+                  id={editLabelId}
                   required
                   value={editLabel}
                   onChange={(e) => setEditLabel(e.target.value)}
@@ -1375,28 +1458,33 @@ export function LibrariesSetupPage() {
               </FormField>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label={t('libraries.symbolCategory')} required>
+                <FormField label={t('libraries.symbolCategory')} htmlFor={editCatId} required>
                   <TextInput
+                    id={editCatId}
                     required
                     list="setup-category-datalist"
                     value={editCat}
                     onChange={(e) => setEditCat(e.target.value)}
-                    placeholder={t('libraries.symbolCategory')}
+                    placeholder={i18n.language === 'en' ? 'Category' : 'Kategorie'}
                   />
                 </FormField>
-                <FormField label={t('libraries.symbolSubcategory')}>
+                <FormField label={t('libraries.symbolSubcategory')} htmlFor={editSubcatId}>
                   <TextInput
+                    id={editSubcatId}
                     list="setup-edit-subcategory-datalist"
                     value={editSubcategory}
                     onChange={(e) => setEditSubcategory(e.target.value)}
-                    aria-label={t('libraries.symbolSubcategory')}
                     placeholder={t('libraries.symbolSubcategoryPlaceholder')}
                   />
                 </FormField>
               </div>
 
-              <FormField label="Kategoriepfade (ein Pfad pro Zeile, z. B. Bewegung > Verkehr > Landverkehr)">
+              <FormField
+                label="Kategoriepfade (ein Pfad pro Zeile, z. B. Bewegung > Verkehr > Landverkehr)"
+                htmlFor={editPathsId}
+              >
                 <textarea
+                  id={editPathsId}
                   rows={3}
                   value={editCategoryPathsText}
                   onChange={(e) => setEditCategoryPathsText(e.target.value)}
@@ -1406,15 +1494,17 @@ export function LibrariesSetupPage() {
               </FormField>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label={t('libraries.symbolTags')}>
+                <FormField label={t('libraries.symbolTags')} htmlFor={editTagsId}>
                   <TextInput
+                    id={editTagsId}
                     value={editTags}
                     onChange={(e) => setEditTags(e.target.value)}
                     placeholder={t('libraries.symbolTags')}
                   />
                 </FormField>
-                <FormField label={t('libraries.symbolSynonyms')}>
+                <FormField label={t('libraries.symbolSynonyms')} htmlFor={editSynonymsId}>
                   <TextInput
+                    id={editSynonymsId}
                     value={editSynonyms}
                     onChange={(e) => setEditSynonyms(e.target.value)}
                     placeholder={t('libraries.symbolSynonyms')}
@@ -1423,25 +1513,26 @@ export function LibrariesSetupPage() {
               </div>
 
               {/* Dynamic Multi-Language Translations Editor */}
-              <Card variant="well" padding="sm" className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              <Card variant="well" padding="sm" className="space-y-2.5 overflow-x-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[12px] font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
                     {t('libraries.translationsTitle')}
                   </span>
                   <Button
                     variant="ghost"
                     size="sm"
-                    iconLeft={<Plus className="h-3.5 w-3.5" />}
+                    iconLeft={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                     onClick={() =>
                       setEditTranslations((prev) => [...prev, { lang: '', label: '' }])
                     }
+                    className="min-h-[44px]"
                   >
-                    {t('libraries.addTranslation')}
+                    {t('libraries.addTranslation').replace(/^\+\s*/, '')}
                   </Button>
                 </div>
 
                 {editTranslations.map((row, rIdx) => (
-                  <div key={rIdx} className="flex items-center gap-2">
+                  <div key={rIdx} className="flex min-w-0 items-center gap-2">
                     <TextInput
                       list="setup-lang-datalist"
                       value={row.lang}
@@ -1452,8 +1543,9 @@ export function LibrariesSetupPage() {
                           )
                         )
                       }
+                      aria-label={t('libraries.langCodePlaceholder')}
                       placeholder={t('libraries.langCodePlaceholder')}
-                      className="font-mono w-28 shrink-0"
+                      className="font-mono !w-20 shrink-0 sm:!w-24"
                     />
                     <TextInput
                       value={row.label}
@@ -1464,6 +1556,7 @@ export function LibrariesSetupPage() {
                           )
                         )
                       }
+                      aria-label={t('libraries.translatedLabelPlaceholder')}
                       placeholder={t('libraries.translatedLabelPlaceholder')}
                       className="min-w-0 flex-1"
                     />
@@ -1472,10 +1565,10 @@ export function LibrariesSetupPage() {
                       onClick={() =>
                         setEditTranslations((prev) => prev.filter((_, i) => i !== rIdx))
                       }
-                      aria-label={t('common.delete')}
+                      aria-label={`${t('common.delete')} (${row.lang || rIdx + 1})`}
                       className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger)] hover:text-[#FFFDF8]"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 ))}

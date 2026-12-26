@@ -636,7 +636,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
           ) : (
             <div
               role="tabpanel"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+              className="grid auto-rows-fr grid-cols-1 items-stretch gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
             >
               {currentTab.people.map((person) => {
                 const weekdayChip = formatWeekdaySummary(person.regularWeekdays);
@@ -748,7 +748,7 @@ export function PersonManagementView({ role }: PersonManagementViewProps) {
                             onClick={() => setPendingDeletePhotoPerson(person)}
                             title={t('people.removePhoto')}
                             aria-label={t('people.removePhoto')}
-                            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center bg-[var(--sem-danger-soft)]/50 px-3 text-[var(--sem-danger-deep)] transition-colors hover:bg-[var(--sem-danger-soft)]"
+                            className="flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center bg-transparent px-3 text-[var(--ink-muted)] transition-colors hover:bg-[var(--sem-danger-soft)] hover:text-[var(--sem-danger-deep)] focus-visible:bg-[var(--sem-danger-soft)] focus-visible:text-[var(--sem-danger-deep)] focus-visible:outline-none"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>

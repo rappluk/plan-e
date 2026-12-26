@@ -102,6 +102,7 @@ function DutyHistoryPanel({
           {clients.map((client) => {
             const lastDate = history.lastAssignedByClientId[client.id] ?? null;
             const isExcluded = duty.excludedClientIds.includes(client.id);
+            const isAdjacent = client.presenceMode === 'adjacent';
             return (
               <div
                 key={client.id}
@@ -114,6 +115,11 @@ function DutyHistoryPanel({
                 <div className={isExcluded ? 'opacity-75 grayscale' : ''}>
                   <PersonAvatar person={client} size="sm" />
                 </div>
+                {isAdjacent && (
+                  <span className="rounded-[7px] border border-[var(--accent-endsday-border)] bg-[var(--accent-endsday-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-endsday)]">
+                    {t('people.clientModeAdjacentBadge')}
+                  </span>
+                )}
                 {isExcluded ? (
                   <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--sem-danger-deep)] bg-[var(--sem-danger)] px-2 py-0.5 text-[11px] font-extrabold text-[#FFFDF8]">
                     <Ban className="h-3 w-3" aria-hidden="true" />
