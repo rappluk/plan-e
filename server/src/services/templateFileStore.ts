@@ -104,18 +104,22 @@ export function resolveSymbolRef(symbolRef: string, db: AppDb): SymbolItem | nul
 
   const symbols = listEnabledSymbolsByPriority(db);
 
-  // 1. Exact conceptKey match (highest-priority enabled library wins)
-  const byConcept = symbols.find((s) => s.conceptKey === trimmed);
-  if (byConcept) return byConcept;
-
-  // 2. Exact symbol id match
+  // 1. Exact symbol id match
   const byId = symbols.find((s) => s.id === trimmed);
   if (byId) return byId;
 
-  // 3. Case-insensitive label match
+  // 2. Case-insensitive label match (highest-priority enabled library wins)
   const lower = trimmed.toLowerCase();
   const byLabel = symbols.find((s) => s.label.trim().toLowerCase() === lower);
-  return byLabel ?? null;
+  if (byLabel) return byLabel;
+
+  // 3. Fallback: case-insensitive match against synonyms or translations.de
+  const bySynonymOrDe = symbols.find(
+    (s) =>
+      s.synonyms.some((syn) => syn.trim().toLowerCase() === lower) ||
+      s.translations.de?.trim().toLowerCase() === lower
+  );
+  return bySynonymOrDe ?? null;
 }
 
 export function resolveDutyRef(dutyName: string, db: AppDb): Duty | null {
@@ -134,7 +138,7 @@ export function symbolIdToPortableRef(
   if (!symbolId) return null;
   const sym = symbolsById.get(symbolId);
   if (!sym) return null;
-  return sym.conceptKey?.trim() || sym.id;
+  return sym.label.trim() || sym.id;
 }
 
 export function resolvePortableTemplate(

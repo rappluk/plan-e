@@ -9,6 +9,7 @@ import {
   DEFAULT_TEMPLATE_ID,
 } from './db/bootstrap.js';
 import { dutyAssignmentsTable } from './db/schema.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 
 describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Duties', () => {
   const appsToClose: Array<() => Promise<void>> = [];
@@ -26,6 +27,7 @@ describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Dut
       uploadsDir: path.join(os.tmpdir(), `plan-e-p3-${Date.now()}-${Math.random()}`),
       logger: false,
     });
+    seedTestSymbolLibrary(res.dbCtx.db);
     appsToClose.push(() => res.app.close());
     return res;
   }

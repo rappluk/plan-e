@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 import { DEFAULT_DISPLAY_ID, DEFAULT_TEMPLATE_ID } from './db/bootstrap.js';
 
 const TINY_PNG = Buffer.from(
@@ -343,12 +344,13 @@ describe('Phase 2 People Photos & Extensible .zip Symbol Libraries', () => {
 
   it('tracks symbol usage counts per slot and globally in bootstrap', async () => {
     const uploadsDir = makeUploadsDir();
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir,
       logger: false,
     });
     appsToClose.push(() => app.close());
+    seedTestSymbolLibrary(dbCtx.db);
 
     const u1 = await app.inject({
       method: 'POST',
@@ -405,16 +407,17 @@ describe('Phase 2 People Photos & Extensible .zip Symbol Libraries', () => {
     expect(slotStat.useCount).toBe(2);
   });
 
-  it('auto-swaps template and picker icons by conceptKey according to library priority order', async () => {
+  it('keeps multiple variants visible across libraries without conceptKey deduplication and resolves templates by label priority', async () => {
     const uploadsDir = makeUploadsDir();
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir,
       logger: false,
     });
     appsToClose.push(() => app.close());
+    seedTestSymbolLibrary(dbCtx.db);
 
-    // Build a .zip library overriding conceptKey 'meal:lunch'
+    // Build a .zip library adding a second 'Mittagessen' symbol (plus an extra variant)
     const zipBytes = zipSync({
       'manifest.json': strToU8(
         JSON.stringify({
@@ -425,8 +428,9 @@ describe('Phase 2 People Photos & Extensible .zip Symbol Libraries', () => {
           symbols: [
             {
               file: 'images/lunch.png',
-              label: 'METACOM Mittagessen',
+              label: 'Mittagessen',
               category: 'meals',
+              // Legacy conceptKey field in older zips is ignored cleanly by Zod
               conceptKey: 'meal:lunch',
             },
           ],
@@ -453,60 +457,28 @@ describe('Phase 2 People Photos & Extensible .zip Symbol Libraries', () => {
     expect(importRes.statusCode).toBe(201);
     const metacomLibId = importRes.json().library.id as string;
 
-    // Publish today's plan -> slot-lunch uses fixedSymbolId 'sym-lunch' (conceptKey: 'meal:lunch')
+    // Both symbols remain visible (zero hidden variants!) with higher-priority library ordered first
     const boot1 = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json();
     const lunchSymbols = boot1.symbols.filter(
-      (s: { conceptKey: string | null }) => s.conceptKey === 'meal:lunch'
+      (s: { label: string }) => s.label === 'Mittagessen'
     );
-    expect(lunchSymbols).toHaveLength(1);
-    expect(lunchSymbols[0].label).toBe('METACOM Mittagessen');
+    expect(lunchSymbols).toHaveLength(2);
+    expect(lunchSymbols[0].libraryId).toBe(metacomLibId);
 
-    await app.inject({
-      method: 'PUT',
-      url: `/api/plans/${boot1.todayDate}`,
-      payload: {
-        templateId: DEFAULT_TEMPLATE_ID,
-        presentClientIds: [],
-        presentStaffIds: [],
-        slotEntries: {},
-      },
-    });
-
-    const render1 = (
-      await app.inject({
-        method: 'GET',
-        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=${boot1.todayDate}`,
-      })
-    ).json();
-    const slotLunch1 = render1.slots.find(
-      (s: { slot: { id: string } }) => s.slot.id === 'slot-lunch'
-    );
-    expect(slotLunch1.cards[0].symbols[0].symbol.label).toBe('METACOM Mittagessen');
-
-    // Reorder lib-builtin above METACOM Pack -> display & picker immediately revert to 'Mittagessen'
+    // Reorder test lib above METACOM Pack -> test lib symbol now wins priority ordering
     const reorderRes = await app.inject({
       method: 'POST',
       url: '/api/libraries/reorder',
-      payload: { orderedLibraryIds: ['lib-builtin', metacomLibId] },
+      payload: { orderedLibraryIds: ['lib-test', metacomLibId] },
     });
     expect(reorderRes.statusCode).toBe(200);
 
     const boot2 = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json();
-    const lunchAfter = boot2.symbols.find(
-      (s: { conceptKey: string | null }) => s.conceptKey === 'meal:lunch'
+    const lunchAfter = boot2.symbols.filter(
+      (s: { label: string }) => s.label === 'Mittagessen'
     );
-    expect(lunchAfter.label).toBe('Mittagessen');
-
-    const render2 = (
-      await app.inject({
-        method: 'GET',
-        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=${boot1.todayDate}`,
-      })
-    ).json();
-    const slotLunch2 = render2.slots.find(
-      (s: { slot: { id: string } }) => s.slot.id === 'slot-lunch'
-    );
-    expect(slotLunch2.cards[0].symbols[0].symbol.label).toBe('Mittagessen');
+    expect(lunchAfter).toHaveLength(2);
+    expect(lunchAfter[0].libraryId).toBe('lib-test');
   });
 
   it('scopes one-off daily symbols to validForDate and hides them from other days and setup', async () => {

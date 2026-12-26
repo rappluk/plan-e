@@ -171,7 +171,7 @@ export function listEnabledSymbols(
   const enabledLibs = listLibraries(db).filter((l) => l.enabled);
   const libPriority = new Map(enabledLibs.map((l) => [l.id, l.priority]));
 
-  const candidates = db
+  return db
     .select()
     .from(symbolsTable)
     .orderBy(asc(symbolsTable.label))
@@ -188,18 +188,6 @@ export function listEnabledSymbols(
       if (pb !== pa) return pb - pa;
       return a.label.localeCompare(b.label, 'de');
     });
-
-  // Deduplicate by conceptKey so highest-priority enabled library's icon wins
-  const seenConcepts = new Set<string>();
-  const result: SymbolItem[] = [];
-  for (const sym of candidates) {
-    if (sym.conceptKey) {
-      if (seenConcepts.has(sym.conceptKey)) continue;
-      seenConcepts.add(sym.conceptKey);
-    }
-    result.push(sym);
-  }
-  return result;
 }
 
 export function listAllSymbols(
@@ -276,7 +264,7 @@ export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
     imageUrl: r.imageUrl,
     category: r.category,
     subcategory: r.subcategory ?? null,
-    conceptKey: r.conceptKey ?? null,
+    categoryPaths: safeJsonParse<string[][]>(r.categoryPathsJson, []),
     validForDate: r.validForDate ?? null,
     tags: safeJsonParse<string[]>(r.tagsJson, []),
     synonyms: safeJsonParse<string[]>(r.synonymsJson, []),

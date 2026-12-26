@@ -14,6 +14,7 @@ import {
 } from './db/bootstrap.js';
 import { seedRandomPeople } from './scripts/seedPeople.js';
 import { findSymbolReferences } from './services/symbolService.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 
 describe('Phase 3.5 Parameterized Views & Display Routing', () => {
   const appsToClose: Array<() => Promise<void>> = [];
@@ -31,6 +32,7 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
       uploadsDir: path.join(os.tmpdir(), `plan-e-p35-${Date.now()}-${Math.random()}`),
       logger: false,
     });
+    seedTestSymbolLibrary(res.dbCtx.db);
     appsToClose.push(() => res.app.close());
     return res;
   }

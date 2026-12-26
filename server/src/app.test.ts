@@ -9,6 +9,7 @@ import { DEFAULT_DISPLAY_ID, DEFAULT_DUTY_ID, DEFAULT_TEMPLATE_ID } from './db/b
 import { dutiesTable, dutyAssignmentsTable } from './db/schema.js';
 import { seedRandomPeople, type PortraitFetcher } from './scripts/seedPeople.js';
 import { classifyAppointmentOverlap } from './services/projectionService.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 
 describe('Phase 1 Backend Slice', () => {
   const appsToClose: Array<() => Promise<void>> = [];
@@ -27,13 +28,14 @@ describe('Phase 1 Backend Slice', () => {
     }
   });
 
-  it('bootstraps built-in symbols, starter template, and unplanned display state', async () => {
-    const { app } = await buildApp({
+  it('bootstraps starter template, unplanned display state, and removes legacy built-in library', async () => {
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
       logger: false,
     });
     appsToClose.push(() => app.close());
+    seedTestSymbolLibrary(dbCtx.db);
 
     const bootRes = await app.inject({ method: 'GET', url: '/api/bootstrap' });
     expect(bootRes.statusCode).toBe(200);
@@ -42,9 +44,9 @@ describe('Phase 1 Backend Slice', () => {
     expect(boot.templates[0].id).toBe(DEFAULT_TEMPLATE_ID);
     expect(boot.displays[0].id).toBe(DEFAULT_DISPLAY_ID);
 
+    // Built-in placeholder route is completely removed
     const svgRes = await app.inject({ method: 'GET', url: '/media/builtin/breakfast.svg' });
-    expect(svgRes.statusCode).toBe(200);
-    expect(svgRes.headers['content-type']).toContain('image/svg+xml');
+    expect(svgRes.statusCode).toBe(404);
 
     const dispRes = await app.inject({
       method: 'GET',
@@ -55,12 +57,13 @@ describe('Phase 1 Backend Slice', () => {
   });
 
   it('saves a daily plan with Symbol-Person Associations and substitutes deleted people (DSGVO)', async () => {
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
       logger: false,
     });
     appsToClose.push(() => app.close());
+    seedTestSymbolLibrary(dbCtx.db);
 
     const clientRes = await app.inject({
       method: 'POST',
@@ -149,12 +152,13 @@ describe('Phase 1 Backend Slice', () => {
   });
 
   it('projects meal slots with locked anchor symbol, optional food entries, and zero people', async () => {
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir: path.join(os.tmpdir(), `plan-e-test-${Date.now()}`),
       logger: false,
     });
     appsToClose.push(() => app.close());
+    seedTestSymbolLibrary(dbCtx.db);
 
     const anna = (
       await app.inject({

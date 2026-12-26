@@ -193,7 +193,7 @@ function applyTemplateResolutions(
           if (!chosen) {
             throw new ResolutionError(400, `Target symbol "${symAction.symbolId}" not found`);
           }
-          slot.symbol = chosen.conceptKey?.trim() || chosen.id;
+          slot.symbol = chosen.label.trim() || chosen.id;
         }
 
         kept.push(slot);

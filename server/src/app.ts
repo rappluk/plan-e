@@ -7,7 +7,6 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { renderBuiltinSvg } from './assets/builtinSymbols.js';
 import { ensureBootstrapData } from './db/bootstrap.js';
 import { createDatabase, type DatabaseContext } from './db/index.js';
 import { displaysTable } from './db/schema.js';
@@ -93,7 +92,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   const app = Fastify({ logger: options.logger ?? true });
 
   await app.register(fastifyMultipart, {
-    limits: { fileSize: 50 * 1024 * 1024 },
+    limits: { fileSize: 250 * 1024 * 1024 },
   });
   await app.register(fastifyWebsocket);
 
@@ -101,19 +100,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     root: uploadsDir,
     prefix: '/media/uploads/',
     decorateReply: false,
-  });
-
-  // Built-in crisp TEACCH SVG pictograms (zero network dependencies)
-  app.get<{ Params: { file: string } }>('/media/builtin/:file', async (req, reply) => {
-    const slug = req.params.file.replace(/\.svg$/i, '');
-    const svg = renderBuiltinSvg(slug);
-    if (!svg) {
-      return reply.code(404).send({ error: 'Symbol not found' });
-    }
-    return reply
-      .header('Content-Type', 'image/svg+xml; charset=utf-8')
-      .header('Cache-Control', 'public, max-age=86400')
-      .send(svg);
   });
 
   // Health & Bootstrap

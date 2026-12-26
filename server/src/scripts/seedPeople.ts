@@ -446,13 +446,84 @@ function applySymbolUsageSeedInTx(
     dbCtx.db.delete(symbolUsageStatsTable).run();
   }
 
-  const existingSymbolIds = new Set(
-    dbCtx.db
-      .select({ id: symbolsTable.id })
-      .from(symbolsTable)
-      .all()
-      .map((s) => s.id)
-  );
+  const allSymbols = dbCtx.db
+    .select({
+      id: symbolsTable.id,
+      label: symbolsTable.label,
+      category: symbolsTable.category,
+    })
+    .from(symbolsTable)
+    .all();
+
+  if (allSymbols.length === 0) {
+    return { seededStatsCount: 0, seededHistoryCount: 0 };
+  }
+
+  const byId = new Map(allSymbols.map((s) => [s.id, s]));
+  const byLabel = new Map<string, string>();
+  for (const s of allSymbols) {
+    const key = s.label.trim().toLowerCase();
+    if (!byLabel.has(key)) byLabel.set(key, s.id);
+  }
+
+  // Library-agnostic heuristic resolver: prefer exact ID, then label, then deterministic fallback
+  const LABEL_FALLBACKS: Record<string, string[]> = {
+    'sym-breakfast': ['frühstück'],
+    'sym-lunch': ['mittagessen'],
+    'sym-coffee-break': ['tee-zeit', 'tee', 'kaffee'],
+    'sym-dinner': ['abendessen'],
+    'sym-walk': ['spaziergang', 'spazieren'],
+    'sym-games': ['gesellschaftsspiele', 'spiel', 'spiele'],
+    'sym-crafts': ['basteln & malen', 'basteln', 'malen'],
+    'sym-music': ['musik & singen', 'musik', 'singen'],
+    'sym-garden': ['garten'],
+    'sym-sports': ['sport'],
+    'sym-group-round': ['gruppenrunde', 'kreis'],
+    'sym-rest': ['pause', 'ausruhen'],
+    'sym-shopping': ['einkaufen'],
+    'sym-baking-cooking': ['backen', 'kochen'],
+    'sym-puzzle': ['puzzle'],
+    'sym-reading-aloud': ['vorlesen', 'lesen'],
+    'sym-water': ['wasser'],
+    'sym-coffee': ['kaffee'],
+    'sym-food-pasta': ['nudeln', 'pasta'],
+    'sym-food-potatoes': ['kartoffeln'],
+    'sym-food-soup': ['suppe'],
+    'sym-food-salad': ['salat'],
+    'sym-food-fruit': ['obst', 'apfel'],
+    'sym-food-bread': ['brot'],
+    'sym-food-pizza': ['pizza'],
+    'sym-food-icecream': ['eis'],
+    'sym-kitchen-duty': ['küchendienst', 'küche'],
+    'sym-doctor': ['arzt', 'arzttermin'],
+    'sym-picked-up': ['abgeholt', 'abholen'],
+    'sym-speech-therapy': ['logopädie'],
+    'sym-physio': ['physiotherapie'],
+    'sym-therapy-ergo': ['ergotherapie'],
+    'sym-visit': ['besuch'],
+    'sym-hairdresser': ['friseur'],
+    'sym-place-park': ['park'],
+    'sym-place-cafe': ['café', 'cafe'],
+    'sym-place-playground': ['spielplatz'],
+    'sym-place-supermarket': ['supermarkt'],
+    'sym-place-bakery': ['bäckerei'],
+    'sym-vehicle-bus': ['bus'],
+    'sym-vehicle-minibus': ['kleinbus', 'bus'],
+    'sym-vehicle-bicycle': ['fahrrad'],
+    'sym-vehicle-train': ['zug'],
+    'sym-zoo': ['zoo'],
+    'sym-picnic': ['picknick'],
+  };
+
+  const resolveSeedSymbolId = (legacyId: string): string | null => {
+    if (byId.has(legacyId)) return legacyId;
+    const candidates = LABEL_FALLBACKS[legacyId] ?? [];
+    for (const label of candidates) {
+      const match = byLabel.get(label);
+      if (match) return match;
+    }
+    return null;
+  };
 
   let seededStatsCount = 0;
   let seededHistoryCount = 0;
@@ -460,8 +531,9 @@ function applySymbolUsageSeedInTx(
 
   for (const spec of TEMPLATE_SLOT_USAGE_SPECS) {
     for (let entryIdx = 0; entryIdx < spec.entries.length; entryIdx += 1) {
-      const { symbolId, count } = spec.entries[entryIdx];
-      if (!existingSymbolIds.has(symbolId)) continue;
+      const { symbolId: legacyId, count } = spec.entries[entryIdx];
+      const symbolId = resolveSeedSymbolId(legacyId);
+      if (!symbolId) continue;
 
       let insertedForSlot = 0;
       let latestUsedAt = '';
@@ -534,15 +606,39 @@ function applySymbolUsageSeedInTx(
     }
   }
 
+  // Apply base global counts for resolved known symbols
+  const resolvedBaseCounts = new Map<string, number>();
+  for (const [legacyId, baseCount] of Object.entries(GLOBAL_BASE_USAGE_COUNTS)) {
+    const resolvedId = resolveSeedSymbolId(legacyId);
+    if (!resolvedId) continue;
+    resolvedBaseCounts.set(
+      resolvedId,
+      Math.max(resolvedBaseCounts.get(resolvedId) ?? 0, baseCount)
+    );
+  }
+
+  // If few heuristics matched (e.g. a brand-new external pack), give deterministic spread
+  // across a sample of active symbols so the picker starts with populated rankings.
+  if (resolvedBaseCounts.size < Math.min(12, allSymbols.length)) {
+    const sampleCount = Math.min(40, allSymbols.length);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const sym = allSymbols[i];
+      const syntheticCount = Math.max(2, 32 - (i % 15) * 2);
+      resolvedBaseCounts.set(
+        sym.id,
+        Math.max(resolvedBaseCounts.get(sym.id) ?? 0, syntheticCount)
+      );
+    }
+  }
+
   const allSeededGlobalIds = new Set([
-    ...Object.keys(GLOBAL_BASE_USAGE_COUNTS),
+    ...resolvedBaseCounts.keys(),
     ...slotTotalsBySymbol.keys(),
   ]);
 
   let idxOffset = 0;
   for (const symbolId of allSeededGlobalIds) {
-    if (!existingSymbolIds.has(symbolId)) continue;
-    const baseCount = GLOBAL_BASE_USAGE_COUNTS[symbolId] ?? 0;
+    const baseCount = resolvedBaseCounts.get(symbolId) ?? 0;
     const slotSum = slotTotalsBySymbol.get(symbolId) ?? 0;
     const targetGlobal = Math.max(baseCount, slotSum);
     if (targetGlobal <= 0) continue;

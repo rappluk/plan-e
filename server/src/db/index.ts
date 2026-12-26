@@ -58,13 +58,16 @@ CREATE TABLE IF NOT EXISTS symbols (
   image_url TEXT NOT NULL,
   category TEXT NOT NULL,
   subcategory TEXT,
-  concept_key TEXT,
+  category_paths_json TEXT NOT NULL DEFAULT '[]',
   valid_for_date TEXT,
   tags_json TEXT NOT NULL DEFAULT '[]',
   synonyms_json TEXT NOT NULL DEFAULT '[]',
   translations_json TEXT NOT NULL DEFAULT '{}',
   custom_props_json TEXT NOT NULL DEFAULT '{}'
 );
+CREATE INDEX IF NOT EXISTS idx_symbols_library_category ON symbols(library_id, category);
+CREATE INDEX IF NOT EXISTS idx_symbols_category ON symbols(category);
+CREATE INDEX IF NOT EXISTS idx_symbols_label ON symbols(label);
 
 CREATE TABLE IF NOT EXISTS symbol_usage_stats (
   id TEXT PRIMARY KEY,
@@ -251,15 +254,18 @@ export function createDatabase(dbPath: string): DatabaseContext {
   if (!symbolCols.includes('translations_json')) {
     sqlite.exec("ALTER TABLE symbols ADD COLUMN translations_json TEXT NOT NULL DEFAULT '{}';");
   }
-  if (!symbolCols.includes('concept_key')) {
-    sqlite.exec('ALTER TABLE symbols ADD COLUMN concept_key TEXT;');
-  }
   if (!symbolCols.includes('valid_for_date')) {
     sqlite.exec('ALTER TABLE symbols ADD COLUMN valid_for_date TEXT;');
   }
   if (!symbolCols.includes('subcategory')) {
     sqlite.exec('ALTER TABLE symbols ADD COLUMN subcategory TEXT;');
   }
+  if (!symbolCols.includes('category_paths_json')) {
+    sqlite.exec("ALTER TABLE symbols ADD COLUMN category_paths_json TEXT NOT NULL DEFAULT '[]';");
+  }
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_symbols_library_category ON symbols(library_id, category);');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_symbols_category ON symbols(category);');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_symbols_label ON symbols(label);');
 
   // Phase 3.5 idempotent column migrations for subSteps, parameterized display assignments, and daily subStep overrides
   const templateSlotCols = (

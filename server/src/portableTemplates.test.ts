@@ -24,6 +24,7 @@ import {
   slugifyTemplateId,
   TEMPLATE_SCHEMA_FILENAME,
 } from './services/templateFileStore.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 
 describe('Portable File-Backed Tagesablauf v2', () => {
   const appsToClose: Array<() => Promise<void>> = [];
@@ -260,6 +261,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
       templatesDir,
       logger: false,
     });
+    seedTestSymbolLibrary(dbCtx.db);
     appsToClose.push(() => app.close());
 
     // 1. display_view_assignments no longer has FK to templates or template_views
@@ -280,7 +282,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
     expect(parsedFile.chronology[1].type).toBe('activity');
     expect(parsedFile.chronology[1].allowAlternative).toBe(true);
     expect(parsedFile.planInfo[0].type).toBe('info');
-    expect(parsedFile.planInfo[0].symbol).toBe('activity:walk');
+    expect(parsedFile.planInfo[0].symbol).toBeUndefined();
     expect(parsedFile.views[0].config.includedSections).toEqual(['chronology']);
 
     // 3. Existing daily_plans & display_view_assignments preserved & templateId migrated to basis-tagesplan
@@ -298,12 +300,13 @@ describe('Portable File-Backed Tagesablauf v2', () => {
     const templatesDir = makeTempDir('plan-e-export-');
     const uploadsDir = makeTempDir('plan-e-upl-');
 
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir,
       templatesDir,
       logger: false,
     });
+    seedTestSymbolLibrary(dbCtx.db);
     appsToClose.push(() => app.close());
 
     const exportRes = await app.inject({
@@ -317,9 +320,9 @@ describe('Portable File-Backed Tagesablauf v2', () => {
 
     const exported = JSON.parse(exportRes.body) as PortableTemplateFile;
     expect(exported.format).toBe('plan-e-template-v2');
-    expect(exported.chronology[0].symbol).toBe('meal:breakfast');
+    expect(exported.chronology[0].symbol).toBe('Frühstück');
     expect(exported.planInfo[0].duty?.name).toBe('Küchendienst');
-    expect(exported.planInfo[0].duty?.symbol).toBe('duty:kitchen');
+    expect(exported.planInfo[0].duty?.symbol).toBe('Küchendienst');
     // Zero DB UUIDs / dutyId / targetClientIds anywhere in JSON
     expect(exportRes.body).not.toContain('"dutyId"');
     expect(exportRes.body).not.toContain('"sym-lunch"');
@@ -367,7 +370,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
     const customExportJson = JSON.parse(customExportRes.body) as PortableTemplateFile;
     expect(customExportJson.planInfo[0].duty).toEqual({
       name: 'Blumendienst',
-      symbol: 'activity:walk',
+      symbol: 'Spaziergang',
       assigneeCount: 2,
     });
 
@@ -433,12 +436,13 @@ describe('Portable File-Backed Tagesablauf v2', () => {
     const templatesDir = makeTempDir('plan-e-resolve-');
     const uploadsDir = makeTempDir('plan-e-upl-');
 
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir,
       templatesDir,
       logger: false,
     });
+    seedTestSymbolLibrary(dbCtx.db);
     appsToClose.push(() => app.close());
 
     const foreignPortableFile: PortableTemplateFile = {
@@ -474,7 +478,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
           fillMode: 'prompt_daily',
           duty: {
             name: 'Gartendienst',
-            symbol: 'activity:walk',
+            symbol: 'Spaziergang',
             assigneeCount: 2,
             description: 'Blumen gießen',
           },
@@ -621,12 +625,13 @@ describe('Portable File-Backed Tagesablauf v2', () => {
     const templatesDir = makeTempDir('plan-e-proj-');
     const uploadsDir = makeTempDir('plan-e-upl-');
 
-    const { app } = await buildApp({
+    const { app, dbCtx } = await buildApp({
       dbPath: ':memory:',
       uploadsDir,
       templatesDir,
       logger: false,
     });
+    seedTestSymbolLibrary(dbCtx.db);
     appsToClose.push(() => app.close());
 
     const staff = (

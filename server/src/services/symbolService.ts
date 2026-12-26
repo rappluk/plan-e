@@ -1,6 +1,7 @@
 import {
   buildTemplateSlotContextKey,
   LibraryZipManifestSchema,
+  normalizeCategoryPaths,
   SPECIAL_APPOINTMENTS_SLOT_KEY,
   type AssociationCard,
   type LibraryZipManifest,
@@ -15,7 +16,6 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUILTIN_SYMBOLS, renderBuiltinSvg } from '../assets/builtinSymbols.js';
 import type { AppDb, DatabaseContext } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -317,14 +317,6 @@ function resolveMediaUrlBuffer(
   imageUrl: string,
   uploadsDir: string
 ): { buffer: Buffer; ext: string } | null {
-  if (imageUrl.startsWith('/media/builtin/')) {
-    const slug = imageUrl.slice('/media/builtin/'.length).replace(/\.svg$/i, '');
-    const builtin = BUILTIN_SYMBOLS.find((b) => b.slug === slug);
-    const svg = builtin ? renderBuiltinSvg(builtin.slug) : null;
-    if (!svg) return null;
-    return { buffer: Buffer.from(svg, 'utf-8'), ext: 'svg' };
-  }
-
   if (imageUrl.startsWith('/media/uploads/')) {
     const rel = imageUrl.slice('/media/uploads/'.length);
     const resolvedRoot = path.resolve(uploadsDir);
@@ -382,7 +374,9 @@ export function exportLibraryZip(
       label: sym.label,
       category: sym.category,
       ...(sym.subcategory ? { subcategory: sym.subcategory } : {}),
-      ...(sym.conceptKey ? { conceptKey: sym.conceptKey } : {}),
+      ...(sym.categoryPaths && sym.categoryPaths.length > 0
+        ? { categoryPaths: sym.categoryPaths }
+        : {}),
       tags: sym.tags,
       synonyms: sym.synonyms,
       translations: sym.translations ?? {},
@@ -467,7 +461,7 @@ export function importLibraryZip(
     imageUrl: string;
     category: string;
     subcategory: string | null;
-    conceptKey: string | null;
+    categoryPathsJson: string;
     tagsJson: string;
     synonymsJson: string;
     translationsJson: string;
@@ -492,13 +486,21 @@ export function importLibraryZip(
       const outName = `${idx}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
       fs.writeFileSync(path.join(targetDir, outName), Buffer.from(imgBytes));
 
+      const normalizedPaths =
+        symDef.categoryPaths && symDef.categoryPaths.length > 0
+          ? normalizeCategoryPaths(symDef.categoryPaths)
+          : [];
+      const primaryCategory = normalizedPaths[0]?.[0] ?? symDef.category;
+      const primarySubcategory =
+        normalizedPaths[0]?.[1] ?? symDef.subcategory?.trim() ?? null;
+
       preparedSymbols.push({
         id: `sym-${crypto.randomUUID().slice(0, 8)}`,
         label: symDef.label,
         imageUrl: `/media/uploads/libraries/${newLibId}/${outName}`,
-        category: symDef.category,
-        subcategory: symDef.subcategory?.trim() || null,
-        conceptKey: symDef.conceptKey ?? null,
+        category: primaryCategory,
+        subcategory: primarySubcategory,
+        categoryPathsJson: JSON.stringify(normalizedPaths),
         tagsJson: JSON.stringify(symDef.tags),
         synonymsJson: JSON.stringify(symDef.synonyms),
         translationsJson: JSON.stringify(symDef.translations),
@@ -565,7 +567,7 @@ export function importLibraryZip(
             imageUrl: s.imageUrl,
             category: s.category,
             subcategory: s.subcategory,
-            conceptKey: s.conceptKey,
+            categoryPathsJson: s.categoryPathsJson,
             validForDate: null,
             tagsJson: s.tagsJson,
             synonymsJson: s.synonymsJson,

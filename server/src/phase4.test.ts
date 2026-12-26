@@ -11,6 +11,7 @@ import {
   ensureBootstrapData,
   WEEKEND_TEMPLATE_ID,
 } from './db/bootstrap.js';
+import { seedTestSymbolLibrary } from './testHelpers.js';
 
 describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi-Language', () => {
   const appsToClose: Array<() => Promise<void>> = [];
@@ -28,6 +29,7 @@ describe('Phase 4 Template Builder, Model A Display Routing, Focus Views & Multi
       uploadsDir: path.join(os.tmpdir(), `plan-e-p4-${Date.now()}-${Math.random()}`),
       logger: false,
     });
+    seedTestSymbolLibrary(res.dbCtx.db);
     appsToClose.push(() => res.app.close());
     return res;
   }

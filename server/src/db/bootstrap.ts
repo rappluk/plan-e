@@ -15,11 +15,11 @@ import {
 } from '@plan-e/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import crypto from 'node:crypto';
-import { BUILTIN_LIBRARY_ID, BUILTIN_SYMBOLS } from '../assets/builtinSymbols.js';
 import { mapDutyRow } from '../services/dutyService.js';
 import { mapSymbolRow, safeJsonParse } from '../services/repository.js';
 import { upsertSymbolUsageStat } from '../services/symbolService.js';
 import {
+  resolveSymbolRef,
   slugifyTemplateId,
   symbolIdToPortableRef,
   TEMPLATE_SCHEMA_REF,
@@ -216,8 +216,8 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         endTime: '09:30',
         type: 'meal',
         fillMode: 'fixed',
-        symbol: 'meal:breakfast',
-        pickerCategory: 'food',
+        symbol: 'Frühstück',
+        pickerCategory: null,
       },
       {
         id: 'slot-forenoon',
@@ -237,8 +237,8 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         endTime: '13:30',
         type: 'meal',
         fillMode: 'prompt_daily',
-        symbol: 'meal:lunch',
-        pickerCategory: 'food',
+        symbol: 'Mittagessen',
+        pickerCategory: null,
       },
       {
         id: 'slot-afternoon',
@@ -258,8 +258,8 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         endTime: '16:30',
         type: 'meal',
         fillMode: 'fixed',
-        symbol: 'meal:teatime',
-        pickerCategory: 'food',
+        symbol: 'Tee-Zeit',
+        pickerCategory: null,
       },
     ],
     planInfo: [
@@ -271,7 +271,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         fillMode: 'prompt_daily',
         duty: {
           name: 'Küchendienst',
-          symbol: 'duty:kitchen',
+          symbol: 'Küchendienst',
           assigneeCount: 1,
           nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
         },
@@ -305,8 +305,8 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         endTime: '10:00',
         type: 'meal',
         fillMode: 'fixed',
-        symbol: 'meal:breakfast',
-        pickerCategory: 'food',
+        symbol: 'Frühstück',
+        pickerCategory: null,
       },
       {
         id: 'slot-wk-forenoon',
@@ -326,8 +326,8 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         endTime: '13:30',
         type: 'meal',
         fillMode: 'prompt_daily',
-        symbol: 'meal:lunch',
-        pickerCategory: 'food',
+        symbol: 'Mittagessen',
+        pickerCategory: null,
       },
       {
         id: 'slot-wk-afternoon',
@@ -347,8 +347,8 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         endTime: '17:00',
         type: 'meal',
         fillMode: 'fixed',
-        symbol: 'meal:teatime',
-        pickerCategory: 'food',
+        symbol: 'Tee-Zeit',
+        pickerCategory: null,
       },
     ],
     planInfo: [
@@ -360,7 +360,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         fillMode: 'prompt_daily',
         duty: {
           name: 'Küchendienst',
-          symbol: 'duty:kitchen',
+          symbol: 'Küchendienst',
           assigneeCount: 1,
           nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
         },
@@ -565,98 +565,11 @@ export function ensureBootstrapData(
   db: AppDb,
   templateFileStore: TemplateFileStore
 ): void {
-  // 1. Ensure built-in TEACCH starter symbol library
-  const existingLib = db
-    .select()
-    .from(symbolLibrariesTable)
-    .where(eq(symbolLibrariesTable.id, BUILTIN_LIBRARY_ID))
-    .get();
-
-  if (!existingLib) {
-    db.insert(symbolLibrariesTable)
-      .values({
-        id: BUILTIN_LIBRARY_ID,
-        name: 'Plan E Basis-Piktogramme',
-        description: 'Mitgelieferte kontrastreiche TEACCH-Starterpiktogramme',
-        enabled: true,
-        isBuiltin: true,
-        priority: 10,
-      })
-      .run();
-  }
-
-  const needsSubcategoryBackfill = !getMeta(db, 'builtin_subcategories_v1');
-
-  for (const sym of BUILTIN_SYMBOLS) {
-    const existingSym = db
-      .select()
-      .from(symbolsTable)
-      .where(eq(symbolsTable.id, sym.id))
-      .get();
-
-    if (!existingSym) {
-      db.insert(symbolsTable)
-        .values({
-          id: sym.id,
-          libraryId: BUILTIN_LIBRARY_ID,
-          label: sym.label,
-          imageUrl: `/media/builtin/${sym.slug}.svg`,
-          category: sym.category,
-          subcategory: sym.subcategory ?? null,
-          conceptKey: sym.conceptKey,
-          validForDate: null,
-          tagsJson: JSON.stringify(sym.tags),
-          synonymsJson: JSON.stringify(sym.synonyms),
-          translationsJson: JSON.stringify(sym.translations),
-          customPropsJson: JSON.stringify({ bgHex: sym.bgHex, fgHex: sym.fgHex }),
-        })
-        .run();
-    } else {
-      const updates: Partial<typeof symbolsTable.$inferInsert> = {};
-      if (!existingSym.conceptKey) {
-        updates.conceptKey = sym.conceptKey;
-      }
-      if (
-        needsSubcategoryBackfill &&
-        sym.subcategory &&
-        existingSym.subcategory === null &&
-        existingSym.category === sym.category
-      ) {
-        updates.subcategory = sym.subcategory;
-      }
-      if (sym.id === 'sym-coffee-break' && existingSym.label === 'Nachmittagspause') {
-        updates.label = sym.label;
-        updates.synonymsJson = JSON.stringify(sym.synonyms);
-      }
-      let existingTrans: Record<string, string> = {};
-      try {
-        existingTrans = JSON.parse(existingSym.translationsJson) as Record<string, string>;
-      } catch {
-        existingTrans = {};
-      }
-      let transChanged = false;
-      const mergedTrans: Record<string, string> = { ...existingTrans };
-      for (const [k, v] of Object.entries(sym.translations)) {
-        if (!mergedTrans[k]?.trim()) {
-          mergedTrans[k] = v;
-          transChanged = true;
-        }
-      }
-      if (transChanged) {
-        updates.translationsJson = JSON.stringify(mergedTrans);
-      }
-
-      if (Object.keys(updates).length > 0) {
-        db.update(symbolsTable)
-          .set(updates)
-          .where(eq(symbolsTable.id, sym.id))
-          .run();
-      }
-    }
-  }
-
-  if (needsSubcategoryBackfill) {
-    setMeta(db, 'builtin_subcategories_v1', '1');
+  // 1. One-time removal of legacy built-in placeholder library (`lib-builtin`)
+  if (!getMeta(db, 'remove_builtin_lib_v1')) {
+    db.delete(symbolsTable).where(eq(symbolsTable.libraryId, 'lib-builtin')).run();
+    db.delete(symbolLibrariesTable).where(eq(symbolLibrariesTable.id, 'lib-builtin')).run();
+    setMeta(db, 'remove_builtin_lib_v1', '1');
   }
 
   // 2. Ensure default displays exist (/display/disp-1 Speisesaal TV, /display/disp-2 Klienten-Tablet, /display/disp-3 Aktivitätsraum-Tablet)
@@ -737,7 +650,7 @@ export function ensureBootstrapData(
         id: DEFAULT_DUTY_ID,
         name: 'Küchendienst',
         nameTranslationsJson: JSON.stringify(KITCHEN_DUTY_TRANSLATIONS),
-        symbolId: 'sym-kitchen-duty',
+        symbolId: resolveSymbolRef('Küchendienst', db)?.id ?? null,
         pickerCategory: DEFAULT_DUTY_PICKER_CATEGORY,
         assigneeCount: 1,
         excludedClientIdsJson: '[]',

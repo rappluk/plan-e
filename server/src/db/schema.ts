@@ -40,22 +40,30 @@ export const symbolLibrariesTable = sqliteTable('symbol_libraries', {
   categoryMetaJson: text('category_meta_json').notNull().default('{}'),
 });
 
-export const symbolsTable = sqliteTable('symbols', {
-  id: text('id').primaryKey(),
-  libraryId: text('library_id')
-    .notNull()
-    .references(() => symbolLibrariesTable.id, { onDelete: 'cascade' }),
-  label: text('label').notNull(),
-  imageUrl: text('image_url').notNull(),
-  category: text('category').notNull(),
-  subcategory: text('subcategory'),
-  conceptKey: text('concept_key'),
-  validForDate: text('valid_for_date'),
-  tagsJson: text('tags_json').notNull().default('[]'),
-  synonymsJson: text('synonyms_json').notNull().default('[]'),
-  translationsJson: text('translations_json').notNull().default('{}'),
-  customPropsJson: text('custom_props_json').notNull().default('{}'),
-});
+export const symbolsTable = sqliteTable(
+  'symbols',
+  {
+    id: text('id').primaryKey(),
+    libraryId: text('library_id')
+      .notNull()
+      .references(() => symbolLibrariesTable.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    imageUrl: text('image_url').notNull(),
+    category: text('category').notNull(),
+    subcategory: text('subcategory'),
+    categoryPathsJson: text('category_paths_json').notNull().default('[]'),
+    validForDate: text('valid_for_date'),
+    tagsJson: text('tags_json').notNull().default('[]'),
+    synonymsJson: text('synonyms_json').notNull().default('[]'),
+    translationsJson: text('translations_json').notNull().default('{}'),
+    customPropsJson: text('custom_props_json').notNull().default('{}'),
+  },
+  (table) => [
+    index('idx_symbols_library_category').on(table.libraryId, table.category),
+    index('idx_symbols_category').on(table.category),
+    index('idx_symbols_label').on(table.label),
+  ]
+);
 
 export const symbolUsageStatsTable = sqliteTable(
   'symbol_usage_stats',
