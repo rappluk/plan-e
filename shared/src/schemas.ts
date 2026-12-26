@@ -157,6 +157,14 @@ export const SymbolCategoryMetaSchema = z.object({
 });
 export type SymbolCategoryMeta = z.infer<typeof SymbolCategoryMetaSchema>;
 
+export const SymbolLibraryCategoryCountSchema = z.object({
+  name: z.string().min(1),
+  count: z.number().int().nonnegative(),
+});
+export type SymbolLibraryCategoryCount = z.infer<
+  typeof SymbolLibraryCategoryCountSchema
+>;
+
 export const SymbolLibrarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -165,6 +173,7 @@ export const SymbolLibrarySchema = z.object({
   isBuiltin: z.boolean(),
   priority: z.number().int().default(100),
   categoryMeta: z.record(z.string(), SymbolCategoryMetaSchema).default({}),
+  categories: z.array(SymbolLibraryCategoryCountSchema).optional(),
 });
 export type SymbolLibrary = z.infer<typeof SymbolLibrarySchema>;
 

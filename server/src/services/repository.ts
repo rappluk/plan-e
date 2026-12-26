@@ -13,11 +13,12 @@ import {
   type SymbolCategoryMeta,
   type SymbolItem,
   type SymbolLibrary,
+  type SymbolLibraryCategoryCount,
   type SymbolUsageHistoryEntry,
   type SymbolUsageStat,
   type ViewType,
 } from '@plan-e/shared';
-import { and, asc, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -162,6 +163,46 @@ export function listLibraries(db: AppDb): SymbolLibrary[] {
     .orderBy(desc(symbolLibrariesTable.priority), asc(symbolLibrariesTable.name))
     .all()
     .map(mapLibraryRow);
+}
+
+export function listLibraryCategoryCounts(
+  db: AppDb,
+  libraryId?: string
+): Map<string, SymbolLibraryCategoryCount[]> {
+  const rows = db
+    .select({
+      libraryId: symbolsTable.libraryId,
+      category: symbolsTable.category,
+      count: sql<number>`count(*)`,
+    })
+    .from(symbolsTable)
+    .where(
+      libraryId
+        ? and(isNull(symbolsTable.validForDate), eq(symbolsTable.libraryId, libraryId))
+        : isNull(symbolsTable.validForDate)
+    )
+    .groupBy(symbolsTable.libraryId, symbolsTable.category)
+    .all();
+
+  const byLibrary = new Map<string, SymbolLibraryCategoryCount[]>();
+  for (const row of rows) {
+    const list = byLibrary.get(row.libraryId) ?? [];
+    list.push({ name: row.category, count: Number(row.count) });
+    byLibrary.set(row.libraryId, list);
+  }
+  for (const list of byLibrary.values()) {
+    list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  }
+  return byLibrary;
+}
+
+export function listLibrariesWithCategories(db: AppDb): SymbolLibrary[] {
+  const libs = listLibraries(db);
+  const categoryCounts = listLibraryCategoryCounts(db);
+  return libs.map((lib) => ({
+    ...lib,
+    categories: categoryCounts.get(lib.id) ?? [],
+  }));
 }
 
 export function listEnabledSymbols(

@@ -255,6 +255,18 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
     };
     importPackDirect(dbCtx, uploadsDir, syntheticPack);
 
+    const libsRes = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/libraries',
+      })
+    ).json() as Array<{ id: string; categories?: Array<{ name: string; count: number }> }>;
+    const benchLib = libsRes.find((l) => l.id === 'lib-bench');
+    expect(benchLib?.categories).toEqual([
+      { name: 'Freizeit', count: 80 },
+      { name: 'Sport', count: 40 },
+    ]);
+
     const page1 = (
       await app.inject({
         method: 'GET',

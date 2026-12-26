@@ -26,7 +26,7 @@ import {
 import {
   getLocalTodayDate,
   listAllSymbols,
-  listLibraries,
+  listLibrariesWithCategories,
   listSymbolUsageHistory,
   listSymbolUsageStats,
   mapLibraryRow,
@@ -88,7 +88,7 @@ export function registerLibraryAndSymbolRoutes(
   templateFileStore: TemplateFileStore
 ): void {
   // Libraries
-  app.get('/api/libraries', async () => listLibraries(dbCtx.db));
+  app.get('/api/libraries', async () => listLibrariesWithCategories(dbCtx.db));
 
   app.post('/api/libraries', async (req, reply) => {
     const parsed = CreateLibraryInputSchema.safeParse(req.body);
@@ -134,7 +134,7 @@ export function registerLibraryAndSymbolRoutes(
     tx();
     invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
-    return listLibraries(dbCtx.db);
+    return listLibrariesWithCategories(dbCtx.db);
   });
 
   app.put<{ Params: { id: string } }>('/api/libraries/:id', async (req, reply) => {
