@@ -2299,9 +2299,9 @@ export function TemplatesSetupPage() {
                                             className={`shrink-0 rounded-[7px] border px-2 font-semibold ${
                                               veryShort ? 'py-0 text-[10px]' : 'py-0.5 text-[11px]'
                                             } ${
-                                              slot.fillMode === 'prompt_daily'
-                                                ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
-                                                : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                                            slot.fillMode === 'prompt_daily'
+                                              ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+                                              : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                                             }`}
                                           >
                                             {slot.fillMode === 'prompt_daily'
@@ -2657,9 +2657,9 @@ export function TemplatesSetupPage() {
                                   </span>
                                   <span
                                     className={`rounded-[8px] border px-2.5 py-0.5 text-xs font-semibold ${
-                                      slot.fillMode === 'prompt_daily'
-                                        ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
-                                        : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                                    slot.fillMode === 'prompt_daily'
+                                      ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+                                      : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                                     }`}
                                   >
                                     {slot.fillMode === 'prompt_daily'

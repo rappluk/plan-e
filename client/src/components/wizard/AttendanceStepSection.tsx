@@ -409,9 +409,7 @@ export function AdjacentPeopleModal({
                       className={[
                         'inline-flex items-center gap-1 rounded-[8px] px-2.5 py-0.5 text-[11.5px] font-bold',
                         active
-                          ? isStaff
-                            ? 'bg-[#187958] text-[#FFFDF8]'
-                            : 'bg-[#2162A8] text-[#FFFDF8]'
+                          ? 'bg-[var(--sem-success)] text-[#FFFDF8]'
                           : 'bg-[var(--bg-well)] text-[var(--ink-secondary)]',
                       ].join(' ')}
                     >
@@ -616,16 +614,24 @@ export function AttendanceStepSection({
         aria-pressed={isPresent}
         onClick={() => onToggleAttendance(person)}
         className={[
-          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
+          'group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] p-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
           isPresent
             ? isStaff
               ? 'bg-[var(--role-staff-soft)] ring-2 ring-[#187958]'
               : 'bg-[var(--role-client-soft)] ring-2 ring-[#2162A8]'
-            : 'opacity-50 grayscale hover:opacity-80 hover:grayscale-0',
+            : 'bg-[var(--bg-well)]/45 opacity-80 hover:opacity-100',
         ].join(' ')}
       >
         <div className="relative">
-          <PersonAvatar person={person} size="md" />
+          <div
+            className={
+              isPresent
+                ? ''
+                : 'opacity-60 grayscale transition-all group-hover:opacity-85 group-hover:grayscale-0'
+            }
+          >
+            <PersonAvatar person={person} size="md" />
+          </div>
           {isPresent && (
             <span
               aria-hidden="true"
@@ -637,12 +643,10 @@ export function AttendanceStepSection({
         </div>
         <span
           className={[
-            'inline-flex items-center gap-1 rounded-[8px] px-2.5 py-0.5 text-[11.5px] font-bold',
+            'inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-0.5 text-[11.5px] font-bold',
             isPresent
-              ? isStaff
-                ? 'bg-[#187958] text-[#FFFDF8]'
-                : 'bg-[#2162A8] text-[#FFFDF8]'
-              : 'bg-[#D8CEBC] text-[var(--ink-secondary)]',
+              ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+              : 'border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)]',
           ].join(' ')}
         >
           {isPresent ? t('wizard.present') : t('wizard.absent')}

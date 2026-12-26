@@ -361,11 +361,11 @@ function DutyFormFields({
                   onClick={() => toggleExcluded(client.id)}
                   className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-[14px] border-[1.5px] p-2 transition-all ${
                     excluded
-                      ? 'border-[var(--sem-danger)] bg-[var(--sem-danger-soft)] opacity-85'
+                      ? 'border-[var(--sem-danger-border)] bg-[var(--bg-well)]/45 opacity-80 hover:opacity-100'
                       : 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] hover:border-[var(--sem-success)]'
                   }`}
                 >
-                  <div className={`relative ${excluded ? 'grayscale' : ''}`} aria-hidden="true">
+                  <div className={`relative ${excluded ? 'opacity-60 grayscale' : ''}`} aria-hidden="true">
                     <PersonAvatar person={client} size="sm" />
                     {!excluded && (
                       <span className="absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs ring-2 ring-[#FFFFFF]">
@@ -377,8 +377,8 @@ function DutyFormFields({
                     aria-hidden="true"
                     className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-[11px] font-extrabold ${
                       excluded
-                        ? 'border-[var(--sem-danger-deep)] bg-[var(--sem-danger)] text-[#FFFDF8]'
-                        : 'border-[var(--sem-success-border)] bg-[#FFFFFF] text-[var(--sem-success-deep)]'
+                        ? 'border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)]'
+                        : 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
                     }`}
                   >
                     {excluded ? (

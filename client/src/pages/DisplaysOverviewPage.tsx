@@ -501,13 +501,13 @@ export function DisplaysOverviewPage() {
                           className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-0.5 text-[11px] font-bold tracking-[0.04em] normal-case ${
                             isOnline
                               ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
-                              : 'border-[#D7CCB7] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                              : 'border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)]'
                           }`}
                         >
                           {isOnline ? (
                             <Wifi className="h-3 w-3 shrink-0 text-[var(--sem-success)]" />
                           ) : (
-                            <WifiOff className="h-3 w-3 shrink-0 text-[var(--ink-muted)]" />
+                            <WifiOff className="h-3 w-3 shrink-0 text-[var(--sem-danger)]" />
                           )}
                           <span>
                             {isOnline
