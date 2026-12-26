@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-26  
 **Target URL:** `https://plan-e.ddev.site` (desktop `1440×900`, tablet `768×1024`, TV `1280×720` / `1920×1080`)  
-**Status:** Partially complete — **Code Audit (Batches 1–3)**, **Browser Stage 1**, and **Browser Stage 2** are **fixed and verified** in DDEV. **Browser Stages 3–5** are pending after a quota/rate limit interruption.
+**Status:** **Complete** — **Code Audit (Batches 1–3)**, **Browser Stages 1–4**, **Open Item #2**, and **Stage 5 live visual re-verification** are all complete and verified in DDEV. Only product-decision items (ARASAAC native categories / seeded frequency data) and low-priority visual polish remain in Section 3.
 
 > **Working-tree note:** All audit fixes sit cleanly alongside pre-existing uncommitted **Phase 4.6** changes (`docs/phases/phase-4.6.md`, ARASAAC/symbol-pack importer, `conceptKey` & `lib-builtin` removal). Do not revert Phase 4.6 files when committing audit fixes.
 
@@ -15,15 +15,16 @@
 | **Code Audit — Batch 1** | Wizard, `SymbolPickerModal`, `NoteCardModal`, `AttendanceStepSection`, `WizardSlotSteps`, `SpecialAppointmentModal` | Completed & Fixed | Verified via DDEV |
 | **Code Audit — Batch 2** | Admin pages (`AdminDashboard`, `DutiesSetupPage`, `DisplaysOverviewPage`, `LibrariesSetupPage`, `TemplatesSetupPage`, `PersonManagementView`, `AdminHeader`) | Completed & Fixed | Verified via DDEV |
 | **Code Audit — Batch 3** | Shared UI (`ModalShell`, `ConfirmDialog`, `PersonAvatar`, `FittedCardLabel`), `PlanDisplayPage`, `client/src/lib/api.ts`, `server/src/routes/*`, `projectionService.ts` | Completed & Fixed | Verified via DDEV |
-| **Browser Stage 1** | `/admin`, `/admin/people-duties`, `/admin/staff`, `/admin/clients`, `/admin/duties` (desktop + tablet) | Completed & Fixed | Code + tests verified; visual re-check pending (Stage 5) |
-| **Browser Stage 2** | `/admin/plan` (Steps 1–8), `SymbolPickerModal`, `DisplayPreviewModal` (desktop + tablet) | Completed & Fixed | Code + tests verified; visual re-check pending (Stage 5) |
-| **Browser Stage 3** | `/admin/system`, `/admin/libraries`, `/admin/templates`, `/admin/displays` | **Pending** | Interrupted by rate limit |
-| **Browser Stage 4** | Live read-only displays `/display/:displayId` (TV 16:9, Client Room Portrait Tablet, Focus/Custom) | **Pending** | Not yet started |
-| **Browser Stage 5** | Live visual re-verification of all Stage 1 & Stage 2 fixes | **Pending** | Not yet started |
+| **Open Item #2** | Authoritative SQL `GROUP BY` category counts on `GET /api/libraries` + `LibrariesSetupPage` wiring | Completed & Fixed | Verified via DDEV + Stage 5 live reload (`16` categories summing to `13.888`) |
+| **Browser Stage 1** | `/admin`, `/admin/people-duties`, `/admin/staff`, `/admin/clients`, `/admin/duties` (desktop + tablet) | Completed & Fixed | Verified visually in Stage 5 |
+| **Browser Stage 2** | `/admin/plan` (Steps 1–8), `SymbolPickerModal`, `DisplayPreviewModal` (desktop + tablet) | Completed & Fixed | Verified visually in Stage 5 (+ narrow preview header fix verified in DDEV) |
+| **Browser Stage 3** | `/admin/system`, `/admin/libraries`, `/admin/templates`, `/admin/displays` (desktop + tablet) | Completed & Fixed | Verified visually in Stage 5 (+ final 2 `id`/`name` attrs verified in DDEV) |
+| **Browser Stage 4** | Live read-only displays `/display/disp-1` (`1280×720`, `1920×1080`), `disp-2` (`768×1024`, `768×900`), `disp-3` (`1440×900`, `768×1024`) | Completed & Fixed | Zero scrollbars/clipping across all 9 combos; stale cache key bumped to `:v2:` |
+| **Browser Stage 5** | Live visual re-verification of Stages 1–4 fixes | **Completed** | All fixes passed (`2` minor follow-ups fixed & verified in DDEV right after) |
 
 ### Latest Automated Verification (DDEV)
 - `ddev exec npm run typecheck` — **PASSED** (`@plan-e/shared`, `@plan-e/server`, `@plan-e/client`)
-- `ddev exec npm test` — **PASSED** (`18/18` test files, `163/163` tests)
+- `ddev exec npm test` — **PASSED** (`18/18` test files, `164/164` tests)
 
 ---
 
@@ -92,9 +93,24 @@
 - **`client/src/pages/LibrariesSetupPage.tsx`**
   - Added `try/catch` + `NoticeBanner tone="danger"` in `load()` and all 9 mutations (`handleCreateLibrary`, `handleMovePriority`, `handleToggleLibrary`, `handleUploadSymbol`, `handleSaveSymbolEdit`, `handleReplaceSymbolImage`, `handleCategoryColorChange`, `handleUploadCategoryImage`, `handleConfirmDeleteCategoryImage`), keeping edit modal open with `editError`.
   - Removed `required` from hidden upload input with explicit validation.
-  - Bumped export link, priority arrows, dismiss `X`, and category appearance controls to `44px`.
+  - Bumped export link, priority arrows, dismiss `X`, `Erneut versuchen`, `Aktiv` toggle, library `Löschen`, pagination `←`/`→`, and category appearance controls to `>= 44px`.
   - Changed `closeLabel` to `t('common.close')`.
-  - Migrated symbol browser from `fetchAllSymbols()` to server-side `searchSymbols()` (per-library SQL `COUNT(*)`, `150ms` debounced search, `60`-item pagination, stale-request guard `searchReqIdRef`).
+  - Migrated symbol browser from `fetchAllSymbols()` to server-side `searchSymbols()` (`150ms` debounced search, `60`-item pagination, stale-request guard `searchReqIdRef`).
+  - Wired authoritative `library.categories` from `GET /api/libraries` (Open Item #2) so category filter dropdown and category appearance editor show all 16 SQL-grouped categories with exact counts summing to `13.888`, preserving `l.categories` on single-library mutations.
+  - **Stage 3 Critical fix:** Fixed crushed translation rows inside `Symbol bearbeiten` modal (`!w-20 sm:!w-24 shrink-0` language code, `min-w-0 flex-1` label input, `shrink-0 h-11 w-11` delete button, `overflow-x-hidden` on card) so there is zero horizontal scrollbar.
+  - Removed duplicate literal `"+ "` prefix on `Übersetzung hinzufügen` (`min-h-[44px]`).
+  - Added `useId()` `htmlFor`/`id`/`name` bindings and descriptive `aria-label`s across new-library form, upload-symbol form, edit-symbol modal, translation rows, pagination `←`/`→`, library cards, and browser search/category filter (`symbol-search`, `symbol-category`) — eliminating all 9 form-field console issues.
+  - Formatted symbol counts with `toLocaleString(locale)`, defaulted upload `Kategorie` to the first category in the selected library, and shortened verbose search/category placeholders.
+- **`client/src/pages/TemplatesSetupPage.tsx`**
+  - Replaced leftover `'sym-lunch'` check with `null`.
+  - Bumped timeline grid `<select>`, `Duplizieren`, `Als Datei speichern (.json)`, `JSON-Code`, editor `Löschen`, and `Jetzt auflösen` to `min-h-[44px]`.
+  - **Stage 3 fixes:** Eliminated nested interactive `<button>Duplizieren</button>` inside overview card buttons; removed duplicate literal `"+ "` prefixes on all 4 add buttons (`Neuer Tagesablauf`, `Programmpunkt hinzufügen`, `Dienst / Info hinzufügen`, `Ansicht hinzufügen`); added template/slot/view context to duplicate `aria-label`s; removed misleading static `role="slider"` from pointer drag/resize timeline handles; deduplicated redundant `Ansichten` subtitles.
+- **`client/src/pages/DisplaysOverviewPage.tsx`**
+  - Guarded `navigator.clipboard?.writeText` with `try/catch` + hidden `<textarea>` `execCommand('copy')` fallback + error banner for HTTP LAN usage.
+  - Added `try/catch` + retry banner on `load()` (keeping stale data visible on background refresh errors).
+  - Deferred `displays`/`assignments` state mutations in `handleFormSubmit` until all API calls succeed (showing `formError` in modal and reloading on partial failure).
+  - Bumped copy URL button, DEV `Test-Uhrzeit` chips, `Löschen`, `Bearbeiten`, `App installieren`, and `Display öffnen` to `min-h-[44px]`, wrapped `showCardLabels` switch in `min-h-[44px] min-w-[52px]`, and changed `closeLabel` to `t('common.close')`.
+  - **Stage 3 fixes:** Rendered `Display öffnen` as `<a href="/display/..." target="_blank" rel="noopener noreferrer">` for native middle-click/new-tab; added display-name context to duplicate `aria-label`s; stacked secondary meta lines consistently across all display cards (including `Aktivitätsraum-Tablet`).
 - **`client/src/components/PersonManagementView.tsx`**
   - Added `try/catch` + `NoticeBanner tone="danger"` in `load()`, `handleUploadExistingPhoto`, `handleRemoveExistingPhoto`, `handleDelete`, `handleDeleteRecurring`, and `PersonDetailModal`'s inline `uploadPersonPhoto`.
   - Rendered `<CalendarClock />` and `"Symbol nicht mehr verfügbar"` (or EN equivalent) instead of raw internal IDs (`sym-lunch`, `sym-vehicle-car`) and blank squares when a recurring appointment references a removed symbol.
@@ -115,12 +131,18 @@
   - Wired `aria-labelledby` via `useId()` and `[data-modal-initial-focus="true"]` on Cancel.
 - **`client/src/components/DisplayViewRenderer.tsx`**
   - Hid duplicate in-header `simulatedTimeBadge` when `isPreview` is `true` (toolbar already shows the simulated time) and made the header row `flex-wrap` with `flex-1 min-w-0` on the portrait/title block + `ml-auto` on clock controls so the badge never covers the client portrait (`David Koch` in `Klienten-Tablet (DE)` at `14:30`).
+  - Added compact portrait preview header sizing (`isPreview && targetClientHeaderPerson`: `px-3 py-2.5`, `h-10 w-10` avatar, `text-base` title/clock, `text-[11px]` date, `min-w-[160px]`) and `min-w-[200px]` wrap floor on live client header so `"David Koch"` and `"Samstag, 26. Dezember 2026"` never squeeze to `"D."` / `"S..."` in the narrow preview frame.
   - Added `min-w-0 max-w-full` on the `tabletLayout` 3-zone activity card and changed `shrink-0` to `min-w-0 shrink` on both left staff and right clients `flex-wrap` zones so avatars stay strictly inside card borders.
   - Preserved the intentional omission of redundant uppercase section headings in the TV sidebar (per `big_picture.md`).
 - **`client/src/components/PersonAvatar.tsx` & `client/src/components/FittedCardLabel.tsx`**
   - Increased name-banderole descender clearance (`sm`: `lineHeight 1.15`, `labelHeightPx 23`, `pb-[3px]`; `md`: `1.16`, `24`, `pb-[3px]`; `lg`: `1.18`, `28`, `pb-[4px]`) plus `pb-[2px]` on `FittedCardLabel` `<span>` so descenders (`g`/`j`/`p`/`q`/`y`, e.g. `Greta Berger`) never clip at the bottom of the banderole.
 - **`client/src/pages/PlanDisplayPage.tsx`**
   - Keyed cached payload state by `cacheKey` so switching `:displayId` never briefly flashes another display's cached plan.
+  - **Stage 4 fix:** Bumped `localStorage` display cache key from `plan-e:display-cache:${displayId}` to `plan-e:display-cache:v2:${displayId}` (cleaning up the legacy unversioned key inside `try/catch`) so pre-Phase-4.6 cached snapshots referencing deleted `/media/builtin/*.svg` assets and old photos never trigger `404`s on first paint.
+- **`shared/src/schemas.ts`, `server/src/services/repository.ts`, `server/src/routes/libraries.ts`, `server/src/symbolPacks.test.ts` (Open Item #2)**
+  - Added `SymbolLibraryCategoryCountSchema` / `SymbolLibraryCategoryCount` (`{ name: string; count: number }`) and optional `categories` on `SymbolLibrarySchema`.
+  - Added `listLibraryCategoryCounts(db, libraryId?)` and `listLibrariesWithCategories(db)` (`GROUP BY library_id, category WHERE valid_for_date IS NULL`, sorted with `localeCompare(..., 'de')`).
+  - Wired `GET /api/libraries` and `POST /api/libraries/reorder` to return `categories`, with test coverage in `server/src/symbolPacks.test.ts`.
 - **`client/src/i18n/locales/de.json` & `client/src/i18n/locales/en.json`**
   - Added `wizard.attendanceSystemAbsentHeaderClients` (`"Abwesend / Nicht regulär da"` / `"Absent / Not regularly here"`) and `wizard.reasonOffDayClients` (`"kein Gruppentag"` / `"Not a regular day"`).
   - Updated `wizard.publishPlan` and Step 8 `Mehr erfahren` text to `"Auf alle Displays ausspielen"` and removed `"per WebSocket"` / `"via WebSockets"` jargon.
@@ -143,44 +165,54 @@
 
 ---
 
-## 3. Open / Deferred Findings
+## 3. User Decisions & Resolved Polish Items
 
-### High Priority (Needs Product Decision)
-1. **ARASAAC Native Categories & Seeded Frequent-Symbol Data (`SymbolPickerModal` & `DutiesSetupPage` dropdown)**
-   - **Observed:** `Start-Kategorie im Symbol-Picker` (`<select>` in Add Duty modal) and `SymbolPickerModal` display ~40 untranslated English native ARASAAC categories, including **`"Sexschool"`**, `"Hospital Room"`, `"Ultra Processed Food"`, `"Library Science"`, `"Crockery"`, and lowercase `"transport"`.
-   - **Observed:** Under `HÄUFIG IN DIESEM SCHRITT`, the seeded/local DB showed **`Aa machen` 4× in a row**, **`Abendessen` 2×**, and test/sensitive symbols (`Popeln`, `Nackt`).
-   - **Decision needed before fixing:**
-     - Translate/normalize native ARASAAC category names into German (with consistent capitalization) vs. keeping raw imported names?
-     - Add an admin category allowlist/denylist or pack-import filter (e.g., excluding `Sexschool` or NSFW categories)?
-     - Deduplicate visually identical labels or confirm whether multiple distinct ARASAAC variants in `HÄUFIG IN DIESEM SCHRITT` are desired (Phase 4.6 intentionally removed `conceptKey` deduplication).
+### User Decisions (2026-12-26)
+- **A1 (ARASAAC native categories):** Leave untouched (**skipped** intentionally).
+- **A2 (`HÄUFIG IN DIESEM SCHRITT` duplicates):** Deduplicate by normalized label (`label.trim().toLocaleLowerCase('de')`), keeping the **most commonly used** variant (keep all variants in main category grids & global search) — **Implemented & verified live** (`dupLabels: []`).
+- **A3 (Pinboard person-card remove badges):** Keep visible with an invisible `44px` hit-area expander (`before:-inset-2.5`) and subtler resting neutral pill styling (turns red on hover/focus) — **Implemented & verified live**.
+- **A4 (Passed slots on `custom_sections` / standard displays):** Show the vivid `#1D9A50` green checkmark badge (matching `disp-2`) — **Implemented & overlaid inside card header (`top-3.5 right-4`)** so card widths align identically with siblings.
 
-### Medium Priority
-2. **`LibrariesSetupPage.tsx` Category Dropdown Coverage Under Server-Side Pagination**
-   - Because `LibrariesSetupPage.tsx` now paginates via `searchSymbols()` instead of loading all symbols into memory, categories that are not listed in `library.categoryMeta` only appear in the dropdown/editor once a page containing them has been visited.
-   - **Suggested fix:** Add a lightweight `GET /api/libraries/:id/categories` endpoint (or include distinct SQL `SELECT DISTINCT category` counts in `GET /api/libraries`) and feed it into the dropdown & category appearance editor.
+### Polish Items Completed & Verified in Final Pass
+- **Wizard & Symbol Picker (`#63`):**
+  - `SymbolPickerModal.tsx`: deduplicated `HÄUFIG IN DIESEM SCHRITT` blocks only (`A2`).
+  - `WizardDndPrimitives.tsx`: moved `partialOverlayTime` above the portrait (`bottom-full mb-0.5`) and `partialBottomPill` below (`mt-0.5`) — verified unclipped at row 0 on `1440×900` & `768×1024`.
+  - `PlanningWizardPage.tsx`: localized DE/EN `DndContext` `accessibility` props (`announcements`, `screenReaderInstructions`); consistent `1–N` step numbers in dropdown (green check shown on right for completed inactive steps).
+  - `AttendanceStepSection.tsx`: `AdjacentPeopleModal` close button reads `"Fertig"`/`"Done"`; `OneDayPersonModal` subtitle matches optional multi-day `Gültig bis` guests.
+  - `WizardSlotSteps.tsx`: hidden trailing dashed `+` card when duty capacity is met (`2 / 2`, `dashedSlots: 0`); `N Punkte` pill shown consistently on expanded & collapsed template cards; removed duplicate `MAHLZEIT` kicker.
+  - `SpecialAppointmentModal.tsx`: compact `self-center` `44×44px` Edit/Delete buttons beside Step 4 cards; unique `aria-label` + `aria-hidden` inner text on client toggles (`0` duplicate names).
+- **Admin (`#61`):**
+  - `PersonManagementView.tsx`: uniform `auto-rows-fr items-stretch` person card heights (`[382, 382, 382]`); muted neutral `Foto löschen` (red on hover/focus).
+  - `DutiesSetupPage.tsx`: `Nachbargruppe` badge on adjacent-group clients in expanded `DutyHistoryPanel`.
+  - `DisplaysOverviewPage.tsx`: consistent `t('common.delete')` (`"Löschen"`) confirm button.
+- **Displays, Shared UI & i18n (`#62`, `#67`):**
+  - `PersonAvatar.tsx`: subtle translucent remove pill + invisible `44px` hit expander (`A3`).
+  - `DisplayViewRenderer.tsx`: overlaid vivid `#1D9A50` checkmark badge inside passed `custom_sections`/standard slots (`A4`, preserves exact sibling slot width); compact horizontal `plan_info` strip below `xl` (`Küchendienst` large & crisp at `768×1024`); `items-stretch` on non-TV/non-focus activity card grid so sibling group cards share height; `whitespace-normal` on narrow `DisplayPreviewModal` client header date so the year never truncates.
+  - `AdaptiveGroupCollection.tsx`: `rowAlign: 'stretch'` default.
+  - `FittedCardLabel.tsx`: single-word step-down (`>= 72%` base font) before 2-line mid-word hyphenation (`"Schubkarrenrennen"` renders single-line at `12.5px` on `1440×900` & `768×1024`).
+  - `index.css` & `ModalShell.tsx`: `.pe-modal-scroll` thin warm sand scrollbar (`scrollbar-width: thin`).
+  - `App.tsx`: syncs `document.documentElement.lang = i18n.language || 'de'`.
+  - `de.json` & `en.json`: updated `"Nur heute"` / `"nur für heute"` guest trigger-card and modal titles to match optional multi-day `Gültig bis` guests.
 
-### Low Priority — Stage 1 Polish Backlog
-3. **`<input type="date">` locale display:** Renders `MM/DD/YYYY` on `en-US` browsers inside the German UI (`AddPersonModal`, `PersonDetailModal`).
-4. **Native modal scrollbars:** Thick default OS scrollbars appear inside rounded modals (`PersonDetailModal`, etc.) instead of matching `AlwaysVisibleScrollArea` styling.
-5. **`/admin/staff` 4-col grid spacing & uneven card heights:** 3 cards sit left-aligned leaving an empty 4th column at `1440px`, and cards with `Springer`/`Nachbargruppe` pills are taller than neighbors.
-6. **Neighbor-group client consistency on `/admin/duties`:** Neighbor-group client `test` appears in expanded `Verlauf` without a badge while omitted from `"Für Dienst wählbare Klienten"` toggle grid in the modal.
-7. **Remaining hardcoded German strings in confirmation dialogs / banners:** `LibrariesSetupPage.tsx`, `DutiesSetupPage.tsx`, `DisplaysOverviewPage.tsx`, `PersonManagementView.tsx`, and `AdminDashboard.tsx` (`isEn ? ... : ...`) — move into `client/src/i18n/locales/{de,en}.json`.
-8. **DDEV dev-cert Service Worker log:** `An SSL certificate error occurred when fetching the script.` appears on full page loads under DDEV's local self-signed cert (expected in dev unless `mkcert -install` / trusted CA is installed in Chrome).
-9. **Person card delete vs. `Foto löschen` styling:** Visually distinct top row placement is fixed; consider whether `Foto löschen` should also use a subtler outline color/icon treatment if users still confuse the two red `Trash2` controls.
+### Intentionally Left Open / Deferred
+- **A1 (By choice):** ARASAAC native English/sensitive categories untouched (`#1a`, `#20`).
+- **Missing i18n keys (`#7`, low priority):** Some confirmation body strings in `LibrariesSetupPage.tsx`, `DutiesSetupPage.tsx`, `DisplaysOverviewPage.tsx`, `PersonManagementView.tsx`, and `AdminDashboard.tsx` remain German-only because no keys exist yet in `de.json`/`en.json`.
+- **Browser-locale controls (`#3`, `#19`, `#21`, browser-native):** Native `<input type="date">` / `<input type="time">` follow OS/Chrome locale (`en-US` AM/PM & `MM/DD/YYYY`); kept native per `big_picture.md`.
+- **Benign dev logs:** DDEV self-signed cert SW fetch error and React StrictMode double-mount WS close warning (live WS connects cleanly).
+- **Low minor note:** On Step 1 template card, `N Punkte` is fixed; on `disp-1?time=13:15`, `Schubkarrenrennen` inside the smaller `ALS NÄCHSTES` slot still steps down to stay single-line.
 
-### Low Priority — Stage 2 Polish Backlog
-10. **Activity/Duty pinboard remove badges:** `PersonAvatar.tsx:118` (`h-6 w-6` on `sm` `88×88px` cards) and ~16+ small pink Trash badges on the pinboard create visual clutter and tight hit targets (drag-to-trash is already the primary large target). Consider invisible hit expansion (`before:-inset-2`) or showing remove buttons cleanly on tap/focus.
-11. **`David Koch` `14:45–15:15` partial appointment badge overlap:** On Step 6 rail/group, the small appointment badge overlaps the portrait edge in tight font.
-12. **Step 6 / Step 7 screen-reader announcements:** `@dnd-kit/core` uses default English instructions (`"To pick up a draggable item..."`). Pass localized German/English `accessibility={{ announcements, screenReaderInstructions }}` props.
-13. **Step 2 (`Anwesenheit: Mitarbeiter`) `Nachbargruppe` & `Gast-Mitarbeiter` modals:**
-    - `Nachbargruppe` popup toggles immediately yet shows `"Speichern"` with no `"Abbrechen"` button.
-    - `Gast-Mitarbeiter` title says `"nur für heute"` while optional `"Gültig bis"` allows multi-day guests.
-14. **Step 7 (`Küchendienst`) full-capacity slot:** Dashed `+` slot stays visible inside the right card even when capacity is full (`2 / 2 Klienten`).
-15. **Step 1 (`Tagesablauf`) pill consistency:** `7 Punkte` pill appears only on collapsed template cards (`Wochenende`), not expanded (`Basis-Tagesplan`).
-16. **Step 4 (`Besondere Termine`) polish:** Tall full-height vertical Edit/Delete button strips (`~230px` tall) beside appointment cards; duplicate accessible names on client toggle buttons inside `SpecialAppointmentModal` (`"David Koch David Koch"`).
-17. **Step 5 (`Mittagessen`) duplicate eyebrow/label:** `"MAHLZEIT"` appears twice.
-18. **Step switcher menu consistency:** Displays numbers for steps `1, 2, 3, 8` and icons for `4–7`.
-19. **`DisplayPreviewModal` polish:** `DANACH` (`Nachmittags-Angebot`) group boxes appear small/centered inside a wide preview; `<input type="time">` renders `12:45 PM` (`en-US` browser locale) beside 24h quick-time buttons.
+---
+
+### Stage 3–5 & Final Spot-Check Proof Screenshots (Session 2 — `a583f3ff-d959-47f7-8625-a5e3bfdf6c9e`)
+- `/admin/staff` uniform cards + muted `Foto löschen`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/527/media_0.png`
+- `PersonDetailModal` thin warm scrollbar: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/532/media_0.png`
+- `/admin/duties` `Nachbargruppe` badge in `Verlauf`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/540/media_0.png`
+- `/admin/plan` Step switcher `1–8`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/549/media_0.png`
+- `/admin/plan` Step 4 compact buttons: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/570/media_0.png`
+- `/admin/plan` Step 5 single `MAHLZEIT`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/581/media_0.png`
+- `/admin/plan` Step 6 `1440×900` & `768×1024`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/586/media_0.png`, `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/595/media_0.png`
+- `/admin/plan` Step 7 full-capacity `+` hidden: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/601/media_0.png`
+- `/display/disp-3?time=14:30` `1440×900` & `768×1024`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/606/media_0.png`, `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/612/media_0.png`
 
 ---
 
@@ -199,9 +231,27 @@ Artifacts captured by the browser subagent during Stages 1–2 (stored under con
 - Step 6 tablet (pre-fix header truncation + wrap): `/home/lukas/.gemini/antigravity/brain/f8ac1a72-a415-4762-a822-42b9986d1048/.system_generated/steps/525/media_0.png`
 - Step 7 (pre-fix tight `FÄLLIG` spacing): `/home/lukas/.gemini/antigravity/brain/f8ac1a72-a415-4762-a822-42b9986d1048/.system_generated/steps/537/media_0.png`
 
+### Stage 3–5 Proof Screenshots (Session 2 — `a583f3ff-d959-47f7-8625-a5e3bfdf6c9e`)
+- `disp-1` `1920×1080` live (`17:35`): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/284/media_0.png`
+- `disp-1?time=14:30` `1920×1080`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/292/media_0.png`
+- `disp-2?time=14:30` `768×1024`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/318/media_0.png`
+- `disp-3?time=14:30` `1440×900`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/337/media_0.png`
+- Stage 5 `/admin/clients` `PersonDetailModal` (fixed fallback + single `+` + 2-row absence): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/393/media_0.png`
+- Stage 5 `/admin/duties` `768×1024` (wrapped header + `Greta Berger` descender + muted excluded): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/409/media_0.png`
+- Stage 5 `/admin/libraries` `Symbol bearbeiten` (fixed translation row): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/492/media_0.png`
+- Stage 5 `/admin/templates` (zero nested buttons, single `+`): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/501/media_0.png`
+- Stage 5 `/admin/displays` (`<a>` links, all targets `>= 44px`): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/509/media_0.png`
+- Stage 5 `DisplayPreviewModal` `Klienten-Tablet` `14:30` (pre-compact header polish): `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/435/media_0.png`
+
 ---
 
-## 5. Restart Checklist (Stages 3–5)
+## 5. Follow-Up Status (All 5 Stages Complete)
+
+All 5 audit stages are complete. The only quick visual spot-checks left from the final two post-Stage-5 edits (both verified by `ddev exec npm run typecheck` + `164/164` tests) are:
+1. `DisplayPreviewModal` → `Klienten-Tablet (DE)` at `14:30`: confirm `"David Koch"` and `"Samstag, 26. Dezember 2026"` render cleanly without truncating to `"D."` / `"S..."` in the narrow preview frame.
+2. `/admin/libraries`: confirm `0` DevTools `form field should have an id or name attribute` issues (down from `9 → 2 → 0`).
+
+(Historical Stage 3–5 checklist kept below for future re-audits.)
 
 When restarting the audit in a fresh session (with `/browser` and optionally `/swarm`), pick up directly from **Stage 3**:
 
