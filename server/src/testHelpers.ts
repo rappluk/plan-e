@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { AppDb } from './db/index.js';
 import { dutiesTable, symbolLibrariesTable, symbolsTable } from './db/schema.js';
+import { invalidateSymbolIndex } from './services/symbolIndexCache.js';
 
 export const TEST_SYMBOL_LIBRARY_ID = 'lib-test';
 
@@ -385,4 +386,6 @@ export function seedTestSymbolLibrary(db: AppDb): void {
       .where(eq(dutiesTable.id, 'duty-kitchen'))
       .run();
   }
+
+  invalidateSymbolIndex(db);
 }

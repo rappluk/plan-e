@@ -24,13 +24,13 @@ import {
   getLocalTodayDate,
   listDisplayAssignments,
   listDisplays,
-  listEnabledSymbols,
   listLibraries,
   listPeople,
   listRecurringAppointments,
   listSymbolUsageStats,
   purgeExpiredOneDayPeople,
 } from './services/repository.js';
+import { getSymbolIndex, toCategorySummaries } from './services/symbolIndexCache.js';
 import { TemplateFileStore } from './services/templateFileStore.js';
 import { DisplayHub } from './ws/displayHub.js';
 
@@ -103,26 +103,96 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   });
 
   // Health & Bootstrap
-  app.get<{ Querystring: { date?: string } }>('/api/bootstrap', async (req) => {
-    const todayDate = getLocalTodayDate();
-    purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, todayDate);
-    const symbolDateParsed = DateStringSchema.safeParse(req.query.date);
-    const symbolDate = symbolDateParsed.success ? symbolDateParsed.data : todayDate;
-    return {
-      people: listPeople(dbCtx.db, { forDate: symbolDate }),
-      recurringAppointments: listRecurringAppointments(dbCtx.db),
-      libraries: listLibraries(dbCtx.db),
-      symbols: listEnabledSymbols(dbCtx.db, symbolDate),
-      symbolUsage: listSymbolUsageStats(dbCtx.db),
-      duties: listDuties(dbCtx.db),
-      templates: templateFileStore.listTemplates(),
-      views: templateFileStore.listViews(),
-      displays: listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id)),
-      displayAssignments: listDisplayAssignments(dbCtx.db),
-      todayDate,
-      todayPlan: getDailyPlan(dbCtx.db, todayDate),
-    };
-  });
+  app.get<{ Querystring: { date?: string; symbols?: string } }>(
+    '/api/bootstrap',
+    async (req) => {
+      const todayDate = getLocalTodayDate();
+      purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, todayDate);
+      const symbolDateParsed = DateStringSchema.safeParse(req.query.date);
+      const symbolDate = symbolDateParsed.success ? symbolDateParsed.data : todayDate;
+
+      const people = listPeople(dbCtx.db, { forDate: symbolDate });
+      const recurringAppointments = listRecurringAppointments(dbCtx.db);
+      const libraries = listLibraries(dbCtx.db);
+      const symbolUsage = listSymbolUsageStats(dbCtx.db);
+      const duties = listDuties(dbCtx.db);
+      const templates = templateFileStore.listTemplates();
+      const views = templateFileStore.listViews();
+      const displays = listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id));
+      const displayAssignments = listDisplayAssignments(dbCtx.db);
+      const todayPlan = getDailyPlan(dbCtx.db, todayDate);
+
+      const index = getSymbolIndex(dbCtx.db, symbolDate);
+      const symbolCategories = toCategorySummaries(index);
+
+      let symbols = index.enabledSymbols;
+      if (req.query.symbols === 'referenced') {
+        const refIds = new Set<string>();
+        for (const tpl of templates) {
+          for (const slot of tpl.slots) {
+            if (slot.fixedSymbolId) refIds.add(slot.fixedSymbolId);
+          }
+        }
+        for (const duty of duties) {
+          if (duty.symbolId) refIds.add(duty.symbolId);
+        }
+        for (const appt of recurringAppointments) {
+          if (appt.symbolId) refIds.add(appt.symbolId);
+        }
+        if (todayPlan) {
+          for (const cards of Object.values(todayPlan.slotEntries)) {
+            for (const card of cards) {
+              for (const symRef of card.symbols) {
+                if (symRef.symbolId) refIds.add(symRef.symbolId);
+              }
+            }
+          }
+          for (const card of todayPlan.specialAppointments) {
+            for (const symRef of card.symbols) {
+              if (symRef.symbolId) refIds.add(symRef.symbolId);
+            }
+          }
+        }
+        for (const stat of symbolUsage) {
+          if (stat.symbolId) refIds.add(stat.symbolId);
+        }
+
+        const resolvedReferenced = [];
+        const included = new Set<string>();
+        for (const id of refIds) {
+          const sym = index.byId.get(id);
+          if (sym && !included.has(sym.id)) {
+            included.add(sym.id);
+            resolvedReferenced.push(sym);
+          }
+        }
+        // Always include ephemeral symbols valid for symbolDate so newly uploaded one-off images show immediately
+        for (const sym of index.enabledSymbols) {
+          if (sym.validForDate === symbolDate && !included.has(sym.id)) {
+            included.add(sym.id);
+            resolvedReferenced.push(sym);
+          }
+        }
+        symbols = resolvedReferenced;
+      }
+
+      return {
+        people,
+        recurringAppointments,
+        libraries,
+        symbols,
+        symbolCategories,
+        symbolUsage,
+        duties,
+        templates,
+        views,
+        displays,
+        displayAssignments,
+        todayDate,
+        todayPlan,
+      };
+    }
+  );
 
   registerPeopleRoutes(app, dbCtx, hub, uploadsDir);
   registerRecurringAppointmentRoutes(app, dbCtx);

@@ -303,4 +303,157 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
     expect(hits).toHaveLength(200);
     expect(elapsedMs).toBeLessThan(1500);
   });
+
+  it('serves referenced-only bootstrap, cached picker endpoints, and invalidates cache on symbol mutation', async () => {
+    const tmpDir = makeTempDir('picker-cache-');
+    const dbPath = path.join(tmpDir, 'picker-cache.db');
+    const uploadsDir = path.join(tmpDir, 'uploads');
+    const templatesDir = path.join(tmpDir, 'templates');
+
+    const { app, dbCtx } = await buildApp({
+      dbPath,
+      uploadsDir,
+      templatesDir,
+      watchTemplates: false,
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const dummyWebp = await sharp({
+      create: { width: 10, height: 10, channels: 4, background: { r: 20, g: 120, b: 200, alpha: 1 } },
+    })
+      .webp()
+      .toBuffer();
+
+    const pack = {
+      libraryId: 'lib-picker-test',
+      name: 'Picker Cache Set',
+      description: 'Test cache',
+      symbols: Array.from({ length: 100 }, (_, i) => ({
+        externalId: `pk-${i}`,
+        label: i === 0 ? 'Fußballplatz' : i === 1 ? 'Apfelsaft' : `Übung ${i}`,
+        category: i < 40 ? 'Sport' : 'Essen',
+        subcategory: i < 20 ? 'Draußen' : 'Drinnen',
+        categoryPaths: [
+          i < 40
+            ? ['Sport', i < 20 ? 'Draußen' : 'Drinnen']
+            : ['Essen', i < 70 ? 'Getränke' : 'Obst'],
+        ],
+        tags: ['cachetest'],
+        synonyms: i === 0 ? ['Bolzplatz'] : [],
+        translations: { en: i === 0 ? 'Soccer field' : `Item ${i}` },
+        imageBuffer: dummyWebp,
+        imageExt: 'webp' as const,
+      })),
+    };
+    importPackDirect(dbCtx, uploadsDir, pack);
+
+    // Referenced bootstrap returns far fewer than 100 symbols and includes symbolCategories
+    const refBoot = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/bootstrap?symbols=referenced',
+      })
+    ).json();
+    expect(refBoot.symbols.length).toBeLessThan(10);
+    expect(refBoot.symbolCategories).toEqual(
+      expect.arrayContaining([
+        { category: 'Sport', count: 40 },
+        { category: 'Essen', count: 60 },
+      ])
+    );
+
+    // Picker overview returns category counts, topFrequent, and sections without full symbol arrays
+    const overview = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/overview?limit=12',
+      })
+    ).json();
+    expect(overview.totalSymbols).toBe(100);
+    expect(overview.topFrequent).toHaveLength(12);
+    expect(overview.frequentCategorySections).toHaveLength(2);
+    expect(overview.frequentCategorySections[0]).toHaveProperty('representativeSymbol');
+
+    // Picker branch returns child nodes and paginates properly
+    const branchPage1 = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/symbols/picker/branch?path=${encodeURIComponent(JSON.stringify(['Sport']))}&limit=15&offset=0`,
+      })
+    ).json();
+    expect(branchPage1.totalCount).toBe(40);
+    expect(branchPage1.items).toHaveLength(15);
+    expect(branchPage1.hasMore).toBe(true);
+    expect(branchPage1.childNodes.map((c: { name: string }) => c.name)).toEqual([
+      'Draußen',
+      'Drinnen',
+    ]);
+
+    const branchSub = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/symbols/picker/branch?path=${encodeURIComponent(JSON.stringify(['Sport', 'Draußen']))}&limit=50&offset=0`,
+      })
+    ).json();
+    expect(branchSub.totalCount).toBe(20);
+    expect(branchSub.breadcrumbs).toEqual([['Sport'], ['Sport', 'Draußen']]);
+    expect(branchSub.hasMore).toBe(false);
+
+    // Picker search supports umlaut folding (fussball -> Fußballplatz)
+    const searchRes = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=fussball&limit=10&offset=0',
+      })
+    ).json();
+    expect(searchRes.total).toBe(1);
+    expect(searchRes.items[0].label).toBe('Fußballplatz');
+
+    // Synonym match
+    const synRes = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=bolzplatz&limit=10&offset=0',
+      })
+    ).json();
+    expect(synRes.total).toBe(1);
+    expect(synRes.items[0].label).toBe('Fußballplatz');
+
+    // Adding a custom symbol invalidates the cache immediately
+    const boundary = '----planETestBoundary';
+    const bodyParts = [
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="label"\r\n\r\nKänguru\r\n` +
+          `--${boundary}\r\nContent-Disposition: form-data; name="category"\r\n\r\nTiere\r\n` +
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="k.webp"\r\nContent-Type: image/webp\r\n\r\n`
+      ),
+      dummyWebp,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ];
+    const uploadRes = await app.inject({
+      method: 'POST',
+      url: '/api/symbols',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: Buffer.concat(bodyParts),
+    });
+    expect(uploadRes.statusCode).toBe(201);
+
+    const afterSearch = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=kaenguru&limit=10&offset=0',
+      })
+    ).json();
+    expect(afterSearch.total).toBe(1);
+    expect(afterSearch.items[0].label).toBe('Känguru');
+
+    const afterOverview = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/overview?limit=12',
+      })
+    ).json();
+    expect(afterOverview.totalSymbols).toBe(101);
+  });
 });

@@ -11,6 +11,7 @@ import path from 'node:path';
 import type { DatabaseContext } from '../../db/index.js';
 import { symbolLibrariesTable, symbolsTable } from '../../db/schema.js';
 import { safeJsonParse } from '../../services/repository.js';
+import { invalidateSymbolIndex } from '../../services/symbolIndexCache.js';
 import { getNextLibraryPriority } from '../../services/symbolService.js';
 import type { NormalizedSymbolPack } from './types.js';
 
@@ -273,6 +274,7 @@ export function importPackDirect(
   });
 
   tx();
+  invalidateSymbolIndex(dbCtx.db);
 
   return {
     libraryId: pack.libraryId,

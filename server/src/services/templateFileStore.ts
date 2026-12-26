@@ -15,13 +15,14 @@ import {
   type TemplateSlot,
   type TemplateView,
 } from '@plan-e/shared';
-import { asc, desc } from 'drizzle-orm';
+import { asc } from 'drizzle-orm';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppDb } from '../db/index.js';
-import { dutiesTable, symbolLibrariesTable, symbolsTable } from '../db/schema.js';
+import { dutiesTable, symbolsTable } from '../db/schema.js';
 import { mapDutyRow } from './dutyService.js';
-import { getLocalTodayDate, mapSymbolRow } from './repository.js';
+import { mapSymbolRow } from './repository.js';
+import { getSymbolIndex } from './symbolIndexCache.js';
 
 export const TEMPLATE_SCHEMA_FILENAME = 'plan-e-template-v2.schema.json';
 export const TEMPLATE_SCHEMA_REF = `./${TEMPLATE_SCHEMA_FILENAME}`;
@@ -69,57 +70,10 @@ export function slugifyTemplateId(name: string, existingIds: Iterable<string> = 
   return `${base}-${suffix}`;
 }
 
-function listEnabledSymbolsByPriority(db: AppDb, forDate = getLocalTodayDate()): SymbolItem[] {
-  const enabledLibs = db
-    .select()
-    .from(symbolLibrariesTable)
-    .orderBy(desc(symbolLibrariesTable.priority), asc(symbolLibrariesTable.name))
-    .all()
-    .filter((l) => l.enabled);
-
-  const libPriority = new Map(enabledLibs.map((l) => [l.id, l.priority]));
-
-  return db
-    .select()
-    .from(symbolsTable)
-    .orderBy(asc(symbolsTable.label))
-    .all()
-    .filter(
-      (s) =>
-        libPriority.has(s.libraryId) &&
-        (!s.validForDate || s.validForDate === forDate)
-    )
-    .map(mapSymbolRow)
-    .sort((a, b) => {
-      const pa = libPriority.get(a.libraryId) ?? 0;
-      const pb = libPriority.get(b.libraryId) ?? 0;
-      if (pb !== pa) return pb - pa;
-      return a.label.localeCompare(b.label, 'de');
-    });
-}
-
 export function resolveSymbolRef(symbolRef: string, db: AppDb): SymbolItem | null {
   const trimmed = symbolRef.trim();
   if (!trimmed) return null;
-
-  const symbols = listEnabledSymbolsByPriority(db);
-
-  // 1. Exact symbol id match
-  const byId = symbols.find((s) => s.id === trimmed);
-  if (byId) return byId;
-
-  // 2. Case-insensitive label match (highest-priority enabled library wins)
-  const lower = trimmed.toLowerCase();
-  const byLabel = symbols.find((s) => s.label.trim().toLowerCase() === lower);
-  if (byLabel) return byLabel;
-
-  // 3. Fallback: case-insensitive match against synonyms or translations.de
-  const bySynonymOrDe = symbols.find(
-    (s) =>
-      s.synonyms.some((syn) => syn.trim().toLowerCase() === lower) ||
-      s.translations.de?.trim().toLowerCase() === lower
-  );
-  return bySynonymOrDe ?? null;
+  return getSymbolIndex(db).resolveRef(trimmed);
 }
 
 export function resolveDutyRef(dutyName: string, db: AppDb): Duty | null {
@@ -139,6 +93,29 @@ export function symbolIdToPortableRef(
   const sym = symbolsById.get(symbolId);
   if (!sym) return null;
   return sym.label.trim() || sym.id;
+}
+
+function extractViewsFromPortableFile(
+  id: string,
+  file: PortableTemplateFile
+): TemplateView[] {
+  return file.views.map((v) => ({
+    id: v.id,
+    templateId: id,
+    name: v.name,
+    viewType: v.viewType,
+    isDefault: Boolean(v.isDefault),
+    config: {
+      includedSections: v.config.includedSections,
+      includedSlotIds: v.config.includedSlotIds,
+      focusSlotId: v.config.focusSlotId,
+      showNowIndicator: v.config.showNowIndicator,
+      showCardLabels: v.config.showCardLabels,
+      colorMode: v.config.colorMode,
+      chronologyWindowMode: v.config.chronologyWindowMode,
+      layoutMode: v.config.layoutMode,
+    },
+  }));
 }
 
 export function resolvePortableTemplate(
@@ -218,23 +195,7 @@ export function resolvePortableTemplate(
   convertSection('chronology', file.chronology);
   convertSection('plan_info', file.planInfo);
 
-  const views: TemplateView[] = file.views.map((v) => ({
-    id: v.id,
-    templateId: id,
-    name: v.name,
-    viewType: v.viewType,
-    isDefault: Boolean(v.isDefault),
-    config: {
-      includedSections: v.config.includedSections,
-      includedSlotIds: v.config.includedSlotIds,
-      focusSlotId: v.config.focusSlotId,
-      showNowIndicator: v.config.showNowIndicator,
-      showCardLabels: v.config.showCardLabels,
-      colorMode: v.config.colorMode,
-      chronologyWindowMode: v.config.chronologyWindowMode,
-      layoutMode: v.config.layoutMode,
-    },
-  }));
+  const views = extractViewsFromPortableFile(id, file);
 
   const template: Template = {
     id,
@@ -577,7 +538,7 @@ export class TemplateFileStore {
     this.syncCacheFromDisk();
     const allViews: TemplateView[] = [];
     for (const [id, entry] of this.cache.entries()) {
-      allViews.push(...resolvePortableTemplate(id, entry.file, this.db, entry.filePath).views);
+      allViews.push(...extractViewsFromPortableFile(id, entry.file));
     }
     return allViews;
   }

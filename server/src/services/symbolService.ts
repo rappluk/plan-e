@@ -29,6 +29,7 @@ import {
 } from '../db/schema.js';
 import { unlinkUploadIfOwned, validateImageExtension } from '../lib/multipart.js';
 import { listAllSymbols, listLibraries, safeJsonParse } from './repository.js';
+import { invalidateSymbolIndex } from './symbolIndexCache.js';
 import type { TemplateFileStore } from './templateFileStore.js';
 
 export const CUSTOM_DEFAULT_LIBRARY_ID = 'lib-custom-default';
@@ -57,6 +58,7 @@ export function ensureCustomDefaultLibrary(dbCtx: DatabaseContext): string {
         priority: getNextLibraryPriority(dbCtx),
       })
       .run();
+    invalidateSymbolIndex(dbCtx.db);
   }
   return CUSTOM_DEFAULT_LIBRARY_ID;
 }
@@ -579,6 +581,7 @@ export function importLibraryZip(
     });
 
     tx();
+    invalidateSymbolIndex(dbCtx.db);
   } catch (err) {
     fs.rmSync(targetDir, { recursive: true, force: true });
     throw err;

@@ -7,6 +7,7 @@ import {
   ReorderLibrariesInputSchema,
   UpdateLibraryInputSchema,
   UpdateSymbolInputSchema,
+  type SlotType,
   type SymbolCategoryMeta,
   type SymbolReference,
 } from '@plan-e/shared';
@@ -27,10 +28,18 @@ import {
   listAllSymbols,
   listLibraries,
   listSymbolUsageHistory,
+  listSymbolUsageStats,
   mapLibraryRow,
   mapSymbolRow,
   safeJsonParse,
 } from '../services/repository.js';
+import {
+  buildPickerBranch,
+  buildPickerOverview,
+  getSymbolIndex,
+  invalidateSymbolIndex,
+  searchPickerSymbols,
+} from '../services/symbolIndexCache.js';
 import {
   deleteLibraryUploads,
   ensureCustomDefaultLibrary,
@@ -96,6 +105,7 @@ export function registerLibraryAndSymbolRoutes(
       categoryMetaJson: '{}',
     };
     dbCtx.db.insert(symbolLibrariesTable).values(lib).run();
+    invalidateSymbolIndex(dbCtx.db);
     const created = dbCtx.db
       .select()
       .from(symbolLibrariesTable)
@@ -122,6 +132,7 @@ export function registerLibraryAndSymbolRoutes(
       });
     });
     tx();
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     return listLibraries(dbCtx.db);
   });
@@ -179,6 +190,7 @@ export function registerLibraryAndSymbolRoutes(
       .where(eq(symbolLibrariesTable.id, existing.id))
       .run();
 
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     const updated = dbCtx.db
       .select()
@@ -334,6 +346,7 @@ export function registerLibraryAndSymbolRoutes(
       .delete(symbolLibrariesTable)
       .where(eq(symbolLibrariesTable.id, existing.id))
       .run();
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     return reply.code(204).send();
   });
@@ -375,40 +388,144 @@ export function registerLibraryAndSymbolRoutes(
   });
 
   // Symbols
-  app.get<{ Querystring: { libraryId?: string; includeDisabled?: string } }>(
+  app.get<{ Querystring: { libraryId?: string; includeDisabled?: string; date?: string } }>(
     '/api/symbols',
     async (req) => {
       if (req.query.libraryId || req.query.includeDisabled === 'true') {
         return listAllSymbols(dbCtx.db, req.query.libraryId);
       }
-      const today = getLocalTodayDate();
-      const rows = dbCtx.db
-        .select({ symbol: symbolsTable, priority: symbolLibrariesTable.priority })
-        .from(symbolsTable)
-        .innerJoin(
-          symbolLibrariesTable,
-          eq(symbolsTable.libraryId, symbolLibrariesTable.id)
-        )
-        .where(
-          and(
-            eq(symbolLibrariesTable.enabled, true),
-            or(
-              isNull(symbolsTable.validForDate),
-              eq(symbolsTable.validForDate, today)
-            )
-          )
-        )
-        .orderBy(desc(symbolLibrariesTable.priority), asc(symbolsTable.label))
-        .all();
-      return rows
-        .map((r) => ({ symbol: mapSymbolRow(r.symbol), priority: r.priority }))
-        .sort((a, b) => {
-          if (b.priority !== a.priority) return b.priority - a.priority;
-          return a.symbol.label.localeCompare(b.symbol.label, 'de');
-        })
-        .map((r) => r.symbol);
+      const parsedDate = DateStringSchema.safeParse(req.query.date);
+      const symbolDate = parsedDate.success ? parsedDate.data : getLocalTodayDate();
+      return getSymbolIndex(dbCtx.db, symbolDate).enabledSymbols;
     }
   );
+
+  // Server-side fast endpoints for SymbolPickerModal (B-scale 13k+ symbols)
+  app.get<{
+    Querystring: {
+      templateId?: string;
+      slotId?: string;
+      slotType?: string;
+      preferredCategory?: string;
+      date?: string;
+      limit?: string;
+    };
+  }>('/api/symbols/picker/overview', async (req) => {
+    const parsedDate = DateStringSchema.safeParse(req.query.date);
+    const symbolDate = parsedDate.success ? parsedDate.data : getLocalTodayDate();
+    const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 16;
+    const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, 48) : 16;
+    const rawSlotType = req.query.slotType;
+    const slotType: SlotType | undefined =
+      rawSlotType === 'meal' ||
+      rawSlotType === 'activity' ||
+      rawSlotType === 'duty' ||
+      rawSlotType === 'info'
+        ? rawSlotType
+        : undefined;
+
+    const index = getSymbolIndex(dbCtx.db, symbolDate);
+    const usageStats = listSymbolUsageStats(dbCtx.db);
+    return buildPickerOverview(index, usageStats, {
+      templateId: req.query.templateId?.trim() || undefined,
+      slotId: req.query.slotId?.trim() || undefined,
+      slotType,
+      preferredCategory: req.query.preferredCategory?.trim() || undefined,
+      limit,
+    });
+  });
+
+  app.get<{
+    Querystring: {
+      path?: string;
+      templateId?: string;
+      slotId?: string;
+      date?: string;
+      limit?: string;
+      offset?: string;
+      topFrequentLimit?: string;
+    };
+  }>('/api/symbols/picker/branch', async (req, reply) => {
+    const rawPath = req.query.path;
+    let parsedPath: string[] = [];
+    if (rawPath) {
+      try {
+        const jsonVal = JSON.parse(rawPath);
+        if (Array.isArray(jsonVal)) {
+          parsedPath = jsonVal
+            .filter((item): item is string => typeof item === 'string')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+      } catch {
+        return reply.code(400).send({ error: 'Invalid path query parameter (expected JSON string array)' });
+      }
+    }
+    const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 72;
+    const rawOffset = req.query.offset ? Number.parseInt(req.query.offset, 10) : 0;
+    const rawTopFreq = req.query.topFrequentLimit
+      ? Number.parseInt(req.query.topFrequentLimit, 10)
+      : 8;
+    if (
+      !Number.isFinite(rawLimit) ||
+      rawLimit < 1 ||
+      !Number.isFinite(rawOffset) ||
+      rawOffset < 0
+    ) {
+      return reply.code(400).send({ error: 'Invalid limit or offset query parameter' });
+    }
+    const parsedDate = DateStringSchema.safeParse(req.query.date);
+    const symbolDate = parsedDate.success ? parsedDate.data : getLocalTodayDate();
+    const index = getSymbolIndex(dbCtx.db, symbolDate);
+    const usageStats = listSymbolUsageStats(dbCtx.db);
+    return buildPickerBranch(index, usageStats, {
+      path: parsedPath,
+      templateId: req.query.templateId?.trim() || undefined,
+      slotId: req.query.slotId?.trim() || undefined,
+      limit: Math.min(rawLimit, 200),
+      offset: rawOffset,
+      topFrequentLimit:
+        Number.isFinite(rawTopFreq) && rawTopFreq >= 1 ? Math.min(rawTopFreq, 24) : 8,
+    });
+  });
+
+  app.get<{
+    Querystring: {
+      q?: string;
+      templateId?: string;
+      slotId?: string;
+      date?: string;
+      limit?: string;
+      offset?: string;
+      categoryLabels?: string;
+    };
+  }>('/api/symbols/picker/search', async (req, reply) => {
+    const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 72;
+    const rawOffset = req.query.offset ? Number.parseInt(req.query.offset, 10) : 0;
+    if (
+      !Number.isFinite(rawLimit) ||
+      rawLimit < 1 ||
+      !Number.isFinite(rawOffset) ||
+      rawOffset < 0
+    ) {
+      return reply.code(400).send({ error: 'Invalid limit or offset query parameter' });
+    }
+    const parsedDate = DateStringSchema.safeParse(req.query.date);
+    const symbolDate = parsedDate.success ? parsedDate.data : getLocalTodayDate();
+    const categoryLabels = req.query.categoryLabels
+      ? safeJsonParse<Record<string, string>>(req.query.categoryLabels, {})
+      : undefined;
+    const index = getSymbolIndex(dbCtx.db, symbolDate);
+    const usageStats = listSymbolUsageStats(dbCtx.db);
+    return searchPickerSymbols(index, usageStats, {
+      query: req.query.q ?? '',
+      templateId: req.query.templateId?.trim() || undefined,
+      slotId: req.query.slotId?.trim() || undefined,
+      limit: Math.min(rawLimit, 200),
+      offset: rawOffset,
+      categoryLabels,
+    });
+  });
 
   app.get<{
     Querystring: {
@@ -727,6 +844,7 @@ export function registerLibraryAndSymbolRoutes(
       })
       .run();
 
+    invalidateSymbolIndex(dbCtx.db);
     const row = dbCtx.db
       .select()
       .from(symbolsTable)
@@ -788,6 +906,7 @@ export function registerLibraryAndSymbolRoutes(
       .where(eq(symbolsTable.id, existing.id))
       .run();
 
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     const updated = dbCtx.db
       .select()
@@ -830,6 +949,7 @@ export function registerLibraryAndSymbolRoutes(
       .where(eq(symbolsTable.id, existing.id))
       .run();
 
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     const updated = dbCtx.db
       .select()
@@ -864,6 +984,7 @@ export function registerLibraryAndSymbolRoutes(
 
     unlinkUploadIfOwned(uploadsDir, existing.imageUrl);
     dbCtx.db.delete(symbolsTable).where(eq(symbolsTable.id, existing.id)).run();
+    invalidateSymbolIndex(dbCtx.db);
     hub.broadcastAllDisplays();
     return reply.code(204).send();
   });
