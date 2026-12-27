@@ -92,6 +92,274 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
       type: 'string',
       enum: ['standard', 'tv_landscape', 'tablet_portrait'],
     },
+    ViewCanvasLayout: {
+      type: 'string',
+      enum: ['single_column', 'sidebar_main', 'split_horizontal', 'split_vertical', 'grid'],
+    },
+    ViewBlockZone: {
+      type: 'string',
+      enum: ['sidebar', 'main', 'secondary', 'footer'],
+    },
+    ViewBlockKind: {
+      type: 'string',
+      enum: ['schedule_window', 'slot_cards', 'appointments_list', 'client_focus_card', 'text_note_banner'],
+    },
+    ViewTimeWindow: {
+      type: 'string',
+      enum: ['all_today', 'current', 'next', 'current_and_next', 'upcoming_pair', 'remaining_today', 'pinned_slot'],
+    },
+    ViewEntryKind: {
+      type: 'string',
+      enum: ['meals', 'activities', 'duties', 'infos', 'appointments'],
+    },
+    ViewClientScope: {
+      type: 'string',
+      enum: ['all_clients', 'display_target', 'hide_clients'],
+    },
+    ViewStaffScope: {
+      type: 'string',
+      enum: ['show', 'hide'],
+    },
+    ViewCompletedMode: {
+      type: 'string',
+      enum: ['dimmed_with_check', 'hide', 'normal'],
+    },
+    ViewDensity: {
+      type: 'string',
+      enum: ['spacious', 'balanced', 'compact'],
+    },
+    ViewOrientationHint: {
+      type: 'string',
+      enum: ['auto', 'landscape', 'portrait'],
+    },
+    ViewEmptyStateMode: {
+      type: 'string',
+      enum: ['calm_message', 'free_time', 'hide_block'],
+    },
+    ViewBlockFilter: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        sections: {
+          type: 'array',
+          items: { $ref: '#/definitions/SlotSection' },
+          default: ['chronology', 'plan_info'],
+        },
+        slotTypes: {
+          type: 'array',
+          items: { $ref: '#/definitions/SlotType' },
+          default: [],
+        },
+        slotIds: {
+          type: 'array',
+          items: { type: 'string' },
+          default: [],
+        },
+        slotTitles: {
+          type: 'array',
+          items: { type: 'string' },
+          default: [],
+        },
+        entryKinds: {
+          type: 'array',
+          items: { $ref: '#/definitions/ViewEntryKind' },
+          default: ['meals', 'activities', 'duties', 'infos', 'appointments'],
+        },
+        timeWindow: {
+          $ref: '#/definitions/ViewTimeWindow',
+          default: 'all_today',
+        },
+        pinnedSlotId: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        pinnedSlotTitle: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        clientScope: {
+          $ref: '#/definitions/ViewClientScope',
+          default: 'all_clients',
+        },
+        staffScope: {
+          $ref: '#/definitions/ViewStaffScope',
+          default: 'show',
+        },
+        maxItems: {
+          type: ['integer', 'null'],
+          minimum: 1,
+          maximum: 20,
+          default: null,
+        },
+      },
+    },
+    ViewBlockPresentation: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        showTitle: {
+          type: 'boolean',
+          default: true,
+        },
+        showTimeBadges: {
+          type: 'boolean',
+        },
+        showNowIndicator: {
+          type: 'boolean',
+        },
+        showCardLabels: {
+          type: 'boolean',
+        },
+        showRainAlternatives: {
+          type: 'boolean',
+        },
+        completedItems: {
+          $ref: '#/definitions/ViewCompletedMode',
+        },
+        density: {
+          $ref: '#/definitions/ViewDensity',
+        },
+        emptyStateMode: {
+          $ref: '#/definitions/ViewEmptyStateMode',
+        },
+        emptyStateMessage: {
+          type: ['string', 'null'],
+          maxLength: 160,
+          default: null,
+        },
+        noteText: {
+          type: ['string', 'null'],
+          maxLength: 240,
+          default: null,
+        },
+      },
+    },
+    ViewLayoutBlock: {
+      type: 'object',
+      required: ['id', 'zone', 'kind'],
+      additionalProperties: false,
+      properties: {
+        id: {
+          type: 'string',
+          minLength: 1,
+        },
+        zone: {
+          $ref: '#/definitions/ViewBlockZone',
+        },
+        kind: {
+          $ref: '#/definitions/ViewBlockKind',
+        },
+        title: {
+          type: ['string', 'null'],
+          maxLength: 80,
+          default: null,
+        },
+        flexWeight: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 4,
+          default: 1,
+        },
+        filter: {
+          $ref: '#/definitions/ViewBlockFilter',
+        },
+        presentation: {
+          $ref: '#/definitions/ViewBlockPresentation',
+        },
+      },
+    },
+    ViewPresentationRules: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        showWeekdayHeader: {
+          type: 'boolean',
+          default: true,
+        },
+        showClock: {
+          type: 'boolean',
+          default: true,
+        },
+        colorMode: {
+          type: 'string',
+          enum: ['weekday', 'client', 'none'],
+          default: 'weekday',
+        },
+        showCardLabels: {
+          type: 'boolean',
+          default: true,
+        },
+        showTimeBadges: {
+          type: 'boolean',
+          default: true,
+        },
+        showNowIndicator: {
+          type: 'boolean',
+          default: true,
+        },
+        showRainAlternatives: {
+          type: 'boolean',
+          default: true,
+        },
+        completedItems: {
+          $ref: '#/definitions/ViewCompletedMode',
+          default: 'dimmed_with_check',
+        },
+        density: {
+          $ref: '#/definitions/ViewDensity',
+          default: 'balanced',
+        },
+        orientationHint: {
+          $ref: '#/definitions/ViewOrientationHint',
+          default: 'auto',
+        },
+        emptyStateMode: {
+          $ref: '#/definitions/ViewEmptyStateMode',
+          default: 'calm_message',
+        },
+        emptyStateMessage: {
+          type: ['string', 'null'],
+          maxLength: 160,
+          default: null,
+        },
+        sidebarWidthPercent: {
+          type: 'integer',
+          minimum: 15,
+          maximum: 40,
+          default: 22,
+        },
+        gridColumns: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 4,
+          default: 2,
+        },
+      },
+    },
+    ComposableViewSpec: {
+      type: 'object',
+      required: ['blocks'],
+      additionalProperties: false,
+      properties: {
+        presetId: {
+          type: ['string', 'null'],
+          minLength: 1,
+          default: null,
+        },
+        canvasLayout: {
+          $ref: '#/definitions/ViewCanvasLayout',
+          default: 'single_column',
+        },
+        blocks: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/definitions/ViewLayoutBlock' },
+        },
+        presentation: {
+          $ref: '#/definitions/ViewPresentationRules',
+        },
+      },
+    },
     PortableDutySpec: {
       type: 'object',
       required: ['name'],
@@ -231,6 +499,9 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         layoutMode: {
           $ref: '#/definitions/ViewLayoutMode',
           default: 'standard',
+        },
+        composition: {
+          $ref: '#/definitions/ComposableViewSpec',
         },
       },
     },

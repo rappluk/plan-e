@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { ComposableViewSpecSchema } from './viewComposition.js';
+
+export * from './viewComposition.js';
 
 export const TimeStringSchema = z
   .string()
@@ -542,8 +545,37 @@ export const TemplateViewConfigSchema = z.object({
   colorMode: z.enum(['weekday', 'client', 'none']).default('weekday'),
   chronologyWindowMode: ChronologyWindowModeSchema.default('full'),
   layoutMode: ViewLayoutModeSchema.default('standard'),
+  composition: ComposableViewSpecSchema.optional(),
 });
 export type TemplateViewConfig = z.infer<typeof TemplateViewConfigSchema>;
+
+export const SavedViewPresetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+  viewType: ViewTypeSchema,
+  config: TemplateViewConfigSchema,
+  isBuiltin: z.boolean().default(false),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type SavedViewPreset = z.infer<typeof SavedViewPresetSchema>;
+
+export const CreateSavedViewInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).default(''),
+  viewType: ViewTypeSchema,
+  config: TemplateViewConfigSchema,
+});
+export type CreateSavedViewInput = z.input<typeof CreateSavedViewInputSchema>;
+
+export const UpdateSavedViewInputSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().trim().max(240).optional(),
+  viewType: ViewTypeSchema.optional(),
+  config: TemplateViewConfigSchema.optional(),
+});
+export type UpdateSavedViewInput = z.infer<typeof UpdateSavedViewInputSchema>;
 
 export const PortableTemplateViewSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -804,8 +836,22 @@ export type SaveDailyPlanInput = z.infer<typeof SaveDailyPlanInputSchema>;
 export const PreviewDisplayPlanInputSchema = z.object({
   date: DateStringSchema,
   plan: SaveDailyPlanInputSchema,
+  viewType: ViewTypeSchema.optional(),
+  viewConfig: TemplateViewConfigSchema.partial().optional(),
+  targetClientId: z.string().min(1).nullable().optional(),
+  language: z.string().trim().min(2).max(16).optional(),
 });
 export type PreviewDisplayPlanInput = z.infer<typeof PreviewDisplayPlanInputSchema>;
+
+export const StatelessViewPreviewInputSchema = z.object({
+  date: DateStringSchema,
+  plan: SaveDailyPlanInputSchema,
+  viewType: ViewTypeSchema,
+  viewConfig: TemplateViewConfigSchema.partial().optional(),
+  language: z.string().trim().min(2).max(16).default('de'),
+  targetClientId: z.string().min(1).nullable().optional(),
+});
+export type StatelessViewPreviewInput = z.input<typeof StatelessViewPreviewInputSchema>;
 
 export const ProjectedSymbolSchema = z.object({
   kind: CardSymbolRefKindSchema.optional(),
@@ -984,6 +1030,7 @@ export const BootstrapPayloadSchema = z.object({
   duties: z.array(DutySchema).default([]),
   templates: z.array(TemplateSchema),
   views: z.array(TemplateViewSchema),
+  savedViews: z.array(SavedViewPresetSchema).default([]),
   displays: z.array(DisplaySchema),
   displayAssignments: z.array(DisplayViewAssignmentSchema).default([]),
   todayDate: DateStringSchema,

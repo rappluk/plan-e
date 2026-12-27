@@ -1,9 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AssociationCardSchema,
+  BUILT_IN_VIEW_PRESETS,
+  BootstrapPayloadSchema,
   CardSymbolRefSchema,
   CreateDutyInputSchema,
   CreatePersonInputSchema,
+  CreateSavedViewInputSchema,
   CreateTemplateInputSchema,
   DutyResolutionActionSchema,
   DutySchema,
@@ -17,13 +22,16 @@ import {
   PortableSlotSchema,
   PortableTemplateFileSchema,
   PortableTemplateViewSchema,
+  PreviewDisplayPlanInputSchema,
   ROLE_COLORS,
   RecordSymbolUsageInputSchema,
   ResolveTemplateIssuesInputSchema,
   SPECIAL_APPOINTMENTS_SLOT_KEY,
   SaveDailyPlanInputSchema,
+  SavedViewPresetSchema,
   SlotSectionSchema,
   SlotTypeSchema,
+  StatelessViewPreviewInputSchema,
   SymbolItemSchema,
   SymbolResolutionActionSchema,
   SymbolUsageHistoryEntrySchema,
@@ -36,6 +44,7 @@ import {
   TemplateViewSchema,
   TimeStringSchema,
   UpdateDutyInputSchema,
+  UpdateSavedViewInputSchema,
   UpdateSymbolInputSchema,
   UpdateTemplateInputSchema,
   getDefaultViewConfig,
@@ -2299,5 +2308,231 @@ describe('Phase 4.5 Symbol subcategories, usage history, picker categories & pas
       type: 'boolean',
       default: true,
     });
+  });
+
+  it('validates SavedViewPreset, BootstrapPayload.savedViews, PreviewDisplayPlanInput, StatelessViewPreviewInput, and plan-e-template-v2.schema.json with composition', () => {
+    const kitchenPreset = BUILT_IN_VIEW_PRESETS.find((p) => p.id === 'kitchen_board')!;
+    const saved = SavedViewPresetSchema.parse({
+      id: 'sv-1',
+      name: 'Mein Küchen-Board',
+      viewType: kitchenPreset.viewType,
+      config: kitchenPreset.config,
+      createdAt: '2026-12-26T10:00:00.000Z',
+      updatedAt: '2026-12-26T10:00:00.000Z',
+    });
+    expect(saved.description).toBe('');
+    expect(saved.isBuiltin).toBe(false);
+    expect(saved.config.composition?.canvasLayout).toBe('split_horizontal');
+
+    const createSaved = CreateSavedViewInputSchema.parse({
+      name: 'Flur',
+      viewType: 'group_overview',
+      config: kitchenPreset.config,
+    });
+    expect(createSaved.description).toBe('');
+
+    const updateSaved = UpdateSavedViewInputSchema.parse({
+      name: 'Flur Neu',
+    });
+    expect(updateSaved.name).toBe('Flur Neu');
+
+    const bootstrap = BootstrapPayloadSchema.parse({
+      people: [],
+      libraries: [],
+      symbols: [],
+      templates: [],
+      views: [],
+      displays: [],
+      todayDate: '2026-12-26',
+      todayPlan: null,
+    });
+    expect(bootstrap.savedViews).toEqual([]);
+
+    const plan = {
+      templateId: 'tpl-1',
+      presentClientIds: [],
+      presentStaffIds: [],
+      slotEntries: {},
+    };
+    const previewDisplay = PreviewDisplayPlanInputSchema.parse({
+      date: '2026-12-26',
+      plan,
+      viewType: 'custom_sections',
+      viewConfig: { composition: kitchenPreset.config.composition },
+      targetClientId: null,
+      language: 'en',
+    });
+    expect(previewDisplay.viewConfig?.composition?.presetId).toBe('kitchen_board');
+
+    const statelessPreview = StatelessViewPreviewInputSchema.parse({
+      date: '2026-12-26',
+      plan,
+      viewType: 'custom_sections',
+      viewConfig: { composition: kitchenPreset.config.composition },
+    });
+    expect(statelessPreview.language).toBe('de');
+
+    // Verify data/templates/plan-e-template-v2.schema.json matches TEMPLATE_V2_JSON_SCHEMA exactly
+    const schemaPath = path.resolve(
+      process.cwd(),
+      'data/templates/plan-e-template-v2.schema.json'
+    );
+    const diskSchema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+    expect(diskSchema).toEqual(TEMPLATE_V2_JSON_SCHEMA);
+
+    // Lightweight Draft-07 validator covering types, enums, required, additionalProperties, min/max, $ref
+    function validateDraft07(
+      value: unknown,
+      schemaNode: Record<string, unknown>,
+      root: Record<string, unknown>,
+      at = '$'
+    ): string[] {
+      const errors: string[] = [];
+      if (typeof schemaNode.$ref === 'string') {
+        const defName = schemaNode.$ref.replace('#/definitions/', '');
+        const defs = root.definitions as Record<string, Record<string, unknown>>;
+        const target = defs[defName];
+        if (!target) return [`Missing $ref ${schemaNode.$ref} at ${at}`];
+        return validateDraft07(value, target, root, at);
+      }
+      if (Array.isArray(schemaNode.anyOf)) {
+        const branches = schemaNode.anyOf as Record<string, unknown>[];
+        if (!branches.some((b) => validateDraft07(value, b, root, at).length === 0)) {
+          errors.push(`Failed anyOf at ${at}`);
+        }
+        return errors;
+      }
+      if (schemaNode.const !== undefined && value !== schemaNode.const) {
+        errors.push(`Expected const ${String(schemaNode.const)} at ${at}`);
+      }
+      if (Array.isArray(schemaNode.enum) && !schemaNode.enum.includes(value)) {
+        errors.push(`Expected enum ${JSON.stringify(schemaNode.enum)} at ${at}, got ${String(value)}`);
+      }
+      if (schemaNode.type !== undefined) {
+        const types = Array.isArray(schemaNode.type)
+          ? (schemaNode.type as string[])
+          : [schemaNode.type as string];
+        const actualType =
+          value === null
+            ? 'null'
+            : Array.isArray(value)
+              ? 'array'
+              : typeof value === 'number' && Number.isInteger(value)
+                ? 'integer'
+                : typeof value;
+        const typeOk =
+          types.includes(actualType) ||
+          (actualType === 'integer' && types.includes('number'));
+        if (!typeOk) {
+          errors.push(`Expected type ${types.join('|')} at ${at}, got ${actualType}`);
+          return errors;
+        }
+      }
+      if (typeof value === 'string') {
+        if (typeof schemaNode.minLength === 'number' && value.length < schemaNode.minLength) {
+          errors.push(`minLength at ${at}`);
+        }
+        if (typeof schemaNode.maxLength === 'number' && value.length > schemaNode.maxLength) {
+          errors.push(`maxLength at ${at}`);
+        }
+      }
+      if (typeof value === 'number') {
+        if (typeof schemaNode.minimum === 'number' && value < schemaNode.minimum) {
+          errors.push(`minimum at ${at}`);
+        }
+        if (typeof schemaNode.maximum === 'number' && value > schemaNode.maximum) {
+          errors.push(`maximum at ${at}`);
+        }
+      }
+      if (Array.isArray(value)) {
+        if (typeof schemaNode.minItems === 'number' && value.length < schemaNode.minItems) {
+          errors.push(`minItems at ${at}`);
+        }
+        if (schemaNode.items && typeof schemaNode.items === 'object') {
+          value.forEach((item, i) => {
+            errors.push(
+              ...validateDraft07(
+                item,
+                schemaNode.items as Record<string, unknown>,
+                root,
+                `${at}[${i}]`
+              )
+            );
+          });
+        }
+      }
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        const obj = value as Record<string, unknown>;
+        const props = (schemaNode.properties ?? {}) as Record<
+          string,
+          Record<string, unknown>
+        >;
+        if (Array.isArray(schemaNode.required)) {
+          for (const req of schemaNode.required as string[]) {
+            if (!(req in obj)) errors.push(`Missing required ${req} at ${at}`);
+          }
+        }
+        for (const [k, v] of Object.entries(obj)) {
+          if (k in props) {
+            errors.push(...validateDraft07(v, props[k], root, `${at}.${k}`));
+          } else if (schemaNode.additionalProperties === false) {
+            errors.push(`Unexpected additionalProperty ${k} at ${at}`);
+          } else if (
+            schemaNode.additionalProperties &&
+            typeof schemaNode.additionalProperties === 'object'
+          ) {
+            errors.push(
+              ...validateDraft07(
+                v,
+                schemaNode.additionalProperties as Record<string, unknown>,
+                root,
+                `${at}.${k}`
+              )
+            );
+          }
+        }
+      }
+      return errors;
+    }
+
+    const templateWithComposition = PortableTemplateFileSchema.parse({
+      $schema: './plan-e-template-v2.schema.json',
+      format: 'plan-e-template-v2',
+      name: 'Wohnbereich mit Composable View',
+      chronology: [
+        {
+          id: 'slot-lunch',
+          title: 'Mittagessen',
+          startTime: '12:00',
+          endTime: '13:00',
+          type: 'meal',
+        },
+      ],
+      planInfo: [
+        {
+          id: 'slot-kitchen',
+          title: 'Küchendienst',
+          type: 'duty',
+        },
+      ],
+      views: [
+        {
+          id: 'view-kitchen',
+          name: 'Küchen- & Essens-Board',
+          viewType: 'custom_sections',
+          config: kitchenPreset.config,
+        },
+      ],
+    });
+
+    expect(validateDraft07(templateWithComposition, diskSchema, diskSchema)).toEqual([]);
+
+    const basisTemplate = JSON.parse(
+      fs.readFileSync(
+        path.resolve(process.cwd(), 'data/templates/basis-tagesplan.json'),
+        'utf8'
+      )
+    );
+    expect(validateDraft07(basisTemplate, diskSchema, diskSchema)).toEqual([]);
   });
 });

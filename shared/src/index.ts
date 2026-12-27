@@ -10,4 +10,5 @@ export * from './symbolCategories.js';
 export * from './symbolRanking.js';
 export * from './templateJsonSchema.js';
 export * from './timelineLayout.js';
+export * from './viewComposition.js';
 export * from './wizardSteps.js';
