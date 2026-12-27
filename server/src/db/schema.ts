@@ -181,6 +181,16 @@ export const templateViewsTable = sqliteTable('template_views', {
   configJson: text('config_json').notNull().default('{}'),
 });
 
+export const savedViewsTable = sqliteTable('saved_views', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  viewType: text('view_type').notNull(),
+  configJson: text('config_json').notNull().default('{}'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const displaysTable = sqliteTable('displays', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

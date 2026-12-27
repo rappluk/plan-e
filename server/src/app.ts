@@ -17,6 +17,7 @@ import { registerPeopleRoutes } from './routes/people.js';
 import { registerPlanRoutes } from './routes/plans.js';
 import { registerRecurringAppointmentRoutes } from './routes/recurringAppointments.js';
 import { registerTemplateRoutes } from './routes/templates.js';
+import { registerViewRoutes } from './routes/views.js';
 import { listDuties } from './services/dutyService.js';
 import { buildDisplayPayload } from './services/projectionService.js';
 import {
@@ -27,6 +28,7 @@ import {
   listLibraries,
   listPeople,
   listRecurringAppointments,
+  listSavedViews,
   listSymbolUsageStats,
   purgeExpiredOneDayPeople,
 } from './services/repository.js';
@@ -118,6 +120,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       const duties = listDuties(dbCtx.db);
       const templates = templateFileStore.listTemplates();
       const views = templateFileStore.listViews();
+      const savedViews = listSavedViews(dbCtx.db);
       const displays = listDisplays(dbCtx.db, (id) => hub.getOnlineCount(id));
       const displayAssignments = listDisplayAssignments(dbCtx.db);
       const todayPlan = getDailyPlan(dbCtx.db, todayDate);
@@ -186,6 +189,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
         duties,
         templates,
         views,
+        savedViews,
         displays,
         displayAssignments,
         todayDate,
@@ -200,6 +204,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   registerDutyRoutes(app, dbCtx, hub, templateFileStore);
   registerDisplayRoutes(app, dbCtx, hub, templateFileStore);
   registerTemplateRoutes(app, dbCtx, hub, templateFileStore);
+  registerViewRoutes(app, dbCtx, templateFileStore);
   registerPlanRoutes(app, dbCtx, hub, templateFileStore);
 
   // Display Render & WebSocket endpoints

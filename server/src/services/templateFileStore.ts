@@ -114,6 +114,7 @@ function extractViewsFromPortableFile(
       colorMode: v.config.colorMode,
       chronologyWindowMode: v.config.chronologyWindowMode,
       layoutMode: v.config.layoutMode,
+      ...(v.config.composition ? { composition: v.config.composition } : {}),
     },
   }));
 }
@@ -335,6 +336,7 @@ export function serializeTemplateToPortableFile(
       colorMode: v.config.colorMode,
       chronologyWindowMode: v.config.chronologyWindowMode,
       layoutMode: v.config.layoutMode,
+      ...(v.config.composition ? { composition: v.config.composition } : {}),
     },
   }));
 

@@ -1,5 +1,7 @@
 import {
   getDefaultViewConfig,
+  TemplateViewConfigSchema,
+  ViewTypeSchema,
   type AssociationCard,
   type DailyPlan,
   type Display,
@@ -9,6 +11,7 @@ import {
   type PersonPresenceMode,
   type PlannedAbsence,
   type RecurringAppointment,
+  type SavedViewPreset,
   type SlotSection,
   type SymbolCategoryMeta,
   type SymbolItem,
@@ -16,9 +19,11 @@ import {
   type SymbolLibraryCategoryCount,
   type SymbolUsageHistoryEntry,
   type SymbolUsageStat,
+  type TemplateViewConfig,
   type ViewType,
 } from '@plan-e/shared';
 import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import crypto from 'node:crypto';
 import type { AppDb } from '../db/index.js';
 import {
   dailyPlansTable,
@@ -26,6 +31,7 @@ import {
   displayViewAssignmentsTable,
   peopleTable,
   recurringAppointmentsTable,
+  savedViewsTable,
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageHistoryTable,
@@ -314,37 +320,173 @@ export function mapSymbolRow(r: typeof symbolsTable.$inferSelect): SymbolItem {
   };
 }
 
+export function parseTemplateViewConfig(
+  rawConfig: unknown,
+  viewType: ViewType
+): TemplateViewConfig {
+  const defaults = getDefaultViewConfig(viewType);
+  const obj =
+    typeof rawConfig === 'object' && rawConfig !== null && !Array.isArray(rawConfig)
+      ? (rawConfig as Record<string, unknown>)
+      : {};
+
+  const rawSections = Array.isArray(obj.includedSections)
+    ? obj.includedSections
+    : defaults.includedSections;
+  const includedSections = rawSections.filter(
+    (s): s is SlotSection => s === 'chronology' || s === 'plan_info'
+  );
+
+  const candidate = {
+    ...defaults,
+    ...obj,
+    includedSections:
+      includedSections.length > 0 ? includedSections : defaults.includedSections,
+  };
+
+  const parsed = TemplateViewConfigSchema.safeParse(candidate);
+  if (parsed.success) {
+    return parsed.data;
+  }
+
+  // Fallback without composition if persisted composition was malformed
+  const { composition: _ignored, ...withoutComposition } = candidate as Record<
+    string,
+    unknown
+  >;
+  const fallbackParsed = TemplateViewConfigSchema.safeParse(withoutComposition);
+  return fallbackParsed.success ? fallbackParsed.data : defaults;
+}
+
 export function mapDisplayRow(
   d: typeof displaysTable.$inferSelect,
   getOnlineCount?: (id: string) => number
 ): Display {
-  const viewType = (d.viewType || 'group_overview') as ViewType;
-  const defaults = getDefaultViewConfig(viewType);
-  const parsedCfg = safeJsonParse<Partial<Display['viewConfig']>>(d.viewConfigJson, {});
-  const rawSections = parsedCfg.includedSections ?? defaults.includedSections;
-  const includedSections = rawSections.filter(
-    (s): s is SlotSection => s === 'chronology' || s === 'plan_info'
-  );
+  const viewTypeResult = ViewTypeSchema.safeParse(d.viewType);
+  const viewType: ViewType = viewTypeResult.success
+    ? viewTypeResult.data
+    : 'group_overview';
+  const parsedCfg = safeJsonParse<Record<string, unknown>>(d.viewConfigJson, {});
   return {
     id: d.id,
     name: d.name,
     language: d.language || 'de',
     viewType,
-    viewConfig: {
-      includedSections:
-        includedSections.length > 0 ? includedSections : defaults.includedSections,
-      includedSlotIds: parsedCfg.includedSlotIds ?? defaults.includedSlotIds,
-      focusSlotId: parsedCfg.focusSlotId ?? defaults.focusSlotId,
-      showNowIndicator: parsedCfg.showNowIndicator ?? defaults.showNowIndicator,
-      showCardLabels: parsedCfg.showCardLabels ?? defaults.showCardLabels,
-      colorMode: parsedCfg.colorMode ?? defaults.colorMode,
-      chronologyWindowMode: parsedCfg.chronologyWindowMode ?? defaults.chronologyWindowMode,
-      layoutMode: parsedCfg.layoutMode ?? defaults.layoutMode,
-    },
+    viewConfig: parseTemplateViewConfig(parsedCfg, viewType),
     targetClientId: d.targetClientId ?? null,
     activeOverrideViewId: d.activeOverrideViewId,
     onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
   };
+}
+
+export function mapSavedViewRow(
+  r: typeof savedViewsTable.$inferSelect
+): SavedViewPreset {
+  const viewTypeResult = ViewTypeSchema.safeParse(r.viewType);
+  const viewType: ViewType = viewTypeResult.success
+    ? viewTypeResult.data
+    : 'custom_sections';
+  const parsedCfg = safeJsonParse<Record<string, unknown>>(r.configJson, {});
+  return {
+    id: r.id,
+    name: r.name,
+    description: r.description ?? '',
+    viewType,
+    config: parseTemplateViewConfig(parsedCfg, viewType),
+    isBuiltin: false,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export function listSavedViews(db: AppDb): SavedViewPreset[] {
+  return db
+    .select()
+    .from(savedViewsTable)
+    .orderBy(asc(savedViewsTable.name), asc(savedViewsTable.createdAt))
+    .all()
+    .map(mapSavedViewRow);
+}
+
+export function getSavedViewById(db: AppDb, id: string): SavedViewPreset | null {
+  const row = db
+    .select()
+    .from(savedViewsTable)
+    .where(eq(savedViewsTable.id, id))
+    .get();
+  return row ? mapSavedViewRow(row) : null;
+}
+
+export function createSavedView(
+  db: AppDb,
+  input: {
+    name: string;
+    description: string;
+    viewType: ViewType;
+    config: TemplateViewConfig;
+  }
+): SavedViewPreset {
+  const id = `sv-${crypto.randomUUID().slice(0, 8)}`;
+  const nowIso = new Date().toISOString();
+  const normalizedConfig = parseTemplateViewConfig(input.config, input.viewType);
+
+  db.insert(savedViewsTable)
+    .values({
+      id,
+      name: input.name,
+      description: input.description,
+      viewType: input.viewType,
+      configJson: JSON.stringify(normalizedConfig),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    })
+    .run();
+
+  return getSavedViewById(db, id)!;
+}
+
+export function updateSavedView(
+  db: AppDb,
+  id: string,
+  patch: {
+    name?: string;
+    description?: string;
+    viewType?: ViewType;
+    config?: TemplateViewConfig;
+  }
+): SavedViewPreset | null {
+  const existing = getSavedViewById(db, id);
+  if (!existing) return null;
+
+  const nextViewType = patch.viewType ?? existing.viewType;
+  const nextConfig = patch.config
+    ? parseTemplateViewConfig(patch.config, nextViewType)
+    : existing.config;
+  const nowIso = new Date().toISOString();
+
+  db.update(savedViewsTable)
+    .set({
+      name: patch.name ?? existing.name,
+      description: patch.description ?? existing.description,
+      viewType: nextViewType,
+      configJson: JSON.stringify(nextConfig),
+      updatedAt: nowIso,
+    })
+    .where(eq(savedViewsTable.id, id))
+    .run();
+
+  return getSavedViewById(db, id)!;
+}
+
+export function deleteSavedView(db: AppDb, id: string): boolean {
+  const existing = db
+    .select({ id: savedViewsTable.id })
+    .from(savedViewsTable)
+    .where(eq(savedViewsTable.id, id))
+    .get();
+  if (!existing) return false;
+  db.delete(savedViewsTable).where(eq(savedViewsTable.id, id)).run();
+  return true;
 }
 
 export function listDisplays(db: AppDb, getOnlineCount?: (id: string) => number): Display[] {

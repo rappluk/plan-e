@@ -1,10 +1,15 @@
 import {
+  applyLegacyPatchToComposition,
   CreateDisplayInputSchema,
   getDefaultViewConfig,
   PreviewDisplayPlanInputSchema,
+  syncLegacyConfigFromComposition,
   UpdateDisplayAssignmentInputSchema,
   UpdateDisplayInputSchema,
   type DailyPlan,
+  type Display,
+  type TemplateViewConfig,
+  type ViewType,
 } from '@plan-e/shared';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -24,6 +29,39 @@ import {
 } from '../services/repository.js';
 import type { TemplateFileStore } from '../services/templateFileStore.js';
 import type { DisplayHub } from '../ws/displayHub.js';
+
+function reconcileDisplayViewConfig(
+  currentViewType: ViewType,
+  currentViewConfig: TemplateViewConfig,
+  nextViewType: ViewType,
+  patch: Partial<TemplateViewConfig> | undefined
+): TemplateViewConfig {
+  const viewTypeChanged = nextViewType !== currentViewType;
+  if (patch?.composition) {
+    return syncLegacyConfigFromComposition(nextViewType, patch.composition);
+  }
+  if (patch) {
+    if (!viewTypeChanged && currentViewConfig.composition) {
+      const nextComposition = applyLegacyPatchToComposition(
+        currentViewConfig.composition,
+        patch
+      );
+      return {
+        ...currentViewConfig,
+        ...patch,
+        composition: nextComposition,
+      };
+    }
+    const baseCfg = viewTypeChanged
+      ? getDefaultViewConfig(nextViewType)
+      : currentViewConfig;
+    return {
+      ...baseCfg,
+      ...patch,
+    };
+  }
+  return viewTypeChanged ? getDefaultViewConfig(nextViewType) : currentViewConfig;
+}
 
 export function registerDisplayRoutes(
   app: FastifyInstance,
@@ -48,12 +86,18 @@ export function registerDisplayRoutes(
       }
 
       const display = mapDisplayRow(existingRow);
+      const orientationHint =
+        display.viewConfig.composition?.presentation.orientationHint;
       const orientation =
-        display.viewConfig.layoutMode === 'tablet_portrait'
+        orientationHint === 'portrait'
           ? 'portrait'
-          : display.viewConfig.layoutMode === 'tv_landscape'
+          : orientationHint === 'landscape'
             ? 'landscape'
-            : 'any';
+            : display.viewConfig.layoutMode === 'tablet_portrait'
+              ? 'portrait'
+              : display.viewConfig.layoutMode === 'tv_landscape'
+                ? 'landscape'
+                : 'any';
 
       const manifest = {
         id: `/display/${display.id}`,
@@ -115,7 +159,13 @@ export function registerDisplayRoutes(
 
     const id = `disp-${crypto.randomUUID().slice(0, 8)}`;
     const baseConfig = getDefaultViewConfig(parsed.data.viewType);
-    const viewConfig = { ...baseConfig, ...(parsed.data.viewConfig ?? {}) };
+    const mergedConfig = { ...baseConfig, ...(parsed.data.viewConfig ?? {}) };
+    const viewConfig = mergedConfig.composition
+      ? syncLegacyConfigFromComposition(
+          parsed.data.viewType,
+          mergedConfig.composition
+        )
+      : mergedConfig;
 
     dbCtx.db
       .insert(displaysTable)
@@ -170,16 +220,12 @@ export function registerDisplayRoutes(
       }
 
       const nextViewType = parsed.data.viewType ?? currentDisplay.viewType;
-      const viewTypeChanged =
-        parsed.data.viewType !== undefined &&
-        parsed.data.viewType !== currentDisplay.viewType;
-
-      const baseCfg = viewTypeChanged
-        ? getDefaultViewConfig(nextViewType)
-        : currentDisplay.viewConfig;
-      const nextViewConfig = parsed.data.viewConfig
-        ? { ...baseCfg, ...parsed.data.viewConfig }
-        : baseCfg;
+      const nextViewConfig = reconcileDisplayViewConfig(
+        currentDisplay.viewType,
+        currentDisplay.viewConfig,
+        nextViewType,
+        parsed.data.viewConfig
+      );
 
       const nextTargetClientId =
         parsed.data.targetClientId !== undefined
@@ -396,14 +442,42 @@ export function registerDisplayRoutes(
         updatedAt: new Date().toISOString(),
       };
 
-      const display = mapDisplayRow(displayRow);
+      const baseDisplay = mapDisplayRow(displayRow);
+      const hasViewOverride =
+        parsed.data.viewType !== undefined || parsed.data.viewConfig !== undefined;
+      const nextViewType = parsed.data.viewType ?? baseDisplay.viewType;
+      const nextViewConfig = reconcileDisplayViewConfig(
+        baseDisplay.viewType,
+        baseDisplay.viewConfig,
+        nextViewType,
+        parsed.data.viewConfig
+      );
+
+      const previewDisplay: Display = {
+        ...baseDisplay,
+        language: parsed.data.language ?? baseDisplay.language,
+        viewType: nextViewType,
+        viewConfig: nextViewConfig,
+        targetClientId:
+          parsed.data.targetClientId !== undefined
+            ? parsed.data.targetClientId
+            : baseDisplay.targetClientId,
+        activeOverrideViewId: hasViewOverride
+          ? null
+          : baseDisplay.activeOverrideViewId,
+      };
+
       return buildDisplayPayloadForPlan(
         dbCtx.db,
         templateFileStore,
-        display,
+        previewDisplay,
         draftPlan,
         date,
-        new Date()
+        new Date(),
+        {
+          ignoreDisplayAssignments: hasViewOverride,
+          overrideTargetClientId: parsed.data.targetClientId !== undefined,
+        }
       );
     }
   );

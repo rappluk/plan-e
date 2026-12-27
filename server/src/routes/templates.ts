@@ -6,6 +6,8 @@ import {
   ImportTemplateCommitInputSchema,
   ImportTemplatePreviewInputSchema,
   PortableTemplateFileSchema,
+  pruneCompositionSlotIds,
+  remapCompositionSlotIds,
   ResolveTemplateIssuesInputSchema,
   UpdateTemplateInputSchema,
   type DutyResolutionAction,
@@ -51,6 +53,36 @@ function remapViewConfigSlotIds(
     ...cfg,
     includedSlotIds: (cfg.includedSlotIds ?? []).map((id) => slotIdMap.get(id) ?? id),
     focusSlotId: cfg.focusSlotId ? (slotIdMap.get(cfg.focusSlotId) ?? cfg.focusSlotId) : null,
+    ...(cfg.composition
+      ? { composition: remapCompositionSlotIds(cfg.composition, slotIdMap) }
+      : {}),
+  };
+}
+
+function pruneDeletedSlotIdsFromViewConfig(
+  cfg: TemplateView['config'],
+  deletedSlotIds: ReadonlySet<string>
+): TemplateView['config'] {
+  if (deletedSlotIds.size === 0) return cfg;
+  let nextComposition = cfg.composition;
+  if (nextComposition) {
+    const validIds = new Set<string>();
+    for (const block of nextComposition.blocks) {
+      for (const id of block.filter.slotIds) {
+        if (!deletedSlotIds.has(id)) validIds.add(id);
+      }
+      if (block.filter.pinnedSlotId && !deletedSlotIds.has(block.filter.pinnedSlotId)) {
+        validIds.add(block.filter.pinnedSlotId);
+      }
+    }
+    nextComposition = pruneCompositionSlotIds(nextComposition, validIds);
+  }
+  return {
+    ...cfg,
+    includedSlotIds: (cfg.includedSlotIds ?? []).filter((id) => !deletedSlotIds.has(id)),
+    focusSlotId:
+      cfg.focusSlotId && deletedSlotIds.has(cfg.focusSlotId) ? null : cfg.focusSlotId,
+    ...(nextComposition ? { composition: nextComposition } : {}),
   };
 }
 
@@ -80,6 +112,9 @@ function applyTemplateResolutions(
       ...v.config,
       includedSections: [...v.config.includedSections],
       includedSlotIds: [...v.config.includedSlotIds],
+      ...(v.config.composition
+        ? { composition: remapCompositionSlotIds(v.config.composition, new Map()) }
+        : {}),
     },
   }));
   const removedSlotIds = new Set<string>();
@@ -206,12 +241,7 @@ function applyTemplateResolutions(
 
     for (const view of nextViews) {
       if (removedSlotIds.size > 0) {
-        view.config.includedSlotIds = view.config.includedSlotIds.filter(
-          (id) => !removedSlotIds.has(id)
-        );
-        if (view.config.focusSlotId && removedSlotIds.has(view.config.focusSlotId)) {
-          view.config.focusSlotId = null;
-        }
+        view.config = pruneDeletedSlotIdsFromViewConfig(view.config, removedSlotIds);
       }
     }
 
@@ -565,6 +595,11 @@ export function registerTemplateRoutes(
       };
     });
 
+    const keptSlotIds = new Set(runtimeSlots.map((s) => s.id));
+    const deletedSlotIds = new Set(
+      Array.from(existingSlotIds).filter((id) => !keptSlotIds.has(id))
+    );
+
     let runtimeViews: TemplateView[];
     if (parsed.data.views !== undefined) {
       const existingViewIds = new Set(prevRaw.views.map((v) => v.id));
@@ -575,20 +610,24 @@ export function registerTemplateRoutes(
           : view.id && !view.id.startsWith('tmp-')
             ? view.id
             : `view-${crypto.randomUUID().slice(0, 8)}`;
+        const remapped = remapViewConfigSlotIds(view.config, slotIdMap);
         return {
           id: finalViewId,
           templateId,
           name: view.name,
           viewType: view.viewType,
           isDefault: view.isDefault,
-          config: remapViewConfigSlotIds(view.config, slotIdMap),
+          config: pruneDeletedSlotIdsFromViewConfig(remapped, deletedSlotIds),
         };
       });
     } else {
-      runtimeViews = templateFileStore.getViewsForTemplate(templateId).map((view) => ({
-        ...view,
-        config: remapViewConfigSlotIds(view.config, slotIdMap),
-      }));
+      runtimeViews = templateFileStore.getViewsForTemplate(templateId).map((view) => {
+        const remapped = remapViewConfigSlotIds(view.config, slotIdMap);
+        return {
+          ...view,
+          config: pruneDeletedSlotIdsFromViewConfig(remapped, deletedSlotIds),
+        };
+      });
     }
 
     const portableFile = serializeTemplateToPortableFile(
