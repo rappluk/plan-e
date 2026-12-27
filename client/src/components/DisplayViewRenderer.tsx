@@ -3,15 +3,23 @@ import {
   buildSingleClientTimeline,
   computeBalancedPeoplePerRow,
   computeTvSlotSplitLayout,
+  isDataBearingBlockKind,
   isProjectedNoteSymbol,
+  normalizeBlocksForLayout,
   resolveDisplayIntlLocale,
+  resolveEffectiveViewComposition,
   resolveLocalizedSymbolLabel,
+  selectBlockContent,
   selectFocusSlot,
   selectLunchRoomWindow,
+  timeToMinutes,
+  type ComposableViewSpec,
   type DisplayRenderPayload,
   type ProjectedCard,
   type ProjectedSlot,
   type ProjectedSymbol,
+  type ViewLayoutBlock,
+  type ViewPresentationRules,
 } from '@plan-e/shared';
 import {
   ArrowRight,
@@ -251,10 +259,19 @@ export function DisplayViewRenderer({
   isPreview = false,
 }: DisplayViewRendererProps) {
   const displayLang = payload?.display.language ?? 'de';
+  const effectiveComposition = useMemo(
+    () =>
+      payload?.mode === 'structured' && payload.view.config.composition
+        ? resolveEffectiveViewComposition(payload.view.viewType, payload.view.config)
+        : null,
+    [payload]
+  );
+  const isComposableView = Boolean(effectiveComposition);
   const showCardLabels =
-    payload?.mode === 'structured'
+    effectiveComposition?.presentation.showCardLabels ??
+    (payload?.mode === 'structured'
       ? (payload.view.config.showCardLabels ?? true)
-      : (payload?.display.viewConfig.showCardLabels ?? true);
+      : (payload?.display.viewConfig.showCardLabels ?? true));
   const dt = useMemo(() => createDisplayTranslator(displayLang), [displayLang]);
   const intlLocale = useMemo(() => resolveDisplayIntlLocale(displayLang), [displayLang]);
   const nowMins = effectiveNow.getHours() * 60 + effectiveNow.getMinutes();
@@ -303,9 +320,11 @@ export function DisplayViewRenderer({
       labelClass?: string;
       imageFrameClass?: string;
       topRow?: ReactNode;
+      showLabelOverride?: boolean;
     }
   ) => {
     const label = symLabel(symRef);
+    const effectiveShowLabel = config.showLabelOverride ?? showCardLabels;
     if (isProjectedNoteSymbol(symRef)) {
       return (
         <DisplayNoteCard
@@ -327,7 +346,7 @@ export function DisplayViewRenderer({
         key={key}
         imageUrl={symRef.symbol?.imageUrl}
         label={label}
-        showLabel={showCardLabels}
+        showLabel={effectiveShowLabel}
         lang={displayLang}
         cardClass={config.cardClass}
         baseFontPx={config.baseFontPx}
@@ -342,16 +361,20 @@ export function DisplayViewRenderer({
   };
 
   const isFocusView =
-    payload?.mode === 'structured' && payload.view.viewType === 'current_item_focus';
+    payload?.mode === 'structured' &&
+    !isComposableView &&
+    payload.view.viewType === 'current_item_focus';
 
   const isSingleClientView =
     payload?.mode === 'structured' &&
+    !isComposableView &&
     !isFocusView &&
     (payload.view.viewType === 'single_client' ||
       payload.view.config.layoutMode === 'tablet_portrait');
 
   const isLunchRoomTvView =
     payload?.mode === 'structured' &&
+    !isComposableView &&
     !isFocusView &&
     !isSingleClientView &&
     (payload.view.config.layoutMode === 'tv_landscape' ||
@@ -375,6 +398,9 @@ export function DisplayViewRenderer({
       cardCount?: number;
       hideAppointmentHeader?: boolean;
       isSecondary?: boolean;
+      showCardLabels?: boolean;
+      showRainAlternatives?: boolean;
+      showTimeBadges?: boolean;
     } = {}
   ) => {
     const compact = Boolean(options.compact);
@@ -389,9 +415,17 @@ export function DisplayViewRenderer({
     const isVeryDenseTv = !adaptiveScale && tvLayout && cardCount >= 6;
     const hideAppointmentHeader = Boolean(options.hideAppointmentHeader);
     const isSecondary = Boolean(options.isSecondary);
+    const effectiveShowCardLabels = options.showCardLabels ?? showCardLabels;
+    const effectiveShowRainAlternatives = options.showRainAlternatives ?? true;
+    const effectiveShowTimeBadges = options.showTimeBadges ?? true;
     const isSpecial = Boolean(card.isSpecialAppointment);
     const primaryRef = card.symbols.find((s) => s.role === 'primary');
-    const altRef = card.symbols.find((s) => s.role === 'alternative');
+    const altRef = effectiveShowRainAlternatives
+      ? card.symbols.find((s) => s.role === 'alternative')
+      : undefined;
+    const visibleSymbols = effectiveShowRainAlternatives
+      ? card.symbols
+      : card.symbols.filter((s) => s.role !== 'alternative');
     const hasAltPair = Boolean(primaryRef && altRef && !isSpecial);
 
     const avatarSize: 'sm' | 'md' | 'lg' = adaptiveScale
@@ -650,6 +684,7 @@ export function DisplayViewRenderer({
             noteBorderClass: DEFAULT_NOTE_BORDER,
             labelClass: 'font-bold text-[#23201B]',
             imageFrameClass: altTileConfig.imageFrameClass,
+            showLabelOverride: effectiveShowCardLabels,
           })}
 
           <div
@@ -699,9 +734,10 @@ export function DisplayViewRenderer({
             noteBorderClass: DEFAULT_NOTE_BORDER,
             labelClass: 'font-bold text-[#23201B]',
             imageFrameClass: altTileConfig.imageFrameClass,
+            showLabelOverride: effectiveShowCardLabels,
           })}
         </div>
-      ) : card.symbols.length > 0 ? (
+      ) : visibleSymbols.length > 0 ? (
         <div
           className={`flex items-center justify-center ${
             adaptiveScale || tabletLayout
@@ -713,7 +749,7 @@ export function DisplayViewRenderer({
                 }`
           }`}
         >
-          {card.symbols.map((symRef, idx) =>
+          {visibleSymbols.map((symRef, idx) =>
             renderProjectedSymbolTile(
               symRef,
               `${symRef.symbol?.id ?? 'note'}-${idx}`,
@@ -726,6 +762,7 @@ export function DisplayViewRenderer({
                 noteBorderClass: DEFAULT_NOTE_BORDER,
                 labelClass: 'font-bold text-[#23201B]',
                 imageFrameClass: singleTileConfig.imageFrameClass,
+                showLabelOverride: effectiveShowCardLabels,
               }
             )
           )}
@@ -733,7 +770,7 @@ export function DisplayViewRenderer({
       ) : null;
 
     const cardLabelNode =
-      card.label && (showCardLabels || card.symbols.length === 0) ? (
+      card.label && (effectiveShowCardLabels || visibleSymbols.length === 0) ? (
         <div
           lang={displayLang}
           className={`card-label-hyphen line-clamp-2 max-w-full min-w-0 font-bold text-[#23201B] ${
@@ -757,7 +794,10 @@ export function DisplayViewRenderer({
       ) : null;
 
     const specialTimeNode =
-      isSpecial && !hideAppointmentHeader && card.startTime ? (
+      isSpecial &&
+      !hideAppointmentHeader &&
+      effectiveShowTimeBadges &&
+      card.startTime ? (
         <div className="flex max-w-full min-w-0 items-center justify-center">
           <span
             className={`rounded-[9px] border border-[#EBC27A] bg-[#FFFDF8] font-mono font-semibold text-[#8E5306] tabular-nums ${
@@ -790,7 +830,7 @@ export function DisplayViewRenderer({
           person={person}
           size={avatarSize}
           lang={displayLang}
-          showLabel={showCardLabels}
+          showLabel={effectiveShowCardLabels}
         />
         {embeddedAppointments.map((appt) => {
           const apptFirstSym = appt.symbols[0];
@@ -817,7 +857,7 @@ export function DisplayViewRenderer({
                   imageUrl={apptFirstSym?.symbol?.imageUrl}
                   imageAlt={apptFirstSym ? symLabel(apptFirstSym) : apptLabel}
                   label={apptLabel || undefined}
-                  showLabel={showCardLabels}
+                  showLabel={effectiveShowCardLabels}
                   lang={displayLang}
                   cardClass={apptTileConfig.cardClass}
                   baseFontPx={apptTileConfig.baseFontPx}
@@ -828,7 +868,7 @@ export function DisplayViewRenderer({
                   imageFrameClass="rounded-[8px] bg-[#FFFFFF]"
                 />
               )}
-              {appt.startTime && (
+              {effectiveShowTimeBadges && appt.startTime && (
                 <span
                   className={`rounded-[7px] border border-[#EBC27A] bg-[#FEF5E4] px-2 py-0.5 font-mono font-semibold text-[#8E5306] tabular-nums ${
                     adaptiveScale ? 'text-sm' : 'text-xs'
@@ -906,7 +946,7 @@ export function DisplayViewRenderer({
                   person={s}
                   size={avatarSize}
                   lang={displayLang}
-                  showLabel={showCardLabels}
+                  showLabel={effectiveShowCardLabels}
                 />
               ))}
             </div>
@@ -1019,7 +1059,7 @@ export function DisplayViewRenderer({
                 person={s}
                 size={avatarSize}
                 lang={displayLang}
-                showLabel={showCardLabels}
+                showLabel={effectiveShowCardLabels}
               />
             ))}
           </div>
@@ -1058,12 +1098,18 @@ export function DisplayViewRenderer({
       shrunk?: boolean;
       fillHeight?: boolean;
       isSecondary?: boolean;
+      showCardLabels?: boolean;
+      showRainAlternatives?: boolean;
+      showTimeBadges?: boolean;
     } = {}
   ) => {
+    const effectiveShowCardLabels = options.showCardLabels ?? showCardLabels;
+    const effectiveShowRain = options.showRainAlternatives ?? true;
+    const effectiveShowTimes = options.showTimeBadges ?? true;
     if (options.tvLayout || options.focusLayout) {
       const fillHeight = Boolean(options.fillHeight);
       const isSecondary = Boolean(options.isSecondary);
-      const layoutKey = `${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${cardsToRender
+      const layoutKey = `${displayLang}:${effectiveShowCardLabels ? 'labels' : 'nolabels'}:${effectiveShowRain ? 'alt' : 'noalt'}:${effectiveShowTimes ? 'times' : 'notimes'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${cardsToRender
         .map(
           (c) =>
             `${c.id}:${c.staff.length}:${c.clients.length}:${c.symbols.length}:${c.clients.reduce(
@@ -1154,10 +1200,14 @@ export function DisplayViewRenderer({
     fillHeight = false,
     isSecondary = false,
     tabletLayout = false,
-    shrunk = false
+    shrunk = false,
+    showCardLabelsOverride?: boolean,
+    showTimeBadgesOverride?: boolean
   ) => {
     const mealCard = cards[0];
     if (!mealCard) return null;
+    const effectiveShowCardLabels = showCardLabelsOverride ?? showCardLabels;
+    const effectiveShowTimeBadges = showTimeBadgesOverride ?? true;
     const extraApptCards = cards.slice(1);
     const anchorRef =
       mealCard.symbols.find((s) => s.role === 'primary') ?? mealCard.symbols[0];
@@ -1198,6 +1248,7 @@ export function DisplayViewRenderer({
               noteBorderClass: DEFAULT_NOTE_BORDER,
               labelClass: 'font-bold text-[#23201B]',
               imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+              showLabelOverride: effectiveShowCardLabels,
             })}
 
           {foodRefs.length > 0 && (
@@ -1226,6 +1277,7 @@ export function DisplayViewRenderer({
                       noteBorderClass: DEFAULT_NOTE_BORDER,
                       labelClass: 'font-bold text-[#23201B]',
                       imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                      showLabelOverride: effectiveShowCardLabels,
                     }
                   )
                 )}
@@ -1235,7 +1287,7 @@ export function DisplayViewRenderer({
         </div>
       );
 
-      const layoutKey = `meal-mixed:${displayLang}:${showCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${mealCard.id}:${foodRefs.length}:${extraApptCards
+      const layoutKey = `meal-mixed:${displayLang}:${effectiveShowCardLabels ? 'labels' : 'nolabels'}:${fillHeight ? 'fill' : 'auto'}:${isSecondary ? 'sec' : 'pri'}:${mealCard.id}:${foodRefs.length}:${extraApptCards
         .map(
           (c) =>
             `${c.id}:${c.clients.length}:${c.symbols.length}:${c.label ?? ''}`
@@ -1274,6 +1326,8 @@ export function DisplayViewRenderer({
                 singleCard: false,
                 cardCount: cards.length,
                 isSecondary,
+                showCardLabels: effectiveShowCardLabels,
+                showTimeBadges: effectiveShowTimeBadges,
               }),
             })),
           ]}
@@ -1373,7 +1427,11 @@ export function DisplayViewRenderer({
         className={`flex shrink-0 flex-wrap items-center rounded-[18px] border-[1.5px] ${
           tabletLayout && shrunk ? 'gap-2.5' : 'gap-4'
         } ${
-          extraApptCards.length > 0 ? 'w-fit max-w-full justify-center' : ''
+          extraApptCards.length > 0
+            ? 'w-fit max-w-full justify-center'
+            : !tabletLayout && !tvLayout && !focusLayout
+              ? 'mx-auto w-fit max-w-full justify-center'
+              : ''
         } ${
           isSecondary
             ? 'border-[#DFD5C3] bg-[#FFFDF8]/90'
@@ -1403,6 +1461,7 @@ export function DisplayViewRenderer({
             noteBorderClass: DEFAULT_NOTE_BORDER,
             labelClass: 'font-bold text-[#23201B]',
             imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+            showLabelOverride: effectiveShowCardLabels,
           })}
 
         {foodRefs.length > 0 && (
@@ -1432,6 +1491,7 @@ export function DisplayViewRenderer({
                     noteBorderClass: DEFAULT_NOTE_BORDER,
                     labelClass: 'font-bold text-[#23201B]',
                     imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                    showLabelOverride: effectiveShowCardLabels,
                   }
                 )
               )}
@@ -1459,6 +1519,8 @@ export function DisplayViewRenderer({
               singleCard: false,
               cardCount: cards.length,
               isSecondary,
+              showCardLabels: effectiveShowCardLabels,
+              showTimeBadges: effectiveShowTimeBadges,
             })
           )}
         </div>
@@ -1485,149 +1547,162 @@ export function DisplayViewRenderer({
    */
   const renderQuietSidebarSlot = (
     { slot, cards }: ProjectedSlot,
-    index: number
-  ) => (
-    <section
-      key={slot.id}
-      className={index > 0 ? 'border-t border-[#E7DEC9] pt-4' : ''}
-    >
-      {cards.length === 0 ? (
-        <div className="text-xs font-medium text-[var(--ink-muted)]">
-          {dt('emptySlot')}
-        </div>
-      ) : (
-        <div className="space-y-3.5">
-          {cards.map((card) => (
-            <div
-              key={card.id}
-              className="flex flex-col items-center gap-2.5 text-center"
-            >
-              {card.symbols.map((symRef, idx) =>
-                renderProjectedSymbolTile(
-                  symRef,
-                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
-                  {
-                    cardClass: 'w-26 rounded-[12px] p-2 gap-1',
-                    baseFontPx: 13,
-                    minFontPx: 9,
-                    labelHeightPx: 26,
-                    borderClass: DEFAULT_TILE_BORDER,
-                    noteBorderClass: DEFAULT_NOTE_BORDER,
-                    labelClass: 'font-bold text-[#23201B]',
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-                  }
-                )
-              )}
+    index: number,
+    showCardLabelsOverride?: boolean
+  ) => {
+    const effectiveShowCardLabels = showCardLabelsOverride ?? showCardLabels;
+    return (
+      <section
+        key={slot.id}
+        className={index > 0 ? 'border-t border-[#E7DEC9] pt-4' : ''}
+      >
+        {cards.length === 0 ? (
+          <div className="text-xs font-medium text-[var(--ink-muted)]">
+            {dt('emptySlot')}
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            {cards.map((card) => (
+              <div
+                key={card.id}
+                className="flex flex-col items-center gap-2.5 text-center"
+              >
+                {card.symbols.map((symRef, idx) =>
+                  renderProjectedSymbolTile(
+                    symRef,
+                    `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                    {
+                      cardClass: 'w-26 rounded-[12px] p-2 gap-1',
+                      baseFontPx: 13,
+                      minFontPx: 9,
+                      labelHeightPx: 26,
+                      borderClass: DEFAULT_TILE_BORDER,
+                      noteBorderClass: DEFAULT_NOTE_BORDER,
+                      labelClass: 'font-bold text-[#23201B]',
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                      showLabelOverride: effectiveShowCardLabels,
+                    }
+                  )
+                )}
 
-              {card.label && (showCardLabels || card.symbols.length === 0) && (
-                <div
-                  lang={displayLang}
-                  className="card-label-hyphen line-clamp-2 text-sm font-bold text-[#23201B]"
-                >
-                  {card.label}
-                </div>
-              )}
+                {card.label && (effectiveShowCardLabels || card.symbols.length === 0) && (
+                  <div
+                    lang={displayLang}
+                    className="card-label-hyphen line-clamp-2 text-sm font-bold text-[#23201B]"
+                  >
+                    {card.label}
+                  </div>
+                )}
 
-              {card.clients.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {card.clients.map(({ person }) => (
-                    <PersonAvatar
-                      key={person.id}
-                      person={person}
-                      size="sm"
-                      lang={displayLang}
-                      showLabel={showCardLabels}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
+                {card.clients.length > 0 && (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {card.clients.map(({ person }) => (
+                      <PersonAvatar
+                        key={person.id}
+                        person={person}
+                        size="sm"
+                        lang={displayLang}
+                        showLabel={effectiveShowCardLabels}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   /**
    * Standard / Custom Sections Plan-Info Card (L2 Paper)
    */
-  const renderPlanInfoSlot = ({ slot, cards }: ProjectedSlot, compact = false) => (
-    <section
-      key={slot.id}
-      className={`rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] shadow-[0_3px_0_#D4C8B3] ${
-        compact ? 'p-4' : 'p-5'
-      }`}
-    >
-      <div className="mb-3 border-b border-[#E7DEC9] pb-2">
-        <h2
-          className={`font-display font-semibold tracking-[-0.01em] text-[#23201B] ${
-            compact ? 'text-lg' : 'text-xl'
-          }`}
-        >
-          {slot.title}
-        </h2>
-      </div>
-
-      {cards.length === 0 ? (
-        <div className="py-2 text-sm font-medium text-[var(--ink-muted)]">
-          {dt('emptySlot')}
+  const renderPlanInfoSlot = (
+    { slot, cards }: ProjectedSlot,
+    compact = false,
+    showCardLabelsOverride?: boolean
+  ) => {
+    const effectiveShowCardLabels = showCardLabelsOverride ?? showCardLabels;
+    return (
+      <section
+        key={slot.id}
+        className={`rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] shadow-[0_3px_0_#D4C8B3] ${
+          compact ? 'p-4' : 'p-5'
+        }`}
+      >
+        <div className="mb-3 border-b border-[#E7DEC9] pb-2">
+          <h2
+            className={`font-display font-semibold tracking-[-0.01em] text-[#23201B] ${
+              compact ? 'text-lg' : 'text-xl'
+            }`}
+          >
+            {slot.title}
+          </h2>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {cards.map((card) => (
-            <div
-              key={card.id}
-              className={`flex items-center justify-center gap-4 rounded-[14px] border border-[#E7DEC9] bg-[#FAF6EE] text-center ${
-                compact ? 'flex-row flex-wrap p-3 sm:gap-5 xl:flex-col xl:gap-3' : 'flex-col gap-3 p-4'
-              }`}
-            >
-              {card.symbols.map((symRef, idx) =>
-                renderProjectedSymbolTile(
-                  symRef,
-                  `${symRef.symbol?.id ?? 'note'}-${idx}`,
-                  {
-                    cardClass: compact
-                      ? 'w-32 rounded-[12px] p-2 gap-1'
-                      : 'w-40 rounded-[12px] p-2.5 gap-1.5',
-                    baseFontPx: compact ? 14 : 17,
-                    minFontPx: compact ? 9.5 : 10.5,
-                    labelHeightPx: compact ? 28 : 34,
-                    borderClass: DEFAULT_TILE_BORDER,
-                    noteBorderClass: DEFAULT_NOTE_BORDER,
-                    labelClass: 'font-bold text-[#23201B]',
-                    imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
-                  }
-                )
-              )}
 
-              {card.label && (showCardLabels || card.symbols.length === 0) && (
-                <div
-                  lang={displayLang}
-                  className="card-label-hyphen line-clamp-2 text-base font-bold text-[#23201B]"
-                >
-                  {card.label}
-                </div>
-              )}
+        {cards.length === 0 ? (
+          <div className="py-2 text-sm font-medium text-[var(--ink-muted)]">
+            {dt('emptySlot')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {cards.map((card) => (
+              <div
+                key={card.id}
+                className={`flex items-center justify-center gap-4 rounded-[14px] border border-[#E7DEC9] bg-[#FAF6EE] text-center ${
+                  compact ? 'flex-row flex-wrap p-3 sm:gap-5 xl:flex-col xl:gap-3' : 'flex-col gap-3 p-4'
+                }`}
+              >
+                {card.symbols.map((symRef, idx) =>
+                  renderProjectedSymbolTile(
+                    symRef,
+                    `${symRef.symbol?.id ?? 'note'}-${idx}`,
+                    {
+                      cardClass: compact
+                        ? 'w-32 rounded-[12px] p-2 gap-1'
+                        : 'w-40 rounded-[12px] p-2.5 gap-1.5',
+                      baseFontPx: compact ? 14 : 17,
+                      minFontPx: compact ? 9.5 : 10.5,
+                      labelHeightPx: compact ? 28 : 34,
+                      borderClass: DEFAULT_TILE_BORDER,
+                      noteBorderClass: DEFAULT_NOTE_BORDER,
+                      labelClass: 'font-bold text-[#23201B]',
+                      imageFrameClass: 'rounded-[8px] bg-[#FFFFFF]',
+                      showLabelOverride: effectiveShowCardLabels,
+                    }
+                  )
+                )}
 
-              {card.clients.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {card.clients.map(({ person }) => (
-                    <PersonAvatar
-                      key={person.id}
-                      person={person}
-                      size="md"
-                      lang={displayLang}
-                      showLabel={showCardLabels}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
+                {card.label && (effectiveShowCardLabels || card.symbols.length === 0) && (
+                  <div
+                    lang={displayLang}
+                    className="card-label-hyphen line-clamp-2 text-base font-bold text-[#23201B]"
+                  >
+                    {card.label}
+                  </div>
+                )}
+
+                {card.clients.length > 0 && (
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    {card.clients.map(({ person }) => (
+                      <PersonAvatar
+                        key={person.id}
+                        person={person}
+                        size="md"
+                        lang={displayLang}
+                        showLabel={effectiveShowCardLabels}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   /**
    * Compact horizontal strip renderer for intrinsically short TV secondary slots
@@ -1635,8 +1710,13 @@ export function DisplayViewRenderer({
    * card, free time, or an empty slot). Rich slots (activities with people,
    * multi-card slots, special appointments) render their full normal layout instead.
    */
-  const renderNextStripPreview = (projSlot: ProjectedSlot) => {
+  const renderNextStripPreview = (
+    projSlot: ProjectedSlot,
+    options: { showCardLabels?: boolean; showRainAlternatives?: boolean } = {}
+  ) => {
     const { slot, cards, isFreeTime } = projSlot;
+    const effectiveShowCardLabels = options.showCardLabels ?? showCardLabels;
+    const effectiveShowRain = options.showRainAlternatives ?? true;
 
     if (isFreeTime) {
       return (
@@ -1676,6 +1756,7 @@ export function DisplayViewRenderer({
               noteBorderClass: DEFAULT_NOTE_BORDER,
               labelClass: 'font-bold text-[#23201B]',
               imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+              showLabelOverride: effectiveShowCardLabels,
             })}
           {foodRefs.length > 0 && (
             <>
@@ -1693,6 +1774,7 @@ export function DisplayViewRenderer({
                     noteBorderClass: DEFAULT_NOTE_BORDER,
                     labelClass: 'font-bold text-[#23201B]',
                     imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+                    showLabelOverride: effectiveShowCardLabels,
                   }
                 )
               )}
@@ -1706,7 +1788,9 @@ export function DisplayViewRenderer({
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         {cards.map((card) => {
           const primaryRef = card.symbols.find((s) => s.role === 'primary') ?? card.symbols[0];
-          const altRef = card.symbols.find((s) => s.role === 'alternative');
+          const altRef = effectiveShowRain
+            ? card.symbols.find((s) => s.role === 'alternative')
+            : undefined;
           if (!primaryRef && card.label) {
             return (
               <DisplayNoteCard
@@ -1734,6 +1818,7 @@ export function DisplayViewRenderer({
                   noteBorderClass: DEFAULT_NOTE_BORDER,
                   labelClass: 'font-bold text-[#23201B]',
                   imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+                  showLabelOverride: effectiveShowCardLabels,
                 })}
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#D4C8B3] bg-[#EAE2D3] text-[#575046]">
                   <CloudRain className="h-3.5 w-3.5" />
@@ -1747,6 +1832,7 @@ export function DisplayViewRenderer({
                   noteBorderClass: DEFAULT_NOTE_BORDER,
                   labelClass: 'font-bold text-[#23201B]',
                   imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+                  showLabelOverride: effectiveShowCardLabels,
                 })}
               </div>
             ) : (
@@ -1761,10 +1847,11 @@ export function DisplayViewRenderer({
                 noteBorderClass: DEFAULT_NOTE_BORDER,
                 labelClass: 'font-bold text-[#23201B]',
                 imageFrameClass: 'rounded-[7px] bg-[#FFFFFF]',
+                showLabelOverride: effectiveShowCardLabels,
               })
             );
 
-          if (card.label && showCardLabels) {
+          if (card.label && effectiveShowCardLabels) {
             return (
               <div key={card.id} className="flex items-center gap-3">
                 <span
@@ -1784,7 +1871,10 @@ export function DisplayViewRenderer({
     );
   };
 
-  const renderBetweenSlotStrip = (appointments: ProjectedCard[]) => (
+  const renderBetweenSlotStrip = (
+    appointments: ProjectedCard[],
+    showTimeBadges = true
+  ) => (
     <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-center gap-2.5 rounded-[14px] border-[1.5px] border-[#EBC27A] bg-[#FEF5E4] px-4 py-2">
       <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-[0.08em] text-[#8E5306] uppercase">
         <CalendarClock className="h-3.5 w-3.5 text-[#B86D0B]" />
@@ -1804,10 +1894,12 @@ export function DisplayViewRenderer({
                 className="aspect-square h-7 w-7 rounded-[6px] object-contain"
               />
             )}
-            <span className="font-mono text-sm font-semibold text-[#23201B] tabular-nums">
-              {appt.startTime}
-              {appt.endTime ? `–${appt.endTime}` : ''}
-            </span>
+            {showTimeBadges && appt.startTime && (
+              <span className="font-mono text-sm font-semibold text-[#23201B] tabular-nums">
+                {appt.startTime}
+                {appt.endTime ? `–${appt.endTime}` : ''}
+              </span>
+            )}
             <span className="text-sm font-bold text-[#23201B]">
               {appt.label || (firstSym ? symLabel(firstSym) : '')}
             </span>
@@ -1839,6 +1931,9 @@ export function DisplayViewRenderer({
       shrunk?: boolean;
       fillHeight?: boolean;
       isSecondary?: boolean;
+      showCardLabels?: boolean;
+      showRainAlternatives?: boolean;
+      showTimeBadges?: boolean;
     } = {}
   ) => {
     const { slot, cards, isFreeTime } = projSlot;
@@ -1907,7 +2002,9 @@ export function DisplayViewRenderer({
         Boolean(options.fillHeight),
         Boolean(options.isSecondary),
         Boolean(options.tabletLayout),
-        isShrunk
+        isShrunk,
+        options.showCardLabels,
+        options.showTimeBadges
       );
     }
 
@@ -1922,7 +2019,7 @@ export function DisplayViewRenderer({
         return renderCardCollection(cards, options);
       }
       return (
-        <div className="flex min-w-0 max-w-full justify-start">
+        <div className="flex min-w-0 max-w-full justify-center">
           {renderActivityOrAppointmentCard(cards[0], {
             ...options,
             singleCard: true,
@@ -1935,9 +2032,19 @@ export function DisplayViewRenderer({
     return renderCardCollection(cards, options);
   };
 
+  const hasDisplayTargetInComposition = Boolean(
+    effectiveComposition?.blocks.some(
+      (b) =>
+        b.filter.clientScope === 'display_target' ||
+        b.kind === 'client_focus_card'
+    )
+  );
+
   const targetClientHeaderPerson =
     payload?.mode === 'structured' &&
-    (isSingleClientView || (isFocusView && payload.targetClient))
+    (isSingleClientView ||
+      (isFocusView && payload.targetClient) ||
+      (isComposableView && hasDisplayTargetInComposition && payload.targetClient))
       ? payload.targetClient
       : null;
 
@@ -1950,7 +2057,33 @@ export function DisplayViewRenderer({
       .join('');
   }, [targetClientHeaderPerson]);
 
-  const isViewportFit = isLunchRoomTvView || isFocusView;
+  const headerColorMode = effectiveComposition?.presentation.colorMode ?? 'weekday';
+  const headerTheme = useMemo(() => {
+    if (!isComposableView || headerColorMode === 'weekday') {
+      return weekdayTheme;
+    }
+    if (headerColorMode === 'client') {
+      return { bg: '#2162A8', lip: '#184B82', pill: '#2E72BC' };
+    }
+    return { bg: '#575046', lip: '#3F3A32', pill: '#6E6559' };
+  }, [isComposableView, headerColorMode, weekdayTheme]);
+
+  const showHeaderWeekday = effectiveComposition
+    ? effectiveComposition.presentation.showWeekdayHeader
+    : true;
+  const showHeaderClock = effectiveComposition
+    ? effectiveComposition.presentation.showClock
+    : true;
+  const shouldRenderHeader =
+    !isComposableView ||
+    showHeaderWeekday ||
+    showHeaderClock ||
+    Boolean(targetClientHeaderPerson);
+
+  const isViewportFit =
+    isLunchRoomTvView ||
+    isFocusView ||
+    (isComposableView && effectiveComposition?.canvasLayout === 'sidebar_main');
 
   const fitCounterRef = useRef(0);
   const fitKey = useMemo(() => {
@@ -1963,8 +2096,1806 @@ export function DisplayViewRenderer({
     const slotCount = payload?.mode === 'structured' ? payload.slots.length : 0;
     const apptCount =
       payload?.mode === 'structured' ? payload.specialAppointments.length : 0;
-    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${showCardLabels ? '1' : '0'}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${nowMins}`;
-  }, [payload, fallbackDisplayId, displayLang, showCardLabels, nowMins]);
+    const updatedAt =
+      payload && (payload.mode === 'structured' || payload.mode === 'override')
+        ? payload.updatedAt
+        : '';
+    const compositionKey = effectiveComposition
+      ? JSON.stringify(effectiveComposition)
+      : '';
+    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${showCardLabels ? '1' : '0'}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${updatedAt}:${nowMins}:${compositionKey}`;
+  }, [
+    payload,
+    fallbackDisplayId,
+    displayLang,
+    showCardLabels,
+    nowMins,
+    effectiveComposition,
+  ]);
+
+  const renderComposableView = (
+    structuredPayload: Extract<DisplayRenderPayload, { mode: 'structured' }>,
+    composition: ComposableViewSpec
+  ): ReactNode => {
+    const globalRules: ViewPresentationRules = composition.presentation;
+    const normalizedBlocks = normalizeBlocksForLayout(
+      composition.blocks,
+      composition.canvasLayout
+    );
+
+    const resolveBlockRules = (block: ViewLayoutBlock) => ({
+      showTitle: block.presentation.showTitle ?? true,
+      showTimeBadges:
+        block.presentation.showTimeBadges ?? globalRules.showTimeBadges,
+      showNowIndicator:
+        block.presentation.showNowIndicator ?? globalRules.showNowIndicator,
+      showCardLabels:
+        block.presentation.showCardLabels ?? globalRules.showCardLabels,
+      showRainAlternatives:
+        block.presentation.showRainAlternatives ?? globalRules.showRainAlternatives,
+      completedItems:
+        block.presentation.completedItems ?? globalRules.completedItems,
+      density: block.presentation.density ?? globalRules.density,
+      emptyStateMode:
+        block.presentation.emptyStateMode ?? globalRules.emptyStateMode,
+      emptyStateMessage:
+        block.presentation.emptyStateMessage ?? globalRules.emptyStateMessage,
+    });
+
+    type ResolvedBlockRules = ReturnType<typeof resolveBlockRules>;
+
+    const renderBlockEmptyState = (
+      block: ViewLayoutBlock,
+      rules: ResolvedBlockRules,
+      fallbackText: string
+    ): ReactNode => {
+      if (rules.emptyStateMode === 'hide_block') {
+        return null;
+      }
+      if (rules.emptyStateMode === 'free_time') {
+        return (
+          <div className="flex flex-col items-center justify-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-dashed border-[#CBBFA8] bg-[#FAF5EB] px-5 py-6 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] border border-[#D7CCB7] bg-[#EAE1D1] text-[#575046]">
+              <Coffee className="h-6 w-6" />
+            </div>
+            <div className="font-display text-xl font-semibold text-[#23201B]">
+              {dt('freeTimeTitle')}
+            </div>
+            <div className="text-sm font-medium text-[#575046]">
+              {dt('freeTimeSubtitle')}
+            </div>
+          </div>
+        );
+      }
+      const message = rules.emptyStateMessage?.trim() || fallbackText;
+      return (
+        <div className="flex flex-col items-center justify-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] px-5 py-6 text-center shadow-[0_3px_0_#D4C8B3]">
+          {rules.showTitle && block.title?.trim() && (
+            <h3 className="font-display text-lg font-semibold text-[#23201B]">
+              {block.title}
+            </h3>
+          )}
+          <div className="text-base font-medium text-[#575046]">{message}</div>
+        </div>
+      );
+    };
+
+    const renderBlockTitleHeader = (
+      block: ViewLayoutBlock,
+      rules: ResolvedBlockRules,
+      fallbackTitle?: string
+    ) => {
+      if (!rules.showTitle) return null;
+      const heading = block.title?.trim() || fallbackTitle?.trim();
+      if (!heading) return null;
+      return (
+        <div className="mb-1 flex shrink-0 items-center justify-between gap-2 overflow-visible">
+          <h2 className="font-display text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
+            {heading}
+          </h2>
+        </div>
+      );
+    };
+
+    const renderStandardOrChronoSlotCard = (
+      projSlot: ProjectedSlot,
+      rules: ResolvedBlockRules,
+      options: { tvLayout?: boolean } = {}
+    ): ReactNode => {
+      const { slot } = projSlot;
+      const rawState = getSlotTimeState(
+        slot.startTime,
+        slot.endTime,
+        effectiveNow
+      );
+      const isNow = rules.showNowIndicator && rawState === 'now';
+      const isPast = rawState === 'past';
+      if (isPast && rules.completedItems === 'hide' && slot.startTime) {
+        return null;
+      }
+      const showPastDimCheck =
+        isPast && rules.completedItems === 'dimmed_with_check';
+      const isCompact = rules.density === 'compact';
+      const isSpacious = rules.density === 'spacious';
+      const padClass = isCompact
+        ? 'p-3.5'
+        : isSpacious
+          ? 'p-6'
+          : 'p-5';
+
+      const sectionInner = (
+        <>
+          <div
+            className={`mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-3 ${
+              showPastDimCheck ? 'pr-14 sm:pr-16' : ''
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              {isNow && (
+                <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
+                  {dt('now')}
+                </span>
+              )}
+              <h2
+                className={`font-display font-semibold tracking-[-0.015em] text-[#23201B] ${
+                  isCompact ? 'text-xl' : isSpacious ? 'text-3xl' : 'text-2xl'
+                }`}
+              >
+                {slot.title}
+              </h2>
+            </div>
+
+            {rules.showTimeBadges && slot.startTime && (
+              <span
+                className={`rounded-[10px] border border-[#D9CEBC] bg-[#FAF5EB] font-mono font-semibold text-[#23201B] tabular-nums ${
+                  isCompact
+                    ? 'px-3 py-0.5 text-base'
+                    : 'px-3.5 py-1 text-xl'
+                }`}
+              >
+                {slot.startTime}
+                {slot.endTime ? ` – ${slot.endTime}` : ''}
+              </span>
+            )}
+          </div>
+
+          {renderSlotContent(projSlot, {
+            compact: isCompact,
+            focusLayout: isSpacious && !options.tvLayout,
+            tvLayout: options.tvLayout,
+            fillHeight: false,
+            showCardLabels: rules.showCardLabels,
+            showRainAlternatives: rules.showRainAlternatives,
+            showTimeBadges: rules.showTimeBadges,
+          })}
+        </>
+      );
+
+      if (showPastDimCheck) {
+        return (
+          <div key={slot.id} className="relative min-w-0 overflow-visible">
+            <section
+              className={`min-w-0 overflow-visible rounded-[18px] border border-[#DFD5C3] bg-[#FFFDF8] opacity-55 grayscale transition ${padClass}`}
+            >
+              {sectionInner}
+            </section>
+            <div
+              aria-label={dt('done')}
+              title={dt('done')}
+              className="pointer-events-none absolute top-3.5 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_2px_0_#14733B] sm:h-12 sm:w-12"
+            >
+              <Check
+                className="h-7 w-7 sm:h-8 sm:w-8"
+                strokeWidth={3.5}
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <section
+          key={slot.id}
+          className={`min-w-0 overflow-visible rounded-[18px] bg-[#FFFDF8] transition ${padClass} ${
+            isNow
+              ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+              : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
+          }`}
+        >
+          {sectionInner}
+        </section>
+      );
+    };
+
+    const renderSingleClientScheduleBlock = (
+      block: ViewLayoutBlock,
+      rules: ResolvedBlockRules,
+      content: ReturnType<typeof selectBlockContent>
+    ): ReactNode => {
+      const shouldSuppressDuplicateCalmCard =
+        block.filter.sections.includes('plan_info') &&
+        !block.filter.sections.includes('chronology') &&
+        normalizedBlocks.some(
+          (b) =>
+            b.id !== block.id &&
+            b.kind === 'schedule_window' &&
+            b.filter.clientScope === 'display_target' &&
+            b.filter.sections.includes('chronology')
+        );
+
+      if (structuredPayload.targetClientMissing) {
+        if (rules.emptyStateMode === 'hide_block' || shouldSuppressDuplicateCalmCard) {
+          return null;
+        }
+        return renderCalmStateCard({
+          icon: <Users className="h-10 w-10" />,
+          iconToneClass: 'border-[#9EC1E8] bg-[#EAF2FB] text-[#2162A8]',
+          title: dt('clientMissingTitle'),
+          subtitle: dt('clientMissingSubtitle'),
+        });
+      }
+
+      if (structuredPayload.targetClientAbsent) {
+        if (rules.emptyStateMode === 'hide_block' || shouldSuppressDuplicateCalmCard) {
+          return null;
+        }
+        return renderCalmStateCard({
+          icon: <Coffee className="h-10 w-10" />,
+          iconToneClass: 'border-[#D7CCB7] bg-[#EAE1D1] text-[#575046]',
+          title: dt('clientAbsentTitle'),
+          subtitle: dt('clientAbsentSubtitle', {
+            name: structuredPayload.targetClient?.name ?? '',
+          }),
+          showClock: true,
+        });
+      }
+
+      const planInfoSlots = content.slots.filter(
+        (s) => s.slot.section === 'plan_info' && hasPlanInfoContent(s)
+      );
+      const chronologySlots = content.slots.filter(
+        (s) => s.slot.section !== 'plan_info'
+      );
+
+      // Pure plan_info strip in single-client preset
+      if (
+        block.filter.sections.length === 1 &&
+        block.filter.sections[0] === 'plan_info'
+      ) {
+        if (planInfoSlots.length === 0) {
+          if (
+            rules.emptyStateMode === 'free_time' ||
+            Boolean(block.presentation.emptyStateMessage?.trim())
+          ) {
+            return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+          }
+          return null;
+        }
+        return (
+          <section className="flex flex-wrap items-start justify-center gap-4 overflow-visible rounded-[18px] border-[1.5px] border-[#DED4C2] bg-[var(--bg-quiet)] px-4 py-3.5">
+            {planInfoSlots.map(({ slot, cards }) => {
+              const isDuty = slot.slotType === 'duty';
+              const firstCard = cards[0];
+              const symRef = firstCard?.symbols[0];
+              const cardLabel =
+                firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
+
+              const topRowNode = isDuty ? (
+                <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#8FD0D2] bg-[#E6F5F5] px-2 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-[#0A5C5F] uppercase">
+                  <Award className="h-3 w-3 shrink-0 text-[#0F7B7F]" />
+                  <span className="truncate">{dt('yourDutyBadge')}</span>
+                </span>
+              ) : (
+                <span className="mx-auto max-w-full truncate text-[10.5px] font-bold tracking-[0.08em] text-[var(--ink-muted)] uppercase">
+                  {slot.title}
+                </span>
+              );
+
+              return (
+                <div key={slot.id} className="flex flex-col items-center gap-1.5">
+                  {symRef && isProjectedNoteSymbol(symRef) ? (
+                    <DisplayNoteCard
+                      text={cardLabel}
+                      lang={displayLang}
+                      cardClass="w-36 rounded-[12px] p-2.5 gap-1"
+                      baseFontPx={14}
+                      minFontPx={9.5}
+                      labelHeightPx={28}
+                      borderClass={DEFAULT_NOTE_BORDER}
+                      labelClass="font-bold text-[#23201B]"
+                      topRow={topRowNode}
+                    />
+                  ) : (
+                    <SquareSymbolCard
+                      imageUrl={symRef?.symbol?.imageUrl}
+                      imageAlt={symRef ? symLabel(symRef) : slot.title}
+                      label={cardLabel}
+                      showLabel={rules.showCardLabels}
+                      lang={displayLang}
+                      cardClass="w-36 rounded-[12px] p-2.5 gap-1"
+                      baseFontPx={14}
+                      minFontPx={9.5}
+                      labelHeightPx={28}
+                      borderClass={
+                        isDuty
+                          ? 'border-[1.5px] border-[#8FD0D2] bg-[#FFFFFF] shadow-[0_2px_0_#A9DADB]'
+                          : DEFAULT_TILE_BORDER
+                      }
+                      labelClass="font-bold text-[#23201B]"
+                      imageFrameClass="rounded-[8px] bg-[#FFFFFF] p-0.5"
+                      topRow={topRowNode}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        );
+      }
+
+      const rawTimeline = buildSingleClientTimeline(
+        chronologySlots,
+        content.appointments
+      );
+      const clientTimeline =
+        rules.completedItems === 'hide'
+          ? rawTimeline.filter((item) => {
+              if (item.kind === 'appointment') {
+                return (
+                  getSlotTimeState(
+                    item.appointment.startTime ?? null,
+                    item.appointment.endTime ?? null,
+                    effectiveNow
+                  ) !== 'past'
+                );
+              }
+              if (!item.displayStartTime) return true;
+              return (
+                getSlotTimeState(
+                  item.displayStartTime,
+                  item.displayEndTime,
+                  effectiveNow
+                ) !== 'past'
+              );
+            })
+          : rawTimeline;
+
+      if (planInfoSlots.length === 0 && clientTimeline.length === 0) {
+        return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+      }
+
+      const isCompact = rules.density === 'compact';
+
+      return (
+        <div className="space-y-5 overflow-visible">
+          {renderBlockTitleHeader(block, rules)}
+
+          {planInfoSlots.length > 0 && (
+            <section className="flex flex-wrap items-start justify-center gap-4 overflow-visible rounded-[18px] border-[1.5px] border-[#DED4C2] bg-[var(--bg-quiet)] px-4 py-3.5">
+              {planInfoSlots.map(({ slot, cards }) => {
+                const isDuty = slot.slotType === 'duty';
+                const firstCard = cards[0];
+                const symRef = firstCard?.symbols[0];
+                const cardLabel =
+                  firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
+
+                const topRowNode = isDuty ? (
+                  <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#8FD0D2] bg-[#E6F5F5] px-2 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-[#0A5C5F] uppercase">
+                    <Award className="h-3 w-3 shrink-0 text-[#0F7B7F]" />
+                    <span className="truncate">{dt('yourDutyBadge')}</span>
+                  </span>
+                ) : (
+                  <span className="mx-auto max-w-full truncate text-[10.5px] font-bold tracking-[0.08em] text-[var(--ink-muted)] uppercase">
+                    {slot.title}
+                  </span>
+                );
+
+                return (
+                  <div key={slot.id} className="flex flex-col items-center gap-1.5">
+                    {symRef && isProjectedNoteSymbol(symRef) ? (
+                      <DisplayNoteCard
+                        text={cardLabel}
+                        lang={displayLang}
+                        cardClass="w-36 rounded-[12px] p-2.5 gap-1"
+                        baseFontPx={14}
+                        minFontPx={9.5}
+                        labelHeightPx={28}
+                        borderClass={DEFAULT_NOTE_BORDER}
+                        labelClass="font-bold text-[#23201B]"
+                        topRow={topRowNode}
+                      />
+                    ) : (
+                      <SquareSymbolCard
+                        imageUrl={symRef?.symbol?.imageUrl}
+                        imageAlt={symRef ? symLabel(symRef) : slot.title}
+                        label={cardLabel}
+                        showLabel={rules.showCardLabels}
+                        lang={displayLang}
+                        cardClass="w-36 rounded-[12px] p-2.5 gap-1"
+                        baseFontPx={14}
+                        minFontPx={9.5}
+                        labelHeightPx={28}
+                        borderClass={
+                          isDuty
+                            ? 'border-[1.5px] border-[#8FD0D2] bg-[#FFFFFF] shadow-[0_2px_0_#A9DADB]'
+                            : DEFAULT_TILE_BORDER
+                        }
+                        labelClass="font-bold text-[#23201B]"
+                        imageFrameClass="rounded-[8px] bg-[#FFFFFF] p-0.5"
+                        topRow={topRowNode}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          <div className="space-y-4 overflow-visible">
+            {clientTimeline.map((item) => {
+              const passedCheckmark = (
+                <div
+                  aria-label={dt('done')}
+                  title={dt('done')}
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_3px_0_#14733B] sm:h-16 sm:w-16"
+                >
+                  <Check
+                    className="h-9 w-9 sm:h-10 sm:w-10"
+                    strokeWidth={3.5}
+                    aria-hidden="true"
+                  />
+                </div>
+              );
+
+              if (item.kind === 'appointment') {
+                const appt = item.appointment;
+                const rawState = getSlotTimeState(
+                  appt.startTime ?? null,
+                  appt.endTime ?? null,
+                  effectiveNow
+                );
+                const isPast = rawState === 'past';
+                const isNow = rules.showNowIndicator && rawState === 'now';
+                const showDimCheck =
+                  isPast && rules.completedItems === 'dimmed_with_check';
+                const firstSym = appt.symbols[0];
+
+                const apptInner = (
+                  <>
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 border-b ${
+                        showDimCheck
+                          ? 'mb-2.5 border-[#E2DDD2] pb-2'
+                          : 'mb-3 border-[#EFE3CB] pb-2.5'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {isNow && (
+                          <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
+                            {dt('now')}
+                          </span>
+                        )}
+                        {rules.showTimeBadges && appt.startTime && (
+                          <span
+                            className={`rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] font-mono font-semibold text-[#8E5306] tabular-nums ${
+                              showDimCheck
+                                ? 'px-2.5 py-0.5 text-sm'
+                                : 'px-3 py-1 text-lg'
+                            }`}
+                          >
+                            {appt.startTime}
+                            {appt.endTime ? ` – ${appt.endTime}` : ''}
+                          </span>
+                        )}
+                        <h2
+                          className={`font-display font-semibold text-[#23201B] ${
+                            showDimCheck ? 'text-lg sm:text-xl' : 'text-xl'
+                          }`}
+                        >
+                          {appt.label ||
+                            (firstSym
+                              ? symLabel(firstSym)
+                              : dt('specialAppointmentBadge'))}
+                        </h2>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] font-bold tracking-[0.06em] text-[#8E5306] uppercase ${
+                          showDimCheck
+                            ? 'px-2 py-0.5 text-[10px]'
+                            : 'px-2.5 py-1 text-[11px]'
+                        }`}
+                      >
+                        <CalendarClock className="h-3.5 w-3.5 text-[#B86D0B]" />
+                        {dt('specialAppointmentBadge')}
+                      </span>
+                    </div>
+                    {renderActivityOrAppointmentCard(
+                      { ...appt, isSpecialAppointment: true },
+                      {
+                        tabletLayout: true,
+                        shrunk: showDimCheck,
+                        compact: showDimCheck || isCompact,
+                        singleCard: true,
+                        hideAppointmentHeader: true,
+                        showCardLabels: rules.showCardLabels,
+                        showRainAlternatives: rules.showRainAlternatives,
+                        showTimeBadges: rules.showTimeBadges,
+                      }
+                    )}
+                  </>
+                );
+
+                if (showDimCheck) {
+                  return (
+                    <section
+                      key={`client-appt-${appt.id}`}
+                      className="flex items-center gap-4 overflow-visible rounded-[18px] border border-[#D5CFC3] bg-[#F5F2EB] p-3.5 shadow-[0_2px_0_#DFD9CD] transition"
+                    >
+                      {passedCheckmark}
+                      <div className="min-w-0 flex-1 grayscale-[90%] opacity-60">
+                        {apptInner}
+                      </div>
+                    </section>
+                  );
+                }
+
+                return (
+                  <section
+                    key={`client-appt-${appt.id}`}
+                    className={`overflow-visible rounded-[18px] bg-[#FFFDF8] p-5 transition ${
+                      isNow
+                        ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                        : 'border-[1.5px] border-[#EBC27A] shadow-[0_3px_0_#DFC798]'
+                    }`}
+                  >
+                    {apptInner}
+                  </section>
+                );
+              }
+
+              const { slot } = item.slot;
+              const displayStart = item.displayStartTime;
+              const displayEnd = item.displayEndTime;
+              const rawState = getSlotTimeState(
+                displayStart,
+                displayEnd,
+                effectiveNow
+              );
+              const isPast = rawState === 'past';
+              const isNow = rules.showNowIndicator && rawState === 'now';
+              const showDimCheck =
+                isPast && rules.completedItems === 'dimmed_with_check';
+
+              const slotInner = (
+                <>
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-3 border-b ${
+                      showDimCheck
+                        ? 'mb-2.5 border-[#E2DDD2] pb-2'
+                        : 'mb-4 border-[#E7DEC9] pb-3'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      {isNow && (
+                        <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
+                          {dt('now')}
+                        </span>
+                      )}
+                      <h2
+                        className={`font-display font-semibold tracking-[-0.015em] text-[#23201B] ${
+                          showDimCheck ? 'text-lg sm:text-xl' : 'text-2xl'
+                        }`}
+                      >
+                        {slot.title}
+                      </h2>
+                    </div>
+
+                    {rules.showTimeBadges && displayStart && (
+                      <span
+                        className={`rounded-[10px] border border-[#D9CEBC] bg-[#FAF5EB] font-mono font-semibold text-[#23201B] tabular-nums ${
+                          showDimCheck
+                            ? 'px-2.5 py-0.5 text-sm'
+                            : 'px-3 py-1 text-lg'
+                        }`}
+                      >
+                        {displayStart}
+                        {displayEnd ? ` – ${displayEnd}` : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={showDimCheck ? 'space-y-2.5' : 'space-y-4'}>
+                    {renderSlotContent(item.slot, {
+                      tabletLayout: true,
+                      shrunk: showDimCheck,
+                      compact: showDimCheck || isCompact,
+                      showCardLabels: rules.showCardLabels,
+                      showRainAlternatives: rules.showRainAlternatives,
+                      showTimeBadges: rules.showTimeBadges,
+                    })}
+
+                    {item.interiorAppointments.length > 0 && (
+                      <div
+                        className={`flex flex-wrap items-start justify-center rounded-[16px] border-[1.5px] border-[#EBC27A] bg-[#FEF5E4]/80 ${
+                          showDimCheck ? 'gap-2.5 p-2.5' : 'gap-3 p-3.5'
+                        }`}
+                      >
+                        {item.interiorAppointments.map((appt) => {
+                          const firstSym = appt.symbols[0];
+                          const apptTitle =
+                            appt.label || (firstSym ? symLabel(firstSym) : '');
+                          return (
+                            <div
+                              key={appt.id}
+                              className="flex flex-col items-center gap-1.5"
+                            >
+                              {firstSym && isProjectedNoteSymbol(firstSym) ? (
+                                <DisplayNoteCard
+                                  text={apptTitle || symLabel(firstSym)}
+                                  lang={displayLang}
+                                  cardClass={
+                                    showDimCheck
+                                      ? 'w-24 rounded-[12px] p-1.5 gap-0.5'
+                                      : 'w-32 rounded-[12px] p-2 gap-1'
+                                  }
+                                  baseFontPx={showDimCheck ? 12.5 : 14}
+                                  minFontPx={showDimCheck ? 9 : 9.5}
+                                  labelHeightPx={showDimCheck ? 24 : 28}
+                                  borderClass={DEFAULT_NOTE_BORDER}
+                                  labelClass="font-bold text-[#23201B]"
+                                />
+                              ) : (
+                                <SquareSymbolCard
+                                  imageUrl={firstSym?.symbol?.imageUrl}
+                                  imageAlt={
+                                    firstSym ? symLabel(firstSym) : apptTitle
+                                  }
+                                  label={apptTitle || undefined}
+                                  showLabel={rules.showCardLabels}
+                                  lang={displayLang}
+                                  cardClass={
+                                    showDimCheck
+                                      ? 'w-24 rounded-[12px] p-1.5 gap-0.5'
+                                      : 'w-32 rounded-[12px] p-2 gap-1'
+                                  }
+                                  baseFontPx={showDimCheck ? 12.5 : 14}
+                                  minFontPx={showDimCheck ? 9 : 9.5}
+                                  labelHeightPx={showDimCheck ? 24 : 28}
+                                  borderClass={SPECIAL_TILE_BORDER}
+                                  labelClass="font-bold text-[#23201B]"
+                                  imageFrameClass="rounded-[8px] bg-[#FFFFFF]"
+                                />
+                              )}
+                              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                {rules.showTimeBadges && appt.startTime && (
+                                  <span className="rounded-[7px] border border-[#EBC27A] bg-[#FFFDF8] px-2 py-0.5 font-mono text-xs font-semibold text-[#23201B] tabular-nums">
+                                    {appt.startTime}
+                                    {appt.endTime ? `–${appt.endTime}` : ''}
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center gap-1 rounded-[7px] border border-[#EBC27A] bg-[#FEF5E4] px-2 py-0.5 text-[10px] font-bold text-[#8E5306] uppercase">
+                                  <CalendarClock className="h-3 w-3 text-[#B86D0B]" />
+                                  {dt('specialAppointmentBadge')}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+
+              if (showDimCheck) {
+                return (
+                  <section
+                    key={slot.id}
+                    className="flex items-center gap-4 overflow-visible rounded-[18px] border border-[#D5CFC3] bg-[#F5F2EB] p-3.5 shadow-[0_2px_0_#DFD9CD] transition"
+                  >
+                    {passedCheckmark}
+                    <div className="min-w-0 flex-1 grayscale-[90%] opacity-60">
+                      {slotInner}
+                    </div>
+                  </section>
+                );
+              }
+
+              return (
+                <section
+                  key={slot.id}
+                  className={`overflow-visible rounded-[20px] bg-[#FFFDF8] p-5 transition ${
+                    isNow
+                      ? 'border-2 border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                      : 'border-[1.5px] border-[#D9CEBC] shadow-[0_3px_0_#D4C8B3]'
+                  }`}
+                >
+                  {slotInner}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      );
+    };
+
+    const renderTvWindowBlock = (
+      block: ViewLayoutBlock,
+      rules: ResolvedBlockRules,
+      content: ReturnType<typeof selectBlockContent>,
+      stretchHeight: boolean
+    ): ReactNode => {
+      const tvWindow = selectLunchRoomWindow(
+        content.slots,
+        content.calloutAppointments,
+        nowMins
+      );
+
+      if (tvWindow.state === 'day_complete') {
+        if (rules.emptyStateMode === 'hide_block') return null;
+        if (rules.emptyStateMode === 'free_time') {
+          return (
+            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-visible">
+              {tvWindow.calloutAppointments.length > 0 &&
+                renderBetweenSlotStrip(
+                  tvWindow.calloutAppointments,
+                  rules.showTimeBadges
+                )}
+              {renderBlockEmptyState(block, rules, dt('dayCompleteSubtitle'))}
+            </div>
+          );
+        }
+        return (
+          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-visible">
+            {tvWindow.calloutAppointments.length > 0 &&
+              renderBetweenSlotStrip(
+                tvWindow.calloutAppointments,
+                rules.showTimeBadges
+              )}
+            {renderCalmStateCard({
+              icon: <Sparkles className="h-10 w-10" />,
+              iconToneClass: 'border-[#9DD6B4] bg-[#EBF7EF] text-[#1E824C]',
+              borderClass: 'border-[#9DD6B4]',
+              title: rules.emptyStateMessage?.trim() || dt('dayCompleteTitle'),
+              subtitle: rules.emptyStateMessage?.trim()
+                ? undefined
+                : dt('dayCompleteSubtitle'),
+              showClock: true,
+            })}
+          </div>
+        );
+      }
+
+      const tvSplit = computeTvSlotSplitLayout(
+        tvWindow.primarySlot,
+        tvWindow.secondarySlot
+      );
+      const primaryFillsHeight = stretchHeight && tvSplit.primaryMode === 'fill';
+      const bothFillHeight =
+        stretchHeight &&
+        tvSplit.primaryMode === 'fill' &&
+        tvSplit.secondaryMode === 'fill';
+
+      return (
+        <div
+          className={`flex min-w-0 flex-col gap-3.5 overflow-visible ${
+            stretchHeight ? 'min-h-0 flex-1' : ''
+          }`}
+        >
+          {renderBlockTitleHeader(block, rules)}
+
+          {tvWindow.primarySlot && tvWindow.primaryKind && (
+            <section
+              key={`primary-${tvWindow.primarySlot.slot.id}`}
+              style={
+                bothFillHeight
+                  ? { flex: `${tvSplit.primaryFlexGrow} 1 0%` }
+                  : undefined
+              }
+              className={`flex min-w-0 flex-col overflow-visible rounded-[22px] border-2 border-[#D9CEBC] bg-[#FFFDF8] shadow-[0_4px_0_#D4C8B3] ${
+                primaryFillsHeight
+                  ? `${bothFillHeight ? '' : 'flex-1'} min-h-0 p-4 sm:p-5`
+                  : 'shrink-0 p-3.5 sm:p-4'
+              }`}
+            >
+              <div
+                className={`flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] ${
+                  primaryFillsHeight ? 'mb-3.5 pb-3' : 'mb-3 pb-2.5'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  {(rules.showNowIndicator || tvWindow.primaryKind !== 'now') && (
+                    <span
+                      className={
+                        tvWindow.primaryKind === 'now'
+                          ? 'shrink-0 rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase'
+                          : 'shrink-0 rounded-[9px] border-[1.5px] border-[#9EC7D0] bg-[#E6F2F4] px-3 py-1 text-xs font-extrabold tracking-[0.09em] text-[#216778] uppercase'
+                      }
+                    >
+                      {tvWindow.primaryKind === 'now' ? dt('now') : dt('next')}
+                    </span>
+                  )}
+                  <h2 className="font-display truncate text-2xl font-semibold tracking-[-0.015em] text-[#23201B] sm:text-3xl">
+                    {tvWindow.primarySlot.slot.title}
+                  </h2>
+                </div>
+
+                {rules.showTimeBadges && tvWindow.primarySlot.slot.startTime && (
+                  <span className="shrink-0 rounded-[10px] border border-[#D9CEBC] bg-[#FAF5EB] px-3.5 py-1 font-mono text-lg font-semibold text-[#23201B] tabular-nums sm:text-xl">
+                    {tvWindow.primarySlot.slot.startTime}
+                    {tvWindow.primarySlot.slot.endTime
+                      ? ` – ${tvWindow.primarySlot.slot.endTime}`
+                      : ''}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className={
+                  primaryFillsHeight
+                    ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-visible'
+                    : 'flex min-w-0 flex-col overflow-visible'
+                }
+              >
+                {renderSlotContent(tvWindow.primarySlot, {
+                  compact: rules.density === 'compact',
+                  tvLayout: true,
+                  fillHeight: primaryFillsHeight,
+                  showCardLabels: rules.showCardLabels,
+                  showRainAlternatives: rules.showRainAlternatives,
+                  showTimeBadges: rules.showTimeBadges,
+                })}
+              </div>
+            </section>
+          )}
+
+          {tvWindow.calloutAppointments.length > 0 &&
+            renderBetweenSlotStrip(
+              tvWindow.calloutAppointments,
+              rules.showTimeBadges
+            )}
+
+          {tvWindow.secondarySlot &&
+            tvWindow.secondaryKind &&
+            (tvSplit.secondaryMode === 'fill' ? (
+              <section
+                key={`secondary-${tvWindow.secondarySlot.slot.id}`}
+                style={
+                  bothFillHeight
+                    ? { flex: `${tvSplit.secondaryFlexGrow} 1 0%` }
+                    : undefined
+                }
+                className={`flex min-w-0 flex-col overflow-visible rounded-[18px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 p-3.5 sm:p-4 ${
+                  bothFillHeight ? 'min-h-0' : stretchHeight ? 'min-h-0 flex-1' : ''
+                }`}
+              >
+                <div className="mb-3 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5DAC6] pb-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="shrink-0 rounded-[8px] border border-[#D9CEBC] bg-[#F2EADA] px-2.5 py-0.5 text-[11px] font-extrabold tracking-[0.09em] text-[#665E52] uppercase">
+                      {tvWindow.secondaryKind === 'next'
+                        ? dt('next')
+                        : dt('following')}
+                    </span>
+                    <h3 className="font-display truncate text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
+                      {tvWindow.secondarySlot.slot.title}
+                    </h3>
+                  </div>
+
+                  {rules.showTimeBadges &&
+                    tvWindow.secondarySlot.slot.startTime && (
+                      <span className="shrink-0 rounded-[9px] border border-[#DFD5C3] bg-[#FFFDF8]/85 px-3 py-0.5 font-mono text-base font-semibold text-[#575046] tabular-nums sm:text-lg">
+                        {tvWindow.secondarySlot.slot.startTime}
+                        {tvWindow.secondarySlot.slot.endTime
+                          ? ` – ${tvWindow.secondarySlot.slot.endTime}`
+                          : ''}
+                      </span>
+                    )}
+                </div>
+
+                <div
+                  className={
+                    stretchHeight
+                      ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-visible'
+                      : 'flex min-w-0 flex-col overflow-visible'
+                  }
+                >
+                  {renderSlotContent(tvWindow.secondarySlot, {
+                    compact: rules.density === 'compact',
+                    tvLayout: true,
+                    fillHeight: stretchHeight,
+                    isSecondary: true,
+                    showCardLabels: rules.showCardLabels,
+                    showRainAlternatives: rules.showRainAlternatives,
+                    showTimeBadges: rules.showTimeBadges,
+                  })}
+                </div>
+              </section>
+            ) : (
+              <section
+                key={`secondary-${tvWindow.secondarySlot.slot.id}`}
+                className="flex shrink-0 items-center justify-between gap-5 overflow-visible rounded-[16px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 px-5 py-3"
+              >
+                <div className="flex min-w-0 shrink-0 flex-col justify-center gap-0.5">
+                  <span className="text-[11px] font-bold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
+                    {tvWindow.secondaryKind === 'next'
+                      ? dt('next')
+                      : dt('following')}
+                  </span>
+                  {rules.showTimeBadges &&
+                    tvWindow.secondarySlot.slot.startTime && (
+                      <span className="font-mono text-sm font-semibold text-[#575046] tabular-nums">
+                        {tvWindow.secondarySlot.slot.startTime}
+                        {tvWindow.secondarySlot.slot.endTime
+                          ? ` – ${tvWindow.secondarySlot.slot.endTime}`
+                          : ''}
+                      </span>
+                    )}
+                  <h3 className="font-display text-xl font-semibold tracking-[-0.01em] text-[#23201B] sm:text-2xl">
+                    {tvWindow.secondarySlot.slot.title}
+                  </h3>
+                </div>
+
+                <div className="flex min-h-0 min-w-0 flex-1 items-center justify-end overflow-visible">
+                  {renderNextStripPreview(tvWindow.secondarySlot, {
+                    showCardLabels: rules.showCardLabels,
+                    showRainAlternatives: rules.showRainAlternatives,
+                  })}
+                </div>
+              </section>
+            ))}
+        </div>
+      );
+    };
+
+    const renderFocusBlock = (
+      block: ViewLayoutBlock,
+      rules: ResolvedBlockRules,
+      stretchHeight: boolean
+    ): ReactNode => {
+      // Evaluate using selectBlockContent with 'all_today' on the block's filter
+      // so all slot/section/privacy filters apply, then delegate to selectFocusSlot.
+      const baseFiltered = selectBlockContent(
+        {
+          ...block,
+          filter: { ...block.filter, timeWindow: 'all_today' },
+        },
+        structuredPayload,
+        nowMins
+      );
+      const pinnedContent = selectBlockContent(block, structuredPayload, nowMins);
+      const focusSlotId = pinnedContent.slots[0]?.slot.id ?? block.filter.pinnedSlotId;
+      const chronologyOrFiltered = baseFiltered.slots.filter((s) =>
+        block.filter.sections.includes(s.slot.section)
+      );
+      const focusResult = selectFocusSlot(
+        chronologyOrFiltered,
+        baseFiltered.appointments,
+        nowMins,
+        focusSlotId
+      );
+
+      if (focusResult.state === 'day_complete' || !focusResult.slot) {
+        if (rules.emptyStateMode === 'hide_block') return null;
+        if (rules.emptyStateMode === 'free_time') {
+          return renderBlockEmptyState(block, rules, dt('dayCompleteSubtitle'));
+        }
+        return renderCalmStateCard({
+          icon: <Sparkles className="h-10 w-10" />,
+          iconToneClass: 'border-[#9DD6B4] bg-[#EBF7EF] text-[#1E824C]',
+          borderClass: 'border-[#9DD6B4]',
+          title: rules.emptyStateMessage?.trim() || dt('dayCompleteTitle'),
+          subtitle: rules.emptyStateMessage?.trim()
+            ? undefined
+            : dt('dayCompleteSubtitle'),
+          showClock: true,
+        });
+      }
+
+      const focalSlot = focusResult.slot;
+      const isNow = rules.showNowIndicator && focusResult.timeState === 'now';
+
+      return (
+        <div
+          className={`flex flex-col gap-3.5 overflow-visible ${
+            stretchHeight ? 'min-h-0 flex-1' : ''
+          }`}
+        >
+          {renderBlockTitleHeader(block, rules)}
+
+          {focusResult.calloutAppointments.length > 0 &&
+            renderBetweenSlotStrip(
+              focusResult.calloutAppointments,
+              rules.showTimeBadges
+            )}
+
+          <section
+            className={`flex flex-col overflow-visible rounded-[22px] border-2 bg-[#FFFDF8] p-5 sm:p-7 ${
+              stretchHeight ? 'min-h-0 flex-1' : ''
+            } ${
+              isNow
+                ? 'border-[#CC7B18] shadow-[0_4px_0_#E6BE80]'
+                : 'border-[#D9CEBC] shadow-[0_4px_0_#D4C8B3]'
+            }`}
+          >
+            <div className="mb-5 flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-[#E7DEC9] pb-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-3.5">
+                {isNow && (
+                  <span className="rounded-[9px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] px-3.5 py-1 text-sm font-extrabold tracking-[0.09em] text-[#CC7B18] uppercase">
+                    {dt('now')}
+                  </span>
+                )}
+                {focusResult.state === 'pinned' && (
+                  <span className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#ABA5DE] bg-[#EFEEFA] px-3 py-1 text-xs font-extrabold tracking-[0.06em] text-[#4F4698] uppercase">
+                    <Pin className="h-3.5 w-3.5" />
+                    {dt('focusPinnedBadge')}
+                  </span>
+                )}
+                {focusResult.timeState === 'upcoming' && (
+                  <span className="rounded-[9px] border border-[#9EC7D0] bg-[#E6F2F4] px-3 py-1 text-sm font-bold text-[#18505E]">
+                    {focusResult.state === 'upcoming' ? `${dt('next')} · ` : ''}
+                    {focusResult.minutesUntilStart !== null
+                      ? dt('focusStartsInMinutes', {
+                          minutes: focusResult.minutesUntilStart,
+                        })
+                      : ''}
+                  </span>
+                )}
+                {focusResult.timeState === 'past' &&
+                  rules.completedItems === 'dimmed_with_check' && (
+                    <span className="rounded-[9px] border border-[#D7CCB7] bg-[#EAE1D1] px-3 py-1 text-xs font-bold tracking-[0.08em] text-[#575046] uppercase">
+                      {dt('done')}
+                    </span>
+                  )}
+                <h2 className="font-display text-3xl font-semibold tracking-[-0.015em] text-[#23201B] sm:text-4xl">
+                  {focalSlot.slot.title}
+                </h2>
+              </div>
+
+              {rules.showTimeBadges && focalSlot.slot.startTime && (
+                <span className="rounded-[12px] border border-[#D9CEBC] bg-[#FAF5EB] px-4 py-1.5 font-mono text-2xl font-semibold text-[#23201B] tabular-nums sm:text-3xl">
+                  {focalSlot.slot.startTime}
+                  {focalSlot.slot.endTime ? ` – ${focalSlot.slot.endTime}` : ''}
+                </span>
+              )}
+            </div>
+
+            <div
+              className={`flex min-w-0 flex-col overflow-visible ${
+                stretchHeight ? 'min-h-0 flex-1' : ''
+              }`}
+            >
+              {renderSlotContent(focalSlot, {
+                focusLayout: true,
+                fillHeight: stretchHeight,
+                showCardLabels: rules.showCardLabels,
+                showRainAlternatives: rules.showRainAlternatives,
+                showTimeBadges: rules.showTimeBadges,
+              })}
+            </div>
+          </section>
+
+          {focusResult.nextSlot && (
+            <div className="flex shrink-0 items-center justify-between gap-4 overflow-visible rounded-[16px] border-[1.5px] border-[#DFD5C3] bg-[#FAF5EB]/90 px-5 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="text-[11px] font-bold tracking-[0.09em] text-[var(--ink-muted)] uppercase">
+                  {dt('focusNextUp')}
+                </span>
+                {rules.showTimeBadges && focusResult.nextSlot.slot.startTime && (
+                  <span className="font-mono text-sm font-semibold text-[#575046] tabular-nums">
+                    {focusResult.nextSlot.slot.startTime}
+                  </span>
+                )}
+                <span className="font-display truncate text-lg font-semibold text-[#23201B]">
+                  {focusResult.nextSlot.slot.title}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    const renderComposableBlock = (
+      block: ViewLayoutBlock,
+      context: { isOnlyBodyBlockInZone: boolean; isSidebar: boolean }
+    ): ReactNode => {
+      const rules = resolveBlockRules(block);
+
+      if (block.kind === 'text_note_banner') {
+        const note = block.presentation.noteText?.trim();
+        if (!note) {
+          return renderBlockEmptyState(block, rules, dt('calmEmptyFallback'));
+        }
+        return (
+          <section
+            key={block.id}
+            className="flex min-w-0 flex-col justify-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-5 py-4 shadow-[0_3px_0_#DFC798]"
+          >
+            {rules.showTitle && block.title?.trim() && (
+              <h3 className="font-display text-lg font-semibold text-[#23201B]">
+                {block.title}
+              </h3>
+            )}
+            <div className="flex items-start gap-3">
+              <StickyNote
+                className="mt-0.5 h-6 w-6 shrink-0 text-[#B86D0B]"
+                aria-hidden="true"
+              />
+              <p className="text-lg font-bold leading-snug whitespace-pre-wrap text-[#23201B]">
+                {note}
+              </p>
+            </div>
+          </section>
+        );
+      }
+
+      if (block.kind === 'client_focus_card') {
+        if (structuredPayload.targetClientMissing) {
+          if (rules.emptyStateMode === 'hide_block') return null;
+          return renderBlockEmptyState(block, rules, dt('clientMissingSubtitle'));
+        }
+        if (structuredPayload.targetClientAbsent) {
+          if (rules.emptyStateMode === 'hide_block') return null;
+          return (
+            <section
+              key={block.id}
+              className="flex flex-col items-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#D7CCB7] bg-[#FFFDF8] p-5 text-center shadow-[0_3px_0_#D4C8B3]"
+            >
+              {renderBlockTitleHeader(block, rules, dt('clientAbsentTitle'))}
+              <p className="text-base font-medium text-[#575046]">
+                {dt('clientAbsentSubtitle', {
+                  name: structuredPayload.targetClient?.name ?? '',
+                })}
+              </p>
+            </section>
+          );
+        }
+        const target = structuredPayload.targetClient;
+        if (!target) {
+          return renderBlockEmptyState(block, rules, dt('clientMissingSubtitle'));
+        }
+        const content = selectBlockContent(block, structuredPayload, nowMins);
+        const isServerTargetScoped =
+          block.filter.clientScope === 'display_target' &&
+          !composition.blocks.some(
+            (b) =>
+              isDataBearingBlockKind(b.kind) &&
+              b.filter.clientScope === 'all_clients'
+          );
+        const clientDuties = structuredPayload.slots.filter((s) =>
+          isServerTargetScoped
+            ? s.slot.slotType === 'duty' && s.cards.length > 0
+            : s.slot.slotType === 'duty' &&
+              s.cards.some((c) =>
+                c.clients.some((m) => m.person.id === target.id)
+              )
+        );
+        const clientAppts = content.appointments.filter(
+          (appt) =>
+            block.filter.clientScope === 'display_target' ||
+            appt.clients.some((m) => m.person.id === target.id)
+        );
+
+        return (
+          <section
+            key={block.id}
+            className="flex flex-col gap-4 overflow-visible rounded-[18px] border-[1.5px] border-[#9EC1E8] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#9EC1E8]"
+          >
+            {renderBlockTitleHeader(block, rules, dt('clientFocusSummaryTitle'))}
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <PersonAvatar
+                person={target}
+                size={rules.density === 'spacious' ? 'lg' : 'md'}
+                lang={displayLang}
+                showLabel={rules.showCardLabels}
+              />
+
+              {clientDuties.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {clientDuties.map(({ slot, cards }) => {
+                    const firstSym = cards[0]?.symbols[0];
+                    return (
+                      <div
+                        key={slot.id}
+                        className="flex flex-col items-center gap-1.5"
+                      >
+                        <SquareSymbolCard
+                          imageUrl={firstSym?.symbol?.imageUrl}
+                          imageAlt={slot.title}
+                          label={slot.title}
+                          showLabel={rules.showCardLabels}
+                          lang={displayLang}
+                          cardClass="w-28 rounded-[12px] p-2 gap-1"
+                          baseFontPx={13}
+                          minFontPx={9}
+                          labelHeightPx={24}
+                          borderClass="border-[1.5px] border-[#8FD0D2] bg-[#FFFFFF] shadow-[0_2px_0_#A9DADB]"
+                          topRow={
+                            <span className="mx-auto inline-flex items-center gap-1 rounded-[6px] border border-[#8FD0D2] bg-[#E6F5F5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0A5C5F] uppercase">
+                              <Award className="h-3 w-3 text-[#0F7B7F]" />
+                              {dt('yourDutyBadge')}
+                            </span>
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {clientAppts.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {clientAppts.map((appt) =>
+                    renderActivityOrAppointmentCard(
+                      { ...appt, isSpecialAppointment: true },
+                      {
+                        compact: true,
+                        singleCard: true,
+                        showCardLabels: rules.showCardLabels,
+                        showTimeBadges: rules.showTimeBadges,
+                      }
+                    )
+                  )}
+                </div>
+              )}
+
+              {clientDuties.length === 0 && clientAppts.length === 0 && (
+                <div className="rounded-[12px] border border-dashed border-[#CBBFA8] bg-[#FAF5EB] px-4 py-3 text-sm font-medium text-[#575046]">
+                  {dt('clientFocusNoItems')}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      }
+
+      const content = selectBlockContent(block, structuredPayload, nowMins);
+
+      if (block.kind === 'appointments_list') {
+        const visibleAppointments =
+          rules.completedItems === 'hide'
+            ? content.appointments.filter(
+                (appt) =>
+                  getSlotTimeState(
+                    appt.startTime ?? null,
+                    appt.endTime ?? null,
+                    effectiveNow
+                  ) !== 'past'
+              )
+            : content.appointments;
+
+        if (visibleAppointments.length === 0) {
+          return renderBlockEmptyState(block, rules, dt('appointmentsEmpty'));
+        }
+
+        return (
+          <section
+            key={block.id}
+            className="flex min-w-0 flex-col gap-3.5 overflow-visible rounded-[18px] border-[1.5px] border-[#EBC27A] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#DFC798]"
+          >
+            {renderBlockTitleHeader(block, rules, dt('appointmentsTitle'))}
+            <div className="flex flex-wrap items-stretch justify-center gap-4 overflow-visible">
+              {visibleAppointments.map((appt) => {
+                const rawState = getSlotTimeState(
+                  appt.startTime ?? null,
+                  appt.endTime ?? null,
+                  effectiveNow
+                );
+                const isPast = rawState === 'past';
+                const showDimCheck =
+                  isPast && rules.completedItems === 'dimmed_with_check';
+
+                const cardNode = renderActivityOrAppointmentCard(
+                  { ...appt, isSpecialAppointment: true },
+                  {
+                    compact: rules.density === 'compact',
+                    singleCard: visibleAppointments.length === 1,
+                    cardCount: visibleAppointments.length,
+                    showCardLabels: rules.showCardLabels,
+                    showRainAlternatives: rules.showRainAlternatives,
+                    showTimeBadges: rules.showTimeBadges,
+                  }
+                );
+
+                if (showDimCheck) {
+                  return (
+                    <div key={appt.id} className="relative overflow-visible">
+                      <div className="opacity-55 grayscale">{cardNode}</div>
+                      <div
+                        aria-label={dt('done')}
+                        title={dt('done')}
+                        className="pointer-events-none absolute -top-2 -right-2 z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_2px_0_#14733B]"
+                      >
+                        <Check
+                          className="h-5 w-5"
+                          strokeWidth={3.5}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={appt.id} className="overflow-visible">
+                    {cardNode}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      }
+
+      if (block.kind === 'slot_cards') {
+        const isSidebarPlanInfo =
+          context.isSidebar &&
+          block.filter.sections.every((s) => s === 'plan_info');
+        const filteredSlots = isSidebarPlanInfo
+          ? content.slots.filter(hasPlanInfoContent)
+          : rules.completedItems === 'hide'
+            ? content.slots.filter(
+                (s) =>
+                  !s.slot.startTime ||
+                  getSlotTimeState(
+                    s.slot.startTime,
+                    s.slot.endTime,
+                    effectiveNow
+                  ) !== 'past'
+              )
+            : content.slots;
+
+        if (filteredSlots.length === 0) {
+          if (
+            isSidebarPlanInfo &&
+            block.presentation.emptyStateMode === undefined &&
+            !block.presentation.emptyStateMessage?.trim()
+          ) {
+            return null;
+          }
+          return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+        }
+
+        if (isSidebarPlanInfo) {
+          return (
+            <div key={block.id} className="flex flex-col gap-4 overflow-visible">
+              {rules.showTitle && block.title?.trim() && (
+                <h2 className="font-display text-lg font-semibold text-[#23201B]">
+                  {block.title}
+                </h2>
+              )}
+              {filteredSlots.map((slot, idx) =>
+                renderQuietSidebarSlot(slot, idx, rules.showCardLabels)
+              )}
+            </div>
+          );
+        }
+
+        const renderedSlotCards = filteredSlots
+          .map((slot) =>
+            renderStandardOrChronoSlotCard(slot, rules, {
+              tvLayout: structuredPayload.view.viewType === 'group_overview',
+            })
+          )
+          .filter((n): n is Exclude<ReactNode, null | undefined | boolean> => Boolean(n));
+
+        if (renderedSlotCards.length === 0) {
+          return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+        }
+
+        return (
+          <div
+            key={block.id}
+            className="flex min-w-0 flex-col gap-4 overflow-visible"
+          >
+            {renderBlockTitleHeader(block, rules)}
+            {renderedSlotCards}
+          </div>
+        );
+      }
+
+      // schedule_window
+      if (block.filter.clientScope === 'display_target') {
+        const rendered = renderSingleClientScheduleBlock(block, rules, content);
+        if (!rendered) return null;
+        return (
+          <div key={block.id} className="min-w-0 overflow-visible">
+            {rendered}
+          </div>
+        );
+      }
+
+      if (block.filter.timeWindow === 'current_and_next') {
+        return (
+          <div
+            key={block.id}
+            className={`flex min-w-0 flex-col overflow-visible ${
+              context.isOnlyBodyBlockInZone ? 'min-h-0 flex-1' : ''
+            }`}
+          >
+            {renderTvWindowBlock(
+              block,
+              rules,
+              content,
+              context.isOnlyBodyBlockInZone
+            )}
+          </div>
+        );
+      }
+
+      if (block.filter.timeWindow === 'pinned_slot') {
+        return (
+          <div
+            key={block.id}
+            className={`flex min-w-0 flex-col overflow-visible ${
+              context.isOnlyBodyBlockInZone ? 'min-h-0 flex-1' : ''
+            }`}
+          >
+            {renderFocusBlock(block, rules, context.isOnlyBodyBlockInZone)}
+          </div>
+        );
+      }
+
+      // Quiet sidebar plan_info schedule_window
+      if (
+        context.isSidebar &&
+        block.filter.sections.length === 1 &&
+        block.filter.sections[0] === 'plan_info'
+      ) {
+        const planInfoSlots = content.slots.filter(hasPlanInfoContent);
+        if (planInfoSlots.length === 0) {
+          if (
+            block.presentation.emptyStateMode === 'free_time' ||
+            Boolean(block.presentation.emptyStateMessage?.trim())
+          ) {
+            return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+          }
+          return null;
+        }
+        return (
+          <div key={block.id} className="flex flex-col gap-4 overflow-visible">
+            {rules.showTitle && block.title?.trim() && (
+              <h2 className="font-display text-lg font-semibold text-[#23201B]">
+                {block.title}
+              </h2>
+            )}
+            {planInfoSlots.map((slot, idx) =>
+              renderQuietSidebarSlot(slot, idx, rules.showCardLabels)
+            )}
+          </div>
+        );
+      }
+
+      const chronologySlots = content.slots.filter(
+        (s) => s.slot.section !== 'plan_info'
+      );
+      const planInfoSlots = content.slots.filter(
+        (s) => s.slot.section === 'plan_info' && hasPlanInfoContent(s)
+      );
+      const rawTimeline = buildChronologyTimeline(
+        chronologySlots,
+        content.appointments
+      );
+      const timelineItems =
+        rules.completedItems === 'hide'
+          ? rawTimeline.filter((item) => {
+              if (item.kind === 'between_appointment') {
+                return (
+                  getSlotTimeState(
+                    item.appointment.startTime ?? null,
+                    item.appointment.endTime ?? null,
+                    effectiveNow
+                  ) !== 'past'
+                );
+              }
+              if (!item.slot.slot.startTime) return true;
+              return (
+                getSlotTimeState(
+                  item.slot.slot.startTime,
+                  item.slot.slot.endTime,
+                  effectiveNow
+                ) !== 'past'
+              );
+            })
+          : rawTimeline;
+
+      if (timelineItems.length === 0 && planInfoSlots.length === 0) {
+        return renderBlockEmptyState(block, rules, dt('customSectionsEmpty'));
+      }
+
+      return (
+        <div
+          key={block.id}
+          className="flex min-w-0 flex-col gap-4 overflow-visible"
+        >
+          {renderBlockTitleHeader(block, rules)}
+
+          {planInfoSlots.length > 0 && timelineItems.length === 0 ? (
+            <div className="flex flex-wrap justify-center gap-4 overflow-visible">
+              {planInfoSlots.map((slot) => (
+                <div
+                  key={slot.slot.id}
+                  className={
+                    planInfoSlots.length === 1
+                      ? 'w-full max-w-md'
+                      : 'min-w-[220px] flex-1 basis-[260px]'
+                  }
+                >
+                  {renderPlanInfoSlot(
+                    slot,
+                    rules.density === 'compact',
+                    rules.showCardLabels
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              className={
+                planInfoSlots.length > 0
+                  ? 'grid w-full min-w-0 items-start gap-5 overflow-visible xl:grid-cols-[280px_minmax(0,1fr)]'
+                  : 'min-w-0 overflow-visible'
+              }
+            >
+              {planInfoSlots.length > 0 && (
+                <aside className="space-y-4 overflow-visible">
+                  {planInfoSlots.map((slot) =>
+                    renderPlanInfoSlot(slot, true, rules.showCardLabels)
+                  )}
+                </aside>
+              )}
+
+              <div className="min-w-0 space-y-4 overflow-visible">
+                {timelineItems.map((item) => {
+                  if (item.kind === 'between_appointment') {
+                    const appt = item.appointment;
+                    const firstSym = appt.symbols[0];
+                    const rawState = getSlotTimeState(
+                      appt.startTime ?? null,
+                      appt.endTime ?? null,
+                      effectiveNow
+                    );
+                    const isPast = rawState === 'past';
+                    const showDimCheck =
+                      isPast && rules.completedItems === 'dimmed_with_check';
+
+                    const apptNode = (
+                      <section
+                        key={`between-${appt.id}`}
+                        className="overflow-visible rounded-[18px] border-[1.5px] border-[#EBC27A] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#DFC798]"
+                      >
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE3CB] pb-3">
+                          <div className="flex items-center gap-3">
+                            {rules.showTimeBadges && appt.startTime && (
+                              <span className="rounded-[10px] border border-[#EBC27A] bg-[#FEF5E4] px-3.5 py-1 font-mono text-xl font-semibold text-[#8E5306] tabular-nums">
+                                {appt.startTime}
+                                {appt.endTime ? ` – ${appt.endTime}` : ''}
+                              </span>
+                            )}
+                            <h2 className="font-display text-2xl font-semibold text-[#23201B]">
+                              {appt.label ||
+                                (firstSym
+                                  ? symLabel(firstSym)
+                                  : dt('specialAppointmentBadge'))}
+                            </h2>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#EBC27A] bg-[#FEF5E4] px-3 py-1 text-xs font-bold tracking-[0.06em] text-[#8E5306] uppercase">
+                            <CalendarClock className="h-3.5 w-3.5 text-[#B86D0B]" />
+                            {dt('specialAppointmentBadge')}
+                          </span>
+                        </div>
+
+                        {renderActivityOrAppointmentCard(
+                          {
+                            ...appt,
+                            isSpecialAppointment: true,
+                          },
+                          {
+                            singleCard: true,
+                            hideAppointmentHeader: true,
+                            showCardLabels: rules.showCardLabels,
+                            showRainAlternatives: rules.showRainAlternatives,
+                            showTimeBadges: rules.showTimeBadges,
+                          }
+                        )}
+                      </section>
+                    );
+
+                    if (showDimCheck) {
+                      return (
+                        <div
+                          key={`between-${appt.id}`}
+                          className="relative min-w-0 overflow-visible"
+                        >
+                          <div className="opacity-55 grayscale">{apptNode}</div>
+                          <div
+                            aria-label={dt('done')}
+                            title={dt('done')}
+                            className="pointer-events-none absolute top-3.5 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#14733B] bg-[#1D9A50] text-[#FFFFFF] shadow-[0_2px_0_#14733B] sm:h-12 sm:w-12"
+                          >
+                            <Check
+                              className="h-7 w-7 sm:h-8 sm:w-8"
+                              strokeWidth={3.5}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return apptNode;
+                  }
+
+                  return renderStandardOrChronoSlotCard(item.slot, rules, {
+                    tvLayout:
+                      structuredPayload.view.viewType === 'group_overview' ||
+                      Boolean(
+                        item.slot.cards.length > 1 &&
+                          item.slot.slot.slotType === 'activity'
+                      ),
+                  });
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    const sidebarBlocks = normalizedBlocks.filter((b) => b.zone === 'sidebar');
+    const mainBlocks = normalizedBlocks.filter((b) => b.zone === 'main');
+    const secondaryBlocks = normalizedBlocks.filter(
+      (b) => b.zone === 'secondary'
+    );
+    const footerBlocks = normalizedBlocks.filter((b) => b.zone === 'footer');
+
+    const renderZoneBlocks = (
+      blocks: ViewLayoutBlock[],
+      isSidebar = false
+    ): ReactNode[] =>
+      blocks
+        .map((block) =>
+          renderComposableBlock(block, {
+            isOnlyBodyBlockInZone: blocks.length === 1,
+            isSidebar,
+          })
+        )
+        .filter((node): node is Exclude<ReactNode, null | undefined | boolean> =>
+          Boolean(node)
+        );
+
+    const renderedSidebar = renderZoneBlocks(sidebarBlocks, true);
+    const renderedMain = renderZoneBlocks(mainBlocks, false);
+    const renderedSecondary = renderZoneBlocks(secondaryBlocks, false);
+    const renderedFooter = renderZoneBlocks(footerBlocks, false);
+
+    const sumWeight = (blocks: ViewLayoutBlock[]) =>
+      Math.max(
+        1,
+        blocks.reduce((acc, b) => acc + (b.flexWeight ?? 1), 0)
+      );
+
+    const renderBodyLayout = (): ReactNode => {
+      switch (composition.canvasLayout) {
+        case 'sidebar_main':
+          return (
+            <div className="flex min-h-0 w-full flex-1 flex-row overflow-visible">
+              {renderedSidebar.length > 0 && (
+                <aside
+                  style={{
+                    width: `${globalRules.sidebarWidthPercent}%`,
+                    minWidth: '185px',
+                  }}
+                  className="flex shrink-0 flex-col gap-5 overflow-visible border-r border-[#DED4C2] bg-[var(--bg-quiet)] px-4 py-5"
+                >
+                  {renderedSidebar}
+                </aside>
+              )}
+              <div className="bg-magnet-dots flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-visible p-4 sm:p-5">
+                {renderedMain.length > 0 ? (
+                  renderedMain
+                ) : (
+                  <div className="text-center text-base font-medium text-[#575046]">
+                    {dt('customSectionsEmpty')}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+
+        case 'split_horizontal': {
+          const mainWeight = sumWeight(mainBlocks);
+          const secondaryWeight = sumWeight(secondaryBlocks);
+          return (
+            <div className="flex min-h-0 w-full flex-1 flex-row items-stretch gap-5 overflow-visible">
+              {renderedMain.length > 0 && (
+                <div
+                  style={{ flex: `${mainWeight} 1 0%` }}
+                  className="flex min-w-0 flex-col gap-4 overflow-visible"
+                >
+                  {renderedMain}
+                </div>
+              )}
+              {renderedSecondary.length > 0 && (
+                <div
+                  style={{ flex: `${secondaryWeight} 1 0%` }}
+                  className="flex min-w-0 flex-col gap-4 overflow-visible"
+                >
+                  {renderedSecondary}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        case 'split_vertical': {
+          const mainWeight = sumWeight(mainBlocks);
+          const secondaryWeight = sumWeight(secondaryBlocks);
+          return (
+            <div className="flex min-h-0 w-full flex-1 flex-col gap-5 overflow-visible">
+              {renderedMain.length > 0 && (
+                <div
+                  style={{ flex: `${mainWeight} 1 0%` }}
+                  className="flex min-h-0 min-w-0 flex-col gap-4 overflow-visible"
+                >
+                  {renderedMain}
+                </div>
+              )}
+              {renderedSecondary.length > 0 && (
+                <div
+                  style={{ flex: `${secondaryWeight} 1 0%` }}
+                  className="flex min-h-0 min-w-0 flex-col gap-4 overflow-visible"
+                >
+                  {renderedSecondary}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        case 'grid': {
+          const gridItems = [...renderedMain, ...renderedSecondary];
+          const cols = Math.min(4, Math.max(1, globalRules.gridColumns));
+          return (
+            <div
+              style={{
+                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+              }}
+              className="grid w-full min-w-0 flex-1 items-start gap-5 overflow-visible"
+            >
+              {gridItems}
+            </div>
+          );
+        }
+
+        case 'single_column':
+        default:
+          return (
+            <div className="flex min-h-0 w-full flex-1 flex-col gap-5 overflow-visible">
+              {renderedMain}
+            </div>
+          );
+      }
+    };
+
+    return (
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-visible">
+        {renderBodyLayout()}
+        {renderedFooter.length > 0 && (
+          <footer
+            className={`flex shrink-0 flex-col gap-3 overflow-visible ${
+              composition.canvasLayout === 'sidebar_main'
+                ? 'px-4 pb-4 sm:px-5 sm:pb-5'
+                : ''
+            }`}
+          >
+            {renderedFooter}
+          </footer>
+        )}
+      </div>
+    );
+  };
 
   const renderCalmStateCard = (options: {
     icon: ReactNode;
@@ -2010,128 +3941,90 @@ export function DisplayViewRenderer({
         isPreview ? 'h-full w-full min-h-0' : 'fixed inset-0 h-dvh w-screen'
       }`}
     >
-      {/* Muted Low-Glare 7-Weekday Header Bar */}
-      <header
-        style={{
-          backgroundColor: weekdayTheme.bg,
-          borderBottom: `3px solid ${weekdayTheme.lip}`,
-        }}
-        className={`shrink-0 overflow-hidden text-[#FFFDF8] ${
-          isPreview
-            ? targetClientHeaderPerson
-              ? 'px-3 py-2.5'
-              : isViewportFit
+      {/* Muted Low-Glare Header Bar */}
+      {shouldRenderHeader && (
+        <header
+          style={{
+            backgroundColor: headerTheme.bg,
+            borderBottom: `3px solid ${headerTheme.lip}`,
+          }}
+          className={`shrink-0 overflow-hidden text-[#FFFDF8] ${
+            isPreview
+              ? isViewportFit
                 ? 'px-5 py-3'
                 : 'px-5 py-3.5'
-            : 'display-safe-header pb-3'
-        }`}
-      >
-        <div
-          className={`flex w-full flex-wrap items-center justify-between ${
-            isPreview && targetClientHeaderPerson
-              ? 'gap-x-2 gap-y-1.5'
-              : 'gap-x-4 gap-y-2'
+              : 'display-safe-header pb-3'
           }`}
         >
-          {targetClientHeaderPerson ? (
-            <div
-              className={`flex flex-1 items-center ${
-                isPreview
-                  ? 'min-w-[160px] gap-2.5'
-                  : 'min-w-[200px] gap-3.5'
-              }`}
-            >
-              <div
-                className={`shrink-0 overflow-hidden rounded-full border-[#2162A8] bg-[#2162A8] ring-2 ring-[#FFFDF8]/90 ${
-                  isPreview
-                    ? 'h-10 w-10 border-2'
-                    : 'h-14 w-14 border-[3px] sm:h-16 sm:w-16'
-                }`}
-              >
-                {targetClientHeaderPerson.photoUrl ? (
-                  <img
-                    src={targetClientHeaderPerson.photoUrl}
-                    alt={targetClientHeaderPerson.name}
-                    draggable={false}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div
-                    className={`flex h-full w-full items-center justify-center font-bold text-[#FFFDF8] ${
-                      isPreview ? 'text-sm' : 'text-xl'
-                    }`}
-                  >
-                    {clientHeaderInitials || (
-                      <UserRound className={isPreview ? 'h-5 w-5' : 'h-7 w-7'} />
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="min-w-0">
-                <h1
-                  className={`font-display truncate font-semibold tracking-[-0.015em] text-[#FFFDF8] ${
-                    isPreview ? 'text-base leading-tight' : 'text-2xl sm:text-3xl'
-                  }`}
-                >
-                  {targetClientHeaderPerson.name}
-                </h1>
-                <div
-                  className={`font-medium text-[#FFFDF8]/85 ${
-                    isPreview
-                      ? 'whitespace-normal text-[11px] leading-snug'
-                      : 'truncate text-sm sm:text-base'
-                  }`}
-                >
-                  {formattedDate}
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {targetClientHeaderPerson ? (
+              <div className="flex min-w-[200px] flex-1 items-center gap-3.5">
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-[3px] border-[#2162A8] bg-[#2162A8] ring-2 ring-[#FFFDF8]/90 sm:h-16 sm:w-16">
+                  {targetClientHeaderPerson.photoUrl ? (
+                    <img
+                      src={targetClientHeaderPerson.photoUrl}
+                      alt={targetClientHeaderPerson.name}
+                      draggable={false}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-xl font-bold text-[#FFFDF8]">
+                      {clientHeaderInitials || <UserRound className="h-7 w-7" />}
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h1 className="font-display truncate text-2xl font-semibold tracking-[-0.015em] text-[#FFFDF8] sm:text-3xl">
+                    {targetClientHeaderPerson.name}
+                  </h1>
+                  {showHeaderWeekday && (
+                    <div className="truncate text-sm font-medium text-[#FFFDF8]/85 sm:text-base">
+                      {formattedDate}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="min-w-0">
-              <h1
-                className={`font-display truncate font-semibold tracking-[-0.015em] text-[#FFFDF8] ${
-                  isPreview ? 'text-lg sm:text-2xl' : 'text-2xl sm:text-3xl'
-                }`}
-              >
-                {formattedDate}
-              </h1>
-            </div>
-          )}
+            ) : showHeaderWeekday ? (
+              <div className="min-w-0">
+                <h1 className="font-display truncate text-2xl font-semibold tracking-[-0.015em] text-[#FFFDF8] sm:text-3xl">
+                  {formattedDate}
+                </h1>
+              </div>
+            ) : (
+              <div />
+            )}
 
-          <div className="ml-auto flex shrink-0 items-center gap-3">
-            {simulatedTimeLabel && !isPreview && (
-              <div
-                className={`rounded-[9px] border border-[#EBB96F] bg-[#FDF3E3] font-mono font-semibold text-[#8E5306] uppercase tabular-nums ${
-                  isPreview ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
-                }`}
-              >
-                {dt('simulatedTimeBadge', { time: simulatedTimeLabel })}
-              </div>
-            )}
-            {!isPreview && !wsConnected && (
-              <div
-                title={dt('cachedOfflineHint')}
-                style={{ backgroundColor: weekdayTheme.pill }}
-                className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold text-[#FFFDF8]"
-              >
-                <WifiOff className="h-4 w-4" aria-hidden="true" />
-              </div>
-            )}
-            <div
-              style={{ backgroundColor: weekdayTheme.pill }}
-              className={`inline-flex items-center gap-2 rounded-[12px] font-mono font-semibold text-[#FFFDF8] tabular-nums ${
-                isPreview && targetClientHeaderPerson
-                  ? 'rounded-[9px] px-2.5 py-1 text-base'
-                  : isViewportFit
-                    ? 'px-4 py-1.5 text-2xl sm:text-[28px]'
-                    : 'px-4 py-2 text-2xl sm:text-3xl'
-              }`}
-            >
-              <span>{formattedClock}</span>
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              {simulatedTimeLabel && !isPreview && (
+                <div className="rounded-[9px] border border-[#EBB96F] bg-[#FDF3E3] px-3 py-1 font-mono text-xs font-semibold text-[#8E5306] uppercase tabular-nums">
+                  {dt('simulatedTimeBadge', { time: simulatedTimeLabel })}
+                </div>
+              )}
+              {!isPreview && !wsConnected && (
+                <div
+                  title={dt('cachedOfflineHint')}
+                  style={{ backgroundColor: headerTheme.pill }}
+                  className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold text-[#FFFDF8]"
+                >
+                  <WifiOff className="h-4 w-4" aria-hidden="true" />
+                </div>
+              )}
+              {showHeaderClock && (
+                <div
+                  style={{ backgroundColor: headerTheme.pill }}
+                  className={`inline-flex items-center gap-2 rounded-[12px] font-mono font-semibold text-[#FFFDF8] tabular-nums ${
+                    isViewportFit
+                      ? 'px-4 py-1.5 text-2xl sm:text-[28px]'
+                      : 'px-4 py-2 text-2xl sm:text-3xl'
+                  }`}
+                >
+                  <span>{formattedClock}</span>
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <main
         className={`relative min-h-0 w-full flex-1 overflow-hidden ${
@@ -2139,8 +4032,15 @@ export function DisplayViewRenderer({
         }`}
       >
         <AutoFitContainer
-          className={isLunchRoomTvView ? 'p-0' : 'p-4 sm:p-5'}
+          className={
+            isLunchRoomTvView ||
+            (isComposableView &&
+              effectiveComposition?.canvasLayout === 'sidebar_main')
+              ? 'p-0'
+              : 'p-4 sm:p-5'
+          }
           fitKey={fitKey}
+          minScale={0.15}
         >
           {/* WAITING STATE (Unplanned / Loading) */}
           {(!payload || payload.mode === 'unplanned') &&
@@ -2151,6 +4051,12 @@ export function DisplayViewRenderer({
               subtitle: dt('waitingSubtitle'),
               showClock: true,
             })}
+
+          {/* COMPOSABLE CANVAS VIEW */}
+          {payload?.mode === 'structured' &&
+            isComposableView &&
+            effectiveComposition &&
+            renderComposableView(payload, effectiveComposition)}
 
           {/* 0. CURRENT / NEXT ITEM FOCUS DETAIL VIEW */}
           {payload?.mode === 'structured' &&
@@ -2866,6 +4772,7 @@ export function DisplayViewRenderer({
 
           {/* 3. STANDARD & CUSTOM SECTIONS VIEW */}
           {payload?.mode === 'structured' &&
+            !isComposableView &&
             !isFocusView &&
             !isLunchRoomTvView &&
             !isSingleClientView &&

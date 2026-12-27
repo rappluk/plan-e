@@ -30,6 +30,11 @@ export interface DisplayMessages {
   focusStartsInMinutes: string;
   focusNextUp: string;
   customSectionsEmpty: string;
+  appointmentsTitle: string;
+  appointmentsEmpty: string;
+  clientFocusSummaryTitle: string;
+  clientFocusNoItems: string;
+  calmEmptyFallback: string;
 }
 
 const DE_MESSAGES: DisplayMessages = {
@@ -62,6 +67,11 @@ const DE_MESSAGES: DisplayMessages = {
   focusStartsInMinutes: 'Startet in {{minutes}} Min.',
   focusNextUp: 'Danach',
   customSectionsEmpty: 'Keine Einträge für diese Ansicht',
+  appointmentsTitle: 'Besondere Termine',
+  appointmentsEmpty: 'Keine besonderen Termine heute',
+  clientFocusSummaryTitle: 'Heute für dich',
+  clientFocusNoItems: 'Heute keine besonderen Termine oder Dienste',
+  calmEmptyFallback: 'Aktuell keine Einträge',
 };
 
 const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
@@ -96,6 +106,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: 'Starts in {{minutes}} min',
     focusNextUp: 'Up next',
     customSectionsEmpty: 'No items configured for this view',
+    appointmentsTitle: 'Special Appointments',
+    appointmentsEmpty: 'No special appointments today',
+    clientFocusSummaryTitle: 'For you today',
+    clientFocusNoItems: 'No special appointments or duties today',
+    calmEmptyFallback: 'No items right now',
   },
   tr: {
     now: 'ŞİMDİ',
@@ -127,6 +142,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: '{{minutes}} dk içinde başlıyor',
     focusNextUp: 'Sonraki',
     customSectionsEmpty: 'Bu görünüm için öğe yok',
+    appointmentsTitle: 'Özel Randevular',
+    appointmentsEmpty: 'Bugün özel randevu yok',
+    clientFocusSummaryTitle: 'Bugün senin için',
+    clientFocusNoItems: 'Bugün özel randevu veya görev yok',
+    calmEmptyFallback: 'Şu anda öğe yok',
   },
   uk: {
     now: 'ЗАРАЗ',
@@ -158,6 +178,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: 'Почнеться через {{minutes}} хв',
     focusNextUp: 'Далі',
     customSectionsEmpty: 'Немає записів для цього вигляду',
+    appointmentsTitle: 'Особливі події',
+    appointmentsEmpty: 'Сьогодні немає особливих подій',
+    clientFocusSummaryTitle: 'Сьогодні для тебе',
+    clientFocusNoItems: 'Сьогодні немає особливих подій чи чергувань',
+    calmEmptyFallback: 'Зараз немає записів',
   },
   ru: {
     now: 'СЕЙЧАС',
@@ -189,6 +214,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: 'Начнётся через {{minutes}} мин.',
     focusNextUp: 'Далее',
     customSectionsEmpty: 'Нет элементов для этого вида',
+    appointmentsTitle: 'Особые встречи',
+    appointmentsEmpty: 'Сегодня нет особых встреч',
+    clientFocusSummaryTitle: 'Сегодня для тебя',
+    clientFocusNoItems: 'Сегодня нет особых встреч или дежурств',
+    calmEmptyFallback: 'Сейчас нет записей',
   },
   pl: {
     now: 'TERAZ',
@@ -220,6 +250,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: 'Start za {{minutes}} min',
     focusNextUp: 'Następnie',
     customSectionsEmpty: 'Brak wpisów dla tego widoku',
+    appointmentsTitle: 'Ważne terminy',
+    appointmentsEmpty: 'Brak ważnych terminów dzisiaj',
+    clientFocusSummaryTitle: 'Na dziś dla ciebie',
+    clientFocusNoItems: 'Brak ważnych terminów i dyżurów dzisiaj',
+    calmEmptyFallback: 'Brak wpisów',
   },
   fr: {
     now: 'MAINTENANT',
@@ -251,6 +286,11 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     focusStartsInMinutes: 'Commence dans {{minutes}} min',
     focusNextUp: 'Ensuite',
     customSectionsEmpty: 'Aucun élément pour cette vue',
+    appointmentsTitle: 'Rendez-vous spéciaux',
+    appointmentsEmpty: 'Aucun rendez-vous spécial aujourd’hui',
+    clientFocusSummaryTitle: 'Pour toi aujourd’hui',
+    clientFocusNoItems: 'Aucun rendez-vous spécial ni service aujourd’hui',
+    calmEmptyFallback: 'Aucun élément pour le moment',
   },
 };
 

@@ -1,19 +1,22 @@
 import {
+  buildWizardSteps,
   BUNDLED_DISPLAY_LANGUAGES,
   computeOverlapColumns,
   computeTimelineRange,
+  createBlankViewPreset,
   DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
   expandTimelineRangeForDrag,
   formatLocalizedDate,
   formatMinutesToTime,
   getDefaultSlotPickerCategory,
-  getDefaultViewConfig,
   KNOWN_SYMBOL_CATEGORIES,
   parseTimeToMinutes,
   PortableTemplateFileSchema,
+  pruneCompositionSlotIds,
+  remapCompositionSlotIds,
+  resolveEffectiveViewComposition,
   snapMinutes,
   type BootstrapPayload,
-  type ChronologyWindowMode,
   type Duty,
   type DutyResolutionAction,
   type ImportTemplatePreviewResponse,
@@ -30,34 +33,39 @@ import {
   type TemplateSlot,
   type TemplateView,
   type TimelineRange,
-  type ViewLayoutMode,
   type ViewType,
 } from '@plan-e/shared';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   CalendarClock,
   Check,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   CloudRain,
   Code2,
   Copy,
   Download,
   FileJson,
+  FolderCog,
   GripVertical,
   ImagePlus,
   Info,
   Languages,
+  Layers,
   LayoutGrid,
+  List,
   Maximize2,
   Pencil,
   Plus,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   StickyNote,
   Tablet,
@@ -78,6 +86,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
+import { ViewCustomizerModal } from '../components/ViewCustomizerModal';
 import {
   Button,
   Card,
@@ -212,6 +221,14 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
           ...v.config,
           includedSections: [...v.config.includedSections],
           includedSlotIds: [...(v.config.includedSlotIds ?? [])],
+          ...(v.config.composition
+            ? {
+                composition: remapCompositionSlotIds(
+                  v.config.composition,
+                  new Map()
+                ),
+              }
+            : {}),
         },
       })),
   };
@@ -547,13 +564,39 @@ export function TemplatesSetupPage() {
     }
   }, [hasSub15ChronologySlots]);
 
-  // Modals
+  // Modals & Editor UI State
+  const [chronologyMode, setChronologyMode] = useState<'timeline' | 'list'>('timeline');
+  const [expertMenuOpen, setExpertMenuOpen] = useState(false);
+  const expertMenuRef = useRef<HTMLDivElement | null>(null);
+  const [starterModal, setStarterModal] = useState<{
+    sourceTemplateId: string | 'blank';
+    name: string;
+    description: string;
+    submitting: boolean;
+    error: string | null;
+  } | null>(null);
+
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
   const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
   const [slotAdvancedOpen, setSlotAdvancedOpen] = useState(false);
   const [editingViewId, setEditingViewId] = useState<string | null>(null);
   const [leaveDirtyModal, setLeaveDirtyModal] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteState | null>(null);
+
+  useEffect(() => {
+    if (!expertMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        expertMenuRef.current &&
+        e.target instanceof Node &&
+        !expertMenuRef.current.contains(e.target)
+      ) {
+        setExpertMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [expertMenuOpen]);
 
   const [jsonModalOpen, setJsonModalOpen] = useState(false);
   const [jsonEditorText, setJsonEditorText] = useState('');
@@ -668,47 +711,124 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const handleCreateTemplate = async () => {
-    setBusyAction(true);
-    setErrorMsg(null);
+  const openStarterModal = () => {
+    const defaultSource =
+      boot?.templates.find((tpl) => tpl.id === 'basis-tagesplan')?.id ??
+      boot?.templates[0]?.id ??
+      'blank';
+    setStarterModal({
+      sourceTemplateId: defaultSource,
+      name: '',
+      description: '',
+      submitting: false,
+      error: null,
+    });
+  };
+
+  const handleCreateFromStarter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!starterModal || !boot) return;
+    const trimmedName = starterModal.name.trim() || t('templates.newTemplateDefaultName');
+    setStarterModal((prev) =>
+      prev ? { ...prev, submitting: true, error: null } : prev
+    );
+
     try {
+      const sourceTpl =
+        starterModal.sourceTemplateId === 'blank'
+          ? null
+          : boot.templates.find((tpl) => tpl.id === starterModal.sourceTemplateId) ?? null;
+
+      if (!sourceTpl) {
+        const res = await createTemplate({
+          name: trimmedName,
+          description: starterModal.description.trim(),
+          enableSpecialAppointments: true,
+          slots: [],
+          views: [],
+        });
+        setStarterModal(null);
+        setActiveTab('chronology');
+        await load(res.template.id);
+        return;
+      }
+
+      const slotIdMap = new Map<string, string>();
+      const clonedSlots = sourceTpl.slots
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((slot, idx) => {
+          const tmpId = `tmp-starter-${idx + 1}`;
+          slotIdMap.set(slot.id, tmpId);
+          return {
+            id: tmpId,
+            section: slot.section,
+            sortOrder: slot.sortOrder,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            title: slot.title,
+            titleTranslations: { ...(slot.titleTranslations ?? {}) },
+            slotType: slot.slotType,
+            fillMode: slot.fillMode,
+            allowAlternative: Boolean(slot.allowAlternative),
+            fixedSymbolId: slot.fixedSymbolId,
+            dutyId: slot.dutyId,
+            wizardHint: slot.wizardHint ?? null,
+            pickerCategory: slot.pickerCategory ?? null,
+            alternativePickerCategory: slot.alternativePickerCategory ?? null,
+          };
+        });
+
+      const clonedViews = boot.views
+        .filter((v) => v.templateId === sourceTpl.id)
+        .map((v, idx) => ({
+          id: `tmp-view-${idx + 1}`,
+          name: v.name,
+          viewType: v.viewType,
+          isDefault: v.isDefault,
+          config: {
+            ...v.config,
+            includedSections: [...v.config.includedSections],
+            includedSlotIds: (v.config.includedSlotIds ?? []).map(
+              (id) => slotIdMap.get(id) ?? id
+            ),
+            focusSlotId: v.config.focusSlotId
+              ? (slotIdMap.get(v.config.focusSlotId) ?? v.config.focusSlotId)
+              : null,
+            ...(v.config.composition
+              ? {
+                  composition: remapCompositionSlotIds(
+                    v.config.composition,
+                    slotIdMap
+                  ),
+                }
+              : {}),
+          },
+        }));
+
       const res = await createTemplate({
-        name: t('templates.newTemplateDefaultName'),
-        description: '',
-        enableSpecialAppointments: true,
-        slots: [
-          {
-            section: 'chronology',
-            sortOrder: 1,
-            startTime: '09:30',
-            endTime: '11:30',
-            title: 'Vormittags-Angebot',
-            slotType: 'activity',
-            fillMode: 'prompt_daily',
-            allowAlternative: false,
-            pickerCategory: getDefaultSlotPickerCategory('activity'),
-            alternativePickerCategory: null,
-          },
-          {
-            section: 'chronology',
-            sortOrder: 2,
-            startTime: '12:00',
-            endTime: '13:00',
-            title: 'Mittagessen',
-            slotType: 'meal',
-            fillMode: 'prompt_daily',
-            fixedSymbolId: null,
-            pickerCategory: getDefaultSlotPickerCategory('meal'),
-            alternativePickerCategory: null,
-          },
-        ],
+        name: trimmedName,
+        description: starterModal.description.trim() || sourceTpl.description,
+        enableSpecialAppointments: sourceTpl.enableSpecialAppointments,
+        specialAppointmentsPickerCategory:
+          sourceTpl.specialAppointmentsPickerCategory ?? null,
+        slots: clonedSlots,
+        views: clonedViews,
       });
+
+      setStarterModal(null);
       setActiveTab('chronology');
       await load(res.template.id);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusyAction(false);
+      setStarterModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              submitting: false,
+              error: err instanceof Error ? err.message : String(err),
+            }
+          : prev
+      );
     }
   };
 
@@ -805,22 +925,32 @@ export function TemplatesSetupPage() {
     if (!pendingDelete) return;
     if (pendingDelete.kind === 'slot') {
       const targetId = pendingDelete.slot.id;
-      setDraft((prev) =>
-        prev
-          ? {
-              ...prev,
-              slots: prev.slots.filter((s) => s.id !== targetId),
-              views: prev.views.map((v) => ({
-                ...v,
-                config: {
-                  ...v.config,
-                  includedSlotIds: (v.config.includedSlotIds ?? []).filter((id) => id !== targetId),
-                  focusSlotId: v.config.focusSlotId === targetId ? null : v.config.focusSlotId,
-                },
-              })),
-            }
-          : prev
-      );
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const remainingSlots = prev.slots.filter((s) => s.id !== targetId);
+        const validSlotIds = new Set(remainingSlots.map((s) => s.id));
+        return {
+          ...prev,
+          slots: remainingSlots,
+          views: prev.views.map((v) => {
+            const nextComposition = v.config.composition
+              ? pruneCompositionSlotIds(v.config.composition, validSlotIds)
+              : undefined;
+            return {
+              ...v,
+              config: {
+                ...v.config,
+                includedSlotIds: (v.config.includedSlotIds ?? []).filter(
+                  (id) => id !== targetId
+                ),
+                focusSlotId:
+                  v.config.focusSlotId === targetId ? null : v.config.focusSlotId,
+                ...(nextComposition ? { composition: nextComposition } : {}),
+              },
+            };
+          }),
+        };
+      });
       if (editingSlotId === targetId) setEditingSlotId(null);
       setPendingDelete(null);
       return;
@@ -1127,6 +1257,29 @@ export function TemplatesSetupPage() {
     });
   };
 
+  const moveUntimedChronologySlot = (slotId: string, dir: -1 | 1) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const untimed = prev.slots.filter(
+        (s) => s.section === 'chronology' && parseTimeToMinutes(s.startTime) === null
+      );
+      const idx = untimed.findIndex((s) => s.id === slotId);
+      const targetIdx = idx + dir;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= untimed.length) return prev;
+      const reordered = [...untimed];
+      [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
+      let untimedCursor = 0;
+      return {
+        ...prev,
+        slots: prev.slots.map((s) =>
+          s.section === 'chronology' && parseTimeToMinutes(s.startTime) === null
+            ? reordered[untimedCursor++]
+            : s
+        ),
+      };
+    });
+  };
+
   useLayoutEffect(() => {
     const deltaPx = pendingTopScrollDeltaRef.current;
     if (deltaPx !== 0) {
@@ -1203,30 +1356,42 @@ export function TemplatesSetupPage() {
     setInitialDragRange(null);
   };
 
-  const updateView = (viewId: string, updater: (prev: TemplateView) => TemplateView) => {
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            views: prev.views.map((v) => (v.id === viewId ? updater(v) : v)),
-          }
-        : prev
-    );
-  };
-
   const addNewView = () => {
     if (!draft) return;
+    const blank = createBlankViewPreset();
     const newView: TemplateView = {
       id: makeTempId('tmp-view'),
       templateId: draft.id,
       name: t('templates.newViewDefaultName'),
-      viewType: 'custom_sections',
+      viewType: blank.viewType,
       isDefault: draft.views.length === 0,
-      config: getDefaultViewConfig('custom_sections'),
+      config: blank.config,
     };
     setDraft({ ...draft, views: [...draft.views, newView] });
     setEditingViewId(newView.id);
   };
+
+  const draftAsTemplate = useMemo<Template | null>(() => {
+    if (!draft) return null;
+    const orderedSlots = sortSlotsChronologically(draft.slots);
+    const counters: Record<SlotSection, number> = { chronology: 0, plan_info: 0 };
+    return {
+      id: draft.id,
+      name: draft.name.trim() || 'Tagesablauf',
+      description: draft.description.trim(),
+      enableSpecialAppointments: draft.enableSpecialAppointments,
+      specialAppointmentsPickerCategory: draft.specialAppointmentsPickerCategory,
+      slots: orderedSlots.map((s) => {
+        counters[s.section] += 1;
+        return { ...s, sortOrder: counters[s.section] };
+      }),
+    };
+  }, [draft]);
+
+  const wizardStepsPreview = useMemo(() => {
+    if (!draftAsTemplate) return [];
+    return buildWizardSteps([draftAsTemplate], draftAsTemplate);
+  }, [draftAsTemplate]);
 
   if (!boot) {
     return (
@@ -1329,7 +1494,7 @@ export function TemplatesSetupPage() {
                   variant="primary"
                   disabled={busyAction}
                   iconLeft={<Plus className="h-4 w-4" />}
-                  onClick={() => void handleCreateTemplate()}
+                  onClick={openStarterModal}
                 >
                   {t('templates.newTemplateBtn').replace(/^\+\s*/, '')}
                 </Button>
@@ -1475,15 +1640,6 @@ export function TemplatesSetupPage() {
                 </Button>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={getTemplateExportUrl(draft.id)}
-                    download={`${draft.id}.json`}
-                    className="inline-flex min-h-[44px] select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[#CFC2AB] bg-[var(--bg-card)] px-3.5 text-sm font-bold leading-none text-[var(--ink-primary)] shadow-[var(--shadow-btn-secondary)] transition-[transform,background-color,border-color,box-shadow] duration-100 ease-out hover:border-[#B9AA8F] hover:bg-[var(--bg-card-sub)] active:translate-y-[1.5px] active:shadow-[0_0.5px_0_#CFC2AB]"
-                  >
-                    <Download className="h-4 w-4 shrink-0" />
-                    <span>{t('templates.exportFileBtn')}</span>
-                  </a>
-
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1495,15 +1651,66 @@ export function TemplatesSetupPage() {
                     {t('templates.duplicateBtn')}
                   </Button>
 
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    iconLeft={<Code2 className="h-4 w-4" />}
-                    onClick={openJsonModal}
-                    className="min-h-[44px]"
-                  >
-                    {t('templates.jsonCodeBtn')}
-                  </Button>
+                  {/* Discreet Secondary "Datei & Experten" Dropdown */}
+                  <div ref={expertMenuRef} className="relative">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={expertMenuOpen}
+                      iconLeft={<FolderCog className="h-4 w-4" />}
+                      iconRight={<ChevronDown className="h-3.5 w-3.5" />}
+                      onClick={() => setExpertMenuOpen((v) => !v)}
+                      className="min-h-[44px]"
+                    >
+                      {t('templates.expertMenuBtn')}
+                    </Button>
+
+                    {expertMenuOpen && (
+                      <div className="absolute right-0 z-30 mt-2 w-64 space-y-1 rounded-[16px] border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-card)] p-2 shadow-[var(--shadow-modal)]">
+                        <a
+                          href={getTemplateExportUrl(draft.id)}
+                          download={`${draft.id}.json`}
+                          onClick={() => setExpertMenuOpen(false)}
+                          className="flex min-h-[44px] w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm font-bold text-[var(--ink-primary)] transition hover:bg-[var(--bg-card-sub)]"
+                        >
+                          <Download className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                          <span>{t('templates.exportFileBtn')}</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpertMenuOpen(false);
+                            fileInputRef.current?.click();
+                          }}
+                          className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-bold text-[var(--ink-primary)] transition hover:bg-[var(--bg-card-sub)]"
+                        >
+                          <Upload className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                          <span>{t('templates.importFileBtn')}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpertMenuOpen(false);
+                            openJsonModal();
+                          }}
+                          className="flex min-h-[44px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm font-bold text-[var(--ink-primary)] transition hover:bg-[var(--bg-card-sub)]"
+                        >
+                          <Code2 className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" />
+                          <span>{t('templates.jsonCodeBtn')}</span>
+                        </button>
+
+                        {editingTemplate?.filePath && (
+                          <div className="border-t border-[var(--border-hairline)] px-3 pt-2 pb-1 font-mono text-[11px] font-medium break-all text-[var(--ink-muted)]">
+                            {t('templates.filePathLabel', {
+                              path: editingTemplate.filePath,
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   {!canDeleteTemplate ? (
                     <span className="px-2 text-xs font-semibold text-[var(--ink-muted)]">
@@ -1626,6 +1833,73 @@ export function TemplatesSetupPage() {
                 </NoticeBanner>
               </div>
             )}
+
+            {/* Live "So läuft Heute planen ab" Wizard-Flow Preview Strip */}
+            {(() => {
+              const skippedFixedCount = draft.slots.filter(
+                (s) => s.fillMode === 'fixed'
+              ).length;
+              return (
+                <Card variant="well" padding="sm" className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--accent-honey)]" />
+                      <span>{t('templates.wizardPreviewTitle')}</span>
+                    </span>
+                    {skippedFixedCount > 0 && (
+                      <span className="rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
+                        {skippedFixedCount === 1
+                          ? t('templates.wizardPreviewSkippedFixedOne')
+                          : t('templates.wizardPreviewSkippedFixedMany', {
+                              count: skippedFixedCount,
+                            })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {wizardStepsPreview.map((step, idx) => {
+                      let label = '';
+                      if (step.kind === 'attendance_staff') {
+                        label = t('templates.wizardPreviewStepAttendanceStaff');
+                      } else if (step.kind === 'attendance_clients') {
+                        label = t('templates.wizardPreviewStepAttendanceClients');
+                      } else if (step.kind === 'special_appointments') {
+                        label = t('templates.wizardPreviewStepAppointments');
+                      } else if (step.kind === 'review') {
+                        label = t('templates.wizardPreviewStepReview');
+                      } else if (step.kind === 'slot') {
+                        label = step.slot.startTime
+                          ? `${step.slot.startTime} ${step.slot.title}`
+                          : step.slot.title;
+                      }
+                      const isReview = step.kind === 'review';
+                      return (
+                        <div key={step.id} className="inline-flex items-center gap-1.5">
+                          {idx > 0 && (
+                            <ArrowRight
+                              className="h-3 w-3 shrink-0 text-[var(--ink-muted)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span
+                            className={`rounded-[8px] border px-2.5 py-1 text-xs font-bold ${
+                              isReview
+                                ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
+                                : step.kind === 'slot'
+                                  ? 'border-[var(--brand-petrol-border)] bg-[var(--bg-card)] text-[var(--brand-petrol-deep)]'
+                                  : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-primary)]'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              );
+            })()}
 
             {/* 3 Large, Tablet-Friendly Category Segmented Tabs (min-h-[48px]) */}
             <SegmentedTabs
@@ -1793,7 +2067,26 @@ export function TemplatesSetupPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {highDetailScale && (
+                          <SegmentedTabs
+                            options={[
+                              {
+                                value: 'timeline',
+                                label: t('templates.modeTimeline'),
+                                icon: <CalendarClock className="h-4 w-4" />,
+                              },
+                              {
+                                value: 'list',
+                                label: t('templates.modeList'),
+                                icon: <List className="h-4 w-4" />,
+                              },
+                            ]}
+                            value={chronologyMode}
+                            onChange={setChronologyMode}
+                            size="sm"
+                            ariaLabel={t('templates.boardChronologyTitle')}
+                          />
+
+                          {chronologyMode === 'timeline' && highDetailScale && (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -1803,23 +2096,196 @@ export function TemplatesSetupPage() {
                             </Button>
                           )}
 
-                          <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[12px] border-[1.5px] border-[#D7CCB7] bg-[var(--bg-well)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)]">
-                            <span>{t('templates.timelineStepLabel')}</span>
-                            <SelectField
-                              value={safeStepMin}
-                              onChange={(e) => setTimelineStepMin(Number(e.target.value))}
-                              className="font-mono tabular-nums !min-h-[44px] !w-auto cursor-pointer !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] font-semibold"
-                            >
-                              {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
-                                <option key={stepOpt} value={stepOpt}>
-                                  {t(`templates.timelineSteps.${stepOpt}`)}
-                                </option>
-                              ))}
-                            </SelectField>
-                          </label>
+                          {chronologyMode === 'timeline' && (
+                            <label className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[12px] border-[1.5px] border-[#D7CCB7] bg-[var(--bg-well)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)]">
+                              <span>{t('templates.timelineStepLabel')}</span>
+                              <SelectField
+                                value={safeStepMin}
+                                onChange={(e) => setTimelineStepMin(Number(e.target.value))}
+                                className="font-mono tabular-nums !min-h-[44px] !w-auto cursor-pointer !rounded-[9px] !px-2.5 !py-1 !text-[13.5px] font-semibold"
+                              >
+                                {TIMELINE_STEP_OPTIONS.map((stepOpt) => (
+                                  <option key={stepOpt} value={stepOpt}>
+                                    {t(`templates.timelineSteps.${stepOpt}`)}
+                                  </option>
+                                ))}
+                              </SelectField>
+                            </label>
+                          )}
                         </div>
                       </div>
 
+                      {chronologyMode === 'list' ? (
+                        /* Calm Chronological List Overview Mode */
+                        <div className="space-y-3">
+                          {timedChronologySlots.length === 0 ? (
+                            <Card
+                              variant="dashed"
+                              padding="md"
+                              className="p-8 text-center text-sm font-medium text-[var(--ink-muted)]"
+                            >
+                              {t('templates.listEmptyHint')}
+                            </Card>
+                          ) : (
+                            timedChronologySlots
+                              .slice()
+                              .sort(
+                                (a, b) =>
+                                  (parseTimeToMinutes(a.startTime) ?? 0) -
+                                  (parseTimeToMinutes(b.startTime) ?? 0)
+                              )
+                              .map((slot) => {
+                                const meta = getSlotVisualMeta(slot.slotType);
+                                const TypeIcon = meta.Icon;
+                                const duty = slot.dutyId
+                                  ? dutiesById.get(slot.dutyId)
+                                  : undefined;
+                                const resolvedSymId =
+                                  slot.slotType === 'duty'
+                                    ? (duty?.symbolId ?? slot.fixedSymbolId)
+                                    : slot.fixedSymbolId;
+                                const sym = resolvedSymId
+                                  ? symbolsById.get(resolvedSymId)
+                                  : undefined;
+                                const hasMissingDuty = missingDutySlotIds.has(slot.id);
+                                const hasMissingSymbol = missingSymbolSlotIds.has(slot.id);
+                                const typeLabelKey =
+                                  slot.slotType === 'activity' && slot.allowAlternative
+                                    ? 'templates.slotTypes.activityAlt'
+                                    : `templates.slotTypes.${slot.slotType}`;
+                                const timeBadge = slot.endTime
+                                  ? `${slot.startTime} – ${slot.endTime}`
+                                  : slot.startTime;
+
+                                return (
+                                  <div
+                                    key={slot.id}
+                                    className="flex items-stretch gap-2.5 sm:gap-3"
+                                  >
+                                    <Card
+                                      variant="paper"
+                                      padding="sm"
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={() => {
+                                        setSlotAdvancedOpen(false);
+                                        setEditingSlotId(slot.id);
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          setSlotAdvancedOpen(false);
+                                          setEditingSlotId(slot.id);
+                                        }
+                                      }}
+                                      className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-3 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-4"
+                                    >
+                                      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                                        <div
+                                          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] p-1.5 shadow-[var(--shadow-tile)] ${
+                                            sym
+                                              ? 'border-[var(--border-default)] bg-[#FFFFFF]'
+                                              : `${meta.border} ${meta.bg}`
+                                          }`}
+                                        >
+                                          {sym ? (
+                                            <img
+                                              src={sym.imageUrl}
+                                              alt={sym.label}
+                                              className="h-full w-full object-contain"
+                                            />
+                                          ) : (
+                                            <TypeIcon
+                                              className={`h-7 w-7 ${meta.iconColor}`}
+                                            />
+                                          )}
+                                        </div>
+
+                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            {timeBadge && (
+                                              <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-0.5 font-mono text-xs font-bold text-[var(--ink-primary)] tabular-nums">
+                                                <Clock className="h-3 w-3 text-[var(--brand-petrol)]" />
+                                                <span>{timeBadge}</span>
+                                              </span>
+                                            )}
+                                            <span className="font-display truncate text-[18px] font-semibold leading-snug text-[var(--ink-primary)]">
+                                              {slot.title}
+                                            </span>
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span
+                                              className={`rounded-[7px] px-2 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
+                                            >
+                                              {t(typeLabelKey)}
+                                            </span>
+                                            <span
+                                              className={`rounded-[7px] border px-2 py-0.5 text-[11px] font-semibold ${
+                                                slot.fillMode === 'prompt_daily'
+                                                  ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+                                                  : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                                              }`}
+                                            >
+                                              {slot.fillMode === 'prompt_daily'
+                                                ? t('templates.fillPromptDailyShort')
+                                                : t('templates.fillFixedShort')}
+                                            </span>
+                                            {slot.slotType === 'activity' &&
+                                              slot.allowAlternative && (
+                                                <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--brand-petrol-deep)]">
+                                                  <CloudRain className="h-3 w-3" />
+                                                  {t('templates.allowAltBadge')}
+                                                </span>
+                                              )}
+                                            {hasMissingDuty && (
+                                              <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--sem-warning-deep)]">
+                                                <AlertTriangle className="h-3 w-3" />
+                                                {t('templates.unresolvedDutyBadge')}
+                                              </span>
+                                            )}
+                                            {hasMissingSymbol && (
+                                              <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--sem-warning-deep)]">
+                                                <AlertTriangle className="h-3 w-3" />
+                                                {t('templates.unresolvedSymbolBadge')}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </Card>
+
+                                    <Button
+                                      variant="primary"
+                                      onClick={() => {
+                                        setSlotAdvancedOpen(false);
+                                        setEditingSlotId(slot.id);
+                                      }}
+                                      aria-label={t('templates.editItemAria', {
+                                        title: slot.title,
+                                      })}
+                                      title={t('templates.editTemplateBtn')}
+                                      iconLeft={<Pencil className="h-5 w-5" />}
+                                      className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                                    />
+
+                                    <Button
+                                      variant="danger-soft"
+                                      onClick={() =>
+                                        setPendingDelete({ kind: 'slot', slot })
+                                      }
+                                      aria-label={`${t('common.delete')}: ${slot.title}`}
+                                      title={t('common.delete')}
+                                      iconLeft={<Trash2 className="h-5 w-5" />}
+                                      className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
+                                    />
+                                  </div>
+                                );
+                              })
+                          )}
+                        </div>
+                      ) : (
+                        <>
                       {/* Floating Bottom Sub-15-Min Zoom Suggestion Toast */}
                       <FloatingToast
                         open={
@@ -2456,8 +2922,10 @@ export function TemplatesSetupPage() {
                           <div className="flex-1" />
                         </div>
                       </div>
+                        </>
+                      )}
 
-                      {/* Untimed Chronology Slots Strip (below timeline arrow) */}
+                      {/* Untimed Chronology Slots Strip (shown in both Timeline & List modes) */}
                       {untimedChronologySlots.length > 0 && (
                         <Card variant="well" padding="sm" className="space-y-3">
                           <div className="text-[11.5px] font-extrabold tracking-[0.08em] text-[var(--ink-secondary)] uppercase">
@@ -2466,7 +2934,7 @@ export function TemplatesSetupPage() {
                             })}
                           </div>
                           <div className="space-y-2.5">
-                            {untimedChronologySlots.map((slot) => {
+                            {untimedChronologySlots.map((slot, idx) => {
                               const meta = getSlotVisualMeta(slot.slotType);
                               const TypeIcon = meta.Icon;
                               const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
@@ -2496,34 +2964,73 @@ export function TemplatesSetupPage() {
                                         setEditingSlotId(slot.id);
                                       }
                                     }}
-                                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] p-3.5 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-[14px] p-3.5 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
                                   >
-                                    <div
-                                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] border-[1.5px] p-1.5 shadow-[var(--shadow-tile)] ${
-                                        sym
-                                          ? 'border-[var(--border-default)] bg-[#FFFFFF]'
-                                          : `${meta.border} ${meta.bg}`
-                                      }`}
-                                    >
-                                      {sym ? (
-                                        <img
-                                          src={sym.imageUrl}
-                                          alt={sym.label}
-                                          className="h-full w-full object-contain"
-                                        />
-                                      ) : (
-                                        <TypeIcon className={`h-6 w-6 ${meta.iconColor}`} />
-                                      )}
-                                    </div>
-                                    <div className="min-w-0 flex-1 space-y-1">
-                                      <div className="truncate text-base font-bold text-[var(--ink-primary)]">
-                                        {slot.title}
-                                      </div>
-                                      <span
-                                        className={`inline-block rounded-[7px] px-2 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                      <div
+                                        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] border-[1.5px] p-1.5 shadow-[var(--shadow-tile)] ${
+                                          sym
+                                            ? 'border-[var(--border-default)] bg-[#FFFFFF]'
+                                            : `${meta.border} ${meta.bg}`
+                                        }`}
                                       >
-                                        {t(`templates.slotTypes.${slot.slotType}`)}
-                                      </span>
+                                        {sym ? (
+                                          <img
+                                            src={sym.imageUrl}
+                                            alt={sym.label}
+                                            className="h-full w-full object-contain"
+                                          />
+                                        ) : (
+                                          <TypeIcon className={`h-6 w-6 ${meta.iconColor}`} />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="truncate text-base font-bold text-[var(--ink-primary)]">
+                                          {slot.title}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span
+                                            className={`inline-block rounded-[7px] px-2 py-0.5 text-[11px] font-bold ${meta.badgeClass}`}
+                                          >
+                                            {t(`templates.slotTypes.${slot.slotType}`)}
+                                          </span>
+                                          <span
+                                            className={`rounded-[7px] border px-2 py-0.5 text-[11px] font-semibold ${
+                                              slot.fillMode === 'prompt_daily'
+                                                ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+                                                : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                                            }`}
+                                          >
+                                            {slot.fillMode === 'prompt_daily'
+                                              ? t('templates.fillPromptDailyShort')
+                                              : t('templates.fillFixedShort')}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div
+                                      className="flex shrink-0 items-center gap-1.5"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={idx === 0}
+                                        onClick={() => moveUntimedChronologySlot(slot.id, -1)}
+                                        aria-label={t('templates.moveUp')}
+                                        iconLeft={<ArrowUp className="h-4 w-4" />}
+                                        className="min-h-[44px] min-w-[44px] !px-0"
+                                      />
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={idx === untimedChronologySlots.length - 1}
+                                        onClick={() => moveUntimedChronologySlot(slot.id, 1)}
+                                        aria-label={t('templates.moveDown')}
+                                        iconLeft={<ArrowDown className="h-4 w-4" />}
+                                        className="min-h-[44px] min-w-[44px] !px-0"
+                                      />
                                     </div>
                                   </Card>
 
@@ -2817,38 +3324,68 @@ export function TemplatesSetupPage() {
                               </div>
                             </div>
 
-                            {/* Compact Configuration Summary Tags */}
-                            <div className="flex flex-wrap gap-2">
-                              <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                {t(`displaysPage.layouts.${view.config.layoutMode}`)}
-                              </span>
-                              <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                {t(`displaysPage.windows.${view.config.chronologyWindowMode}`)}
-                              </span>
-                              {focusSlot && (
-                                <span className="rounded-[8px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-honey-deep)]">
-                                  {focusSlot.title}
-                                </span>
-                              )}
-                              {view.config.showCardLabels === false && (
-                                <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                  {t('displaysPage.cardLabelsHiddenBadge')}
-                                </span>
-                              )}
-                              {customSlotCount > 0 && (
-                                <span className="font-mono tabular-nums rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-petrol-deep)]">
-                                  {t('templates.slotCount', { count: customSlotCount })}
-                                </span>
-                              )}
-                            </div>
+                            {/* Compact Plain-German Composition Summary Tags */}
+                            {(() => {
+                              const comp = resolveEffectiveViewComposition(
+                                view.viewType,
+                                view.config
+                              );
+                              const firstBlock = comp.blocks[0];
+                              return (
+                                <div className="flex flex-wrap gap-2">
+                                  <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-petrol-deep)]">
+                                    <Layers className="h-3 w-3" />
+                                    <span>
+                                      {t(`viewCustomizer.archetypes.${comp.canvasLayout}.label`)}
+                                    </span>
+                                  </span>
+                                  <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                                    {comp.blocks.length === 1
+                                      ? t('displaysPage.summaryBlocksCount', { count: 1 })
+                                      : t('displaysPage.summaryBlocksCountPlural', {
+                                          count: comp.blocks.length,
+                                        })}
+                                  </span>
+                                  {firstBlock && (
+                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                                      {t(
+                                        `viewCustomizer.timeWindows.${firstBlock.filter.timeWindow}`
+                                      )}
+                                    </span>
+                                  )}
+                                  {comp.presentation.orientationHint !== 'auto' && (
+                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                                      {t(
+                                        `viewCustomizer.orientations.${comp.presentation.orientationHint}`
+                                      )}
+                                    </span>
+                                  )}
+                                  {focusSlot && (
+                                    <span className="rounded-[8px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-honey-deep)]">
+                                      {focusSlot.title}
+                                    </span>
+                                  )}
+                                  {!comp.presentation.showCardLabels && (
+                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                                      {t('displaysPage.cardLabelsHiddenBadge')}
+                                    </span>
+                                  )}
+                                  {customSlotCount > 0 && (
+                                    <span className="font-mono tabular-nums rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-petrol-deep)]">
+                                      {t('templates.slotCount', { count: customSlotCount })}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </Card>
 
                           <Button
                             variant="primary"
                             onClick={() => setEditingViewId(view.id)}
                             aria-label={t('templates.editItemAria', { title: view.name })}
-                            title={t('templates.editTemplateBtn')}
-                            iconLeft={<Pencil className="h-5 w-5" />}
+                            title={t('templates.customizeViewBtn')}
+                            iconLeft={<SlidersHorizontal className="h-5 w-5" />}
                             className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
                           />
 
@@ -3426,310 +3963,204 @@ export function TemplatesSetupPage() {
         )}
       </ModalShell>
 
-      {/* View Edit Modal */}
+      {/* Client-Agnostic Composable View Studio (Tab 3) */}
+      {editingView && draft && draftAsTemplate && (
+        <ViewCustomizerModal
+          open={true}
+          onClose={() => setEditingViewId(null)}
+          clientAgnostic={true}
+          initialName={editingView.name}
+          initialIsDefault={editingView.isDefault}
+          initialViewType={editingView.viewType}
+          initialConfig={editingView.config}
+          templates={[draftAsTemplate]}
+          activeTemplateId={draft.id}
+          symbols={boot.symbols}
+          people={boot.people}
+          duties={duties}
+          todayDate={boot.todayDate}
+          todayPlan={boot.todayPlan}
+          savedViews={boot.savedViews ?? []}
+          onSavedViewsChange={(nextSaved) =>
+            setBoot((prev) => (prev ? { ...prev, savedViews: nextSaved } : prev))
+          }
+          onSaveTemplateView={({ name: nextName, isDefault: nextDefault, viewType, config }) => {
+            setDraft((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    views: prev.views.map((v) =>
+                      v.id === editingView.id
+                        ? {
+                            ...v,
+                            name: nextName,
+                            isDefault: nextDefault,
+                            viewType,
+                            config,
+                          }
+                        : nextDefault
+                          ? { ...v, isDefault: false }
+                          : v
+                    ),
+                  }
+                : prev
+            );
+          }}
+        />
+      )}
+
+      {/* Preset Starter Picker Modal ("+ Neuer Tagesablauf") */}
       <ModalShell
-        open={editingView !== null}
-        onClose={() => setEditingViewId(null)}
+        open={starterModal !== null}
+        onClose={() => {
+          if (!starterModal?.submitting) setStarterModal(null);
+        }}
         size="md"
-        zIndexClass="z-[60]"
-        closeOnEscape={!pendingDelete}
-        title={t('templates.viewEditModalTitle')}
-        headerIcon={<Tv className="h-5 w-5" />}
+        title={t('templates.starterTitle')}
+        subtitle={t('templates.starterSubtitle')}
+        headerIcon={<Plus className="h-5 w-5" />}
         headerIconTone="petrol"
         closeLabel={t('common.close')}
+        bodyClassName="p-5 sm:p-6"
         footer={
-          editingView ? (
+          starterModal ? (
             <>
               <Button
-                variant="danger-soft"
-                iconLeft={<Trash2 className="h-4 w-4" />}
-                onClick={() => setPendingDelete({ kind: 'view', view: editingView })}
+                variant="secondary"
+                disabled={starterModal.submitting}
+                onClick={() => setStarterModal(null)}
               >
-                {t('common.delete')}
+                {t('common.cancel')}
               </Button>
-              <Button variant="primary" onClick={() => setEditingViewId(null)}>
-                {t('templates.doneEditingBtn')}
+              <Button
+                variant="primary"
+                type="submit"
+                form="starter-template-form"
+                loading={starterModal.submitting}
+                disabled={!starterModal.name.trim()}
+              >
+                {t('templates.starterCreateSubmit')}
               </Button>
             </>
           ) : undefined
         }
       >
-        {editingView && (
-          <div className="space-y-5 p-5 sm:p-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label={t('templates.viewNameLabel')} htmlFor="view-edit-name">
-                <TextInput
-                  id="view-edit-name"
-                  value={editingView.name}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({ ...prev, name: e.target.value }))
-                  }
-                />
-              </FormField>
+        {starterModal && (
+          <form
+            id="starter-template-form"
+            onSubmit={(e) => void handleCreateFromStarter(e)}
+            className="space-y-5"
+          >
+            {starterModal.error && (
+              <NoticeBanner tone="danger">{starterModal.error}</NoticeBanner>
+            )}
 
-              <FormField label={t('templates.viewTypeLabel')} htmlFor="view-edit-type">
-                <SelectField
-                  id="view-edit-type"
-                  value={editingView.viewType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as ViewType;
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      viewType: nextType,
-                      config: {
-                        ...getDefaultViewConfig(nextType),
-                        showCardLabels: prev.config.showCardLabels,
-                      },
-                    }));
-                  }}
-                >
-                  <option value="group_overview">
-                    {t('displaysPage.viewTypes.group_overview')}
-                  </option>
-                  <option value="single_client">
-                    {t('displaysPage.viewTypes.single_client')}
-                  </option>
-                  <option value="current_item_focus">
-                    {t('displaysPage.viewTypes.current_item_focus')}
-                  </option>
-                  <option value="custom_sections">
-                    {t('displaysPage.viewTypes.custom_sections')}
-                  </option>
-                </SelectField>
-              </FormField>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <FormField label={t('templates.viewLayoutLabel')} htmlFor="view-edit-layout">
-                <SelectField
-                  id="view-edit-layout"
-                  value={editingView.config.layoutMode}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: {
-                        ...prev.config,
-                        layoutMode: e.target.value as ViewLayoutMode,
-                      },
-                    }))
-                  }
-                >
-                  <option value="standard">{t('displaysPage.layouts.standard')}</option>
-                  <option value="tv_landscape">{t('displaysPage.layouts.tv_landscape')}</option>
-                  <option value="tablet_portrait">
-                    {t('displaysPage.layouts.tablet_portrait')}
-                  </option>
-                </SelectField>
-              </FormField>
-
-              <FormField label={t('templates.viewWindowLabel')} htmlFor="view-edit-window">
-                <SelectField
-                  id="view-edit-window"
-                  value={editingView.config.chronologyWindowMode}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: {
-                        ...prev.config,
-                        chronologyWindowMode: e.target.value as ChronologyWindowMode,
-                      },
-                    }))
-                  }
-                >
-                  <option value="full">{t('displaysPage.windows.full')}</option>
-                  <option value="current_and_next">
-                    {t('displaysPage.windows.current_and_next')}
-                  </option>
-                </SelectField>
-              </FormField>
-
-              <FormField label={t('templates.viewColorModeLabel')} htmlFor="view-edit-colormode">
-                <SelectField
-                  id="view-edit-colormode"
-                  value={editingView.config.colorMode}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: {
-                        ...prev.config,
-                        colorMode: e.target.value as 'weekday' | 'client' | 'none',
-                      },
-                    }))
-                  }
-                >
-                  <option value="weekday">{t('templates.viewColorModes.weekday')}</option>
-                  <option value="client">{t('templates.viewColorModes.client')}</option>
-                  <option value="none">{t('templates.viewColorModes.none')}</option>
-                </SelectField>
-              </FormField>
-            </div>
-
-            {/* Included Sections */}
-            <FormField label={t('templates.viewSectionsLabel')}>
-              <div className="flex flex-wrap gap-3">
-                {(
-                  [
-                    { id: 'chronology' as SlotSection, label: t('wizard.sectionChronology') },
-                    { id: 'plan_info' as SlotSection, label: t('wizard.sectionPlanInfo') },
-                  ] as const
-                ).map((sec) => {
-                  const checked = editingView.config.includedSections.includes(sec.id);
+            <FormField label={t('templates.starterChooseHeading')}>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {boot.templates.map((tpl) => {
+                  const selected = starterModal.sourceTemplateId === tpl.id;
                   return (
-                    <label
-                      key={sec.id}
-                      className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-4 py-2 text-sm font-bold transition ${
-                        checked
-                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
-                          : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() =>
+                        setStarterModal((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                sourceTemplateId: tpl.id,
+                                name:
+                                  prev.name.trim() === ''
+                                    ? `${tpl.name} (Kopie)`
+                                    : prev.name,
+                              }
+                            : prev
+                        )
+                      }
+                      className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                        selected
+                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                          : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          updateView(editingView.id, (prev) => ({
-                            ...prev,
-                            config: {
-                              ...prev.config,
-                              includedSections: e.target.checked
-                                ? [...prev.config.includedSections, sec.id]
-                                : prev.config.includedSections.filter((s) => s !== sec.id),
-                            },
-                          }))
-                        }
-                        className="h-4 w-4 accent-[var(--brand-petrol)]"
-                      />
-                      <span>{sec.label}</span>
-                    </label>
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[var(--ink-primary)]">
+                          {tpl.name}
+                        </span>
+                        {selected && (
+                          <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                        )}
+                      </div>
+                      <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                        {t('templates.starterCopyBadge')} ·{' '}
+                        {t('templates.slotCount', { count: tpl.slots.length })}
+                      </span>
+                    </button>
                   );
                 })}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStarterModal((prev) =>
+                      prev ? { ...prev, sourceTemplateId: 'blank' } : prev
+                    )
+                  }
+                  className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                    starterModal.sourceTemplateId === 'blank'
+                      ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                      : 'border-dashed border-[var(--border-strong)] bg-[var(--bg-card-sub)] hover:border-[var(--brand-petrol)]'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[var(--ink-primary)]">
+                      {t('templates.starterBlankTitle')}
+                    </span>
+                    {starterModal.sourceTemplateId === 'blank' && (
+                      <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                    )}
+                  </div>
+                  <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                    {t('templates.starterBlankDesc')}
+                  </span>
+                </button>
               </div>
             </FormField>
 
-            {/* Focus Slot Selector (for current_item_focus) */}
-            {editingView.viewType === 'current_item_focus' && (
-              <FormField label={t('templates.viewFocusSlotLabel')} htmlFor="view-edit-focus-slot">
-                <SelectField
-                  id="view-edit-focus-slot"
-                  value={editingView.config.focusSlotId ?? ''}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: { ...prev.config, focusSlotId: e.target.value || null },
-                    }))
-                  }
-                >
-                  <option value="">{t('templates.viewFocusAuto')}</option>
-                  {chronologySlots.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.startTime ? `${s.startTime} · ` : ''}
-                      {s.title}
-                    </option>
-                  ))}
-                </SelectField>
-              </FormField>
-            )}
+            <FormField
+              label={t('templates.starterNameLabel')}
+              htmlFor="starter-tpl-name"
+              required
+            >
+              <TextInput
+                id="starter-tpl-name"
+                required
+                value={starterModal.name}
+                placeholder={t('templates.starterNamePlaceholder')}
+                onChange={(e) =>
+                  setStarterModal((prev) =>
+                    prev ? { ...prev, name: e.target.value } : prev
+                  )
+                }
+              />
+            </FormField>
 
-            {/* Included Slots (for custom_sections) */}
-            {editingView.viewType === 'custom_sections' && draft && (
-              <FormField
-                label={t('templates.viewIncludedSlotsLabel')}
-                hint={t('templates.viewIncludedSlotsHint')}
-              >
-                <div className="flex flex-wrap gap-2">
-                  {draft.slots.map((s) => {
-                    const checked = (editingView.config.includedSlotIds ?? []).includes(s.id);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() =>
-                          updateView(editingView.id, (prev) => ({
-                            ...prev,
-                            config: {
-                              ...prev.config,
-                              includedSlotIds: checked
-                                ? (prev.config.includedSlotIds ?? []).filter((id) => id !== s.id)
-                                : [...(prev.config.includedSlotIds ?? []), s.id],
-                            },
-                          }))
-                        }
-                        className={`min-h-[44px] cursor-pointer rounded-[10px] border-[1.5px] px-3.5 py-2 text-xs font-bold transition ${
-                          checked
-                            ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
-                            : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
-                        }`}
-                      >
-                        {s.startTime && (
-                          <span className="font-mono tabular-nums mr-1.5">{s.startTime}</span>
-                        )}
-                        <span>{s.title}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FormField>
-            )}
-
-            {/* Checkboxes: showNowIndicator, showCardLabels & isDefault */}
-            <div className="flex flex-wrap gap-4 border-t border-[var(--border-hairline)] pt-4">
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                <input
-                  type="checkbox"
-                  checked={editingView.config.showNowIndicator}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: { ...prev.config, showNowIndicator: e.target.checked },
-                    }))
-                  }
-                  className="h-5 w-5 accent-[var(--brand-petrol)]"
-                />
-                <span>{t('templates.viewShowNowLabel')}</span>
-              </label>
-
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                <input
-                  type="checkbox"
-                  checked={editingView.config.showCardLabels ?? true}
-                  onChange={(e) =>
-                    updateView(editingView.id, (prev) => ({
-                      ...prev,
-                      config: { ...prev.config, showCardLabels: e.target.checked },
-                    }))
-                  }
-                  className="h-5 w-5 accent-[var(--brand-petrol)]"
-                />
-                <span>{t('templates.viewShowCardLabelsLabel')}</span>
-              </label>
-
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                <input
-                  type="checkbox"
-                  checked={editingView.isDefault}
-                  onChange={(e) => {
-                    const nextDefault = e.target.checked;
-                    setDraft((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            views: prev.views.map((v) =>
-                              v.id === editingView.id
-                                ? { ...v, isDefault: nextDefault }
-                                : nextDefault
-                                  ? { ...v, isDefault: false }
-                                  : v
-                            ),
-                          }
-                        : prev
-                    );
-                  }}
-                  className="h-5 w-5 accent-[var(--brand-petrol)]"
-                />
-                <span>{t('templates.viewIsDefaultLabel')}</span>
-              </label>
-            </div>
-          </div>
+            <FormField
+              label={t('templates.starterDescLabel')}
+              htmlFor="starter-tpl-desc"
+            >
+              <TextInput
+                id="starter-tpl-desc"
+                value={starterModal.description}
+                placeholder={t('templates.metaDescPlaceholder')}
+                onChange={(e) =>
+                  setStarterModal((prev) =>
+                    prev ? { ...prev, description: e.target.value } : prev
+                  )
+                }
+              />
+            </FormField>
+          </form>
         )}
       </ModalShell>
 

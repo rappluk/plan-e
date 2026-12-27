@@ -5,6 +5,7 @@ import type {
   CreateLibraryInput,
   CreatePersonInput,
   CreateRecurringAppointmentInput,
+  CreateSavedViewInput,
   CreateTemplateInput,
   DailyPlan,
   Display,
@@ -27,7 +28,9 @@ import type {
   RecurringAppointment,
   ResolveTemplateIssuesInput,
   SaveDailyPlanInput,
+  SavedViewPreset,
   SlotType,
+  StatelessViewPreviewInput,
   SymbolItem,
   SymbolLibrary,
   SymbolReference,
@@ -40,6 +43,7 @@ import type {
   UpdateLibraryInput,
   UpdatePersonInput,
   UpdateRecurringAppointmentInput,
+  UpdateSavedViewInput,
   UpdateSymbolInput,
   UpdateTemplateInput,
 } from '@plan-e/shared';
@@ -653,6 +657,58 @@ export async function previewDisplayPlan(
   input: PreviewDisplayPlanInput
 ): Promise<DisplayRenderPayload> {
   const res = await fetch(`/api/displays/${encodeURIComponent(displayId)}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<DisplayRenderPayload>(res);
+}
+
+// Saved View Presets & Stateless View Preview
+export async function fetchSavedViews(): Promise<{
+  builtin: SavedViewPreset[];
+  saved: SavedViewPreset[];
+}> {
+  const res = await fetch('/api/views/presets');
+  return checkJson<{ builtin: SavedViewPreset[]; saved: SavedViewPreset[] }>(res);
+}
+
+export async function createSavedView(
+  input: CreateSavedViewInput
+): Promise<SavedViewPreset> {
+  const res = await fetch('/api/views/presets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<SavedViewPreset>(res);
+}
+
+export async function updateSavedView(
+  id: string,
+  input: UpdateSavedViewInput
+): Promise<SavedViewPreset> {
+  const res = await fetch(`/api/views/presets/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return checkJson<SavedViewPreset>(res);
+}
+
+export async function deleteSavedView(id: string): Promise<void> {
+  const res = await fetch(`/api/views/presets/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    await checkJson<never>(res);
+  }
+}
+
+export async function previewComposableView(
+  input: StatelessViewPreviewInput
+): Promise<DisplayRenderPayload> {
+  const res = await fetch('/api/views/preview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),

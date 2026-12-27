@@ -7,7 +7,7 @@ import { Clock, Eye, Loader2, Monitor } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { previewDisplayPlan } from '../lib/api';
-import { DisplayViewRenderer } from './DisplayViewRenderer';
+import { ScaledDisplayPreview } from './ScaledDisplayPreview';
 import {
   Button,
   FormField,
@@ -79,12 +79,23 @@ export function DisplayPreviewModal({
   }, [date, simTime]);
 
   const selectedDisplay = displays.find((d) => d.id === selectedDisplayId);
-  const isPortrait =
+  const activeViewType =
     payload?.mode === 'structured'
-      ? payload.view.viewType === 'single_client' ||
-        payload.view.config.layoutMode === 'tablet_portrait'
-      : selectedDisplay?.viewType === 'single_client' ||
-        selectedDisplay?.viewConfig.layoutMode === 'tablet_portrait';
+      ? payload.view.viewType
+      : selectedDisplay?.viewType;
+  const activeViewConfig =
+    payload?.mode === 'structured'
+      ? payload.view.config
+      : selectedDisplay?.viewConfig;
+  const orientationHint =
+    activeViewConfig?.composition?.presentation.orientationHint ?? 'auto';
+  const isPortrait =
+    orientationHint === 'portrait'
+      ? true
+      : orientationHint === 'landscape'
+        ? false
+        : activeViewType === 'single_client' ||
+          activeViewConfig?.layoutMode === 'tablet_portrait';
 
   return (
     <ModalShell
@@ -179,19 +190,19 @@ export function DisplayPreviewModal({
           </NoticeBanner>
         ) : (
           <div
-            className={`mx-auto overflow-hidden rounded-[22px] border-[5px] border-[#23201B] bg-[#F3EDE2] shadow-[var(--shadow-modal)] ${
+            className={`mx-auto overflow-hidden rounded-[22px] bg-[#F3EDE2] ring-[5px] ring-[#23201B] shadow-[var(--shadow-modal)] ${
               isPortrait
                 ? 'aspect-[9/16] h-[min(58dvh,560px)] max-w-[420px]'
                 : 'aspect-video w-full max-w-[min(960px,calc(58dvh*16/9))]'
             }`}
           >
-            <DisplayViewRenderer
+            <ScaledDisplayPreview
+              isPortrait={isPortrait}
               payload={payload}
               fallbackDisplayId={selectedDisplayId}
               effectiveNow={effectiveNow}
               wsConnected={true}
               simulatedTimeLabel={simTime}
-              isPreview={true}
             />
           </div>
         )}
