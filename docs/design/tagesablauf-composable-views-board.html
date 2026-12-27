@@ -1,0 +1,2715 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plan E — Tagesablauf &amp; Komponierbare Display-Ansichten (Design-Board)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Wohnzimmer × Magnettafel Surface Layers */
+      --bg-linen: #FAF7F1;
+      --bg-canvas: #F3EDE2;
+      --bg-canvas-dot: #D9CEBA;
+      --bg-quiet: #F7F2E8;
+      --bg-well: #EAE1D1;
+      --bg-card: #FFFDF8;
+      --bg-card-sub: #FAF5EB;
+      --bg-tile: #FFFFFF;
+
+      /* Brand & Warm Accents */
+      --brand-petrol: #216778;
+      --brand-petrol-deep: #18505E;
+      --brand-petrol-soft: #E6F2F4;
+      --brand-petrol-border: #9EC7D0;
+
+      --accent-honey: #CC7B18;
+      --accent-honey-deep: #A45F0C;
+      --accent-honey-soft: #FDF3E3;
+      --accent-honey-border: #E8B86B;
+
+      --accent-terracotta: #B85A3A;
+      --accent-endsday: #4F4698;
+      --accent-endsday-soft: #F2F1FC;
+      --accent-endsday-border: #A8A2DC;
+
+      /* Warm Stone Ink & Borders */
+      --ink-primary: #23201B;
+      --ink-secondary: #575046;
+      --ink-muted: #7A7164;
+      --border-default: #D9CEBC;
+      --border-strong: #BFAF96;
+      --border-hairline: #E7DEC9;
+
+      /* Strict Semantic TEACCH Roles */
+      --role-staff: #187958;
+      --role-staff-deep: #105A41;
+      --role-staff-soft: #EAF6F1;
+      --role-staff-border: #B5DFCE;
+
+      --role-client: #2162A8;
+      --role-client-deep: #184B82;
+      --role-client-soft: #EAF2FB;
+      --role-client-border: #B5D2F0;
+
+      --role-due: #0F7B7F;
+      --role-due-soft: #E6F5F5;
+      --role-due-border: #8FD0D2;
+
+      --sem-check: #1D9A50;
+      --sem-success: #1D9A50;
+      --sem-success-soft: #EBF7EF;
+      --sem-success-border: #9DD6B4;
+
+      --sem-warning: #B86D0B;
+      --sem-warning-soft: #FEF5E4;
+      --sem-warning-border: #EBC27A;
+
+      --sem-danger: #D9534F;
+      --sem-danger-deep: #A9322E;
+      --sem-danger-soft: #FCECEB;
+      --sem-danger-border: #E9A5A2;
+
+      /* Muted Weekday Banner Palette */
+      --day-tue: #2B6A58;
+      --day-tue-lip: #205143;
+
+      /* Geometry & Tactile Shadows */
+      --radius-card: 18px;
+      --radius-control: 12px;
+      --radius-tile: 12px;
+      --radius-chip: 9px;
+      --shadow-card: 0 3px 0 #D4C8B3, 0 8px 20px -14px rgba(35, 32, 27, 0.16);
+      --shadow-tile: 0 2px 0 #D4C8B3;
+      --shadow-modal: 0 24px 60px -18px rgba(35, 32, 27, 0.30), 0 4px 0 #C7B9A2;
+
+      --font-display: 'Fraunces', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      color: var(--ink-primary);
+      background: var(--bg-linen);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: var(--font-display); }
+    .font-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .bg-magnet-dots {
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(var(--bg-canvas-dot) 1.3px, transparent 1.3px);
+      background-size: 18px 18px;
+    }
+
+    .pe-scroll {
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: #BDB09A #EAE1D1;
+    }
+    .pe-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+    .pe-scroll::-webkit-scrollbar-track { background: #EAE1D1; border-radius: 99px; }
+    .pe-scroll::-webkit-scrollbar-thumb {
+      background: #B9AB94;
+      border-radius: 99px;
+      border: 2px solid #EAE1D1;
+    }
+
+    /* ======================================================
+       BOARD TOPBAR & SCREEN SWITCHER
+       ====================================================== */
+    .board-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(250, 247, 241, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1.5px solid var(--border-default);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .board-brand { display: flex; align-items: center; gap: 12px; }
+    .board-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .board-subtitle { font-size: 12.5px; color: var(--ink-secondary); font-weight: 500; }
+
+    .board-main {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 20px 20px 64px;
+    }
+
+    .screen-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+      background: var(--bg-well);
+      padding: 6px;
+      border-radius: 15px;
+      border: 1.5px solid #D7CCB7;
+    }
+    .screen-tab {
+      flex: 1 1 240px;
+      min-height: 46px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1.5px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: all 120ms ease;
+    }
+    .screen-tab:hover { color: var(--ink-primary); background: rgba(255, 253, 248, 0.55); }
+    .screen-tab.active {
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      border-color: var(--border-default);
+      box-shadow: 0 2px 0 #CFC2AB;
+    }
+    .screen-tab-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg-well);
+      color: var(--ink-secondary);
+    }
+    .screen-tab.active .screen-tab-num {
+      background: var(--brand-petrol-soft);
+      color: var(--brand-petrol);
+    }
+
+    .stage-toolbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .stage-heading h2 {
+      margin: 0 0 3px;
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 600;
+    }
+    .stage-heading p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      max-width: 780px;
+      line-height: 1.45;
+    }
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .device-frame {
+      border-radius: 22px;
+      border: 2px solid #C8BBA4;
+      box-shadow: 0 20px 44px -20px rgba(35, 32, 27, 0.26), 0 4px 0 #C8BBA4;
+      overflow: hidden;
+      background: var(--bg-canvas);
+      position: relative;
+    }
+
+    /* ======================================================
+       PLAN E PRIMITIVES
+       ====================================================== */
+    .pe-btn {
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 14px;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--radius-control);
+      border: 1.5px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 90ms ease, background-color 140ms ease, border-color 140ms ease;
+      line-height: 1.15;
+    }
+    .pe-btn:active:not(:disabled) { transform: translateY(1.5px); }
+    .pe-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pe-btn-sm { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+    .pe-btn-xs { min-height: 30px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+    .pe-btn-lg { min-height: 50px; padding: 0 22px; font-size: 15.5px; border-radius: 14px; }
+    .pe-btn-full { width: 100%; }
+
+    .pe-btn-primary {
+      background: var(--brand-petrol);
+      color: #FFFDF8;
+      border-color: var(--brand-petrol-deep);
+      box-shadow: 0 3px 0 #14434F;
+    }
+    .pe-btn-primary:hover:not(:disabled) { background: #1C5B6B; }
+
+    .pe-btn-warm {
+      background: var(--accent-honey);
+      color: #FFFDF8;
+      border-color: var(--accent-honey-deep);
+      box-shadow: 0 3px 0 #8F5108;
+    }
+    .pe-btn-warm:hover:not(:disabled) { background: #BD7012; }
+
+    .pe-btn-secondary {
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      border-color: #CFC2AB;
+      box-shadow: 0 2px 0 #CFC2AB;
+    }
+    .pe-btn-secondary:hover:not(:disabled) { background: #FAF5EB; border-color: #B9AA8F; }
+
+    .pe-btn-ghost {
+      background: transparent;
+      color: var(--ink-secondary);
+      border-color: transparent;
+    }
+    .pe-btn-ghost:hover:not(:disabled) { background: #EAE1D1; color: var(--ink-primary); }
+
+    .pe-btn-danger {
+      background: var(--sem-danger);
+      color: #FFFDF8;
+      border-color: var(--sem-danger-deep);
+      box-shadow: 0 3px 0 #8E2522;
+    }
+    .pe-btn-danger-soft {
+      background: var(--sem-danger-soft);
+      color: var(--sem-danger-deep);
+      border-color: var(--sem-danger-border);
+      box-shadow: 0 2px 0 #DF9B97;
+    }
+    .pe-btn-danger-soft:hover:not(:disabled) { background: #FADDDD; }
+
+    .pe-btn-dashed {
+      background: rgba(255, 253, 248, 0.72);
+      color: var(--ink-secondary);
+      border: 2px dashed #BFB29A;
+    }
+    .pe-btn-dashed:hover:not(:disabled) {
+      border-color: var(--brand-petrol);
+      background: var(--brand-petrol-soft);
+      color: var(--brand-petrol-deep);
+    }
+
+    .pe-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-default);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+    }
+    .pe-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .pe-seg {
+      display: inline-flex;
+      background: var(--bg-well);
+      border: 1.5px solid #D7CCB7;
+      border-radius: 13px;
+      padding: 4px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .pe-seg-btn {
+      min-height: 36px;
+      padding: 0 13px;
+      border-radius: 9px;
+      border: 1.5px solid transparent;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 100ms ease;
+    }
+    .pe-seg-btn:hover { color: var(--ink-primary); }
+    .pe-seg-btn.active {
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      border-color: var(--border-default);
+      box-shadow: 0 2px 0 #CFC2AB;
+    }
+
+    .pe-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: var(--radius-chip);
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border-default);
+      background: var(--bg-card-sub);
+      color: var(--ink-secondary);
+    }
+    .pe-chip-btn {
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: var(--radius-chip);
+      border: 1.5px solid var(--border-default);
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 1.5px 0 #CFC2AB;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 100ms ease;
+    }
+    .pe-chip-btn:hover { border-color: var(--brand-petrol); background: var(--brand-petrol-soft); color: var(--brand-petrol-deep); }
+    .pe-chip-btn.active { background: var(--brand-petrol); color: #FFFDF8; border-color: var(--brand-petrol-deep); box-shadow: 0 2px 0 #14434F; }
+
+    .pe-input, .pe-select {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border-default);
+      background: #FFFFFF;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      outline: none;
+    }
+    .pe-input:focus, .pe-select:focus {
+      border-color: var(--brand-petrol);
+      box-shadow: 0 0 0 3px rgba(33, 103, 120, 0.15);
+    }
+
+    .pe-notice {
+      padding: 11px 14px;
+      border-radius: 13px;
+      border: 1.5px solid var(--border-default);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .pe-notice-info { background: var(--brand-petrol-soft); border-color: var(--brand-petrol-border); color: #164854; }
+    .pe-notice-warn { background: var(--sem-warning-soft); border-color: var(--sem-warning-border); color: #7C4805; }
+    .pe-notice-linen { background: var(--bg-linen); border-color: var(--border-default); color: var(--ink-secondary); }
+
+    .app-header {
+      height: 60px;
+      background: var(--bg-card);
+      border-bottom: 1.5px solid var(--border-hairline);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* TEACCH Square Tiles */
+    .pe-person-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: var(--radius-tile);
+      background: var(--bg-tile);
+      border: 2px solid var(--role-client);
+      box-shadow: 0 2px 0 #B3CEE9;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .pe-person-tile.staff { border-color: var(--role-staff); box-shadow: 0 2px 0 #A8D7C4; }
+    .pe-person-tile.due { border-color: var(--role-due); box-shadow: 0 2px 0 #98D2D4; }
+    .pe-person-portrait {
+      width: 82%;
+      height: 82%;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 7px;
+    }
+    .pe-person-tile.no-label .pe-person-portrait { width: 88%; height: 88%; margin-bottom: 0; }
+    .pe-person-name {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: #FFFFFF;
+      border-top: 2px solid var(--role-client);
+      padding: 1px 3px;
+      font-size: 10px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.2;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pe-person-tile.staff .pe-person-name { border-top-color: var(--role-staff); }
+    .pe-person-tile.due .pe-person-name { border-top-color: var(--role-due); }
+
+    .pe-symbol-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: var(--radius-tile);
+      background: var(--bg-tile);
+      border: 1.5px solid var(--border-default);
+      box-shadow: var(--shadow-tile);
+      padding: 5px 4px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .pe-symbol-art {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+    .pe-symbol-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      line-height: 1.12;
+      color: var(--ink-primary);
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .pe-note-tile {
+      border-radius: var(--radius-tile);
+      background: #FFF9EC;
+      border: 1.5px solid #DFBE86;
+      box-shadow: 0 2px 0 #DEC28F;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-weight: 700;
+      color: #5C3D0E;
+    }
+
+    /* ======================================================
+       SCREEN 1: TAGESABLAUF TIMELINE & LIST & WIZARD STRIP
+       ====================================================== */
+    .wizard-strip {
+      background: var(--bg-linen);
+      border: 1.5px solid var(--border-default);
+      border-radius: 15px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .wizard-flow-track {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .wizard-step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-default);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      box-shadow: 0 1.5px 0 #D4C8B3;
+    }
+    .wizard-step-pill.system {
+      background: var(--bg-card-sub);
+      color: var(--ink-secondary);
+    }
+    .wizard-step-pill.finish {
+      background: var(--brand-petrol-soft);
+      border-color: var(--brand-petrol-border);
+      color: var(--brand-petrol-deep);
+    }
+    .wizard-arrow { color: var(--ink-muted); font-weight: 800; font-size: 12px; }
+
+    .timeline-canvas {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-default);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .timeline-ruler {
+      background: var(--bg-card-sub);
+      border-right: 1.5px solid var(--border-hairline);
+      position: relative;
+      height: 520px;
+    }
+    .timeline-tick {
+      position: absolute;
+      left: 0;
+      right: 0;
+      padding: 2px 10px 0 0;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      border-top: 1px dashed var(--border-hairline);
+    }
+    .timeline-tick.hour {
+      color: var(--ink-primary);
+      border-top: 1.5px solid var(--border-default);
+    }
+    .timeline-track {
+      position: relative;
+      height: 520px;
+      padding: 0 14px;
+    }
+    .timeline-gridline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed rgba(217, 206, 188, 0.7);
+      pointer-events: none;
+    }
+    .timeline-gridline.hour { border-top: 1px solid #DFD5C3; }
+    .timeline-slot {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-default);
+      border-radius: 13px;
+      box-shadow: 0 2px 0 #D4C8B3;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: border-color 120ms ease;
+    }
+    .timeline-slot:hover { border-color: var(--brand-petrol); }
+    .timeline-slot.fixed { background: var(--bg-linen); }
+
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 260px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 14px;
+      box-shadow: var(--shadow-modal);
+      padding: 6px;
+      z-index: 40;
+    }
+    .dropdown-item {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      text-align: left;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+    }
+    .dropdown-item:hover { background: var(--bg-well); }
+
+    /* ======================================================
+       SCREEN 2: VIEW CUSTOMIZER STUDIO (2-COLUMN)
+       ====================================================== */
+    .customizer-shell {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      min-height: 670px;
+      background: var(--bg-card);
+    }
+    .customizer-left {
+      border-right: 1.5px solid var(--border-default);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .customizer-right {
+      background: var(--bg-card);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .preview-stage-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 4px;
+      min-height: 390px;
+    }
+    .preview-frame-16x9 {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--bg-canvas);
+      border: 2px solid #BFAF96;
+      border-radius: 16px;
+      box-shadow: 0 14px 32px -14px rgba(35,32,27,0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .preview-frame-9x16 {
+      height: 430px;
+      aspect-ratio: 9 / 16;
+      max-width: 100%;
+      background: var(--bg-canvas);
+      border: 2px solid #BFAF96;
+      border-radius: 18px;
+      box-shadow: 0 14px 32px -14px rgba(35,32,27,0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .archetype-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .archetype-card {
+      padding: 9px 6px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border-default);
+      background: var(--bg-linen);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      transition: all 120ms ease;
+    }
+    .archetype-card:hover { border-color: var(--border-strong); }
+    .archetype-card.active {
+      background: var(--brand-petrol-soft);
+      border-color: var(--brand-petrol);
+      box-shadow: 0 2px 0 var(--brand-petrol-border);
+    }
+
+    /* Switch toggle */
+    .pe-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 11px;
+      border: 1.5px solid var(--border-hairline);
+      background: var(--bg-linen);
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .pe-switch-pill {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: #C9BDA8;
+      position: relative;
+      transition: background 120ms ease;
+      flex-shrink: 0;
+    }
+    .pe-switch-pill.on { background: var(--brand-petrol); }
+    .pe-switch-pill::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #FFFDF8;
+      transition: transform 120ms ease;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+    .pe-switch-pill.on::after { transform: translateX(16px); }
+
+    /* ======================================================
+       SCREEN 3: READ-ONLY DISPLAY GALLERY (ZERO SCROLLBARS)
+       ====================================================== */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .gallery-card-wide { grid-column: span 7; }
+    .gallery-card-portrait { grid-column: span 5; }
+    .gallery-card-half { grid-column: span 6; }
+
+    .ro-shell {
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-canvas);
+      border-radius: 16px;
+      border: 2px solid #C8BBA4;
+      box-shadow: var(--shadow-card);
+    }
+    .ro-shell-16x9 { aspect-ratio: 16 / 9; }
+    .ro-shell-9x16 { max-width: 350px; margin: 0 auto; aspect-ratio: 9 / 16; }
+
+    .ro-header {
+      height: 44px;
+      padding: 0 14px;
+      color: #FFFDF8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    /* Overlay Modal Backdrop (Preset Picker & ConfirmDialog) */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(35, 32, 27, 0.48);
+      backdrop-filter: blur(3px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 720px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 22px;
+      box-shadow: var(--shadow-modal);
+      overflow: hidden;
+    }
+
+    @media (max-width: 1080px) {
+      .customizer-shell { grid-template-columns: 1fr; }
+      .customizer-left { border-right: none; border-bottom: 1.5px solid var(--border-default); }
+      .gallery-card-wide, .gallery-card-portrait, .gallery-card-half { grid-column: span 12; }
+    }
+    @media (max-width: 700px) {
+      .archetype-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="board-topbar">
+    <div class="board-brand">
+      <div id="topbar-logo"></div>
+      <div>
+        <div class="board-title">Tagesablauf-Verwaltung &amp; Komponierbare Display-Ansichten</div>
+        <div class="board-subtitle">Wohnzimmer × Magnettafel · Interaktives UX- &amp; Datenmodell-Design-Board</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span class="pe-chip" style="background:var(--role-staff-soft);border-color:var(--role-staff-border);color:var(--role-staff-deep);">Mitarbeiter #187958</span>
+      <span class="pe-chip" style="background:var(--role-client-soft);border-color:var(--role-client-border);color:var(--role-client-deep);">Klienten #2162A8</span>
+      <span class="pe-chip" style="background:var(--sem-success-soft);border-color:var(--sem-success-border);color:var(--sem-check);">Erledigt #1D9A50</span>
+      <span class="pe-chip" style="background:var(--sem-danger-soft);border-color:var(--sem-danger-border);color:var(--sem-danger-deep);">Löschen #D9534F</span>
+    </div>
+  </header>
+
+  <main class="board-main">
+    <div id="app-root"></div>
+  </main>
+  <div id="modal-root"></div>
+
+  <script>
+    // =========================================================================
+    // 1. SELF-CONTAINED SVG ICONS, PORTRAITS & TEACCH PICTOGRAMS
+    // =========================================================================
+    const PLAN_E_LOGO = `
+      <svg width="92" height="32" viewBox="0 0 118 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Plan E">
+        <text x="2" y="30" font-family="Fraunces, Georgia, serif" font-weight="700" font-size="27" letter-spacing="-0.03em" fill="#23201B">Plan</text>
+        <g transform="translate(75, 4) rotate(7)">
+          <rect x="0" y="0" width="32" height="32" rx="7" fill="#216778" />
+          <rect x="0" y="29" width="32" height="3" rx="1.5" fill="#14434F" opacity="0.45" />
+          <text x="16" y="24" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="700" font-style="italic" font-size="24" fill="#FFFDF8">e</text>
+        </g>
+      </svg>`;
+
+    const ICONS = {
+      trash: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
+      edit: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+      plus: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+      clock: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+      check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      rain: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/></svg>`,
+      sliders: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
+      more: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`,
+      fileJson: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+      monitor: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+      tablet: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
+      shield: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+      up: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`,
+      down: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+      info: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+      alert: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+      spark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+      copy: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+    };
+
+    function portraitSvg(bg, hair, skin, shirt, glasses) {
+      return `<svg viewBox="0 0 80 80" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <rect width="80" height="80" fill="${bg}"/>
+        <ellipse cx="40" cy="76" rx="28" ry="20" fill="${shirt}"/>
+        <rect x="34" y="47" width="12" height="12" rx="5" fill="${skin}"/>
+        <circle cx="40" cy="36" r="17" fill="${skin}"/>
+        <path d="M22 33 C23 17, 57 17, 58 33 C55 25, 27 24, 22 33 Z" fill="${hair}"/>
+        <circle cx="34" cy="36" r="2.1" fill="#23201B"/>
+        <circle cx="46" cy="36" r="2.1" fill="#23201B"/>
+        ${glasses ? `<rect x="28" y="32" width="10" height="8" rx="3" fill="none" stroke="#3B352D" stroke-width="1.6"/><rect x="42" y="32" width="10" height="8" rx="3" fill="none" stroke="#3B352D" stroke-width="1.6"/><line x1="38" y1="36" x2="42" y2="36" stroke="#3B352D" stroke-width="1.6"/>` : ''}
+        <path d="M35 44 Q40 48 45 44" fill="none" stroke="#6E4438" stroke-width="2" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    const SYMBOLS = {
+      breakfast: { label: 'Frühstück', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="12" y="24" width="40" height="24" rx="8" fill="#F8E1B4" stroke="#8C6226" stroke-width="2.5"/><path d="M18 24 C18 15, 46 15, 46 24" fill="#FFF2DC" stroke="#8C6226" stroke-width="2.4"/><circle cx="24" cy="36" r="4.5" fill="#C55B34"/><circle cx="40" cy="36" r="4.5" fill="#CC7B18"/></svg>` },
+      lunch: { label: 'Mittagessen', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="34" r="17" fill="#FFFDF8" stroke="#8C6226" stroke-width="2.6"/><circle cx="32" cy="34" r="11" fill="#F8E1B4"/><path d="M10 18 L10 48 M54 18 L54 48" stroke="#575046" stroke-width="3" stroke-linecap="round"/></svg>` },
+      soup: { label: 'Gemüsesuppe', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M12 30 H52 C51 44, 43 50, 32 50 C21 50, 13 44, 12 30 Z" fill="#E8B86B" stroke="#7A4D10" stroke-width="2.5"/><circle cx="25" cy="36" r="3" fill="#187958"/><circle cx="37" cy="38" r="3" fill="#C55B34"/><path d="M24 18 Q26 22 24 25 M34 16 Q36 20 34 23" stroke="#9C8E77" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>` },
+      tea: { label: 'Tee-Zeit', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M14 26 L44 26 L41 46 C40 50 36 52 29 52 C22 52 18 50 17 46 Z" fill="#E8B86B" stroke="#7A4D10" stroke-width="2.5"/><path d="M44 30 C51 30 52 42 43 42" stroke="#7A4D10" stroke-width="3" fill="none"/><path d="M24 14 Q26 18 24 21 M33 13 Q35 17 33 21" stroke="#9C8E77" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>` },
+      cake: { label: 'Apfelkuchen', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M12 46 L52 46 L52 31 L14 23 Z" fill="#F6D79A" stroke="#8C591A" stroke-width="2.5" stroke-linejoin="round"/><line x1="13" y1="36" x2="52" y2="39" stroke="#C55B34" stroke-width="3"/><circle cx="34" cy="22" r="4" fill="#C53A34"/></svg>` },
+      walk: { label: 'Spaziergang', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="4" y="42" width="56" height="16" rx="6" fill="#D5E9D2"/><circle cx="48" cy="17" r="7" fill="#F2B84B"/><path d="M16 44 L24 22 L32 44 Z" fill="#2E7D5A"/><circle cx="37" cy="24" r="4.5" fill="#23201B"/><path d="M37 29 L35 41 L30 51 M35 41 L42 50 M36 33 L44 37" stroke="#23201B" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>` },
+      boardgame: { label: 'Brettspiele', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="10" y="14" width="32" height="32" rx="6" fill="#F7E4BD" stroke="#8C6226" stroke-width="2.5"/><rect x="18" y="22" width="8" height="8" fill="#C53A34"/><rect x="26" y="30" width="8" height="8" fill="#216778"/><rect x="36" y="30" width="18" height="18" rx="4" fill="#FFFDF8" stroke="#23201B" stroke-width="2.4"/><circle cx="41" cy="35" r="2" fill="#23201B"/><circle cx="49" cy="43" r="2" fill="#23201B"/></svg>` },
+      paint: { label: 'Malen & Basteln', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M32 10 C18 10 10 20 10 32 C10 44 19 52 31 52 C37 52 39 48 37 44 C35 41 38 38 42 38 L47 38 C52 38 55 34 55 29 C55 18 45 10 32 10 Z" fill="#F6E6C9" stroke="#8C6226" stroke-width="2.4"/><circle cx="23" cy="24" r="4" fill="#C53A34"/><circle cx="34" cy="20" r="4" fill="#E39D25"/><circle cx="44" cy="26" r="4" fill="#216778"/><circle cx="22" cy="36" r="4" fill="#187958"/></svg>` },
+      music: { label: 'Musikrunde', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M24 45 L24 18 L48 13 L48 40" stroke="#23201B" stroke-width="3.5" fill="none" stroke-linejoin="round"/><circle cx="19" cy="46" r="6.5" fill="#CC7B18"/><circle cx="43" cy="41" r="6.5" fill="#216778"/></svg>` },
+      kitchen: { label: 'Küchendienst', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="12" y="22" width="40" height="28" rx="6" fill="#E6F5F5" stroke="#0F7B7F" stroke-width="2.6"/><circle cx="28" cy="36" r="8" fill="#FFFDF8" stroke="#0F7B7F" stroke-width="2.4"/><circle cx="43" cy="31" r="3" fill="#216778"/><circle cx="45" cy="40" r="2.2" fill="#216778"/></svg>` },
+      tableduty: { label: 'Tischdienst', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="10" y="24" width="44" height="10" rx="3" fill="#D9CEBC" stroke="#575046" stroke-width="2.4"/><line x1="16" y1="34" x2="16" y2="50" stroke="#575046" stroke-width="3.2" stroke-linecap="round"/><line x1="48" y1="34" x2="48" y2="50" stroke="#575046" stroke-width="3.2" stroke-linecap="round"/><circle cx="32" cy="18" r="5" fill="#0F7B7F"/></svg>` },
+      sunny: { label: 'Tagesinfo', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="12" fill="#F2B84B" stroke="#B86D0B" stroke-width="2.4"/><g stroke="#CC7B18" stroke-width="3" stroke-linecap="round"><line x1="32" y1="8" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="56"/><line x1="8" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="56" y2="32"/><line x1="15" y1="15" x2="19" y2="19"/><line x1="45" y1="45" x2="49" y2="49"/></g></svg>` },
+      physio: { label: 'Physiotherapie', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="38" cy="38" r="15" fill="#D7ECEA" stroke="#216778" stroke-width="2.6"/><circle cx="24" cy="18" r="5" fill="#23201B"/><path d="M24 24 L32 34 L46 28 M32 34 L24 46" stroke="#187958" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>` },
+      move: { label: 'Bewegungspause', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="17" r="6" fill="#216778"/><path d="M18 30 L32 25 L46 30 M32 25 L32 42 L22 54 M32 42 L42 54" stroke="#187958" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>` },
+      evening: { label: 'Abendrunde', svg: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M38 14 A18 18 0 1 0 50 42 A14 14 0 1 1 38 14 Z" fill="#F2B84B" stroke="#8C591A" stroke-width="2.3"/><circle cx="44" cy="20" r="2.5" fill="#CC7B18"/></svg>` }
+    };
+
+    const STAFF = [
+      { id: 's1', name: 'Anna', svg: portraitSvg('#DCEEE6', '#5A3A28', '#F2C9A8', '#187958', true) },
+      { id: 's2', name: 'Tom', svg: portraitSvg('#DCEEE6', '#2B2520', '#E8B894', '#246E57', false) }
+    ];
+
+    const CLIENTS = [
+      { id: 'c1', name: 'Max', svg: portraitSvg('#DCE9F7', '#4B3626', '#F4CCB0', '#2162A8', false), absent: false },
+      { id: 'c2', name: 'Lena', svg: portraitSvg('#DCE9F7', '#8A5A2F', '#F5D4B8', '#2C6DB5', true), absent: false },
+      { id: 'c3', name: 'Paul', svg: portraitSvg('#DCE9F7', '#2E2A26', '#DFB08C', '#1D5594', false), absent: false },
+      { id: 'c4', name: 'Mia', svg: portraitSvg('#DCE9F7', '#6E3E26', '#F3C7A6', '#2864A8', false), absent: true }
+    ];
+
+    // =========================================================================
+    // 2. TRANSLATION DICTIONARY FOR LIVE PREVIEW LANGUAGE SWITCHING
+    // =========================================================================
+    const DISPLAY_I18N = {
+      de: {
+        weekday: 'Dienstag, 12. Mai',
+        now: 'JETZT',
+        next: 'ALS NÄCHSTES',
+        freeTime: 'Freie Zeit',
+        yourDuty: 'Dein Dienst',
+        absent: 'Heute abwesend',
+        dayDone: 'Tag abgeschlossen · Feierabend',
+        nothingPlanned: 'Für diesen Bereich gibt es aktuell keine Einträge.',
+        slots: {
+          breakfast: 'Frühstück',
+          morning: 'Vormittagsangebot',
+          lunch: 'Mittagessen',
+          afternoon: 'Nachmittagsangebot',
+          tea: 'Tee-Zeit',
+          kitchen: 'Küchendienst',
+          tableduty: 'Tischdienst',
+          info: 'Tagesinfo',
+          physio: 'Physiotherapie'
+        }
+      },
+      en: {
+        weekday: 'Tuesday, 12 May',
+        now: 'NOW',
+        next: 'UP NEXT',
+        freeTime: 'Free time',
+        yourDuty: 'Your duty',
+        absent: 'Absent today',
+        dayDone: 'Day finished · Evening rest',
+        nothingPlanned: 'Nothing scheduled in this section.',
+        slots: {
+          breakfast: 'Breakfast',
+          morning: 'Morning activity',
+          lunch: 'Lunch',
+          afternoon: 'Afternoon activity',
+          tea: 'Tea time',
+          kitchen: 'Kitchen duty',
+          tableduty: 'Table duty',
+          info: 'Daily info',
+          physio: 'Physiotherapy'
+        }
+      },
+      tr: {
+        weekday: 'Salı, 12 Mayıs',
+        now: 'ŞİMDİ',
+        next: 'SIRADAKİ',
+        freeTime: 'Serbest zaman',
+        yourDuty: 'Görevin',
+        absent: 'Bugün yok',
+        dayDone: 'Gün tamamlandı',
+        nothingPlanned: 'Bu bölümde şu an öğe yok.',
+        slots: {
+          breakfast: 'Kahvaltı',
+          morning: 'Sabah etkinliği',
+          lunch: 'Öğle yemeği',
+          afternoon: 'Öğleden sonra',
+          tea: 'Çay saati',
+          kitchen: 'Mutfak görevi',
+          tableduty: 'Masa görevi',
+          info: 'Günlük bilgi',
+          physio: 'Fizyoterapi'
+        }
+      },
+      uk: {
+        weekday: 'Вівторок, 12 травня',
+        now: 'ЗАРАЗ',
+        next: 'ДАЛІ',
+        freeTime: 'Вільний час',
+        yourDuty: 'Твоє чергування',
+        absent: 'Сьогодні відсутній',
+        dayDone: 'День завершено',
+        nothingPlanned: 'У цьому розділі наразі немає пунктів.',
+        slots: {
+          breakfast: 'Сніданок',
+          morning: 'Ранкове заняття',
+          lunch: 'Обід',
+          afternoon: 'Денне заняття',
+          tea: 'Чаювання',
+          kitchen: 'Кухня',
+          tableduty: 'Чергування столу',
+          info: 'Інфо дня',
+          physio: 'Фізіотерапія'
+        }
+      },
+      fr: {
+        weekday: 'Mardi 12 mai',
+        now: 'MAINTENANT',
+        next: 'ENSUITE',
+        freeTime: 'Temps libre',
+        yourDuty: 'Ton service',
+        absent: 'Absent aujourd’hui',
+        dayDone: 'Journée terminée',
+        nothingPlanned: 'Aucun élément prévu ici.',
+        slots: {
+          breakfast: 'Petit-déjeuner',
+          morning: 'Activité du matin',
+          lunch: 'Déjeuner',
+          afternoon: 'Activité d’après-midi',
+          tea: 'Goûter',
+          kitchen: 'Cuisine',
+          tableduty: 'Service de table',
+          info: 'Info du jour',
+          physio: 'Kinésithérapie'
+        }
+      }
+    };
+
+    // =========================================================================
+    // 3. INTERACTIVE MOCKUP STATE
+    // =========================================================================
+    const state = {
+      activeScreen: 'screen1', // 'screen1' | 'screen2' | 'screen3'
+      confirmDialog: null,     // { title, body, confirmLabel, onConfirm }
+
+      // Screen 1: Tagesablauf-Verwaltung
+      s1TemplateName: 'Basis-Tagesplan (Wohngruppe)',
+      s1TemplateDesc: 'Standard-Wochenablauf Montag–Freitag',
+      s1Tab: 'chronology',     // 'chronology' | 'plan_info' | 'views'
+      s1ChronoMode: 'timeline',// 'timeline' | 'list'
+      s1SpecialAppts: true,
+      s1ExpertMenuOpen: false,
+      s1ShowStarterModal: false,
+      s1StarterChoice: 'basis',// 'basis' | 'wochenende' | 'empty'
+      s1StarterNewName: 'Ferien-Tagesplan',
+      s1Slots: [
+        { id: 'sl1', section: 'chronology', type: 'meal', title: 'Frühstück', start: '08:00', end: '09:00', mode: 'fixed', symbol: 'breakfast', alt: false },
+        { id: 'sl2', section: 'chronology', type: 'activity', title: 'Vormittagsangebot', start: '10:00', end: '11:30', mode: 'prompt_daily', symbol: 'paint', alt: true },
+        { id: 'sl3', section: 'chronology', type: 'meal', title: 'Mittagessen', start: '12:00', end: '13:00', mode: 'prompt_daily', symbol: 'lunch', alt: false },
+        { id: 'sl4', section: 'chronology', type: 'activity', title: 'Nachmittagsangebot', start: '14:00', end: '16:00', mode: 'prompt_daily', symbol: 'walk', alt: true },
+        { id: 'sl5', section: 'chronology', type: 'meal', title: 'Tee-Zeit', start: '16:00', end: '16:30', mode: 'fixed', symbol: 'tea', alt: false },
+        // Untimed chronology slots
+        { id: 'sl6', section: 'chronology', type: 'info', title: 'Bewegungspause', start: null, end: null, mode: 'fixed', symbol: 'move', alt: false },
+        { id: 'sl7', section: 'chronology', type: 'info', title: 'Abendrunde', start: null, end: null, mode: 'prompt_daily', symbol: 'evening', alt: false },
+        // Plan-Info slots
+        { id: 'pi1', section: 'plan_info', type: 'duty', title: 'Küchendienst', start: null, end: null, mode: 'prompt_daily', symbol: 'kitchen', alt: false },
+        { id: 'pi2', section: 'plan_info', type: 'info', title: 'Tagesinfo', start: null, end: null, mode: 'prompt_daily', symbol: 'sunny', alt: false }
+      ],
+
+      // Screen 2: Plan-Displays & 2-Spalten ViewCustomizerModal
+      s2SubView: 'customizer', // 'overview' | 'customizer'
+      s2ActiveDisplayId: 'disp-1',
+      s2Tab: 'presets',        // 'presets' | 'blocks' | 'filters' | 'presentation'
+      s2SimClock: '14:30',     // '08:45' | '12:45' | '14:30' | '16:15' | '18:00'
+      s2Lang: 'de',
+      s2TargetClient: 'c1',
+      s2RenamingPresetId: null,
+      s2RenameDraft: '',
+      s2SavedPresets: [
+        { id: 'saved-1', name: 'Sommerfest-Board', desc: 'Geteilte Ansicht mit Hinweisbanner & Diensten', presetKey: 'kitchen_board', comp: null },
+        { id: 'saved-2', name: 'Wochenend-Küche', desc: 'Nur Mahlzeiten & Küchendienst kompakt', presetKey: 'kitchen_board', comp: null }
+      ],
+      s2SelectedPresetId: 'group_overview',
+      s2SelectedBlockIdx: 0,
+      s2Composition: {
+        canvasLayout: 'sidebar_main', // 'single_column' | 'sidebar_main' | 'split_horizontal' | 'split_vertical' | 'grid'
+        blocks: [
+          {
+            id: 'b1',
+            zone: 'sidebar',
+            kind: 'schedule_window',
+            title: 'Dienste & Infos',
+            noteText: '',
+            filter: {
+              timeWindow: 'all_today',
+              sections: ['plan_info'],
+              slotTypes: ['duty', 'info'],
+              entryKinds: ['duties', 'infos'],
+              slotIds: [],
+              clientScope: 'all_clients',
+              staffScope: 'show'
+            },
+            emptyStateMode: 'default',
+            emptyStateMessage: ''
+          },
+          {
+            id: 'b2',
+            zone: 'main',
+            kind: 'schedule_window',
+            title: 'Tagesverlauf',
+            noteText: '',
+            filter: {
+              timeWindow: 'current_and_next',
+              sections: ['chronology'],
+              slotTypes: ['meal', 'activity', 'info'],
+              entryKinds: ['meals', 'activities', 'infos', 'appointments'],
+              slotIds: [],
+              clientScope: 'all_clients',
+              staffScope: 'show'
+            },
+            emptyStateMode: 'default',
+            emptyStateMessage: ''
+          }
+        ],
+        presentation: {
+          orientationHint: 'landscape', // 'auto' | 'landscape' | 'portrait'
+          density: 'balanced',          // 'spacious' | 'balanced' | 'compact'
+          completedItems: 'dimmed_with_check', // 'dimmed_with_check' | 'hide' | 'normal'
+          sidebarWidth: 'normal',       // 'narrow' | 'normal' | 'wide'
+          gridColumns: 2,
+          showCardLabels: true,
+          showTimeBadges: true,
+          showNowIndicator: true,
+          showRainAlternatives: true,
+          showWeekdayHeader: true,
+          showClock: true,
+          colorMode: 'weekday',         // 'weekday' | 'client' | 'none'
+          emptyStateMode: 'calm_message', // 'calm_message' | 'free_time' | 'hide_block'
+          emptyStateMessage: 'Heute keine weiteren Programmpunkte.'
+        }
+      },
+
+      // Screen 3: Display Gallery
+      s3Clock: '14:30'
+    };
+
+    // =========================================================================
+    // 4. PRESET DEFINITIONS FOR SCREEN 2
+    // =========================================================================
+    const BUILTIN_PRESETS = [
+      {
+        id: 'group_overview',
+        name: 'Speisesaal-TV (Startvorlage)',
+        badge: '16:9 TV',
+        desc: 'Linke Info- & Dienst-Seitenleiste + Jetzt & Als Nächstes im Hauptbereich',
+        apply: () => ({
+          canvasLayout: 'sidebar_main',
+          blocks: [
+            { id: 'b1', zone: 'sidebar', kind: 'schedule_window', title: 'Infos & Dienste', noteText: '', filter: { timeWindow: 'all_today', sections: ['plan_info'], slotTypes: ['duty', 'info'], entryKinds: ['duties', 'infos'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'default', emptyStateMessage: '' },
+            { id: 'b2', zone: 'main', kind: 'schedule_window', title: 'Tagesverlauf', noteText: '', filter: { timeWindow: 'current_and_next', sections: ['chronology'], slotTypes: ['meal', 'activity', 'info'], entryKinds: ['meals', 'activities', 'infos', 'appointments'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'default', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'landscape', density: 'balanced', completedItems: 'dimmed_with_check', sidebarWidth: 'normal', gridColumns: 2, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'weekday', emptyStateMode: 'calm_message', emptyStateMessage: '' }
+        })
+      },
+      {
+        id: 'single_client',
+        name: 'Klienten-Zimmer (Startvorlage)',
+        badge: '9:16 Tablet',
+        desc: 'Persönlicher Ganztages-Zeitstrahl mit 3-Zonen-Aktivität, Dein Dienst & Erledigt-Haken',
+        apply: () => ({
+          canvasLayout: 'single_column',
+          blocks: [
+            { id: 'b1', zone: 'main', kind: 'client_focus_card', title: 'Mein Tag & Dienst', noteText: '', filter: { timeWindow: 'all_today', sections: ['plan_info'], slotTypes: ['duty', 'info'], entryKinds: ['duties', 'infos'], slotIds: [], clientScope: 'display_target', staffScope: 'show' }, emptyStateMode: 'default', emptyStateMessage: '' },
+            { id: 'b2', zone: 'main', kind: 'schedule_window', title: 'Mein Zeitstrahl', noteText: '', filter: { timeWindow: 'all_today', sections: ['chronology'], slotTypes: ['meal', 'activity', 'info'], entryKinds: ['meals', 'activities', 'infos', 'appointments'], slotIds: [], clientScope: 'display_target', staffScope: 'show' }, emptyStateMode: 'free_time', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'portrait', density: 'balanced', completedItems: 'dimmed_with_check', sidebarWidth: 'normal', gridColumns: 1, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'weekday', emptyStateMode: 'free_time', emptyStateMessage: '' }
+        })
+      },
+      {
+        id: 'current_item_focus',
+        name: 'Aktivitätsraum Fokus-Detail',
+        badge: 'Fokus',
+        desc: 'Extragroße Darstellung des aktuellen Punktes ohne Seitenleiste',
+        apply: () => ({
+          canvasLayout: 'single_column',
+          blocks: [
+            { id: 'b1', zone: 'main', kind: 'schedule_window', title: 'Aktueller Programmpunkt', noteText: '', filter: { timeWindow: 'current', sections: ['chronology'], slotTypes: ['activity', 'meal', 'info'], entryKinds: ['meals', 'activities', 'infos', 'appointments'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'free_time', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'landscape', density: 'spacious', completedItems: 'hide', sidebarWidth: 'normal', gridColumns: 1, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'weekday', emptyStateMode: 'free_time', emptyStateMessage: '' }
+        })
+      },
+      {
+        id: 'custom_sections',
+        name: 'Bereichs-Tafel (Startvorlage)',
+        badge: 'Bereiche',
+        desc: 'Karten-Raster für ausgewählte Tagespunkte und Dienste',
+        apply: () => ({
+          canvasLayout: 'grid',
+          blocks: [
+            { id: 'b1', zone: 'main', kind: 'slot_cards', title: 'Mahlzeiten', noteText: '', filter: { timeWindow: 'all_today', sections: ['chronology'], slotTypes: ['meal'], entryKinds: ['meals'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'calm_message', emptyStateMessage: '' },
+            { id: 'b2', zone: 'main', kind: 'slot_cards', title: 'Dienste & Info', noteText: '', filter: { timeWindow: 'all_today', sections: ['plan_info'], slotTypes: ['duty', 'info'], entryKinds: ['duties', 'infos'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'calm_message', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'landscape', density: 'balanced', completedItems: 'dimmed_with_check', sidebarWidth: 'normal', gridColumns: 2, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'weekday', emptyStateMode: 'calm_message', emptyStateMessage: '' }
+        })
+      },
+      {
+        id: 'kitchen_board',
+        name: 'Küchen- & Essens-Board',
+        badge: 'Komponiert',
+        desc: 'Geteilte Ansicht: links alle Mahlzeiten des Tages, rechts die eingeteilten Dienste.',
+        apply: () => ({
+          canvasLayout: 'split_horizontal',
+          blocks: [
+            { id: 'b1', zone: 'main', kind: 'slot_cards', title: 'Mahlzeiten', noteText: '', filter: { timeWindow: 'all_today', sections: ['chronology', 'plan_info'], slotTypes: ['meal'], entryKinds: ['meals'], slotIds: [], clientScope: 'hide_clients', staffScope: 'hide' }, emptyStateMode: 'calm_message', emptyStateMessage: '' },
+            { id: 'b2', zone: 'secondary', kind: 'slot_cards', title: 'Dienste', noteText: '', filter: { timeWindow: 'all_today', sections: ['plan_info', 'chronology'], slotTypes: ['duty'], entryKinds: ['duties'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' }, emptyStateMode: 'calm_message', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'landscape', density: 'balanced', completedItems: 'dimmed_with_check', sidebarWidth: 'normal', gridColumns: 2, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'weekday', emptyStateMode: 'calm_message', emptyStateMessage: '' }
+        })
+      },
+      {
+        id: 'hallway_anonymous',
+        name: 'Flur-Übersicht (anonym / DSGVO)',
+        badge: 'Anonym',
+        desc: 'Öffentlicher Flur: Bewohner ausgeblendet, zeigt nur Tagesinfo, Angebote & Personal',
+        apply: () => ({
+          canvasLayout: 'sidebar_main',
+          blocks: [
+            { id: 'b1', zone: 'sidebar', kind: 'slot_cards', title: 'Tagesinfo', noteText: '', filter: { timeWindow: 'all_today', sections: ['plan_info'], slotTypes: ['info'], entryKinds: ['infos'], slotIds: [], clientScope: 'hide_clients', staffScope: 'show' }, emptyStateMode: 'hide_block', emptyStateMessage: '' },
+            { id: 'b2', zone: 'main', kind: 'schedule_window', title: 'Was heute läuft', noteText: '', filter: { timeWindow: 'current_and_next', sections: ['chronology'], slotTypes: ['meal', 'activity', 'info'], entryKinds: ['meals', 'activities', 'infos'], slotIds: [], clientScope: 'hide_clients', staffScope: 'show' }, emptyStateMode: 'calm_message', emptyStateMessage: '' }
+          ],
+          presentation: { orientationHint: 'landscape', density: 'balanced', completedItems: 'hide', sidebarWidth: 'narrow', gridColumns: 2, showCardLabels: true, showTimeBadges: true, showNowIndicator: true, showRainAlternatives: true, showWeekdayHeader: true, showClock: true, colorMode: 'none', emptyStateMode: 'calm_message', emptyStateMessage: '' }
+        })
+      }
+    ];
+
+    // =========================================================================
+    // 5. SHARED RENDER HELPERS
+    // =========================================================================
+    function escAttr(str) {
+      return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('"', '&quot;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;');
+    }
+
+    function renderPersonTile(person, opts = {}) {
+      const roleClass = opts.role === 'staff' ? 'staff' : opts.role === 'due' ? 'due' : '';
+      const noLbl = opts.hideLabel ? 'no-label' : '';
+      const sizeStyle = opts.size ? `width:${opts.size}px;height:${opts.size}px;` : '';
+      const opacity = opts.dimmed ? 'opacity:0.46;' : '';
+      return `
+        <div class="pe-person-tile ${roleClass} ${noLbl}" style="${sizeStyle}${opacity}">
+          <div class="pe-person-portrait">${person.svg}</div>
+          ${opts.hideLabel ? '' : `<div class="pe-person-name">${person.name}</div>`}
+        </div>`;
+    }
+
+    function renderSymbolTile(symKey, opts = {}) {
+      const s = SYMBOLS[symKey] || SYMBOLS.walk;
+      const sizeStyle = opts.size ? `width:${opts.size}px;height:${opts.size}px;` : '';
+      const label = opts.label || s.label;
+      return `
+        <div class="pe-symbol-tile" style="${sizeStyle}">
+          <div class="pe-symbol-art" style="padding:${opts.hideLabel ? '4px' : '1px 2px'};">${s.svg}</div>
+          ${opts.hideLabel ? '' : `<div class="pe-symbol-label">${label}</div>`}
+        </div>`;
+    }
+
+    function openConfirm(title, body, confirmLabel, onConfirm) {
+      state.confirmDialog = { title, body, confirmLabel, onConfirm };
+      renderModals();
+    }
+
+    function closeConfirm() {
+      state.confirmDialog = null;
+      renderModals();
+    }
+
+    function toMins(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function isSlotPast(endStr, clockStr) {
+      if (!endStr) return false;
+      return toMins(endStr) <= toMins(clockStr);
+    }
+
+    function isSlotNow(startStr, endStr, clockStr) {
+      if (!startStr || !endStr) return false;
+      const now = toMins(clockStr);
+      return toMins(startStr) <= now && now < toMins(endStr);
+    }
+
+    // =========================================================================
+    // 6. SCREEN 1 — TAGESABLAUF-VERWALTUNG (REDESIGNED)
+    // =========================================================================
+    function renderScreen1() {
+      const timedChrono = state.s1Slots.filter(s => s.section === 'chronology' && s.start);
+      const untimedChrono = state.s1Slots.filter(s => s.section === 'chronology' && !s.start);
+      const planInfoSlots = state.s1Slots.filter(s => s.section === 'plan_info');
+      const dailySlots = state.s1Slots.filter(s => s.mode === 'prompt_daily');
+      const fixedCount = state.s1Slots.filter(s => s.mode === 'fixed').length;
+
+      // Timeline geometry: 07:30 (450m) -> 17:00 (1020m) across 520px
+      const tMin = 450, tMax = 1020, pxHeight = 520;
+      const yOf = (hhmm) => Math.round(((toMins(hhmm) - tMin) / (tMax - tMin)) * pxHeight);
+
+      return `
+        <div class="stage-toolbar">
+          <div class="stage-heading">
+            <h2>1. Tagesablauf-Verwaltung (Redesign — ruhig &amp; ohne Entwickler-Jargon)</h2>
+            <p>Starter-Vorlagenauswahl beim Erstellen, direkter Wechsel zwischen <strong>Zeitstrahl</strong> und <strong>Übersichtsliste</strong> (inkl. Punkten ohne feste Uhrzeit), Live-Streifen <em>„So läuft Heute planen ab“</em> sowie ein dezentes <strong>„Datei &amp; Experten“</strong>-Menü für JSON/Import.</p>
+          </div>
+          <div class="stage-controls">
+            <button type="button" class="pe-btn pe-btn-warm" onclick="state.s1ShowStarterModal=true;renderModals()">${ICONS.plus} Neuer Tagesablauf</button>
+          </div>
+        </div>
+
+        <div class="device-frame bg-magnet-dots">
+          <!-- Admin Top Header -->
+          <div class="app-header">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <button type="button" class="pe-btn pe-btn-ghost pe-btn-sm">← Alle Tagesabläufe</button>
+              <span style="height:22px;width:1px;background:var(--border-hairline);"></span>
+              <span class="font-display" style="font-size:18px;font-weight:600;">${state.s1TemplateName}</span>
+              <span class="pe-chip" style="background:var(--sem-success-soft);border-color:var(--sem-success-border);color:var(--sem-check);">Heute aktiv</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;position:relative;">
+              <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm" onclick="state.s1ExpertMenuOpen=!state.s1ExpertMenuOpen;render()">
+                ${ICONS.more} Datei &amp; Experten
+              </button>
+              <button type="button" class="pe-btn pe-btn-primary pe-btn-sm">Änderungen speichern</button>
+              ${state.s1ExpertMenuOpen ? `
+                <div class="dropdown-menu">
+                  <div class="pe-kicker" style="padding:6px 10px 4px;">Export &amp; Technik (Sekundär)</div>
+                  <button type="button" class="dropdown-item" onclick="state.s1ExpertMenuOpen=false;render()">${ICONS.copy} Tagesablauf duplizieren</button>
+                  <button type="button" class="dropdown-item" onclick="state.s1ExpertMenuOpen=false;render()">${ICONS.fileJson} Als Datei exportieren (.json)</button>
+                  <button type="button" class="dropdown-item" onclick="state.s1ExpertMenuOpen=false;render()">${ICONS.fileJson} Aus Datei laden (.json)</button>
+                  <button type="button" class="dropdown-item" onclick="state.s1ExpertMenuOpen=false;render()">${ICONS.sliders} Erweiterte Rohdaten (JSON-Code)</button>
+                  <div style="border-top:1px solid var(--border-hairline);margin:4px 0;"></div>
+                  <button type="button" class="dropdown-item" style="color:var(--sem-danger-deep);" onclick="state.s1ExpertMenuOpen=false;deleteCurrentTemplate()">${ICONS.trash} Tagesablauf löschen…</button>
+                </div>` : ''}
+            </div>
+          </div>
+
+          <div style="padding:20px 24px 28px;max-width:1180px;margin:0 auto;">
+            <!-- Plain-German Name / Description Card (NO technical slug field!) -->
+            <div class="pe-card" style="padding:16px 20px;margin-bottom:16px;">
+              <div style="display:grid;grid-template-columns:1.1fr 1.4fr;gap:14px;align-items:end;">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:5px;color:var(--ink-secondary);">Name des Tagesablaufs</div>
+                  <input class="pe-input" value="${state.s1TemplateName}" oninput="state.s1TemplateName=this.value" />
+                </div>
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;margin-bottom:5px;color:var(--ink-secondary);">Kurze Beschreibung für das Team</div>
+                  <input class="pe-input" value="${state.s1TemplateDesc}" oninput="state.s1TemplateDesc=this.value" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Live "So läuft Heute planen ab" Wizard-Flow Preview Strip -->
+            <div class="wizard-strip">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="color:var(--brand-petrol);display:flex;">${ICONS.spark}</span>
+                  <strong style="font-size:13.5px;">So läuft „Heute planen“ mit diesem Tagesablauf ab</strong>
+                </div>
+                <span class="font-mono" style="font-size:12px;color:var(--ink-secondary);font-weight:600;">
+                  ${dailySlots.length + (state.s1SpecialAppts ? 4 : 3)} Schritte aktiv · ${fixedCount} feste Punkte übersprungen
+                </span>
+              </div>
+              <div class="wizard-flow-track">
+                <span class="wizard-step-pill system">1. Mitarbeiter</span>
+                <span class="wizard-arrow">→</span>
+                <span class="wizard-step-pill system">2. Klienten</span>
+                ${state.s1SpecialAppts ? `<span class="wizard-arrow">→</span><span class="wizard-step-pill" style="background:var(--accent-honey-soft);border-color:var(--accent-honey-border);color:var(--accent-honey-deep);">Besondere Termine</span>` : ''}
+                ${dailySlots.map(s => `
+                  <span class="wizard-arrow">→</span>
+                  <span class="wizard-step-pill">
+                    ${s.start ? `<span class="font-mono" style="font-size:11px;color:var(--brand-petrol);">${s.start}</span>` : ''}
+                    <span>${s.title}</span>
+                  </span>`).join('')}
+                <span class="wizard-arrow">→</span>
+                <span class="wizard-step-pill finish">Prüfen &amp; Ausspielen</span>
+              </div>
+            </div>
+
+            <!-- 3 Template Category Tabs -->
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+              <div class="pe-seg">
+                <button type="button" class="pe-seg-btn ${state.s1Tab==='chronology'?'active':''}" onclick="state.s1Tab='chronology';render()">Tagesverlauf (${timedChrono.length + untimedChrono.length})</button>
+                <button type="button" class="pe-seg-btn ${state.s1Tab==='plan_info'?'active':''}" onclick="state.s1Tab='plan_info';render()">Ganztags-Infos &amp; Dienste (${planInfoSlots.length})</button>
+                <button type="button" class="pe-seg-btn ${state.s1Tab==='views'?'active':''}" onclick="state.s1Tab='views';render()">Sonderansichten für diese Vorlage (1)</button>
+              </div>
+
+              ${state.s1Tab === 'chronology' ? `
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div class="pe-seg" style="background:var(--bg-linen);">
+                    <button type="button" class="pe-seg-btn ${state.s1ChronoMode==='timeline'?'active':''}" onclick="state.s1ChronoMode='timeline';render()">Zeitstrahl</button>
+                    <button type="button" class="pe-seg-btn ${state.s1ChronoMode==='list'?'active':''}" onclick="state.s1ChronoMode='list';render()">Übersichtsliste</button>
+                  </div>
+                  <button type="button" class="pe-btn pe-btn-primary pe-btn-sm">${ICONS.plus} Programmpunkt</button>
+                </div>` : ''}
+            </div>
+
+            ${state.s1Tab === 'chronology' ? `
+              <!-- Special Appointments Toggle -->
+              <div class="pe-card" style="padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:14px;font-weight:700;">Besondere Termine im Planungs-Flow abfragen</div>
+                  <div style="font-size:12.5px;color:var(--ink-secondary);">Arzttermine, Physiotherapie oder Abholzeiten direkt vor den Angeboten eintragen</div>
+                </div>
+                <button type="button" class="pe-chip-btn ${state.s1SpecialAppts?'active':''}" onclick="state.s1SpecialAppts=!state.s1SpecialAppts;render()">
+                  ${state.s1SpecialAppts ? `${ICONS.check} Aktiviert` : 'Deaktiviert'}
+                </button>
+              </div>
+
+              ${state.s1ChronoMode === 'timeline' ? `
+                <!-- DUAL VIEW 1: ZEITSTRAHL -->
+                <div class="timeline-canvas">
+                  <div class="timeline-ruler">
+                    ${[8,9,10,11,12,13,14,15,16].map(h => `
+                      <div class="timeline-tick hour" style="top:${yOf(String(h).padStart(2,'0')+':00')}px;">${String(h).padStart(2,'0')}:00</div>
+                      <div class="timeline-tick" style="top:${yOf(String(h).padStart(2,'0')+':30')}px;">:30</div>
+                    `).join('')}
+                  </div>
+                  <div class="timeline-track bg-magnet-dots">
+                    ${[8,9,10,11,12,13,14,15,16].map(h => `
+                      <div class="timeline-gridline hour" style="top:${yOf(String(h).padStart(2,'0')+':00')}px;"></div>
+                      <div class="timeline-gridline" style="top:${yOf(String(h).padStart(2,'0')+':30')}px;"></div>
+                    `).join('')}
+
+                    ${timedChrono.map(slot => {
+                      const top = yOf(slot.start);
+                      const height = Math.max(46, yOf(slot.end) - top - 4);
+                      const isDaily = slot.mode === 'prompt_daily';
+                      return `
+                        <div class="timeline-slot ${isDaily ? '' : 'fixed'}" style="top:${top+2}px;height:${height}px;">
+                          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                            ${renderSymbolTile(slot.symbol, { size: 36, hideLabel: true })}
+                            <div style="min-width:0;">
+                              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                                <span class="font-mono" style="font-size:12px;font-weight:600;color:var(--brand-petrol);">${slot.start}–${slot.end}</span>
+                                <strong style="font-size:14px;">${slot.title}</strong>
+                                ${slot.alt ? `<span class="pe-chip" style="padding:1px 6px;font-size:11px;">${ICONS.rain} Regen-Alt.</span>` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                            <button type="button" class="pe-chip-btn" style="min-height:28px;padding:0 9px;font-size:11.5px;${isDaily?'background:var(--accent-honey-soft);border-color:var(--accent-honey-border);color:var(--accent-honey-deep);':''}" onclick="toggleS1SlotMode('${slot.id}')" title="Klicken zum Umschalten">
+                              ${isDaily ? 'Täglich planen' : 'Immer fest'}
+                            </button>
+                            <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" title="Bearbeiten">${ICONS.edit}</button>
+                            <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-xs" title="Löschen" onclick="deleteS1Slot('${slot.id}')">${ICONS.trash}</button>
+                          </div>
+                        </div>`;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : `
+                <!-- DUAL VIEW 2: ÜBERSICHTSLISTE -->
+                <div class="pe-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:9px;">
+                  ${timedChrono.map(slot => {
+                    const isDaily = slot.mode === 'prompt_daily';
+                    return `
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:13px;border:1.5px solid var(--border-default);background:${isDaily?'var(--bg-card)':'var(--bg-linen)'};flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                          <span class="font-mono" style="padding:5px 10px;border-radius:9px;background:var(--brand-petrol-soft);border:1px solid var(--brand-petrol-border);color:var(--brand-petrol-deep);font-size:12.5px;font-weight:600;">${slot.start} – ${slot.end}</span>
+                          ${renderSymbolTile(slot.symbol, { size: 42, hideLabel: true })}
+                          <div>
+                            <div style="font-size:15px;font-weight:700;">${slot.title}</div>
+                            <div style="font-size:12px;color:var(--ink-secondary);">${slot.type === 'meal' ? 'Mahlzeit' : 'Aktivität'}${slot.alt ? ' · mit Regen-Alternative' : ''}</div>
+                          </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                          <button type="button" class="pe-chip-btn ${isDaily?'active':''}" onclick="toggleS1SlotMode('${slot.id}')">
+                            ${isDaily ? 'Täglich planen' : 'Immer fest'}
+                          </button>
+                          <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm">${ICONS.edit} Bearbeiten</button>
+                          <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-sm" onclick="deleteS1Slot('${slot.id}')">${ICONS.trash}</button>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              `}
+
+              <!-- Untimed Chronology Slots (Shown cleanly in BOTH Zeitstrahl and Übersichtsliste!) -->
+              <div class="pe-card" style="margin-top:14px;padding:14px 16px;background:var(--bg-linen);">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+                  <div>
+                    <div class="pe-kicker">Ohne feste Uhrzeit (${untimedChrono.length})</div>
+                    <div style="font-size:13px;color:var(--ink-secondary);font-weight:500;">Erscheinen am Ende der Chronologie — ideal für flexible Punkte</div>
+                  </div>
+                  <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs">${ICONS.plus} Punkt ohne Uhrzeit</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  ${untimedChrono.map((slot, idx) => {
+                    const isDaily = slot.mode === 'prompt_daily';
+                    return `
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:var(--bg-card);border:1.5px solid var(--border-default);flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                          <div style="display:flex;flex-direction:column;gap:2px;">
+                            <button type="button" class="pe-btn pe-btn-ghost pe-btn-xs" style="min-height:20px;padding:0 5px;" ${idx===0?'disabled':''} onclick="moveUntimed(${idx},-1)">${ICONS.up}</button>
+                            <button type="button" class="pe-btn pe-btn-ghost pe-btn-xs" style="min-height:20px;padding:0 5px;" ${idx===untimedChrono.length-1?'disabled':''} onclick="moveUntimed(${idx},1)">${ICONS.down}</button>
+                          </div>
+                          ${renderSymbolTile(slot.symbol, { size: 38, hideLabel: true })}
+                          <div>
+                            <strong style="font-size:14px;">${slot.title}</strong>
+                            <div style="font-size:12px;color:var(--ink-muted);">Ohne Uhrzeit · Info-Punkt</div>
+                          </div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:7px;">
+                          <button type="button" class="pe-chip-btn ${isDaily?'active':''}" onclick="toggleS1SlotMode('${slot.id}')">${isDaily?'Täglich planen':'Immer fest'}</button>
+                          <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs">${ICONS.edit} Bearbeiten</button>
+                          <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-xs" onclick="deleteS1Slot('${slot.id}')">${ICONS.trash}</button>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              </div>
+            ` : state.s1Tab === 'plan_info' ? `
+              <div class="pe-card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+                <div class="pe-notice pe-notice-info">${ICONS.info} <span>Ganztags-Infos und Dienste gelten für den gesamten Tag und werden in den Seitenleisten angezeigt.</span></div>
+                ${planInfoSlots.map(slot => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:13px;border:1.5px solid var(--border-default);background:var(--bg-card);">
+                    <div style="display:flex;align-items:center;gap:12px;">
+                      ${renderSymbolTile(slot.symbol, { size: 42, hideLabel: true })}
+                      <div>
+                        <strong style="font-size:15px;">${slot.title}</strong>
+                        <div style="font-size:12.5px;color:var(--ink-secondary);">${slot.type==='duty'?'Dienst-Zuweisung (ganztags)':'Allgemeine Tagesinfo'}</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="pe-chip" style="background:var(--accent-honey-soft);border-color:var(--accent-honey-border);color:var(--accent-honey-deep);">Täglich planen</span>
+                      <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm">${ICONS.edit} Bearbeiten</button>
+                      <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-sm" onclick="deleteS1Slot('${slot.id}')">${ICONS.trash}</button>
+                    </div>
+                  </div>`).join('')}
+              </div>
+            ` : `
+              <div class="pe-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+                <div class="pe-notice pe-notice-linen">${ICONS.shield} <span><strong>Optionale Sonderansichten nur für diesen Tagesablauf:</strong> Streng ohne Klienten-Daten (DSGVO-sicher). Im Alltag konfigurierst du Displays direkt unter <em>Plan-Displays</em>.</span></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-radius:13px;border:1.5px solid var(--border-default);">
+                  <div>
+                    <strong style="font-size:15px;">Werktags-Küchenansicht (Vorlagen-Sonderansicht)</strong>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                      <span class="pe-chip">Nebeneinander (2 Spalten)</span>
+                      <span class="pe-chip">Nur Mittagessen &amp; Küchendienst</span>
+                      <span class="pe-chip">Ohne Klienten-Bindung</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:8px;">
+                    <button type="button" class="pe-btn pe-btn-primary pe-btn-sm" onclick="state.activeScreen='screen2';state.s2SubView='customizer';selectPreset('kitchen_board');render()">${ICONS.sliders} Ansicht gestalten</button>
+                    <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-sm" onclick="openConfirm('Sonderansicht löschen?', 'Die Vorlagen-Sonderansicht „Werktags-Küchenansicht“ wird entfernt.', 'Löschen', () => {})">${ICONS.trash}</button>
+                  </div>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>`;
+    }
+
+    // =========================================================================
+    // 7. SCREEN 2 — PLAN-DISPLAYS & 2-SPALTEN ANSICHTEN-BAUKASTEN
+    // =========================================================================
+    function getCompositionSummaryChips(comp) {
+      const layoutNames = {
+        single_column: 'Einspaltig',
+        sidebar_main: 'Mit linker Seitenleiste',
+        split_horizontal: 'Nebeneinander (2 Spalten)',
+        split_vertical: 'Übereinander (2 Bereiche)',
+        grid: `Karten-Raster (${comp.presentation.gridColumns} Sp.)`
+      };
+      const chips = [layoutNames[comp.canvasLayout] || 'Einspaltig'];
+      const hasAnon = comp.blocks.some(b => b.kind !== 'text_note_banner' && b.filter.clientScope === 'hide_clients') && !comp.blocks.some(b => b.kind !== 'text_note_banner' && b.filter.clientScope !== 'hide_clients');
+      const hasTarget = comp.blocks.some(b => b.filter.clientScope === 'display_target');
+      if (hasAnon) chips.push('Bewohner ausblenden (anonym)');
+      else if (hasTarget) chips.push('Nur Bewohner dieses Tablets');
+      else chips.push('Alle Bewohner');
+      const tw = comp.blocks.find(b => b.kind === 'schedule_window')?.filter.timeWindow;
+      const twNames = { current_and_next: 'Jetzt & Als Nächstes', current: 'Nur Jetzt', next: 'Nur Als Nächstes', upcoming_pair: 'Nächste 2', remaining_today: 'Restlicher Tag', all_today: 'Ganzer Tag', pinned_slot: 'Fester Punkt' };
+      if (tw) chips.push(twNames[tw]);
+      chips.push(`${comp.blocks.length} Blöcke`);
+      return chips;
+    }
+
+    function renderDisplaysOverview() {
+      const displays = [
+        { id: 'disp-1', name: 'Speisesaal-TV', status: 'Online', lang: 'Deutsch (de)', client: null, url: '/display/disp-1', chips: ['Mit linker Seitenleiste', 'Jetzt & Als Nächstes', 'Alle Bewohner', '2 Blöcke'] },
+        { id: 'disp-2', name: 'Zimmertablet Max', status: 'Online', lang: 'Deutsch (de)', client: 'Max', url: '/display/disp-2', chips: ['Einspaltig · Hochformat', 'Ganzer Tag', 'Nur Bewohner dieses Tablets', 'Erledigt abhaken'] },
+        { id: 'disp-3', name: 'Küchen- & Essens-Board', status: 'Online', lang: 'Deutsch (de)', client: null, url: '/display/disp-3', chips: ['Nebeneinander (2 Spalten)', 'Mahlzeiten (anonym)', 'Dienste', '2 Blöcke'] },
+        { id: 'disp-4', name: 'Flur-Übersicht (Eingang)', status: 'Bereit', lang: 'Deutsch + Englisch', client: null, url: '/display/disp-4', chips: ['Mit linker Seitenleiste', 'Bewohner ausblenden (anonym)', 'Neutraler Rahmen'] }
+      ];
+      return `
+        <div class="device-frame bg-magnet-dots" style="padding:22px 24px 30px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
+            <div>
+              <div class="pe-kicker">Was zeigt jeder Bildschirm im Alltag?</div>
+              <h3 class="font-display" style="margin:2px 0 0;font-size:23px;font-weight:600;">Registrierte Plan-Displays (4)</h3>
+            </div>
+            <button type="button" class="pe-btn pe-btn-primary pe-btn-sm">${ICONS.plus} Neues Display registrieren</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;">
+            ${displays.map((d, i) => `
+              <div class="pe-card" style="padding:18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+                <div>
+                  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+                    <div>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <strong class="font-display" style="font-size:19px;">${d.name}</strong>
+                        <span class="pe-chip" style="background:var(--sem-success-soft);border-color:var(--sem-success-border);color:var(--sem-check);font-size:11px;">${d.status}</span>
+                      </div>
+                      <div class="font-mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">${d.url} · ${d.lang}${d.client ? ` · Bewohner: ${d.client}` : ''}</div>
+                    </div>
+                    <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-xs" title="Display löschen" onclick="openConfirm('Display löschen?', 'Das Display „${d.name}“ wird abgemeldet.', 'Löschen', () => {})">${ICONS.trash}</button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
+                    ${d.chips.map(ch => `<span class="pe-chip">${ch}</span>`).join('')}
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--border-hairline);">
+                  <button type="button" class="pe-btn pe-btn-primary pe-btn-sm" style="flex:1;" onclick="state.s2SubView='customizer';selectPreset(['group_overview','single_client','kitchen_board','hallway_anonymous'][${i}]);render()">${ICONS.sliders} Ansicht gestalten</button>
+                  <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm" onclick="state.activeScreen='screen3';render()">Öffnen</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    // Live Scaled Composable Preview Renderer (drives BOTH Screen 2 left pane AND Screen 3 gallery!)
+    function renderComposableDisplaySurface(comp, opts = {}) {
+      const clock = opts.clock || '14:30';
+      const lang = opts.lang || 'de';
+      const dict = DISPLAY_I18N[lang] || DISPLAY_I18N.de;
+      const clientObj = CLIENTS.find(c => c.id === (opts.targetClientId || 'c1')) || CLIENTS[0];
+      const pres = comp.presentation;
+      const hideLbl = !pres.showCardLabels;
+      const dense = pres.density === 'compact';
+      const spacious = pres.density === 'spacious';
+      const tileSz = dense ? 36 : spacious ? 54 : 44;
+
+      // Determine header color
+      let hdrBg = 'var(--day-tue)', hdrLip = 'var(--day-tue-lip)';
+      if (pres.colorMode === 'client') { hdrBg = '#2162A8'; hdrLip = '#184B82'; }
+      else if (pres.colorMode === 'none') { hdrBg = '#575046'; hdrLip = '#3F3A32'; }
+
+      // Check whether any block is display_target and target is absent
+      const anyTarget = comp.blocks.some(b => b.kind !== 'text_note_banner' && b.filter.clientScope === 'display_target');
+      const onlyAnon = comp.blocks.some(b => b.kind !== 'text_note_banner') && comp.blocks.every(b => b.kind === 'text_note_banner' || b.filter.clientScope === 'hide_clients');
+
+      // Sample schedule state at simulated clock
+      const chrono = [
+        { id: 'Frühstück', kind: 'meals', type: 'meal', sym: 'breakfast', foods: [], start: '08:00', end: '09:00', staff: [], clients: [] },
+        { id: 'Vormittagsangebot', kind: 'activities', type: 'activity', sym: 'paint', alt: 'music', start: '10:00', end: '11:30', staff: [STAFF[1]], clients: [CLIENTS[0], CLIENTS[2]] },
+        { id: 'Mittagessen', kind: 'meals', type: 'meal', sym: 'lunch', foods: ['soup'], start: '12:00', end: '13:00', staff: [], clients: [] },
+        { id: 'Nachmittagsangebot', kind: 'activities', type: 'activity', sym: 'walk', alt: 'boardgame', start: '14:00', end: '16:00', staff: [STAFF[0]], clients: [CLIENTS[0], CLIENTS[1], CLIENTS[2]] },
+        { id: 'Tee-Zeit', kind: 'meals', type: 'meal', sym: 'tea', foods: ['cake'], start: '16:00', end: '16:30', staff: [], clients: [] }
+      ];
+      const planInfos = [
+        { id: 'Küchendienst', kind: 'duties', type: 'duty', sym: 'kitchen', staff: [], clients: [CLIENTS[0], CLIENTS[1]] },
+        { id: 'Tischdienst', kind: 'duties', type: 'duty', sym: 'tableduty', staff: [], clients: [CLIENTS[2]] },
+        { id: 'Tagesinfo', kind: 'infos', type: 'info', sym: 'sunny', staff: [], clients: [] }
+      ];
+
+      function renderBlock(block) {
+        if (block.kind === 'text_note_banner') {
+          return `<div class="pe-note-tile" style="width:100%;font-size:12px;">${block.noteText || 'Hinweis für heute'}</div>`;
+        }
+        const f = block.filter;
+        const hideClients = f.clientScope === 'hide_clients';
+        const targetOnly = f.clientScope === 'display_target';
+        const hideStaff = f.staffScope === 'hide';
+
+        if (targetOnly && clientObj.absent) {
+          return `
+            <div class="pe-card" style="padding:14px;text-align:center;">
+              <strong class="font-display" style="font-size:16px;">${dict.absent}</strong>
+            </div>`;
+        }
+
+        if (block.kind === 'client_focus_card') {
+          return `
+            <div style="background:var(--bg-quiet);border:1.5px solid #DED4C2;border-radius:12px;padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="display:flex;align-items:center;gap:7px;">
+                ${renderSymbolTile('kitchen', { size: 32, hideLabel: true })}
+                <div>
+                  <div style="font-size:10px;font-weight:800;color:var(--role-due);text-transform:uppercase;">${dict.yourDuty}</div>
+                  <div style="font-size:12px;font-weight:700;">${dict.slots.kitchen}</div>
+                </div>
+              </div>
+              ${renderSymbolTile('sunny', { size: 32, hideLabel: true })}
+            </div>`;
+        }
+
+        if (block.kind === 'appointments_list') {
+          return `
+            <div class="pe-card" style="padding:8px 10px;">
+              ${block.presentation?.showTitle !== false && block.title ? `<div class="pe-kicker" style="margin-bottom:6px;">${block.title}</div>` : ''}
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${renderSymbolTile('physio', { size: tileSz, hideLabel: hideLbl, label: dict.slots.physio })}
+                <div>
+                  ${pres.showTimeBadges ? `<div class="font-mono" style="font-size:11px;font-weight:600;color:#8E5306;">14:45–15:15</div>` : ''}
+                  ${hideClients ? '' : renderPersonTile(CLIENTS[1], { size: 32, hideLabel: hideLbl })}
+                </div>
+              </div>
+            </div>`;
+        }
+
+        // Collect matching items from chrono + planInfos
+        let items = [];
+        if (f.sections.includes('chronology')) {
+          items.push(...chrono.filter(it => (f.slotTypes.length === 0 || f.slotTypes.includes(it.type)) && f.entryKinds.includes(it.kind) && (f.slotIds.length === 0 || f.slotIds.includes(it.id))));
+        }
+        if (f.sections.includes('plan_info')) {
+          items.push(...planInfos.filter(it => (f.slotTypes.length === 0 || f.slotTypes.includes(it.type)) && f.entryKinds.includes(it.kind) && (f.slotIds.length === 0 || f.slotIds.includes(it.id))));
+        }
+
+        // Time window filter on timed items
+        const nowM = toMins(clock);
+        if (f.timeWindow === 'current') {
+          items = items.filter(it => it.start && toMins(it.start) <= nowM && nowM < toMins(it.end));
+        } else if (f.timeWindow === 'next') {
+          const nxt = items.find(it => it.start && nowM < toMins(it.start));
+          items = nxt ? [nxt] : [];
+        } else if (f.timeWindow === 'current_and_next') {
+          const cur = items.find(it => it.start && toMins(it.start) <= nowM && nowM < toMins(it.end));
+          const upcoming = items.filter(it => it.start && nowM < toMins(it.start));
+          items = cur ? [cur, ...(upcoming[0] ? [upcoming[0]] : [])] : upcoming.slice(0, 2);
+        } else if (f.timeWindow === 'upcoming_pair') {
+          items = items.filter(it => it.start && nowM < toMins(it.start)).slice(0, 2);
+        } else if (f.timeWindow === 'remaining_today') {
+          items = items.filter(it => !it.end || toMins(it.end) > nowM);
+        }
+
+        // Completed items handling
+        if (pres.completedItems === 'hide') {
+          items = items.filter(it => !it.end || toMins(it.end) > nowM);
+        }
+
+        if (items.length === 0) {
+          const eMode = block.emptyStateMode !== 'default' ? block.emptyStateMode : pres.emptyStateMode;
+          if (eMode === 'hide_block') return '';
+          if (eMode === 'free_time') {
+            return `<div class="pe-card" style="padding:12px;text-align:center;color:var(--ink-secondary);font-weight:700;font-size:13px;">${dict.freeTime}</div>`;
+          }
+          const msg = block.emptyStateMessage || pres.emptyStateMessage || (nowM >= 1020 ? dict.dayDone : dict.nothingPlanned);
+          return `<div class="pe-card" style="padding:12px;text-align:center;color:var(--ink-secondary);font-weight:600;font-size:12.5px;">${msg}</div>`;
+        }
+
+        const slotTitleMap = { Frühstück: dict.slots.breakfast, Vormittagsangebot: dict.slots.morning, Mittagessen: dict.slots.lunch, Nachmittagsangebot: dict.slots.afternoon, 'Tee-Zeit': dict.slots.tea, Küchendienst: dict.slots.kitchen, Tischdienst: dict.slots.tableduty, Tagesinfo: dict.slots.info };
+
+        return `
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            ${block.title ? `<div class="pe-kicker" style="padding-left:2px;">${block.title}</div>` : ''}
+            ${items.map((it, idx) => {
+              const past = isSlotPast(it.end, clock);
+              const isNow = isSlotNow(it.start, it.end, clock);
+              const dimmedCheck = past && pres.completedItems === 'dimmed_with_check';
+              const shownClients = hideClients ? [] : (targetOnly ? (it.clients || []).filter(c => c.id === clientObj.id) : (it.clients || []));
+              const shownStaff = hideStaff ? [] : (it.staff || []);
+              const isTargetFree = targetOnly && it.type === 'activity' && shownClients.length === 0;
+              const cardBorder = isNow && pres.showNowIndicator ? '2px solid var(--accent-honey)' : '1.5px solid var(--border-default)';
+
+              // Client-room 3-zone horizontal activity layout when targetOnly
+              if (targetOnly && it.type === 'activity' && !isTargetFree) {
+                const otherClients = it.clients.filter(c => c.id !== clientObj.id);
+                return `
+                  <div style="position:relative;background:var(--bg-card);border:${cardBorder};border-radius:13px;padding:7px 9px;display:flex;align-items:center;justify-content:space-between;gap:6px;${dimmedCheck?'opacity:0.58;':''}">
+                    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                        <span style="font-size:11.5px;font-weight:700;">${slotTitleMap[it.id] || it.id}</span>
+                        ${pres.showTimeBadges && it.start ? `<span class="font-mono" style="font-size:10px;color:var(--ink-muted);">${it.start}–${it.end}</span>` : ''}
+                      </div>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <div style="display:flex;gap:3px;">${shownStaff.map(s => renderPersonTile(s, { role: 'staff', size: 32, hideLabel: hideLbl })).join('')}</div>
+                        <div style="display:flex;align-items:center;gap:3px;">
+                          ${renderSymbolTile(it.sym, { size: 38, hideLabel: hideLbl })}
+                          ${it.alt && pres.showRainAlternatives ? `<span style="color:var(--brand-petrol);">${ICONS.rain}</span>${renderSymbolTile(it.alt, { size: 38, hideLabel: hideLbl })}` : ''}
+                        </div>
+                        <div style="display:flex;gap:3px;">${otherClients.slice(0,2).map(c => renderPersonTile(c, { size: 32, hideLabel: hideLbl })).join('')}</div>
+                      </div>
+                    </div>
+                    ${dimmedCheck ? `<span style="width:24px;height:24px;border-radius:999px;background:var(--sem-check);color:#FFFDF8;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:1;">${ICONS.check}</span>` : ''}
+                  </div>`;
+              }
+
+              return `
+                <div style="position:relative;background:${idx===1 && f.timeWindow==='current_and_next' ? 'rgba(250,245,235,0.92)' : 'var(--bg-card)'};border:${cardBorder};border-radius:13px;padding:${dense?'6px 8px':'8px 10px'};display:flex;flex-direction:column;gap:6px;${dimmedCheck?'opacity:0.58;':''}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+                      ${isNow && pres.showNowIndicator ? `<span style="padding:1px 6px;border-radius:6px;background:var(--accent-honey-soft);border:1px solid var(--accent-honey-border);color:var(--accent-honey-deep);font-size:9.5px;font-weight:800;">${dict.now}</span>` : (f.timeWindow==='current_and_next' && idx===1 ? `<span style="padding:1px 6px;border-radius:6px;background:var(--brand-petrol-soft);border:1px solid var(--brand-petrol-border);color:var(--brand-petrol-deep);font-size:9.5px;font-weight:800;">${dict.next}</span>` : '')}
+                      <strong class="font-display" style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${slotTitleMap[it.id] || it.id}</strong>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:5px;">
+                      ${pres.showTimeBadges && it.start ? `<span class="font-mono" style="font-size:10.5px;font-weight:600;color:var(--ink-secondary);">${it.start}–${it.end}</span>` : ''}
+                      ${dimmedCheck ? `<span style="width:20px;height:20px;border-radius:999px;background:var(--sem-check);color:#FFFDF8;display:inline-flex;align-items:center;justify-content:center;">${ICONS.check}</span>` : ''}
+                    </div>
+                  </div>
+                  ${isTargetFree ? `
+                    <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);text-align:center;padding:4px 0;">${dict.freeTime}</div>
+                  ` : `
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;">
+                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center;">
+                        ${renderSymbolTile(it.sym, { size: tileSz, hideLabel: hideLbl })}
+                        ${it.alt && pres.showRainAlternatives ? `<span style="width:20px;height:20px;border-radius:999px;background:var(--bg-well);display:flex;align-items:center;justify-content:center;">${ICONS.rain}</span>${renderSymbolTile(it.alt, { size: tileSz, hideLabel: hideLbl })}` : ''}
+                        ${(it.foods || []).map(fk => renderSymbolTile(fk, { size: tileSz, hideLabel: hideLbl })).join('')}
+                      </div>
+                      ${shownStaff.length ? `<div style="display:flex;gap:4px;justify-content:center;">${shownStaff.map(s => renderPersonTile(s, { role: 'staff', size: dense?30:36, hideLabel: hideLbl })).join('')}</div>` : ''}
+                      ${shownClients.length ? `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">${shownClients.map(c => renderPersonTile(c, { role: it.type==='duty'?'due':'client', size: dense?30:36, hideLabel: hideLbl })).join('')}</div>` : ''}
+                    </div>
+                  `}
+                </div>`;
+            }).join('')}
+          </div>`;
+      }
+
+      // Normalize zones to active canvasLayout
+      const layout = comp.canvasLayout;
+      const sidebarBlocks = layout === 'sidebar_main' ? comp.blocks.filter(b => b.zone === 'sidebar') : [];
+      const secondaryBlocks = (layout === 'split_horizontal' || layout === 'split_vertical') ? comp.blocks.filter(b => b.zone === 'secondary') : [];
+      const footerBlocks = comp.blocks.filter(b => b.zone === 'footer');
+      const mainBlocks = comp.blocks.filter(b => !sidebarBlocks.includes(b) && !secondaryBlocks.includes(b) && !footerBlocks.includes(b));
+      const sbWidth = pres.sidebarWidth === 'narrow' ? '26%' : pres.sidebarWidth === 'wide' ? '36%' : '30%';
+
+      return `
+        <div style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-canvas);">
+          ${pres.showWeekdayHeader ? `
+            <div class="ro-header" style="background:${hdrBg};border-bottom:3px solid ${hdrLip};">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                ${anyTarget && !onlyAnon ? `<div style="width:30px;height:30px;border-radius:999px;overflow:hidden;border:2px solid #FFFDF8;flex-shrink:0;">${clientObj.svg}</div>` : ''}
+                <span class="font-display" style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${anyTarget && !onlyAnon ? `${clientObj.name} · ${dict.weekday}` : dict.weekday}
+                </span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${onlyAnon ? `<span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,0.18);">Anonym</span>` : ''}
+                ${pres.showClock ? `<span class="font-mono" style="font-size:15px;font-weight:600;">${clock}</span>` : ''}
+              </div>
+            </div>` : ''}
+
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+            <div style="flex:1;min-height:0;display:flex;${layout==='split_vertical'?'flex-direction:column;':''}overflow:hidden;">
+              ${layout === 'sidebar_main' ? `
+                <aside style="width:${sbWidth};background:var(--bg-quiet);border-right:1.5px solid #DED4C2;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:hidden;">
+                  ${sidebarBlocks.map(renderBlock).join('')}
+                </aside>
+                <main class="bg-magnet-dots" style="flex:1;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:hidden;">
+                  ${mainBlocks.map(renderBlock).join('')}
+                </main>
+              ` : layout === 'split_horizontal' ? `
+                <div class="bg-magnet-dots" style="flex:1;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow:hidden;">
+                  <div style="display:flex;flex-direction:column;gap:8px;">${mainBlocks.map(renderBlock).join('')}</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;">${secondaryBlocks.map(renderBlock).join('')}</div>
+                </div>
+              ` : layout === 'split_vertical' ? `
+                <div class="bg-magnet-dots" style="flex:1;padding:10px;display:flex;flex-direction:column;gap:10px;overflow:hidden;">
+                  <div style="flex:1;display:flex;flex-direction:column;gap:8px;">${mainBlocks.map(renderBlock).join('')}</div>
+                  <div style="flex:1;display:flex;flex-direction:column;gap:8px;">${secondaryBlocks.map(renderBlock).join('')}</div>
+                </div>
+              ` : layout === 'grid' ? `
+                <div class="bg-magnet-dots" style="flex:1;padding:10px;display:grid;grid-template-columns:repeat(${pres.gridColumns},minmax(0,1fr));gap:10px;align-items:start;overflow:hidden;">
+                  ${mainBlocks.map(renderBlock).join('')}
+                </div>
+              ` : `
+                <div class="bg-magnet-dots" style="flex:1;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:hidden;">
+                  ${mainBlocks.map(renderBlock).join('')}
+                </div>
+              `}
+            </div>
+            ${footerBlocks.length ? `
+              <div style="padding:7px 10px;background:var(--bg-quiet);border-top:1px solid var(--border-hairline);flex-shrink:0;">
+                ${footerBlocks.map(renderBlock).join('')}
+              </div>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function renderViewCustomizer() {
+      const comp = state.s2Composition;
+      const pres = comp.presentation;
+      const isPortrait = pres.orientationHint === 'portrait';
+      const activeIdx = Math.min(state.s2SelectedBlockIdx, comp.blocks.length - 1);
+      const activeBlock = comp.blocks[activeIdx];
+      const usesTarget = comp.blocks.some(b => b.filter.clientScope === 'display_target');
+
+      const archetypes = [
+        { id: 'single_column', label: 'Einspaltig', svg: `<svg width="34" height="24" viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="3" fill="#FFFDF8" stroke="currentColor" stroke-width="1.8"/><rect x="6" y="6" width="22" height="5" rx="1.5" fill="currentColor" opacity="0.25"/><rect x="6" y="13" width="22" height="5" rx="1.5" fill="currentColor" opacity="0.45"/></svg>` },
+        { id: 'sidebar_main', label: 'Mit linker Leiste', svg: `<svg width="34" height="24" viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="3" fill="#FFFDF8" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="4" width="8" height="16" rx="1.5" fill="currentColor" opacity="0.25"/><rect x="14" y="4" width="16" height="16" rx="1.5" fill="currentColor" opacity="0.45"/></svg>` },
+        { id: 'split_horizontal', label: 'Nebeneinander', svg: `<svg width="34" height="24" viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="3" fill="#FFFDF8" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="4" width="12" height="16" rx="1.5" fill="currentColor" opacity="0.35"/><rect x="18" y="4" width="12" height="16" rx="1.5" fill="currentColor" opacity="0.35"/></svg>` },
+        { id: 'split_vertical', label: 'Übereinander', svg: `<svg width="34" height="24" viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="3" fill="#FFFDF8" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="4" width="26" height="7" rx="1.5" fill="currentColor" opacity="0.35"/><rect x="4" y="13" width="26" height="7" rx="1.5" fill="currentColor" opacity="0.35"/></svg>` },
+        { id: 'grid', label: 'Karten-Raster', svg: `<svg width="34" height="24" viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="3" fill="#FFFDF8" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="4" width="12" height="7" rx="1.5" fill="currentColor" opacity="0.35"/><rect x="18" y="4" width="12" height="7" rx="1.5" fill="currentColor" opacity="0.35"/><rect x="4" y="13" width="12" height="7" rx="1.5" fill="currentColor" opacity="0.35"/><rect x="18" y="13" width="12" height="7" rx="1.5" fill="currentColor" opacity="0.35"/></svg>` }
+      ];
+
+      return `
+        <div class="device-frame">
+          <!-- Modal Header -->
+          <div style="padding:14px 20px;background:var(--bg-linen);border-bottom:1.5px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div class="pe-kicker" style="color:var(--brand-petrol);">2-Spalten Ansichten-Baukasten · ViewCustomizerModal</div>
+              <h3 class="font-display" style="margin:2px 0 0;font-size:20px;font-weight:600;">Ansicht gestalten: Speisesaal-TV</h3>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${getCompositionSummaryChips(comp).map(ch => `<span class="pe-chip">${ch}</span>`).join('')}
+            </div>
+          </div>
+
+          <!-- 2-Column Customizer Studio -->
+          <div class="customizer-shell">
+            <!-- LEFT PANE: Dotted Magnettafel Live Preview -->
+            <div class="customizer-left bg-magnet-dots">
+              <!-- Live Preview Controls Header -->
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="font-size:11.5px;font-weight:800;color:var(--ink-muted);text-transform:uppercase;">Uhrzeit:</span>
+                  ${['08:45','12:45','14:30','16:15','18:00'].map(t => `
+                    <button type="button" class="pe-chip-btn font-mono ${state.s2SimClock===t?'active':''}" style="min-height:28px;padding:0 8px;font-size:11.5px;" onclick="state.s2SimClock='${t}';render()">${t}</button>
+                  `).join('')}
+                </div>
+                <div class="pe-seg" style="padding:3px;">
+                  <button type="button" class="pe-seg-btn ${!isPortrait?'active':''}" style="min-height:28px;padding:0 9px;font-size:11.5px;" onclick="state.s2Composition.presentation.orientationHint='landscape';render()">16:9</button>
+                  <button type="button" class="pe-seg-btn ${isPortrait?'active':''}" style="min-height:28px;padding:0 9px;font-size:11.5px;" onclick="state.s2Composition.presentation.orientationHint='portrait';render()">9:16</button>
+                </div>
+              </div>
+
+              <!-- Language & Target Client Selectors directly in Preview Bar -->
+              <div style="display:grid;grid-template-columns:${usesTarget?'1fr 1fr':'1fr'};gap:8px;">
+                <div>
+                  <label style="display:block;font-size:11px;font-weight:700;color:var(--ink-secondary);margin-bottom:3px;">Anzeigesprache (unabhängig vom Admin)</label>
+                  <select class="pe-select" style="min-height:34px;font-size:12.5px;" onchange="state.s2Lang=this.value;render()">
+                    ${[['de','Deutsch (de)'],['en','English (en)'],['tr','Türkçe (tr)'],['uk','Українська (uk)'],['fr','Français (fr)']].map(([code,lbl]) => `<option value="${code}" ${state.s2Lang===code?'selected':''}>${lbl}</option>`).join('')}
+                  </select>
+                </div>
+                ${usesTarget ? `
+                  <div>
+                    <label style="display:block;font-size:11px;font-weight:700;color:var(--ink-secondary);margin-bottom:3px;">Ziel-Bewohner für Vorschau</label>
+                    <select class="pe-select" style="min-height:34px;font-size:12.5px;" onchange="state.s2TargetClient=this.value;render()">
+                      ${CLIENTS.map(c => `<option value="${c.id}" ${state.s2TargetClient===c.id?'selected':''}>${c.name}${c.absent?' (heute abwesend)':''}</option>`).join('')}
+                    </select>
+                  </div>` : ''}
+              </div>
+
+              <!-- Scaled Display Preview Frame -->
+              <div class="preview-stage-wrap">
+                <div class="${isPortrait ? 'preview-frame-9x16' : 'preview-frame-16x9'}">
+                  ${renderComposableDisplaySurface(comp, { clock: state.s2SimClock, lang: state.s2Lang, targetClientId: state.s2TargetClient })}
+                </div>
+              </div>
+
+              <div style="font-size:12px;color:var(--ink-secondary);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span>Live-Vorschau ohne Scrollbalken · passt sich sofort jeder Änderung rechts an</span>
+                <span class="font-mono" style="font-size:11px;color:var(--ink-muted);">AutoFit</span>
+              </div>
+            </div>
+
+            <!-- RIGHT PANE: L2 Paper 4-Tab Studio -->
+            <div class="customizer-right">
+              <div style="padding:14px 18px 10px;border-bottom:1px solid var(--border-hairline);">
+                <div class="pe-seg" style="width:100%;">
+                  <button type="button" class="pe-seg-btn ${state.s2Tab==='presets'?'active':''}" style="flex:1;justify-content:center;" onclick="state.s2Tab='presets';render()">1. Vorlagen</button>
+                  <button type="button" class="pe-seg-btn ${state.s2Tab==='blocks'?'active':''}" style="flex:1;justify-content:center;" onclick="state.s2Tab='blocks';render()">2. Aufbau &amp; Blöcke</button>
+                  <button type="button" class="pe-seg-btn ${state.s2Tab==='filters'?'active':''}" style="flex:1;justify-content:center;" onclick="state.s2Tab='filters';render()">3. Inhalte &amp; Filter</button>
+                  <button type="button" class="pe-seg-btn ${state.s2Tab==='presentation'?'active':''}" style="flex:1;justify-content:center;" onclick="state.s2Tab='presentation';render()">4. Darstellung</button>
+                </div>
+              </div>
+
+              <div class="pe-scroll" style="flex:1;padding:16px 18px;max-height:530px;display:flex;flex-direction:column;gap:14px;">
+                ${state.s2Tab === 'presets' ? `
+                  <div class="pe-kicker">Bearbeitbare Startvorlagen (Kopie nach Wert)</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${BUILTIN_PRESETS.map(p => {
+                      const active = state.s2SelectedPresetId === p.id;
+                      return `
+                        <button type="button" onclick="selectPreset('${p.id}')" style="text-align:left;padding:11px 14px;border-radius:13px;border:1.5px solid ${active?'var(--brand-petrol)':'var(--border-default)'};background:${active?'var(--brand-petrol-soft)':'var(--bg-linen)'};cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                          <div>
+                            <div style="display:flex;align-items:center;gap:7px;">
+                              <strong style="font-size:14px;color:var(--ink-primary);">${p.name}</strong>
+                              <span class="pe-chip" style="font-size:10.5px;padding:1px 7px;">${p.badge}</span>
+                            </div>
+                            <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px;">${p.desc}</div>
+                          </div>
+                          ${active ? `<span style="color:var(--brand-petrol);font-weight:800;font-size:12px;">Aktiv</span>` : `<span style="font-size:12px;font-weight:700;color:var(--brand-petrol);">Übernehmen</span>`}
+                        </button>`;
+                    }).join('')}
+                  </div>
+
+                  <div class="pe-kicker" style="margin-top:6px;">Eigene gespeicherte Vorlagen (mit Umbenennen &amp; Löschen)</div>
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${state.s2SavedPresets.map(sp => `
+                      <div style="padding:10px 13px;border-radius:13px;border:1.5px solid var(--border-default);background:var(--bg-card);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                        <div style="flex:1;min-width:170px;cursor:pointer;" onclick="selectPreset('${sp.presetKey}','${sp.id}')">
+                          ${state.s2RenamingPresetId === sp.id ? `
+                            <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
+                              <input class="pe-input" style="min-height:32px;font-size:13px;" value="${state.s2RenameDraft}" oninput="state.s2RenameDraft=this.value" />
+                              <button type="button" class="pe-btn pe-btn-primary pe-btn-xs" onclick="saveRenamePreset('${sp.id}')">OK</button>
+                            </div>
+                          ` : `
+                            <strong style="font-size:13.5px;">${sp.name}</strong>
+                            <div style="font-size:11.5px;color:var(--ink-secondary);">${sp.desc}</div>
+                          `}
+                        </div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="startRenamePreset('${sp.id}')" title="Umbenennen">${ICONS.edit} Umbenennen</button>
+                          <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-xs" onclick="deleteSavedPreset('${sp.id}')" title="Löschen">${ICONS.trash}</button>
+                        </div>
+                      </div>`).join('')}
+                  </div>
+                ` : state.s2Tab === 'blocks' ? `
+                  <div>
+                    <div class="pe-kicker" style="margin-bottom:8px;">Aufteilung des Bildschirms</div>
+                    <div class="archetype-grid">
+                      ${archetypes.map(a => `
+                        <button type="button" class="archetype-card ${comp.canvasLayout===a.id?'active':''}" onclick="setCanvasLayout('${a.id}')">
+                          <span style="color:${comp.canvasLayout===a.id?'var(--brand-petrol)':'var(--ink-secondary)'};">${a.svg}</span>
+                          <span style="font-size:11px;font-weight:700;line-height:1.15;">${a.label}</span>
+                        </button>`).join('')}
+                    </div>
+                  </div>
+
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+                    <div class="pe-kicker">Blöcke in dieser Ansicht (${comp.blocks.length})</div>
+                    <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="addCustomizerBlock()">${ICONS.plus} Block hinzufügen</button>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:9px;">
+                    ${comp.blocks.map((b, idx) => {
+                      const isSel = idx === activeIdx;
+                      const zones = comp.canvasLayout === 'sidebar_main'
+                        ? [['sidebar','Seitenleiste'],['main','Hauptbereich'],['footer','Fußbereich']]
+                        : (comp.canvasLayout === 'split_horizontal' || comp.canvasLayout === 'split_vertical' || comp.canvasLayout === 'grid')
+                        ? [['main','Erster Bereich'],['secondary','Zweiter Bereich'],['footer','Fußbereich']]
+                        : [['main','Hauptbereich'],['footer','Fußbereich']];
+                      return `
+                        <div style="padding:11px 13px;border-radius:13px;border:1.5px solid ${isSel?'var(--brand-petrol)':'var(--border-default)'};background:${isSel?'var(--brand-petrol-soft)':'var(--bg-linen)'};display:flex;flex-direction:column;gap:9px;" onclick="state.s2SelectedBlockIdx=${idx};render()">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                            <div style="display:flex;align-items:center;gap:6px;">
+                              <button type="button" class="pe-btn pe-btn-ghost pe-btn-xs" ${idx===0?'disabled':''} onclick="event.stopPropagation();moveBlock(${idx},-1)">${ICONS.up}</button>
+                              <button type="button" class="pe-btn pe-btn-ghost pe-btn-xs" ${idx===comp.blocks.length-1?'disabled':''} onclick="event.stopPropagation();moveBlock(${idx},1)">${ICONS.down}</button>
+                              <strong style="font-size:13.5px;">Block ${idx+1}: ${b.title || 'Ohne Titel'}</strong>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+                              <select class="pe-select" style="min-height:30px;width:auto;font-size:12px;" onchange="state.s2Composition.blocks[${idx}].zone=this.value;render()">
+                                ${zones.map(([zv,zl]) => `<option value="${zv}" ${b.zone===zv?'selected':''}>${zl}</option>`).join('')}
+                              </select>
+                              <button type="button" class="pe-btn pe-btn-danger-soft pe-btn-xs" ${comp.blocks.length<=1?'disabled':''} onclick="deleteBlock(${idx})">${ICONS.trash}</button>
+                            </div>
+                          </div>
+
+                          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;" onclick="event.stopPropagation()">
+                            <div>
+                              <label style="font-size:11px;font-weight:700;color:var(--ink-secondary);display:block;margin-bottom:3px;">Block-Typ</label>
+                              <select class="pe-select" style="min-height:34px;font-size:12.5px;" onchange="state.s2Composition.blocks[${idx}].kind=this.value;render()">
+                                ${[['schedule_window','Zeitfenster-Plan'],['slot_cards','Ausgewählte Punkte'],['appointments_list','Besondere Termine'],['client_focus_card','Bewohner-Fokus'],['text_note_banner','Hinweis-Karte']].map(([kv,kl]) => `<option value="${kv}" ${b.kind===kv?'selected':''}>${kl}</option>`).join('')}
+                              </select>
+                            </div>
+                            <div>
+                              <label for="block-title-${idx}" style="font-size:11px;font-weight:700;color:var(--ink-secondary);display:block;margin-bottom:3px;">Block-Überschrift</label>
+                              <input id="block-title-${idx}" class="pe-input" style="min-height:34px;font-size:12.5px;" value="${escAttr(b.title)}" oninput="state.s2Composition.blocks[${idx}].title=this.value;render()" placeholder="z. B. Essen heute" />
+                            </div>
+                          </div>
+                          ${b.kind === 'text_note_banner' ? `
+                            <div onclick="event.stopPropagation()">
+                              <label for="block-note-${idx}" style="font-size:11px;font-weight:700;color:var(--ink-secondary);display:block;margin-bottom:3px;">Hinweistext auf der Karte</label>
+                              <input id="block-note-${idx}" class="pe-input" style="min-height:34px;font-size:12.5px;" value="${escAttr(b.noteText)}" oninput="state.s2Composition.blocks[${idx}].noteText=this.value;render()" placeholder="Kurzer ruhiger Hinweis…" />
+                            </div>` : ''}
+                        </div>`;
+                    }).join('')}
+                  </div>
+                ` : state.s2Tab === 'filters' ? `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <div class="pe-kicker">Filter für Block wählen:</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      ${comp.blocks.map((b, i) => `
+                        <button type="button" class="pe-chip-btn ${i===activeIdx?'active':''}" onclick="state.s2SelectedBlockIdx=${i};render()">${b.title || 'Block '+(i+1)}</button>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  ${activeBlock.kind === 'text_note_banner' ? `
+                    <div class="pe-notice pe-notice-info">${ICONS.info} <span>Eine reine Hinweis-Karte benötigt keine Inhaltsfilter. Du kannst den Text im Tab „Aufbau &amp; Blöcke“ ändern.</span></div>
+                  ` : `
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Zeitfenster</div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${[['current_and_next','Jetzt & Als Nächstes'],['current','Nur Jetzt'],['next','Nur Als Nächstes'],['upcoming_pair','Nächste 2'],['remaining_today','Restlicher Tag'],['all_today','Ganzer Tag'],['pinned_slot','Fester Punkt']].map(([k,l]) => `
+                          <button type="button" class="pe-chip-btn ${activeBlock.filter.timeWindow===k?'active':''}" onclick="state.s2Composition.blocks[${activeIdx}].filter.timeWindow='${k}';render()">${l}</button>
+                        `).join('')}
+                      </div>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Bereiche</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          ${[['chronology','Tagesverlauf (mit Uhrzeit)'],['plan_info','Ganztags-Infos & Dienste']].map(([k,l]) => {
+                            const on = activeBlock.filter.sections.includes(k);
+                            return `<button type="button" class="pe-chip-btn ${on?'active':''}" onclick="toggleFilterArr(${activeIdx},'sections','${k}')">${l}</button>`;
+                          }).join('')}
+                        </div>
+                      </div>
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Punkt-Typen (leer = alle)</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          ${[['meal','Mahlzeiten'],['activity','Aktivitäten'],['duty','Dienste'],['info','Tagesinfos']].map(([k,l]) => {
+                            const on = activeBlock.filter.slotTypes.includes(k);
+                            return `<button type="button" class="pe-chip-btn ${on?'active':''}" onclick="toggleFilterArr(${activeIdx},'slotTypes','${k}')">${l}</button>`;
+                          }).join('')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Eintragsarten (inkl. Besondere Termine)</div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${[['meals','Mahlzeiten'],['activities','Aktivitäten'],['duties','Dienste'],['infos','Tagesinfos'],['appointments','Besondere Termine']].map(([k,l]) => {
+                          const on = activeBlock.filter.entryKinds.includes(k);
+                          return `<button type="button" class="pe-chip-btn ${on?'active':''}" onclick="toggleFilterArr(${activeIdx},'entryKinds','${k}')">${l}</button>`;
+                        }).join('')}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Bestimmte Programmpunkte (optional, leer = alle passenden)</div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${['Frühstück','Vormittagsangebot','Mittagessen','Nachmittagsangebot','Tee-Zeit','Küchendienst','Tischdienst','Tagesinfo'].map(st => {
+                          const on = activeBlock.filter.slotIds.includes(st);
+                          return `<button type="button" class="pe-chip-btn ${on?'active':''}" onclick="toggleFilterArr(${activeIdx},'slotIds','${st}')">${st}</button>`;
+                        }).join('')}
+                      </div>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Bewohner-Sichtbarkeit (DSGVO)</div>
+                        <select class="pe-select" onchange="state.s2Composition.blocks[${activeIdx}].filter.clientScope=this.value;render()">
+                          <option value="all_clients" ${activeBlock.filter.clientScope==='all_clients'?'selected':''}>Alle Bewohner</option>
+                          <option value="display_target" ${activeBlock.filter.clientScope==='display_target'?'selected':''}>Nur Bewohner dieses Tablets</option>
+                          <option value="hide_clients" ${activeBlock.filter.clientScope==='hide_clients'?'selected':''}>Bewohner ausblenden (anonym)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Mitarbeiter-Sichtbarkeit</div>
+                        <select class="pe-select" onchange="state.s2Composition.blocks[${activeIdx}].filter.staffScope=this.value;render()">
+                          <option value="show" ${activeBlock.filter.staffScope==='show'?'selected':''}>Mitarbeiter zeigen</option>
+                          <option value="hide" ${activeBlock.filter.staffScope==='hide'?'selected':''}>Mitarbeiter ausblenden</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div style="padding:10px 12px;border-radius:12px;background:var(--bg-linen);border:1.5px solid var(--border-default);">
+                      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Wenn dieser Block gerade leer ist</div>
+                      <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:8px;">
+                        <select class="pe-select" onchange="state.s2Composition.blocks[${activeIdx}].emptyStateMode=this.value;render()">
+                          <option value="default" ${activeBlock.emptyStateMode==='default'?'selected':''}>Wie Gesamtansicht</option>
+                          <option value="calm_message" ${activeBlock.emptyStateMode==='calm_message'?'selected':''}>Ruhiger Hinweis</option>
+                          <option value="free_time" ${activeBlock.emptyStateMode==='free_time'?'selected':''}>„Freie Zeit“</option>
+                          <option value="hide_block" ${activeBlock.emptyStateMode==='hide_block'?'selected':''}>Bereich ausblenden</option>
+                        </select>
+                        <input id="block-empty-msg-${activeIdx}" class="pe-input" value="${escAttr(activeBlock.emptyStateMessage)}" oninput="state.s2Composition.blocks[${activeIdx}].emptyStateMessage=this.value;render()" placeholder="Eigener Hinweis-Text (optional)" />
+                      </div>
+                    </div>
+                  `}
+                ` : `
+                  <!-- TAB 4: DARSTELLUNG (PRESENTATION RULES) -->
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Ausrichtung</div>
+                      <div class="pe-seg" style="width:100%;">
+                        ${[['auto','Auto'],['landscape','Quer (TV)'],['portrait','Hoch (Tablet)']].map(([k,l]) => `<button type="button" class="pe-seg-btn ${pres.orientationHint===k?'active':''}" style="flex:1;justify-content:center;padding:0 6px;font-size:12px;" onclick="state.s2Composition.presentation.orientationHint='${k}';render()">${l}</button>`).join('')}
+                      </div>
+                    </div>
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Abstände &amp; Größe</div>
+                      <div class="pe-seg" style="width:100%;">
+                        ${[['spacious','Großzügig'],['balanced','Ausgewogen'],['compact','Kompakt']].map(([k,l]) => `<button type="button" class="pe-seg-btn ${pres.density===k?'active':''}" style="flex:1;justify-content:center;padding:0 6px;font-size:12px;" onclick="state.s2Composition.presentation.density='${k}';render()">${l}</button>`).join('')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Erledigte Programmpunkte</div>
+                    <div class="pe-seg" style="width:100%;">
+                      ${[['dimmed_with_check','Abhaken & ausgrauen'],['hide','Ausblenden'],['normal','Normal lassen']].map(([k,l]) => `<button type="button" class="pe-seg-btn ${pres.completedItems===k?'active':''}" style="flex:1;justify-content:center;font-size:12px;" onclick="state.s2Composition.presentation.completedItems='${k}';render()">${l}</button>`).join('')}
+                    </div>
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Seitenleisten-Breite</div>
+                      <div class="pe-seg" style="width:100%;">
+                        ${[['narrow','Schmal'],['normal','Normal'],['wide','Breit']].map(([k,l]) => `<button type="button" class="pe-seg-btn ${pres.sidebarWidth===k?'active':''}" style="flex:1;justify-content:center;font-size:12px;" onclick="state.s2Composition.presentation.sidebarWidth='${k}';render()">${l}</button>`).join('')}
+                      </div>
+                    </div>
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Karten pro Reihe (Raster)</div>
+                      <div class="pe-seg" style="width:100%;">
+                        ${[1,2,3,4].map(n => `<button type="button" class="pe-seg-btn ${pres.gridColumns===n?'active':''}" style="flex:1;justify-content:center;font-size:12px;" onclick="state.s2Composition.presentation.gridColumns=${n};render()">${n}</button>`).join('')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    ${[
+                      ['showCardLabels','Karten-Texte anzeigen'],
+                      ['showTimeBadges','Uhrzeiten anzeigen'],
+                      ['showNowIndicator','„JETZT“-Markierung'],
+                      ['showRainAlternatives','Regen-Alternativen'],
+                      ['showWeekdayHeader','Wochentags-Kopfzeile'],
+                      ['showClock','Uhrzeit oben anzeigen']
+                    ].map(([key, lbl]) => `
+                      <div class="pe-switch-row" onclick="state.s2Composition.presentation['${key}']=!state.s2Composition.presentation['${key}'];render()">
+                        <span>${lbl}</span>
+                        <span class="pe-switch-pill ${pres[key]?'on':''}"></span>
+                      </div>`).join('')}
+                  </div>
+
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Kopfzeilen-Farbe</div>
+                      <select class="pe-select" onchange="state.s2Composition.presentation.colorMode=this.value;render()">
+                        <option value="weekday" ${pres.colorMode==='weekday'?'selected':''}>Wochentagsfarbe</option>
+                        <option value="client" ${pres.colorMode==='client'?'selected':''}>Bewohnerfarbe</option>
+                        <option value="none" ${pres.colorMode==='none'?'selected':''}>Neutral (Stein)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <div style="font-size:12px;font-weight:700;margin-bottom:5px;">Regel bei leerem Plan</div>
+                      <select class="pe-select" onchange="state.s2Composition.presentation.emptyStateMode=this.value;render()">
+                        <option value="calm_message" ${pres.emptyStateMode==='calm_message'?'selected':''}>Ruhiger Hinweis</option>
+                        <option value="free_time" ${pres.emptyStateMode==='free_time'?'selected':''}>„Freie Zeit“</option>
+                        <option value="hide_block" ${pres.emptyStateMode==='hide_block'?'selected':''}>Bereich ausblenden</option>
+                      </select>
+                    </div>
+                  </div>
+                `}
+              </div>
+
+              <!-- Sticky Modal Footer -->
+              <div style="padding:12px 18px;background:var(--bg-linen);border-top:1.5px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm" onclick="saveCurrentAsPreset()">${ICONS.copy} Als wiederverwendbare Vorlage speichern</button>
+                <button type="button" class="pe-btn pe-btn-warm pe-btn-sm">Auf Display speichern</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderScreen2() {
+      return `
+        <div class="stage-toolbar">
+          <div class="stage-heading">
+            <h2>2. Plan-Displays &amp; 2-Spalten Ansichten-Baukasten</h2>
+            <p>Klare Aufgabentrennung: Auf <em>Plan-Displays</em> wird einmalig festgelegt, was jeder Bildschirm im Alltag zeigt. Der 2-Spalten-Baukasten kombiniert <strong>Vorlagen</strong>, <strong>Aufbau &amp; Blöcke</strong>, <strong>Inhalte &amp; Filter</strong> sowie <strong>Darstellung</strong> mit echter Live-Vorschau.</p>
+          </div>
+          <div class="stage-controls">
+            <div class="pe-seg">
+              <button type="button" class="pe-seg-btn ${state.s2SubView==='overview'?'active':''}" onclick="state.s2SubView='overview';render()">${ICONS.monitor} Übersicht: Plan-Displays</button>
+              <button type="button" class="pe-seg-btn ${state.s2SubView==='customizer'?'active':''}" onclick="state.s2SubView='customizer';render()">${ICONS.sliders} 2-Spalten Ansichten-Baukasten</button>
+            </div>
+          </div>
+        </div>
+        ${state.s2SubView === 'overview' ? renderDisplaysOverview() : renderViewCustomizer()}`;
+    }
+
+    // =========================================================================
+    // 8. SCREEN 3 — GALERIE ANGEPASSTER SCHREIBGESCHÜTZTER DISPLAYS
+    // =========================================================================
+    function renderScreen3() {
+      const tvPreset = BUILTIN_PRESETS.find(p => p.id === 'group_overview').apply();
+      const clientPreset = BUILTIN_PRESETS.find(p => p.id === 'single_client').apply();
+      const kitchenPreset = BUILTIN_PRESETS.find(p => p.id === 'kitchen_board').apply();
+      const hallwayPreset = BUILTIN_PRESETS.find(p => p.id === 'hallway_anonymous').apply();
+
+      return `
+        <div class="stage-toolbar">
+          <div class="stage-heading">
+            <h2>3. Galerie angepasster schreibgeschützter Displays (ohne Scrollbalken)</h2>
+            <p>Alle vier Ansichten rendern live über denselben komponierbaren Canvas innerhalb von <code>AutoFitContainer</code> — wahlweise als bearbeitbare Startvorlagen oder frei komponierte Spezial-Boards.</p>
+          </div>
+          <div class="stage-controls">
+            <span style="font-size:12px;font-weight:700;color:var(--ink-secondary);">Uhrzeit für alle 4 Displays simulieren:</span>
+            <div class="pe-seg" style="padding:3px;">
+              ${['08:45','12:45','14:30','16:15','18:00'].map(t => `
+                <button type="button" class="pe-seg-btn font-mono ${state.s3Clock===t?'active':''}" style="min-height:30px;padding:0 10px;font-size:12px;" onclick="state.s3Clock='${t}';render()">${t}</button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="gallery-grid">
+          <!-- 1. Speisesaal-TV -->
+          <div class="pe-card gallery-card-wide" style="padding:16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong class="font-display" style="font-size:18px;">Speisesaal-TV</strong>
+                  <span class="pe-chip" style="background:var(--brand-petrol-soft);border-color:var(--brand-petrol-border);color:var(--brand-petrol-deep);">Startvorlage (16:9)</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);">Seitenleiste (Dienste &amp; Info) + Jetzt &amp; Als Nächstes · 3-Zeilen-Gruppenkarten</div>
+              </div>
+              <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="state.activeScreen='screen2';state.s2SubView='customizer';selectPreset('group_overview');render()">Im Baukasten öffnen</button>
+            </div>
+            <div class="ro-shell ro-shell-16x9">
+              ${renderComposableDisplaySurface(tvPreset, { clock: state.s3Clock, lang: 'de' })}
+            </div>
+          </div>
+
+          <!-- 2. Klienten-Zimmer -->
+          <div class="pe-card gallery-card-portrait" style="padding:16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong class="font-display" style="font-size:18px;">Klienten-Zimmer (Max)</strong>
+                  <span class="pe-chip" style="background:var(--role-client-soft);border-color:var(--role-client-border);color:var(--role-client-deep);">Startvorlage (9:16)</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);">3-Zonen-Aktivität, Freie Zeit &amp; entfaltete #1D9A50 Erledigt-Haken</div>
+              </div>
+              <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="state.activeScreen='screen2';state.s2SubView='customizer';selectPreset('single_client');render()">Anpassen</button>
+            </div>
+            <div class="ro-shell ro-shell-9x16">
+              ${renderComposableDisplaySurface(clientPreset, { clock: state.s3Clock, lang: 'de', targetClientId: 'c1' })}
+            </div>
+          </div>
+
+          <!-- 3. Küchen- & Essens-Board -->
+          <div class="pe-card gallery-card-half" style="padding:16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong class="font-display" style="font-size:18px;">Küchen- &amp; Essens-Board</strong>
+                  <span class="pe-chip" style="background:var(--accent-honey-soft);border-color:var(--accent-honey-border);color:var(--accent-honey-deep);">Nebeneinander (2 Spalten)</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);">Links alle Mahlzeiten (ohne Bewohner), rechts die eingeteilten Dienste</div>
+              </div>
+              <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="state.activeScreen='screen2';state.s2SubView='customizer';selectPreset('kitchen_board');render()">Im Baukasten öffnen</button>
+            </div>
+            <div class="ro-shell ro-shell-16x9">
+              ${renderComposableDisplaySurface(kitchenPreset, { clock: state.s3Clock, lang: 'de' })}
+            </div>
+          </div>
+
+          <!-- 4. Flur-Übersicht (anonym) -->
+          <div class="pe-card gallery-card-half" style="padding:16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <strong class="font-display" style="font-size:18px;">Flur-Übersicht (anonym)</strong>
+                  <span class="pe-chip" style="background:var(--sem-success-soft);border-color:var(--sem-success-border);color:var(--sem-check);">${ICONS.shield} DSGVO · Keine Bewohner</span>
+                </div>
+                <div style="font-size:12px;color:var(--ink-secondary);">Seitenleiste (Tagesinfo) + Hauptbereich ohne Bewohnernamen oder Porträts</div>
+              </div>
+              <button type="button" class="pe-btn pe-btn-secondary pe-btn-xs" onclick="state.activeScreen='screen2';state.s2SubView='customizer';selectPreset('hallway_anonymous');render()">Im Baukasten öffnen</button>
+            </div>
+            <div class="ro-shell ro-shell-16x9">
+              ${renderComposableDisplaySurface(hallwayPreset, { clock: state.s3Clock, lang: 'de' })}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // =========================================================================
+    // 9. MODALS (STARTER PICKER & UNIVERSAL CONFIRM DIALOG)
+    // =========================================================================
+    function renderModals() {
+      const root = document.getElementById('modal-root');
+      let html = '';
+
+      if (state.s1ShowStarterModal) {
+        const starters = [
+          { id: 'basis', title: 'Basis-Tagesplan', desc: 'Kopiert alle 5 Standard-Mahlzeiten & Angebote, Küchendienst und Tagesinfo.', badge: 'Empfohlen' },
+          { id: 'wochenende', title: 'Wochenende', desc: 'Ruhigerer Verlauf mit späterem Frühstück und Ausflugs-Block.', badge: 'Vorlage' },
+          { id: 'empty', title: 'Leerer Tagesablauf', desc: 'Startet komplett leer — nur die Pflicht-Anwesenheit ist vordefiniert.', badge: 'Von Grund auf' }
+        ];
+        html += `
+          <div class="modal-overlay" onclick="state.s1ShowStarterModal=false;renderModals()">
+            <div class="modal-box" onclick="event.stopPropagation()">
+              <div style="padding:16px 22px;background:var(--bg-linen);border-bottom:1.5px solid var(--border-hairline);display:flex;align-items:center;justify-content:space-between;">
+                <div>
+                  <div class="pe-kicker" style="color:var(--accent-terracotta);">Neuer Tagesablauf</div>
+                  <h3 class="font-display" style="margin:2px 0 0;font-size:21px;font-weight:600;">Womit möchtest du starten?</h3>
+                </div>
+                <button type="button" class="pe-btn pe-btn-ghost pe-btn-sm" onclick="state.s1ShowStarterModal=false;renderModals()">✕</button>
+              </div>
+              <div style="padding:20px 22px;display:flex;flex-direction:column;gap:14px;">
+                <div>
+                  <label style="font-size:13px;font-weight:700;display:block;margin-bottom:5px;">Name des neuen Tagesablaufs</label>
+                  <input class="pe-input" value="${state.s1StarterNewName}" oninput="state.s1StarterNewName=this.value" />
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                  ${starters.map(st => {
+                    const sel = state.s1StarterChoice === st.id;
+                    return `
+                      <button type="button" onclick="state.s1StarterChoice='${st.id}';renderModals()" style="text-align:left;padding:14px;border-radius:14px;border:2px solid ${sel?'var(--brand-petrol)':'var(--border-default)'};background:${sel?'var(--brand-petrol-soft)':'var(--bg-linen)'};cursor:pointer;display:flex;flex-direction:column;gap:6px;">
+                        <span class="pe-chip" style="align-self:flex-start;font-size:10.5px;">${st.badge}</span>
+                        <strong class="font-display" style="font-size:16px;">${st.title}</strong>
+                        <span style="font-size:12px;color:var(--ink-secondary);line-height:1.4;">${st.desc}</span>
+                      </button>`;
+                  }).join('')}
+                </div>
+              </div>
+              <div style="padding:14px 22px;background:var(--bg-linen);border-top:1.5px solid var(--border-hairline);display:flex;justify-content:flex-end;gap:10px;">
+                <button type="button" class="pe-btn pe-btn-secondary" onclick="state.s1ShowStarterModal=false;renderModals()">Abbrechen</button>
+                <button type="button" class="pe-btn pe-btn-warm" onclick="applyStarterChoice()">Tagesablauf anlegen →</button>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (state.confirmDialog) {
+        const cd = state.confirmDialog;
+        html += `
+          <div class="modal-overlay" onclick="closeConfirm()">
+            <div class="modal-box" style="max-width:460px;" onclick="event.stopPropagation()">
+              <div style="padding:18px 20px;display:flex;gap:13px;align-items:flex-start;">
+                <div style="width:42px;height:42px;border-radius:12px;background:var(--sem-danger-soft);border:1.5px solid var(--sem-danger-border);color:var(--sem-danger);display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ICONS.alert}</div>
+                <div>
+                  <div class="pe-kicker" style="color:var(--sem-danger-deep);">Bestätigung erforderlich</div>
+                  <h3 class="font-display" style="margin:3px 0 6px;font-size:19px;">${cd.title}</h3>
+                  <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);line-height:1.45;">${cd.body}</p>
+                </div>
+              </div>
+              <div style="padding:13px 20px;background:var(--bg-linen);border-top:1.5px solid var(--border-hairline);display:flex;justify-content:flex-end;gap:9px;">
+                <button type="button" class="pe-btn pe-btn-secondary pe-btn-sm" onclick="closeConfirm()">Abbrechen</button>
+                <button type="button" class="pe-btn pe-btn-danger pe-btn-sm" id="confirm-ok-btn">${ICONS.trash} ${cd.confirmLabel}</button>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      root.innerHTML = html;
+      if (state.confirmDialog) {
+        document.getElementById('confirm-ok-btn').onclick = () => {
+          const fn = state.confirmDialog.onConfirm;
+          closeConfirm();
+          if (fn) fn();
+        };
+      }
+    }
+
+    // =========================================================================
+    // 10. INTERACTIVE MUTATORS
+    // =========================================================================
+    function deleteCurrentTemplate() {
+      openConfirm(
+        'Tagesablauf löschen?',
+        `„${state.s1TemplateName}“ wird dauerhaft entfernt. Vorhandene Tagespläne von heute bleiben unberührt.`,
+        'Tagesablauf löschen',
+        () => {}
+      );
+    }
+
+    function toggleS1SlotMode(id) {
+      const s = state.s1Slots.find(x => x.id === id);
+      if (s) s.mode = s.mode === 'prompt_daily' ? 'fixed' : 'prompt_daily';
+      render();
+    }
+
+    function deleteS1Slot(id) {
+      const s = state.s1Slots.find(x => x.id === id);
+      if (!s) return;
+      openConfirm('Programmpunkt löschen?', `„${s.title}“ wird aus diesem Tagesablauf entfernt.`, 'Löschen', () => {
+        state.s1Slots = state.s1Slots.filter(x => x.id !== id);
+        render();
+      });
+    }
+
+    function moveUntimed(idx, delta) {
+      const untimed = state.s1Slots.filter(s => s.section === 'chronology' && !s.start);
+      const target = untimed[idx + delta];
+      const curr = untimed[idx];
+      if (!target || !curr) return;
+      const iA = state.s1Slots.indexOf(curr);
+      const iB = state.s1Slots.indexOf(target);
+      [state.s1Slots[iA], state.s1Slots[iB]] = [state.s1Slots[iB], state.s1Slots[iA]];
+      render();
+    }
+
+    function applyStarterChoice() {
+      state.s1TemplateName = state.s1StarterNewName.trim() || 'Neuer Tagesablauf';
+      if (state.s1StarterChoice === 'empty') {
+        state.s1Slots = [];
+        state.s1TemplateDesc = 'Leere Vorlage — bereit zum freien Aufbau';
+      } else if (state.s1StarterChoice === 'wochenende') {
+        state.s1TemplateDesc = 'Entspannter Wochenend-Rhythmus';
+        state.s1Slots = [
+          { id: 'w1', section: 'chronology', type: 'meal', title: 'Ausgeschlafenes Frühstück', start: '09:00', end: '10:00', mode: 'fixed', symbol: 'breakfast', alt: false },
+          { id: 'w2', section: 'chronology', type: 'activity', title: 'Wochenend-Ausflug', start: '11:00', end: '15:30', mode: 'prompt_daily', symbol: 'walk', alt: true },
+          { id: 'w3', section: 'chronology', type: 'meal', title: 'Tee-Zeit', start: '16:00', end: '16:45', mode: 'fixed', symbol: 'tea', alt: false },
+          { id: 'wi1', section: 'plan_info', type: 'info', title: 'Tagesinfo', start: null, end: null, mode: 'prompt_daily', symbol: 'sunny', alt: false }
+        ];
+      } else {
+        state.s1TemplateDesc = 'Standard-Wochenablauf Montag–Freitag';
+        state.s1Slots = [
+          { id: 'sl1', section: 'chronology', type: 'meal', title: 'Frühstück', start: '08:00', end: '09:00', mode: 'fixed', symbol: 'breakfast', alt: false },
+          { id: 'sl2', section: 'chronology', type: 'activity', title: 'Vormittagsangebot', start: '10:00', end: '11:30', mode: 'prompt_daily', symbol: 'paint', alt: true },
+          { id: 'sl3', section: 'chronology', type: 'meal', title: 'Mittagessen', start: '12:00', end: '13:00', mode: 'prompt_daily', symbol: 'lunch', alt: false },
+          { id: 'sl4', section: 'chronology', type: 'activity', title: 'Nachmittagsangebot', start: '14:00', end: '16:00', mode: 'prompt_daily', symbol: 'walk', alt: true },
+          { id: 'sl5', section: 'chronology', type: 'meal', title: 'Tee-Zeit', start: '16:00', end: '16:30', mode: 'fixed', symbol: 'tea', alt: false },
+          { id: 'sl6', section: 'chronology', type: 'info', title: 'Bewegungspause', start: null, end: null, mode: 'fixed', symbol: 'move', alt: false },
+          { id: 'sl7', section: 'chronology', type: 'info', title: 'Abendrunde', start: null, end: null, mode: 'prompt_daily', symbol: 'evening', alt: false },
+          { id: 'pi1', section: 'plan_info', type: 'duty', title: 'Küchendienst', start: null, end: null, mode: 'prompt_daily', symbol: 'kitchen', alt: false },
+          { id: 'pi2', section: 'plan_info', type: 'info', title: 'Tagesinfo', start: null, end: null, mode: 'prompt_daily', symbol: 'sunny', alt: false }
+        ];
+      }
+      state.s1ShowStarterModal = false;
+      renderModals();
+      render();
+    }
+
+    function selectPreset(presetId, savedId) {
+      const sp = savedId ? state.s2SavedPresets.find(x => x.id === savedId) : null;
+      const p = BUILTIN_PRESETS.find(x => x.id === presetId) || BUILTIN_PRESETS[0];
+      state.s2SelectedPresetId = savedId || presetId;
+      state.s2Composition = sp && sp.comp ? JSON.parse(JSON.stringify(sp.comp)) : p.apply();
+      state.s2SelectedBlockIdx = 0;
+      render();
+    }
+
+    function startRenamePreset(id) {
+      const sp = state.s2SavedPresets.find(x => x.id === id);
+      if (!sp) return;
+      state.s2RenamingPresetId = id;
+      state.s2RenameDraft = sp.name;
+      render();
+    }
+
+    function saveRenamePreset(id) {
+      const sp = state.s2SavedPresets.find(x => x.id === id);
+      if (sp && state.s2RenameDraft.trim()) sp.name = state.s2RenameDraft.trim();
+      state.s2RenamingPresetId = null;
+      render();
+    }
+
+    function deleteSavedPreset(id) {
+      const sp = state.s2SavedPresets.find(x => x.id === id);
+      if (!sp) return;
+      openConfirm(
+        'Vorlage löschen?',
+        `Die gespeicherte Ansicht „${sp.name}“ wird dauerhaft gelöscht. Bestehende Displays behalten ihre aktuelle Kopie.`,
+        'Vorlage löschen',
+        () => {
+          state.s2SavedPresets = state.s2SavedPresets.filter(x => x.id !== id);
+          render();
+        }
+      );
+    }
+
+    function deleteBlock(idx) {
+      const b = state.s2Composition.blocks[idx];
+      if (!b || state.s2Composition.blocks.length <= 1) return;
+      openConfirm(
+        'Block entfernen?',
+        `Block „${b.title || 'Ohne Titel'}“ aus dieser Ansicht entfernen?`,
+        'Entfernen',
+        () => {
+          state.s2Composition.blocks.splice(idx, 1);
+          state.s2SelectedBlockIdx = 0;
+          render();
+        }
+      );
+    }
+
+    function saveCurrentAsPreset() {
+      const nextNum = state.s2SavedPresets.length + 1;
+      state.s2SavedPresets.push({
+        id: 'saved-' + Date.now(),
+        name: `Eigene Ansicht ${nextNum}`,
+        desc: getCompositionSummaryChips(state.s2Composition).join(' · '),
+        presetKey: state.s2SelectedPresetId,
+        comp: JSON.parse(JSON.stringify(state.s2Composition))
+      });
+      state.s2Tab = 'presets';
+      render();
+    }
+
+    function setCanvasLayout(layout) {
+      state.s2Composition.canvasLayout = layout;
+      state.s2Composition.blocks.forEach(b => {
+        if (layout === 'single_column') {
+          if (b.zone === 'sidebar' || b.zone === 'secondary') b.zone = 'main';
+        } else if (layout === 'grid') {
+          if (b.zone === 'sidebar') b.zone = 'main';
+        } else if (layout === 'sidebar_main' && b.zone === 'secondary') {
+          b.zone = 'main';
+        } else if ((layout === 'split_horizontal' || layout === 'split_vertical') && b.zone === 'sidebar') {
+          b.zone = 'secondary';
+        }
+      });
+      render();
+    }
+
+    function addCustomizerBlock() {
+      const n = state.s2Composition.blocks.length + 1;
+      state.s2Composition.blocks.push({
+        id: 'b-' + Date.now(),
+        zone: state.s2Composition.canvasLayout === 'split_horizontal' ? 'secondary' : 'main',
+        kind: 'slot_cards',
+        title: `Neuer Bereich ${n}`,
+        noteText: '',
+        filter: { timeWindow: 'all_today', sections: ['chronology'], slotTypes: ['meal'], entryKinds: ['meals'], slotIds: [], clientScope: 'all_clients', staffScope: 'show' },
+        emptyStateMode: 'default',
+        emptyStateMessage: ''
+      });
+      state.s2SelectedBlockIdx = state.s2Composition.blocks.length - 1;
+      render();
+    }
+
+    function moveBlock(idx, delta) {
+      const arr = state.s2Composition.blocks;
+      const target = idx + delta;
+      if (target < 0 || target >= arr.length) return;
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+      state.s2SelectedBlockIdx = target;
+      render();
+    }
+
+    function toggleFilterArr(blockIdx, field, val) {
+      const arr = state.s2Composition.blocks[blockIdx].filter[field];
+      const i = arr.indexOf(val);
+      if (i >= 0) arr.splice(i, 1);
+      else arr.push(val);
+      render();
+    }
+
+    // =========================================================================
+    // 11. ROOT RENDER
+    // =========================================================================
+    function render() {
+      const appRoot = document.getElementById('app-root');
+      const activeEl = document.activeElement;
+      const focusId = activeEl && appRoot.contains(activeEl) && activeEl.id ? activeEl.id : null;
+      const selStart = focusId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const selEnd = focusId && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+      const prevScrollEl = appRoot.querySelector('.customizer-right .pe-scroll');
+      const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+
+      const screens = [
+        { id: 'screen1', num: '01', label: 'Tagesablauf-Verwaltung (Redesigned)' },
+        { id: 'screen2', num: '02', label: 'Plan-Displays & 2-Spalten Ansichten-Baukasten' },
+        { id: 'screen3', num: '03', label: 'Galerie angepasster Displays (ohne Scrollbalken)' }
+      ];
+      let body = '';
+      if (state.activeScreen === 'screen1') body = renderScreen1();
+      else if (state.activeScreen === 'screen2') body = renderScreen2();
+      else body = renderScreen3();
+
+      appRoot.innerHTML = `
+        <div class="screen-switcher" role="tablist">
+          ${screens.map(s => `
+            <button type="button" role="tab" class="screen-tab ${state.activeScreen===s.id?'active':''}" onclick="state.activeScreen='${s.id}';render()">
+              <span class="screen-tab-num">${s.num}</span>
+              <span>${s.label}</span>
+            </button>`).join('')}
+        </div>
+        ${body}`;
+
+      const nextScrollEl = appRoot.querySelector('.customizer-right .pe-scroll');
+      if (nextScrollEl && prevScrollTop > 0) {
+        nextScrollEl.scrollTop = prevScrollTop;
+      }
+      if (focusId) {
+        const nextEl = document.getElementById(focusId);
+        if (nextEl && typeof nextEl.focus === 'function') {
+          nextEl.focus({ preventScroll: true });
+          if (selStart !== null && selEnd !== null && typeof nextEl.setSelectionRange === 'function') {
+            try {
+              nextEl.setSelectionRange(selStart, selEnd);
+            } catch {}
+          }
+        }
+      }
+    }
+
+    document.getElementById('topbar-logo').innerHTML = PLAN_E_LOGO;
+    render();
+    renderModals();
+  </script>
+</body>
+</html>
