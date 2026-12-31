@@ -758,6 +758,15 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
     expect(placesAppearance.customColorHex).toBe('#222222');
     expect(placesAppearance.customImageUrl).toBeNull();
     expect(placesAppearance.imageUrl).toBe('/media/uploads/test/p1.webp');
+
+    const multiCatSym = makeSym('sym-multi', 'Bus', 'Bewegung', {
+      categoryPaths: [
+        ['Bewegung', 'Verkehr'],
+        ['Ort', 'Haltestelle'],
+      ],
+    });
+    const secondaryRootAppearance = resolveCategoryAppearance('Ort', libraries, [multiCatSym]);
+    expect(secondaryRootAppearance.imageUrl).toBe('/media/uploads/test/sym-multi.webp');
   });
 
   it('builds a multi-category arbitrary-depth tree with unique parent counts and deep search', () => {

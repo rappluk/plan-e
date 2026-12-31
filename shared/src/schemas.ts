@@ -163,6 +163,7 @@ export type SymbolCategoryMeta = z.infer<typeof SymbolCategoryMetaSchema>;
 export const SymbolLibraryCategoryCountSchema = z.object({
   name: z.string().min(1),
   count: z.number().int().nonnegative(),
+  representativeImageUrl: z.string().min(1).nullable().optional(),
 });
 export type SymbolLibraryCategoryCount = z.infer<
   typeof SymbolLibraryCategoryCountSchema
@@ -999,6 +1000,8 @@ export const PickerBranchChildNodeSchema = z.object({
   totalCount: z.number().int().nonnegative(),
   directCount: z.number().int().nonnegative(),
   imageUrl: z.string().nullable(),
+  totalUsage: z.number().int().nonnegative().optional(),
+  totalScore: z.number().nonnegative().optional(),
 });
 export type PickerBranchChildNode = z.infer<typeof PickerBranchChildNodeSchema>;
 

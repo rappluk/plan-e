@@ -373,9 +373,14 @@ export function resolveCategoryAppearance(
     : getCategoryTheme(categoryKey);
 
   const fallbackImage =
-    fallbackSymbols?.find(
-      (s) => s.category === categoryKey || s.category.trim().toLowerCase() === normalized
-    )?.imageUrl ?? null;
+    fallbackSymbols?.find((s) => {
+      if (s.category === categoryKey || s.category.trim().toLowerCase() === normalized) {
+        return true;
+      }
+      return getSymbolCategoryPaths(s).some(
+        (path) => path[0]?.trim().toLowerCase() === normalized
+      );
+    })?.imageUrl ?? null;
 
   return {
     theme,
