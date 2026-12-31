@@ -271,11 +271,19 @@ export function LibrariesSetupPage() {
     return Array.from(new Set([...KNOWN_SYMBOL_CATEGORIES, ...metaCats, ...libCats]));
   }, [libraries]);
 
-  const categoryCountsInSelected = useMemo(() => {
-    const map = new Map<string, number>();
+  const categoryMetaInSelected = useMemo(() => {
+    const map = new Map<
+      string,
+      { count: number; representativeImageUrl: string | null }
+    >();
     for (const c of selectedLibrary?.categories ?? []) {
       const name = c.name.trim();
-      if (name) map.set(name, c.count);
+      if (name) {
+        map.set(name, {
+          count: c.count,
+          representativeImageUrl: c.representativeImageUrl ?? null,
+        });
+      }
     }
     return map;
   }, [selectedLibrary]);
@@ -1073,7 +1081,12 @@ export function LibrariesSetupPage() {
                         const catLabel = t(`symbolPicker.categories.${cat}`, cat);
                         const activeColor =
                           appearance.customColorHex ?? appearance.theme.pillBorder;
-                        const catCount = categoryCountsInSelected.get(cat);
+                        const catInfo = categoryMetaInSelected.get(cat);
+                        const catCount = catInfo?.count;
+                        const categoryImageUrl =
+                          appearance.customImageUrl ??
+                          catInfo?.representativeImageUrl ??
+                          appearance.imageUrl;
 
                         return (
                           <div
@@ -1085,9 +1098,9 @@ export function LibrariesSetupPage() {
                           >
                             <div className="flex items-center gap-3">
                               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] p-1">
-                                {appearance.imageUrl ? (
+                                {categoryImageUrl ? (
                                   <img
-                                    src={appearance.imageUrl}
+                                    src={categoryImageUrl}
                                     alt={catLabel}
                                     className="h-full w-full object-contain"
                                   />
@@ -1226,7 +1239,7 @@ export function LibrariesSetupPage() {
                     >
                       <option value="">{t('symbolPicker.allCategories')}</option>
                       {categoriesInSelected.map((cat) => {
-                        const catCount = categoryCountsInSelected.get(cat);
+                        const catCount = categoryMetaInSelected.get(cat)?.count;
                         const catLabel = t(`symbolPicker.categories.${cat}`, cat);
                         return (
                           <option key={cat} value={cat}>
