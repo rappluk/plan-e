@@ -11,8 +11,11 @@ import {
   type SymbolUsageStat,
 } from '@plan-e/shared';
 import {
+  ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   ImagePlus,
   LayoutGrid,
   Loader2,
@@ -221,6 +224,11 @@ export function SymbolPickerModal({
   const [activePath, setActivePath] = useState<string[]>([]);
   const activeCategory = activePath[0] ?? FREQUENT_KEY;
   const activePathKey = activePath.join('\0');
+  const [subcategoriesExpanded, setSubcategoriesExpanded] = useState(false);
+
+  useEffect(() => {
+    setSubcategoriesExpanded(false);
+  }, [activePathKey]);
 
   const userSelectedCategoryRef = useRef(false);
   const lastInitialCategoryRef = useRef<string | null | undefined>(initialCategory);
@@ -943,15 +951,6 @@ export function SymbolPickerModal({
                     />
                     <span className="truncate">{getCategoryLabel(entry.category)}</span>
                   </span>
-                  <span
-                    className={`shrink-0 rounded-[7px] px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums ${
-                      isActive
-                        ? 'bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol)]'
-                        : 'bg-[#DFD4C1] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {entry.count}
-                  </span>
                 </button>
               );
             })}
@@ -1018,15 +1017,6 @@ export function SymbolPickerModal({
                         aria-hidden="true"
                       />
                       <span className="truncate">{getCategoryLabel(entry.category)}</span>
-                    </span>
-                    <span
-                      className={`shrink-0 rounded-[7px] px-1.5 py-0.5 font-mono text-[11.5px] font-semibold tabular-nums ${
-                        isActive
-                          ? 'bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol)]'
-                          : 'bg-[#DFD4C1] text-[var(--ink-secondary)]'
-                      }`}
-                    >
-                      {entry.count}
                     </span>
                   </button>
                 );
@@ -1283,91 +1273,154 @@ export function SymbolPickerModal({
                 </div>
               ) : branchState && activeCategoryTheme ? (
                 <div className="space-y-3.5">
-                  {/* Category Header with Interactive Breadcrumb Trail */}
+                  {/* Category Header with Clear "Up one level" Button & Breadcrumbs */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={{ backgroundColor: activeCategoryTheme.pillBorder }}
-                        aria-hidden="true"
-                      />
-                      {branchState.breadcrumbs.map((crumbPath, idx) => {
-                        const segName = crumbPath[crumbPath.length - 1];
-                        const displayName =
-                          idx === 0 ? getCategoryLabel(segName) : segName;
-                        const isLast = idx === branchState.breadcrumbs.length - 1;
-                        return (
-                          <div key={crumbPath.join('\0')} className="flex items-center gap-1.5">
-                            {idx > 0 && (
-                              <ChevronRight
-                                className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
-                                aria-hidden="true"
-                              />
-                            )}
-                            {isLast ? (
-                              <h2 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
-                                {displayName}
-                              </h2>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setActivePath(crumbPath)}
-                                className="cursor-pointer rounded-[8px] px-1.5 py-0.5 text-[15px] font-bold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
-                              >
-                                {displayName}
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                      <span
-                        className="ml-1 rounded-[7px] px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
-                        style={{
-                          backgroundColor: activeCategoryTheme.pillBg,
-                          color: activeCategoryTheme.pillText,
-                        }}
-                      >
-                        {branchState.totalCount}
-                      </span>
-                      {branchLoading && (
-                        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activePath.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setActivePath((prev) => prev.slice(0, -1))}
+                          className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-1.5 text-sm font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D4C8B3] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--bg-card-sub)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px]"
+                        >
+                          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{t('symbolPicker.upOneLevel')}</span>
+                        </button>
                       )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full"
+                          style={{ backgroundColor: activeCategoryTheme.pillBorder }}
+                          aria-hidden="true"
+                        />
+                        {branchState.breadcrumbs.map((crumbPath, idx) => {
+                          const segName = crumbPath[crumbPath.length - 1];
+                          const displayName =
+                            idx === 0 ? getCategoryLabel(segName) : segName;
+                          const isLast = idx === branchState.breadcrumbs.length - 1;
+                          return (
+                            <div key={crumbPath.join('\0')} className="flex items-center gap-1.5">
+                              {idx > 0 && (
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {isLast ? (
+                                <h2 className="font-display text-[18px] font-semibold text-[var(--ink-primary)]">
+                                  {displayName}
+                                </h2>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setActivePath(crumbPath)}
+                                  className="cursor-pointer rounded-[8px] px-1.5 py-0.5 text-[15px] font-bold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)]"
+                                >
+                                  {displayName}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {branchLoading && (
+                          <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-petrol)]" aria-hidden="true" />
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Child Category Drill-Down Chips (supports arbitrary depth) */}
-                  {branchState.childNodes.length > 0 && (
-                    <div
-                      role="group"
-                      aria-label={t('symbolPicker.subcategoriesAria')}
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {branchState.childNodes.map((child) => (
-                        <button
-                          key={child.pathKey}
-                          type="button"
-                          onClick={() => setActivePath(child.path)}
-                          className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D4C8B3] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--bg-card-sub)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px]"
-                        >
-                          <span>{child.name}</span>
-                          <span className="rounded-[6px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
-                            {child.totalCount}
-                          </span>
-                          {child.totalCount > child.directCount && (
-                            <ChevronRight
-                              className="h-3.5 w-3.5 text-[var(--ink-muted)]"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {/* Child Category Cards (same colored & image preview panes as top-level, capped at 2 rows) */}
+                  {branchState.childNodes.length > 0 && (() => {
+                    const SUBCATEGORY_COLLAPSED_LIMIT = 6;
+                    const hasOverflow =
+                      branchState.childNodes.length > SUBCATEGORY_COLLAPSED_LIMIT;
+                    const visibleChildren = subcategoriesExpanded
+                      ? branchState.childNodes
+                      : branchState.childNodes.slice(0, SUBCATEGORY_COLLAPSED_LIMIT);
 
-                  {/* Frequent strip at root category level */}
+                    return (
+                      <section className="space-y-2" aria-label={t('symbolPicker.subcategoriesAria')}>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                          {visibleChildren.map((child) => (
+                            <button
+                              key={child.pathKey}
+                              type="button"
+                              onClick={() => setActivePath(child.path)}
+                              className="group flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-2 rounded-[14px] border-[1.5px] px-2.5 py-2 text-left shadow-[0_2px_0_#D4C8B3] transition select-none [-webkit-user-select:none] hover:brightness-97 focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none active:translate-y-[1px]"
+                              style={{
+                                backgroundColor: activeCategoryTheme.zoneBg,
+                                borderColor: activeCategoryTheme.pillBorder,
+                                color: activeCategoryTheme.pillText,
+                              }}
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-2">
+                                <span
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: activeCategoryTheme.pillBorder }}
+                                  aria-hidden="true"
+                                />
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#FFFFFF]/90 p-1 shadow-2xs">
+                                  {child.imageUrl ? (
+                                    <img
+                                      src={child.imageUrl}
+                                      alt=""
+                                      width={40}
+                                      height={40}
+                                      draggable={false}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className="pointer-events-none h-full w-full object-contain select-none [-webkit-touch-callout:none]"
+                                    />
+                                  ) : (
+                                    <LayoutGrid className="h-5 w-5 opacity-60" />
+                                  )}
+                                </div>
+                                <span
+                                  title={child.name}
+                                  className="min-w-0 flex-1 truncate text-sm leading-tight font-bold"
+                                >
+                                  {child.name}
+                                </span>
+                              </div>
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                        {hasOverflow && (
+                          <div className="flex justify-center pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setSubcategoriesExpanded((prev) => !prev)}
+                              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-bold text-[var(--ink-secondary)] transition hover:border-[var(--brand-petrol)] hover:text-[var(--ink-primary)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                            >
+                              {subcategoriesExpanded ? (
+                                <>
+                                  <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  <span>{t('symbolPicker.showFewerSubcategories')}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                  <span>
+                                    {t('symbolPicker.showAllSubcategories', {
+                                      count: branchState.childNodes.length,
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })()}
+
+                  {/* Frequent strip at root category level (inner grid aligned pixel-for-pixel with main list) */}
                   {categoryTopFrequent.length > 0 && (
                     <section
-                      className="space-y-2 rounded-[16px] border-[1.5px] p-2.5"
+                      className="-mx-[10px] space-y-2 rounded-[16px] border-[1.5px] px-[8.5px] py-2.5 sm:-mx-[10.5px] sm:px-[9px]"
                       style={{
                         backgroundColor: `${activeCategoryTheme.zoneBg}70`,
                         borderColor: activeCategoryTheme.zoneBorder,
