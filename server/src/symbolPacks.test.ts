@@ -260,11 +260,26 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
         method: 'GET',
         url: '/api/libraries',
       })
-    ).json() as Array<{ id: string; categories?: Array<{ name: string; count: number }> }>;
+    ).json() as Array<{
+      id: string;
+      categories?: Array<{
+        name: string;
+        count: number;
+        representativeImageUrl?: string | null;
+      }>;
+    }>;
     const benchLib = libsRes.find((l) => l.id === 'lib-bench');
     expect(benchLib?.categories).toEqual([
-      { name: 'Freizeit', count: 80 },
-      { name: 'Sport', count: 40 },
+      {
+        name: 'Freizeit',
+        count: 80,
+        representativeImageUrl: expect.stringMatching(/^\/media\//),
+      },
+      {
+        name: 'Sport',
+        count: 40,
+        representativeImageUrl: expect.stringMatching(/^\/media\//),
+      },
     ]);
 
     const page1 = (
@@ -529,6 +544,36 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
       'Draußen',
       'Drinnen',
     ]);
+    expect(branchPage1.childNodes[0].totalUsage).toBeGreaterThanOrEqual(
+      branchPage1.childNodes[1].totalUsage
+    );
+
+    // Boosting usages in 'Drinnen' moves it ahead of 'Draußen'
+    const drinnenBranch = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/symbols/picker/branch?path=${encodeURIComponent(JSON.stringify(['Sport', 'Drinnen']))}&limit=5&offset=0`,
+      })
+    ).json();
+    const drinnenSymId = drinnenBranch.items[0].id as string;
+    for (let i = 0; i < 3; i += 1) {
+      await app.inject({
+        method: 'POST',
+        url: '/api/symbols/usage',
+        payload: { symbolId: drinnenSymId, templateId: 'tpl-test', slotId: 'slot-indoor' },
+      });
+    }
+    const branchAfterBoost = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/symbols/picker/branch?path=${encodeURIComponent(JSON.stringify(['Sport']))}&limit=15&offset=0`,
+      })
+    ).json();
+    expect(branchAfterBoost.childNodes.map((c: { name: string }) => c.name)).toEqual([
+      'Drinnen',
+      'Draußen',
+    ]);
+    expect(branchAfterBoost.childNodes[0].totalUsage).toBe(3);
 
     const branchSub = (
       await app.inject({

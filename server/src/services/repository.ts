@@ -180,6 +180,7 @@ export function listLibraryCategoryCounts(
       libraryId: symbolsTable.libraryId,
       category: symbolsTable.category,
       count: sql<number>`count(*)`,
+      representativeImageUrl: sql<string | null>`min(${symbolsTable.imageUrl})`,
     })
     .from(symbolsTable)
     .where(
@@ -193,7 +194,14 @@ export function listLibraryCategoryCounts(
   const byLibrary = new Map<string, SymbolLibraryCategoryCount[]>();
   for (const row of rows) {
     const list = byLibrary.get(row.libraryId) ?? [];
-    list.push({ name: row.category, count: Number(row.count) });
+    list.push({
+      name: row.category,
+      count: Number(row.count),
+      representativeImageUrl:
+        row.representativeImageUrl && row.representativeImageUrl.trim().length > 0
+          ? row.representativeImageUrl
+          : null,
+    });
     byLibrary.set(row.libraryId, list);
   }
   for (const list of byLibrary.values()) {

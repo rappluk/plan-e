@@ -607,6 +607,9 @@ export function buildPickerBranch(
     uniqueIds: Set<string>;
     directIds: Set<string>;
     imageUrl: string | null;
+    bestImageScore: number;
+    totalUsage: number;
+    totalScore: number;
   }
   const childMap = new Map<string, MutableChild>();
 
@@ -620,6 +623,9 @@ export function buildPickerBranch(
 
   for (const sym of rootPool) {
     const symPaths = index.pathsBySymbolId.get(sym.id) ?? [];
+    const symMetrics = metricsMap.get(sym.id);
+    const symUsage = symMetrics?.globalUses ?? 0;
+    const symScore = symMetrics?.score ?? 0;
     let inSubtree = false;
 
     for (const sp of symPaths) {
@@ -636,10 +642,21 @@ export function buildPickerBranch(
             uniqueIds: new Set<string>(),
             directIds: new Set<string>(),
             imageUrl: sym.imageUrl,
+            bestImageScore: symScore,
+            totalUsage: 0,
+            totalScore: 0,
           };
           childMap.set(childName, child);
         }
-        child.uniqueIds.add(sym.id);
+        if (!child.uniqueIds.has(sym.id)) {
+          child.uniqueIds.add(sym.id);
+          child.totalUsage += symUsage;
+          child.totalScore += symScore;
+          if (symScore > child.bestImageScore) {
+            child.bestImageScore = symScore;
+            child.imageUrl = sym.imageUrl;
+          }
+        }
         if (sp.length === cleanPath.length + 1) {
           child.directIds.add(sym.id);
         }
@@ -688,8 +705,18 @@ export function buildPickerBranch(
       totalCount: c.uniqueIds.size,
       directCount: c.directIds.size,
       imageUrl: c.imageUrl,
+      totalUsage: c.totalUsage,
+      totalScore: c.totalScore,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort((a, b) => {
+      if ((b.totalScore ?? 0) !== (a.totalScore ?? 0)) {
+        return (b.totalScore ?? 0) - (a.totalScore ?? 0);
+      }
+      if ((b.totalUsage ?? 0) !== (a.totalUsage ?? 0)) {
+        return (b.totalUsage ?? 0) - (a.totalUsage ?? 0);
+      }
+      return a.name.localeCompare(b.name, 'de');
+    });
 
   return {
     path: cleanPath,
