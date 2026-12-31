@@ -140,15 +140,15 @@ const PickerSymbolTile = memo(function PickerSymbolTile({
       type="button"
       onClick={() => onSelect(symbol)}
       aria-pressed={isSelected}
-      className={`group relative flex aspect-square w-full cursor-pointer flex-col items-center justify-between gap-0.5 rounded-[12px] bg-[#FFFFFF] ${paddingClass} text-center transition-[transform,border-color,box-shadow,background-color] duration-100 select-none [-webkit-user-select:none] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-1 focus-visible:outline-none active:translate-y-[1px] ${
+      className={`group relative flex aspect-square w-full cursor-pointer flex-col items-center justify-between gap-0.5 rounded-[12px] ${paddingClass} text-center transition-[transform,border-color,box-shadow,background-color] duration-100 select-none [-webkit-user-select:none] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-1 focus-visible:outline-none active:translate-y-[1px] ${
         isSelected
-          ? 'border-2 border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)]/35 shadow-[0_2px_0_#9EC7D0] ring-2 ring-[var(--brand-petrol)]/20'
-          : 'border-[1.5px] border-[#D9CEBC] shadow-[0_2px_0_#D4C8B3] hover:border-[var(--brand-petrol)] hover:shadow-[0_2px_0_#9EC7D0]'
+          ? 'border-2 border-[var(--sem-success)] bg-[var(--sem-success-soft)] shadow-[0_2px_0_var(--sem-success-border)] ring-2 ring-[var(--sem-success)]/20'
+          : 'border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] shadow-[0_2px_0_#D4C8B3] hover:border-[var(--brand-petrol)] hover:shadow-[0_2px_0_#9EC7D0]'
       }`}
     >
       {isSelected && (
         <span
-          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--brand-petrol)] text-[#FFFDF8] shadow-xs"
+          className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--sem-success)] text-[#FFFDF8] shadow-xs"
           aria-hidden="true"
         >
           <Check className="h-3 w-3 stroke-[3]" />
