@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+
+## Description: Clear all symbol usage history and frequency stats so smart icon suggestions start fresh
+## Usage: reset-symbol-usage [--dry-run]
+## Example: "ddev reset-symbol-usage" or "ddev reset-symbol-usage --dry-run"
+
+set -euo pipefail
+cd /var/www/html
+
+node --input-type=commonjs -e '
+const fs = require("node:fs");
+const path = require("node:path");
+const Database = require("better-sqlite3");
+
+const dryRun = process.argv.includes("--dry-run");
+const dbPath = process.env.DB_PATH || path.join(process.cwd(), "data/plan_e.db");
+
+if (!fs.existsSync(dbPath)) {
+  console.error(`Database not found: ${dbPath}`);
+  process.exit(1);
+}
+
+const db = new Database(dbPath);
+try {
+  const historyCount = db.prepare("SELECT count(*) AS c FROM symbol_usage_history").get().c;
+  const statsCount = db.prepare("SELECT count(*) AS c FROM symbol_usage_stats").get().c;
+
+  if (dryRun) {
+    console.log(`[dry-run] Would delete ${historyCount} row(s) from symbol_usage_history and ${statsCount} row(s) from symbol_usage_stats (${dbPath}).`);
+  } else {
+    const tx = db.transaction(() => {
+      db.prepare("DELETE FROM symbol_usage_history").run();
+      db.prepare("DELETE FROM symbol_usage_stats").run();
+      // Keep the one-time backfill guard set so restarting the server does not re-populate history from old plans.
+      db.prepare(
+        "INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+      ).run("symbol_usage_history_backfill_v1", "1");
+    });
+    tx();
+
+    console.log(`Reset complete: deleted ${historyCount} row(s) from symbol_usage_history and ${statsCount} row(s) from symbol_usage_stats (${dbPath}).`);
+    console.log("Reload any open browser tabs to refresh cached symbol usage stats.");
+  }
+} finally {
+  db.close();
+}
+' -- "$@"
