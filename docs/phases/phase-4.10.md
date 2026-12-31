@@ -25,8 +25,9 @@
   - All composable controls use everyday German labels (*Einspaltig*, *Mit linker Seitenleiste*, *Nebeneinander (2 Spalten)*, *Übereinander (2 Bereiche)*, *Karten-Raster*; *Alle Bewohner*, *Nur Bewohner dieses Tablets*, *Bewohner ausblenden (anonym)*; *Abhaken & ausgrauen*, *Ausblenden*, *Normal lassen*; *Schmal* / *Normal* / *Breit*)—never exposing raw schema enums or percentages.
   - Raw JSON tools and `.json` file import/export are tucked into a discreet **„Datei & Experten“** dropdown in `TemplatesSetupPage`.
   - Every destructive delete (saved view presets, layout blocks, displays, templates, slots, views) requires explicit confirmation via `<ConfirmDialog>` and uses `<Trash2 />`.
-- **Strict Zero-Scrollbar `AutoFitContainer` Guarantee:**
-  - Composable display layouts keep inner wrappers `overflow-visible` inside `AutoFitContainer` with a deterministic `fitKey` (including serialized `effectiveComposition`, `showCardLabels`, `updatedAt`, minute bucket `nowMins`, `displayLang`, and `displayId`) so read-only displays never clip content or render scrollbars.
+- **Strict Zero-Scrollbar, Zero-Pagination & Unplanned-Day Rule:**
+  - Read-only TVs and displays have no scroll or paging input, so composable display layouts **never use scrollbars or pagination**. Layouts keep inner wrappers `overflow-visible` inside `AutoFitContainer` with a deterministic `fitKey` (including serialized `effectiveComposition`, `showCardLabels`, `updatedAt`, minute bucket `nowMins`, `displayLang`, and `displayId`), prioritizing responsive layout fitting and smarter scaling; if content still gets too small, the view is overloaded and should show less content (flagged via a legibility warning in the builder).
+  - When today has no published daily plan yet, only schedulable daily-plan blocks are hidden/replaced by the calm *"Tagesplan wird vorbereitet"* state; any static / non-planned blocks configured on the view remain visible.
 
 ---
 

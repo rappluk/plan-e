@@ -2,7 +2,7 @@
 
 > ← [Implementation Plan Overview](../../implementation_plan.md) | Previous: [Phase 4.5](phase-4.5.md) | Next: [Phase 4.9](phase-4.9.md)
 
-**Goal:** Replace the hardcoded 137 placeholder SVGs (`lib-builtin`) with a modular, adapter-based symbol pack importer (`arasaac` first, `local-folder` ready for METACOM / TEACCH / custom sets), remove `conceptKey` deduplication so multi-variant libraries never hide valid cards, and upgrade SQLite, API, `SymbolPickerModal`, and `LibrariesSetupPage` for B-scale performance (10,000+ symbols).
+**Goal:** Replace the hardcoded 137 placeholder SVGs (`lib-builtin`) with a modular, adapter-based symbol pack importer (`arasaac` first as a **development/prototype placeholder**, `local-folder` ready for licensed production sets such as METACOM / TEACCH / custom sets), remove `conceptKey` deduplication so multi-variant libraries never hide valid cards, and upgrade SQLite, API, `SymbolPickerModal`, and `LibrariesSetupPage` for B-scale performance (10,000+ symbols).
 
 ## Locked-In Design Decisions
 - **Modular Adapter Architecture:** `SymbolPackAdapter` + shared `packEngine` (`server/src/scripts/symbolPacks/`), invocable via `ddev exec npm run symbols:import`.
@@ -32,7 +32,7 @@
     - `types.ts`: `SymbolPackAdapter`, `NormalizedSymbol`, `NormalizedSymbolPack`.
     - `imageProcessor.ts`: `sharp`-powered `500px` WebP transcoding (with `--format png|svg|webp`).
     - `packEngine.ts`: `writePlanELibZip` + idempotent `importPackDirect`.
-    - `adapters/arasaac.ts`: fetches & caches 7-language ARASAAC catalogs (`de`, `en`, `tr`, `uk`, `ru`, `pl`, `fr`) into gitignored `data/cache/arasaac/`, supports `--scope curated` (default) and `--scope full` (~13,947 pictograms), keeps `sex`/`violence`, translates native categories to German.
+    - `adapters/arasaac.ts`: **dev/prototype placeholder adapter** — fetches & caches 7-language ARASAAC catalogs (`de`, `en`, `tr`, `uk`, `ru`, `pl`, `fr`) into gitignored `data/cache/arasaac/`, supports `--scope curated` (default) and `--scope full` (~13,947 pictograms), keeps `sex`/`violence`, translates native categories to German (intended to be swapped for licensed production libraries such as METACOM/TEACCH via `localFolder.ts` or new adapters).
     - `adapters/localFolder.ts`: imports `<Category>/<Subcategory>/<Label>.(png|jpg|webp|svg)` + optional `metadata.json` for METACOM / TEACCH / custom packs.
     - `cli.ts`: wired as `npm run symbols:import` inside root & server `package.json`.
   - Added `server/src/testHelpers.ts` (`seedTestSymbolLibrary`) and `server/src/symbolPacks.test.ts` (ARASAAC transform, local folder 500px WebP + ZIP + idempotent upsert, paginated `/api/symbols/search`, 10k-symbol benchmark).
