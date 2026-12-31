@@ -165,54 +165,54 @@
 
 ---
 
-## 3. User Decisions & Resolved Polish Items
+## 3. Open / Deferred Findings
 
-### User Decisions (2026-12-26)
-- **A1 (ARASAAC native categories):** Leave untouched (**skipped** intentionally).
-- **A2 (`HÄUFIG IN DIESEM SCHRITT` duplicates):** Deduplicate by normalized label (`label.trim().toLocaleLowerCase('de')`), keeping the **most commonly used** variant (keep all variants in main category grids & global search) — **Implemented & verified live** (`dupLabels: []`).
-- **A3 (Pinboard person-card remove badges):** Keep visible with an invisible `44px` hit-area expander (`before:-inset-2.5`) and subtler resting neutral pill styling (turns red on hover/focus) — **Implemented & verified live**.
-- **A4 (Passed slots on `custom_sections` / standard displays):** Show the vivid `#1D9A50` green checkmark badge (matching `disp-2`) — **Implemented & overlaid inside card header (`top-3.5 right-4`)** so card widths align identically with siblings.
+### High Priority (Needs Product Decision)
+1. **ARASAAC Native Categories & Seeded Frequent-Symbol Data (`SymbolPickerModal` & `DutiesSetupPage` dropdown)**
+   - **Observed:** `Start-Kategorie im Symbol-Picker` (`<select>` in Add Duty modal) and `SymbolPickerModal` display ~40 untranslated English native ARASAAC categories, including **`"Sexschool"`**, `"Hospital Room"`, `"Ultra Processed Food"`, `"Library Science"`, `"Crockery"`, and lowercase `"transport"`.
+   - **Observed:** Under `HÄUFIG IN DIESEM SCHRITT`, the seeded/local DB showed **`Aa machen` 4× in a row**, **`Abendessen` 2×**, and test/sensitive symbols (`Popeln`, `Nackt`).
+   - **Decision needed before fixing:**
+     - Translate/normalize native ARASAAC category names into German (with consistent capitalization) vs. keeping raw imported names?
+     - Add an admin category allowlist/denylist or pack-import filter (e.g., excluding `Sexschool` or NSFW categories)?
+     - Deduplicate visually identical labels or confirm whether multiple distinct ARASAAC variants in `HÄUFIG IN DIESEM SCHRITT` are desired (Phase 4.6 intentionally removed `conceptKey` deduplication).
 
-### Polish Items Completed & Verified in Final Pass
-- **Wizard & Symbol Picker (`#63`):**
-  - `SymbolPickerModal.tsx`: deduplicated `HÄUFIG IN DIESEM SCHRITT` blocks only (`A2`).
-  - `WizardDndPrimitives.tsx`: moved `partialOverlayTime` above the portrait (`bottom-full mb-0.5`) and `partialBottomPill` below (`mt-0.5`) — verified unclipped at row 0 on `1440×900` & `768×1024`.
-  - `PlanningWizardPage.tsx`: localized DE/EN `DndContext` `accessibility` props (`announcements`, `screenReaderInstructions`); consistent `1–N` step numbers in dropdown (green check shown on right for completed inactive steps).
-  - `AttendanceStepSection.tsx`: `AdjacentPeopleModal` close button reads `"Fertig"`/`"Done"`; `OneDayPersonModal` subtitle matches optional multi-day `Gültig bis` guests.
-  - `WizardSlotSteps.tsx`: hidden trailing dashed `+` card when duty capacity is met (`2 / 2`, `dashedSlots: 0`); `N Punkte` pill shown consistently on expanded & collapsed template cards; removed duplicate `MAHLZEIT` kicker.
-  - `SpecialAppointmentModal.tsx`: compact `self-center` `44×44px` Edit/Delete buttons beside Step 4 cards; unique `aria-label` + `aria-hidden` inner text on client toggles (`0` duplicate names).
-- **Admin (`#61`):**
-  - `PersonManagementView.tsx`: uniform `auto-rows-fr items-stretch` person card heights (`[382, 382, 382]`); muted neutral `Foto löschen` (red on hover/focus).
-  - `DutiesSetupPage.tsx`: `Nachbargruppe` badge on adjacent-group clients in expanded `DutyHistoryPanel`.
-  - `DisplaysOverviewPage.tsx`: consistent `t('common.delete')` (`"Löschen"`) confirm button.
-- **Displays, Shared UI & i18n (`#62`, `#67`):**
-  - `PersonAvatar.tsx`: subtle translucent remove pill + invisible `44px` hit expander (`A3`).
-  - `DisplayViewRenderer.tsx`: overlaid vivid `#1D9A50` checkmark badge inside passed `custom_sections`/standard slots (`A4`, preserves exact sibling slot width); compact horizontal `plan_info` strip below `xl` (`Küchendienst` large & crisp at `768×1024`); `items-stretch` on non-TV/non-focus activity card grid so sibling group cards share height; `whitespace-normal` on narrow `DisplayPreviewModal` client header date so the year never truncates.
-  - `AdaptiveGroupCollection.tsx`: `rowAlign: 'stretch'` default.
-  - `FittedCardLabel.tsx`: single-word step-down (`>= 72%` base font) before 2-line mid-word hyphenation (`"Schubkarrenrennen"` renders single-line at `12.5px` on `1440×900` & `768×1024`).
-  - `index.css` & `ModalShell.tsx`: `.pe-modal-scroll` thin warm sand scrollbar (`scrollbar-width: thin`).
-  - `App.tsx`: syncs `document.documentElement.lang = i18n.language || 'de'`.
-  - `de.json` & `en.json`: updated `"Nur heute"` / `"nur für heute"` guest trigger-card and modal titles to match optional multi-day `Gültig bis` guests.
+### Resolved
+- ~~**Open Item #2 (`LibrariesSetupPage.tsx` Category Dropdown Coverage)**~~ — **Resolved & verified.** `GET /api/libraries` now returns SQL-grouped `categories: Array<{ name: string; count: number }>` and `LibrariesSetupPage.tsx` renders all 16 categories with exact German-formatted counts summing to `13.888`.
 
-### Intentionally Left Open / Deferred
-- **A1 (By choice):** ARASAAC native English/sensitive categories untouched (`#1a`, `#20`).
-- **Missing i18n keys (`#7`, low priority):** Some confirmation body strings in `LibrariesSetupPage.tsx`, `DutiesSetupPage.tsx`, `DisplaysOverviewPage.tsx`, `PersonManagementView.tsx`, and `AdminDashboard.tsx` remain German-only because no keys exist yet in `de.json`/`en.json`.
-- **Browser-locale controls (`#3`, `#19`, `#21`, browser-native):** Native `<input type="date">` / `<input type="time">` follow OS/Chrome locale (`en-US` AM/PM & `MM/DD/YYYY`); kept native per `big_picture.md`.
-- **Benign dev logs:** DDEV self-signed cert SW fetch error and React StrictMode double-mount WS close warning (live WS connects cleanly).
-- **Low minor note:** On Step 1 template card, `N Punkte` is fixed; on `disp-1?time=13:15`, `Schubkarrenrennen` inside the smaller `ALS NÄCHSTES` slot still steps down to stay single-line.
+### Low Priority — Stage 1 Polish Backlog
+3. **`<input type="date">` locale display:** Renders `MM/DD/YYYY` on `en-US` browsers inside the German UI (`AddPersonModal`, `PersonDetailModal`).
+4. **Native modal scrollbars:** Thick default OS scrollbars appear inside rounded modals (`PersonDetailModal`, etc.) instead of matching `AlwaysVisibleScrollArea` styling.
+5. **`/admin/staff` 4-col grid spacing & uneven card heights:** 3 cards sit left-aligned leaving an empty 4th column at `1440px`, and cards with `Springer`/`Nachbargruppe` pills are taller than neighbors.
+6. **Neighbor-group client consistency on `/admin/duties`:** Neighbor-group client `test` appears in expanded `Verlauf` without a badge while omitted from `"Für Dienst wählbare Klienten"` toggle grid in the modal.
+7. **Remaining hardcoded German strings in confirmation dialogs / banners:** `LibrariesSetupPage.tsx`, `DutiesSetupPage.tsx`, `DisplaysOverviewPage.tsx`, `PersonManagementView.tsx`, and `AdminDashboard.tsx` (`isEn ? ... : ...`) — move into `client/src/i18n/locales/{de,en}.json`.
+8. **DDEV dev-cert Service Worker log:** `An SSL certificate error occurred when fetching the script.` appears on full page loads under DDEV's local self-signed cert (expected in dev unless `mkcert -install` / trusted CA is installed in Chrome).
+9. **Person card delete vs. `Foto löschen` styling:** Visually distinct top row placement is fixed; consider whether `Foto löschen` should also use a subtler outline color/icon treatment if users still confuse the two red `Trash2` controls.
 
----
+### Low Priority — Stage 2 Polish Backlog
+10. **Activity/Duty pinboard remove badges:** `PersonAvatar.tsx:118` (`h-6 w-6` on `sm` `88×88px` cards) and ~16+ small pink Trash badges on the pinboard create visual clutter and tight hit targets (drag-to-trash is already the primary large target). Consider invisible hit expansion (`before:-inset-2`) or showing remove buttons cleanly on tap/focus.
+11. **`David Koch` `14:45–15:15` partial appointment badge overlap:** On Step 6 rail/group, the small appointment badge overlaps the portrait edge in tight font.
+12. **Step 6 / Step 7 screen-reader announcements:** `@dnd-kit/core` uses default English instructions (`"To pick up a draggable item..."`). Pass localized German/English `accessibility={{ announcements, screenReaderInstructions }}` props.
+13. **Step 2 (`Anwesenheit: Mitarbeiter`) `Nachbargruppe` & `Gast-Mitarbeiter` modals:**
+    - `Nachbargruppe` popup toggles immediately yet shows `"Speichern"` with no `"Abbrechen"` button.
+    - `Gast-Mitarbeiter` title says `"nur für heute"` while optional `"Gültig bis"` allows multi-day guests.
+14. **Step 7 (`Küchendienst`) full-capacity slot:** Dashed `+` slot stays visible inside the right card even when capacity is full (`2 / 2 Klienten`).
+15. **Step 1 (`Tagesablauf`) pill consistency:** `7 Punkte` pill appears only on collapsed template cards (`Wochenende`), not expanded (`Basis-Tagesplan`).
+16. **Step 4 (`Besondere Termine`) polish:** Tall full-height vertical Edit/Delete button strips (`~230px` tall) beside appointment cards; duplicate accessible names on client toggle buttons inside `SpecialAppointmentModal` (`"David Koch David Koch"`).
+17. **Step 5 (`Mittagessen`) duplicate eyebrow/label:** `"MAHLZEIT"` appears twice.
+18. **Step switcher menu consistency:** Displays numbers for steps `1, 2, 3, 8` and icons for `4–7`.
+19. **`DisplayPreviewModal` polish:** `DANACH` (`Nachmittags-Angebot`) group boxes appear small/centered inside a wide preview; `<input type="time">` renders `12:45 PM` (`en-US` browser locale) beside 24h quick-time buttons.
 
-### Stage 3–5 & Final Spot-Check Proof Screenshots (Session 2 — `a583f3ff-d959-47f7-8625-a5e3bfdf6c9e`)
-- `/admin/staff` uniform cards + muted `Foto löschen`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/527/media_0.png`
-- `PersonDetailModal` thin warm scrollbar: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/532/media_0.png`
-- `/admin/duties` `Nachbargruppe` badge in `Verlauf`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/540/media_0.png`
-- `/admin/plan` Step switcher `1–8`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/549/media_0.png`
-- `/admin/plan` Step 4 compact buttons: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/570/media_0.png`
-- `/admin/plan` Step 5 single `MAHLZEIT`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/581/media_0.png`
-- `/admin/plan` Step 6 `1440×900` & `768×1024`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/586/media_0.png`, `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/595/media_0.png`
-- `/admin/plan` Step 7 full-capacity `+` hidden: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/601/media_0.png`
-- `/display/disp-3?time=14:30` `1440×900` & `768×1024`: `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/606/media_0.png`, `/home/lukas/.gemini/antigravity/brain/a583f3ff-d959-47f7-8625-a5e3bfdf6c9e/.system_generated/steps/612/media_0.png`
+### Low Priority — Stage 3 & Stage 4 Polish Backlog
+20. **`/admin/libraries` minor polish:** Upload form raw English/lowercase category values in dataset (`"Home (3)"`, `"transport (1)"`); duplicate accessible button names (`Aktiv`, `Löschen`, `Priorität`) were already addressed with library context in Stage 3.
+21. **`/admin/displays` minor polish:** Delete-confirm button wording `"Wirklich löschen?"` vs `"Löschen"`; DEV `Test-Uhrzeit` `<input type="time">` shows 12h AM/PM in EN-locale browser.
+22. **Live displays (`disp-1`, `disp-2`, `disp-3`) minor polish:**
+    - `disp-3?time=14:30` (`1440×900` & `768×1024`): `"Schubkarrenrennen"` wraps mid-word as `Schubkarrenren-` / `nen` (whereas `disp-1` shrinks font to keep it single-line).
+    - `disp-3?time=14:30` (`768×1024`): top `Küchendienst` strip portraits (`Greta Berger` / `Julia Hoffmann`) render small (~6–7px names) despite abundant horizontal space.
+    - `disp-1?time=13:15` (`1280×720`): `Schubkarrenrennen` inside smaller `ALS NÄCHSTES` slot shrinks to ~7px font.
+    - `disp-1?time=14:30` & `disp-3?time=14:30`: left `Spielplatz` card stretches taller than right `Schubkarrenrennen` card due to embedded `Baden 14:00–14:30` appointment, leaving blank space below the right card.
+    - `disp-3` passed `Mittagessen` slot only dims without the `#1D9A50` checkmark badge shown on `disp-2`.
+    - `Elena Lehmann`'s amber `14:00–14:30` badge on Step 6 tablet slightly touches the top edge of her circular photo border.
+    - React StrictMode double-mount logs one benign dev-mode WS warning (`WebSocket is closed before the connection is established`); live WS connects cleanly (`onlineCount >= 1`).
 
 ---
 
