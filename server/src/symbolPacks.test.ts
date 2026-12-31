@@ -375,17 +375,145 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
       ])
     );
 
-    // Picker overview returns category counts, topFrequent, and sections without full symbol arrays
+    // Picker overview returns category counts, empty topFrequent without usage history, and sections without full symbol arrays
+    for (const qs of [
+      'limit=12',
+      'slotType=activity&limit=12',
+      'slotType=meal&limit=12',
+      'slotType=duty&limit=12',
+      'preferredCategory=Sport&limit=12',
+    ]) {
+      const ov = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/picker/overview?${qs}`,
+        })
+      ).json();
+      expect(ov.totalSymbols).toBe(100);
+      expect(ov.hasUsageHistory).toBe(false);
+      expect(ov.topFrequent).toHaveLength(0);
+    }
+
     const overview = (
       await app.inject({
         method: 'GET',
         url: '/api/symbols/picker/overview?limit=12',
       })
     ).json();
-    expect(overview.totalSymbols).toBe(100);
-    expect(overview.topFrequent).toHaveLength(12);
     expect(overview.frequentCategorySections).toHaveLength(2);
     expect(overview.frequentCategorySections[0]).toHaveProperty('representativeSymbol');
+
+    // Recording 1 symbol never pads topFrequent with unused/alphabetical symbols, even for slotType or preferredCategory
+    const appleSearch = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=apfelsaft&limit=5&offset=0',
+      })
+    ).json();
+    const appleId = appleSearch.items[0].id as string;
+    const soccerSearch = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=fussballplatz&limit=5&offset=0',
+      })
+    ).json();
+    const soccerId = soccerSearch.items[0].id as string;
+
+    const usage1Res = await app.inject({
+      method: 'POST',
+      url: '/api/symbols/usage',
+      payload: {
+        symbolId: appleId,
+        templateId: 'tpl-test',
+        slotId: 'slot-1',
+      },
+    });
+    expect(usage1Res.statusCode).toBe(200);
+
+    for (const qs of [
+      'limit=12',
+      'slotType=activity&limit=12',
+      'slotType=duty&limit=12',
+      'preferredCategory=Sport&limit=12',
+    ]) {
+      const ov = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/picker/overview?${qs}`,
+        })
+      ).json();
+      expect(ov.hasUsageHistory).toBe(true);
+      expect(ov.topFrequent.map((s: { id: string }) => s.id)).toEqual([appleId]);
+    }
+
+    // Meal slots and Special Appointments ignore global usage from other slots
+    for (const qs of [
+      'slotType=meal&templateId=tpl-test&slotId=slot-lunch&limit=12',
+      'slotId=__special_appointments__&templateId=tpl-test&limit=12',
+    ]) {
+      const ov = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/picker/overview?${qs}`,
+        })
+      ).json();
+      expect(ov.hasUsageHistory).toBe(false);
+      expect(ov.topFrequent).toHaveLength(0);
+    }
+
+    // Once used in the meal slot itself, it appears there (without leaking other slots)
+    const mealSymSearch = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=uebung%2050&limit=5&offset=0',
+      })
+    ).json();
+    const mealSymId = mealSymSearch.items[0].id as string;
+
+    const mealUsageRes = await app.inject({
+      method: 'POST',
+      url: '/api/symbols/usage',
+      payload: {
+        symbolId: mealSymId,
+        templateId: 'tpl-test',
+        slotId: 'slot-lunch',
+      },
+    });
+    expect(mealUsageRes.statusCode).toBe(200);
+
+    const mealOv = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/overview?slotType=meal&templateId=tpl-test&slotId=slot-lunch&limit=12',
+      })
+    ).json();
+    expect(mealOv.hasUsageHistory).toBe(true);
+    expect(mealOv.topFrequent.map((s: { id: string }) => s.id)).toEqual([mealSymId]);
+
+    // Recording a second symbol in preferredCategory boosts it ahead of other used symbols without padding
+    const usage2Res = await app.inject({
+      method: 'POST',
+      url: '/api/symbols/usage',
+      payload: {
+        symbolId: soccerId,
+        templateId: 'tpl-test',
+        slotId: 'slot-2',
+      },
+    });
+    expect(usage2Res.statusCode).toBe(200);
+
+    const boostedOverview = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/overview?preferredCategory=Sport&limit=12',
+      })
+    ).json();
+    expect(boostedOverview.hasUsageHistory).toBe(true);
+    expect(boostedOverview.topFrequent.map((s: { id: string }) => s.id)).toEqual([
+      soccerId,
+      appleId,
+      mealSymId,
+    ]);
 
     // Picker branch returns child nodes and paginates properly
     const branchPage1 = (

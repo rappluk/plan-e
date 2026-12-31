@@ -5,6 +5,7 @@ import {
   inferPreferredCategory,
   KNOWN_SYMBOL_CATEGORIES,
   normalizeSearchText,
+  SPECIAL_APPOINTMENTS_SLOT_KEY,
   TEMPLATE_SLOT_WEIGHT_BONUS,
   type PickerBranchChildNode,
   type PickerBranchResponse,
@@ -423,61 +424,54 @@ export function buildPickerOverview(
     options?.preferredCategory
   );
 
-  // Rank only symbols with recorded usage (O(used) instead of O(13,892))
+  const slotScopedOnly =
+    options?.slotType === 'meal' || options?.slotId === SPECIAL_APPOINTMENTS_SLOT_KEY;
+
+  // Rank only symbols with recorded usage (O(used) instead of O(13,892)).
+  // Meal slots and Special Appointments only consider their own slot usage history.
   const usedSymbols: SymbolItem[] = [];
   for (const [symId, metric] of metricsMap.entries()) {
-    if (metric.score <= 0) continue;
+    if (slotScopedOnly ? metric.slotUses <= 0 : metric.score <= 0) continue;
     const sym = index.byId.get(symId);
     if (sym) usedSymbols.push(sym);
   }
-  usedSymbols.sort((a, b) =>
-    compareByMetricsAndRank(a, b, metricsMap, index.labelRankById)
-  );
+  usedSymbols.sort((a, b) => {
+    if (slotScopedOnly) {
+      const ma = metricsMap.get(a.id);
+      const mb = metricsMap.get(b.id);
+      const slotDiff = (mb?.slotUses ?? 0) - (ma?.slotUses ?? 0);
+      if (slotDiff !== 0) return slotDiff;
+      const lastA = ma?.slotLastUsedAt ?? '';
+      const lastB = mb?.slotLastUsedAt ?? '';
+      if (lastB !== lastA) return lastB.localeCompare(lastA);
+      return (index.labelRankById.get(a.id) ?? 0) - (index.labelRankById.get(b.id) ?? 0);
+    }
+    return compareByMetricsAndRank(a, b, metricsMap, index.labelRankById);
+  });
 
   const hasUsageHistory = usedSymbols.length > 0;
   const topFrequent: SymbolItem[] = [];
-  const chosenIds = new Set<string>();
 
   if (suggestedCategory) {
-    // When preferredCategory is set, mirror rankSymbolsForPicker: boost preferredCategory
-    const usedPreferred = usedSymbols.filter((s) => s.category === suggestedCategory);
-    const usedOther = usedSymbols.filter((s) => s.category !== suggestedCategory);
+    // Boost actually-used symbols in the suggested/preferred category ahead of other used symbols,
+    // without ever padding with unused symbols from catPool or index.enabledSymbols.
+    const matchesSuggested = (s: SymbolItem): boolean =>
+      s.category === suggestedCategory ||
+      (index.rootsBySymbolId.get(s.id)?.includes(suggestedCategory) ?? false);
+    const usedPreferred = usedSymbols.filter(matchesSuggested);
+    const usedOther = usedSymbols.filter((s) => !matchesSuggested(s));
     for (const sym of usedPreferred) {
       if (topFrequent.length >= limit) break;
       topFrequent.push(sym);
-      chosenIds.add(sym.id);
     }
-    if (topFrequent.length < limit) {
-      const catPool = index.symbolsByRoot.get(suggestedCategory) ?? [];
-      for (const sym of catPool) {
-        if (topFrequent.length >= limit) break;
-        if (chosenIds.has(sym.id)) continue;
-        topFrequent.push(sym);
-        chosenIds.add(sym.id);
-      }
-    }
-    if (topFrequent.length < limit) {
-      for (const sym of usedOther) {
-        if (topFrequent.length >= limit) break;
-        if (chosenIds.has(sym.id)) continue;
-        topFrequent.push(sym);
-        chosenIds.add(sym.id);
-      }
+    for (const sym of usedOther) {
+      if (topFrequent.length >= limit) break;
+      topFrequent.push(sym);
     }
   } else {
     for (const sym of usedSymbols) {
       if (topFrequent.length >= limit) break;
       topFrequent.push(sym);
-      chosenIds.add(sym.id);
-    }
-  }
-
-  if (topFrequent.length < limit) {
-    for (const sym of index.enabledSymbols) {
-      if (topFrequent.length >= limit) break;
-      if (chosenIds.has(sym.id)) continue;
-      topFrequent.push(sym);
-      chosenIds.add(sym.id);
     }
   }
 
