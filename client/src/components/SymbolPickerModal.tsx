@@ -1164,16 +1164,28 @@ export function SymbolPickerModal({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {frequentTopSymbols.length > 0 && (
+                    {(hasUsageHistory ? frequentTopSymbols.length > 0 : true) && (
                       <section className="space-y-2">
                         <h2 className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
                           {hasUsageHistory
                             ? t('symbolPicker.frequentSectionTitle')
                             : t('symbolPicker.frequentFallbackTitle')}
                         </h2>
-                        <div className={gridClass}>
-                          {frequentTopSymbols.map((sym) => renderTile(sym))}
-                        </div>
+                        {hasUsageHistory ? (
+                          <div className={gridClass}>
+                            {frequentTopSymbols.map((sym) => renderTile(sym))}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-3 rounded-[14px] border border-dashed border-[#D4C8B3] bg-[#FBF7EE] px-4 py-3.5 text-sm text-[var(--ink-secondary)]">
+                            <Star
+                              className="h-5 w-5 shrink-0 text-[var(--accent-honey)]"
+                              aria-hidden="true"
+                            />
+                            <p className="leading-snug">
+                              {t('symbolPicker.frequentEmptyHint')}
+                            </p>
+                          </div>
+                        )}
                       </section>
                     )}
 

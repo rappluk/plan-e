@@ -1062,6 +1062,7 @@
     "frequentRailLabel": "Frequent here",
     "frequentSectionTitle": "Frequently used in this step",
     "frequentFallbackTitle": "Recommended Symbols",
+    "frequentEmptyHint": "Smart suggestions will automatically appear here once the plan has been used a few times.",
     "frequentCategoriesSectionTitle": "Categories",
     "allSymbolsSectionTitle": "All Symbols",
     "searchResultsTitle": "Search Results ({{count}})",
