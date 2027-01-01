@@ -43,6 +43,7 @@ export function AdminDashboard() {
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAdminArea, setConfirmAdminArea] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [creatingRandom, setCreatingRandom] = useState(false);
@@ -331,7 +332,7 @@ export function AdminDashboard() {
                 }
               />
               <ListActionRow
-                to="/admin/system"
+                onClick={() => setConfirmAdminArea(true)}
                 icon={<SlidersHorizontal className="h-5 w-5" />}
                 iconTone="stone"
                 title={t('dashboard.adminAreaMenuTitle')}
@@ -420,6 +421,24 @@ export function AdminDashboard() {
           setConfirmReset(false);
           setResetError(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmAdminArea}
+        title={isEn ? 'Open Administration Area?' : 'Administratorbereich öffnen?'}
+        message={
+          isEn
+            ? 'This area is only intended for setup (schedules, symbol libraries, and displays) and should not be needed during normal daily operations. Do you want to continue?'
+            : 'Dieser Bereich ist nur für die Einrichtung (Tagesabläufe, Symbolbibliotheken und Plan-Displays) gedacht und wird im normalen Tagesbetrieb nicht benötigt. Möchtest du trotzdem fortfahren?'
+        }
+        confirmLabel={isEn ? 'Open anyway' : 'Trotzdem öffnen'}
+        cancelLabel={t('common.cancel')}
+        destructive={false}
+        onConfirm={() => {
+          setConfirmAdminArea(false);
+          navigate('/admin/system');
+        }}
+        onCancel={() => setConfirmAdminArea(false)}
       />
     </div>
   );
