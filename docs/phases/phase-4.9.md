@@ -253,9 +253,10 @@ Upgrade `PersonAvatar.tsx` and `SquareSymbolCard.tsx` to carry the Magnettafel l
    - **Row 1 → `/admin/people-duties`:**
      - Title: `Personen & Dienste`
      - Concise Useful Hint: *„Mitarbeiter, Klienten, Urlaube, Serientermine und feste Dienste pflegen.“*
-   - **Row 2 → `/admin/system`:**
+   - **Row 2 → `/admin/system` (guarded by `AdminAreaGuard` confirmation modal):**
      - Title: `Administratorbereich`
-     - Concise Useful Hint: *„Tagesabläufe (Vorlagen), Symbolbibliotheken und angeschlossene Plan-Displays einrichten.“*
+     - Concise Useful Hint: *„Nur für Technik / Leitung (nicht für den Alltag): Tagesabläufe, Symbolbibliotheken und Plan-Displays einrichten.“*
+     - Clicking opens a confirmation modal explaining that this setup area is not needed during normal daily operations (also enforced on direct navigation to `/admin/system`, `/admin/libraries`, `/admin/templates`, and `/admin/displays`).
 
 ---
 
@@ -308,7 +309,7 @@ Because touch/tablet drag-and-drop conflicts directly with scrollable containers
     Clean rounded warm paper card (`#FFFDF8`, `rounded-[18px]`, `p-3.5`, laminated bottom lip) with **no noisy header bar**, **no green box around staff**, and **strict horizontal optical alignment across both rows**:
     - **Shared Horizontal Grid Alignment (`12px` inner gutter on BOTH rows):**
       - Top Row (`px-3`, `12px`) and Bottom Blue Client Well (`p-3`, `12px`) use the **exact same horizontal inset** so the left edge of Staff Tile 1 aligns **pixel-for-pixel** with Client Tile 1 below it, and the right edge of the last Activity tile aligns **pixel-for-pixel** with the inner right edge of the Client Well.
-      - Staff tiles, Client tiles, Activity tiles, and `+` tiles share uniform square geometry (`72px × 72px` normal; `62–66px` in compact density).
+      - Pool Client tiles, group Staff tiles, group Client tiles, Activity symbol tiles (primary & rain alternative), and `+` quick-assign tiles all share one uniform `92px × 92px` square geometry (`PersonAvatar size="sm"` with `78px` circular portrait and tight `18px` bottom name banderole; partial-overlap appointment time pills render inside the client tile).
     - **Out-of-Flow Group Delete Button (Trashbin `<Trash2 />` — Never `X`):**
       - Mounted **outside the card's internal content flow** as a tactile laminated corner button overlapping the outer top-right corner of the card (`position: absolute; top: -11px; right: -11px; z-10`, `34px × 34px` with `44px` touch hit-area, soft-danger `#FFFDF8` fill, `#E4A19D` border, `<Trash2 />` icon turning solid `#C53A34` on hover/active).
       - Keeps the card's internal layout 100% undistorted (no right-padding push on the Rain-Alternative tile!) while remaining unmistakably bound to the whole group card and separated from individual tiles (`<ConfirmDialog>` if modified, immediate if empty/untouched).
