@@ -1589,4 +1589,45 @@ describe('buildSamplePreviewPlan', () => {
     expect(sample.specialAppointments![0].startTime).toBe('23:44');
     expect(sample.specialAppointments![0].endTime).toBe('23:59');
   });
+
+  it('never picks an unrelated symbol for demo Physiotherapie appointment in buildSamplePreviewPlan', () => {
+    const tpl: Template = {
+      id: 'tpl-safe-appt',
+      name: 'Safe Appt Test',
+      description: '',
+      enableSpecialAppointments: true,
+      specialAppointmentsPickerCategory: null,
+      slots: [
+        makeSlot('s-act', 'Nachmittags-Angebot', 'activity', 'chronology', '14:00', '16:00', 1),
+      ],
+    };
+    const unrelatedSymbols: SymbolItem[] = [
+      {
+        id: 'sym-unrelated',
+        libraryId: 'lib-1',
+        label: 'Tampon herausnehmen',
+        category: 'Hygiene',
+        subcategory: null,
+        categoryPaths: [['Hygiene']],
+        tags: [],
+        synonyms: [],
+        translations: {},
+        customProps: {},
+        imageUrl: '/media/uploads/symbols/unrelated.webp',
+        validForDate: null,
+      },
+    ];
+    const sample = buildSamplePreviewPlan(
+      tpl,
+      unrelatedSymbols,
+      [makePerson('c1', 'Anna', 'client')],
+      []
+    );
+    expect(sample.specialAppointments).toHaveLength(1);
+    expect(sample.specialAppointments![0].symbols[0]).toEqual({
+      kind: 'note',
+      role: 'primary',
+      noteText: 'Physiotherapie',
+    });
+  });
 });

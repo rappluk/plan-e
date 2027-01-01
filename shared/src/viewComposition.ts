@@ -1900,11 +1900,28 @@ export function buildSamplePreviewPlan(
     ['duties'],
     ['dienst', 'hausarbeit', 'küche', 'reinigung']
   );
-  const apptSymbols = findMatchingSymbols(
-    symbols,
-    ['appointments', 'therapy', 'hygiene'],
-    ['termin', 'therapie', 'medizin', 'pflege', 'arzt']
-  );
+
+  // For demo appointments (e.g. Physiotherapy), only match safe therapy/health
+  // keywords — never fall back to an arbitrary unrelated symbol from the catalog.
+  const safeApptSymbols = symbols.filter((sym) => {
+    const hay = [
+      sym.label,
+      ...(sym.synonyms ?? []),
+      ...Object.values(sym.translations ?? {}),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return [
+      'physiotherapie',
+      'therapie',
+      'arzt',
+      'gesundheit',
+      'krankenhaus',
+      'termin',
+      'sport',
+      'gymnastik',
+    ].some((kw) => hay.includes(kw));
+  });
 
   const pickSymbolFrom = (
     pool: readonly SymbolItem[],
@@ -1936,7 +1953,10 @@ export function buildSamplePreviewPlan(
         timeToMinutes(s.endTime) - timeToMinutes(s.startTime) >= 45
     );
 
-    const apptRef = pickSymbolFrom(apptSymbols, 0, 'Physiotherapie');
+    const apptRef: AssociationCard['symbols'][number] =
+      safeApptSymbols.length > 0
+        ? { kind: 'symbol', symbolId: safeApptSymbols[0].id, role: 'primary' }
+        : { kind: 'note', role: 'primary', noteText: 'Physiotherapie' };
     const rawAStart = longActivity
       ? timeToMinutes(longActivity.startTime) + 30
       : 10 * 60 + 30;
