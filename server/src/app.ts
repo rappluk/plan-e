@@ -51,6 +51,7 @@ export interface BuildAppOptions {
   templatesDir?: string;
   watchTemplates?: boolean;
   clientDistDir?: string;
+  seedStarterSavedViews?: boolean;
   logger?: boolean;
 }
 
@@ -82,7 +83,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     db: dbCtx.db,
   });
 
-  ensureBootstrapData(dbCtx.db, templateFileStore);
+  ensureBootstrapData(dbCtx.db, templateFileStore, {
+    seedStarterSavedViews: options.seedStarterSavedViews ?? false,
+  });
   purgeExpiredOneDayPeople(dbCtx.db, uploadsDir, getLocalTodayDate());
 
   const hub = new DisplayHub(dbCtx.db, templateFileStore);
@@ -204,7 +207,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   registerDutyRoutes(app, dbCtx, hub, templateFileStore);
   registerDisplayRoutes(app, dbCtx, hub, templateFileStore);
   registerTemplateRoutes(app, dbCtx, hub, templateFileStore);
-  registerViewRoutes(app, dbCtx, templateFileStore);
+  registerViewRoutes(app, dbCtx, templateFileStore, hub, uploadsDir);
   registerPlanRoutes(app, dbCtx, hub, templateFileStore);
 
   // Display Render & WebSocket endpoints

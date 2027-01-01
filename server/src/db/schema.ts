@@ -198,6 +198,8 @@ export const displaysTable = sqliteTable('displays', {
   viewType: text('view_type').notNull().default('group_overview'),
   viewConfigJson: text('view_config_json').notNull().default('{}'),
   targetClientId: text('target_client_id'),
+  linkedViewId: text('linked_view_id'),
+  clientSubsetIdsJson: text('client_subset_ids_json').notNull().default('[]'),
   activeOverrideViewId: text('active_override_view_id'),
 });
 

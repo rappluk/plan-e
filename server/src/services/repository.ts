@@ -375,6 +375,14 @@ export function mapDisplayRow(
     ? viewTypeResult.data
     : 'group_overview';
   const parsedCfg = safeJsonParse<Record<string, unknown>>(d.viewConfigJson, {});
+  const parsedSubset = safeJsonParse<unknown>(d.clientSubsetIdsJson, []);
+  const clientSubsetIds = Array.isArray(parsedSubset)
+    ? Array.from(
+        new Set(
+          parsedSubset.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        )
+      )
+    : [];
   return {
     id: d.id,
     name: d.name,
@@ -382,6 +390,8 @@ export function mapDisplayRow(
     viewType,
     viewConfig: parseTemplateViewConfig(parsedCfg, viewType),
     targetClientId: d.targetClientId ?? null,
+    linkedViewId: d.linkedViewId ?? null,
+    clientSubsetIds,
     activeOverrideViewId: d.activeOverrideViewId,
     onlineCount: getOnlineCount ? getOnlineCount(d.id) : 0,
   };

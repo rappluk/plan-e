@@ -1,5 +1,6 @@
 import {
   buildTemplateSlotContextKey,
+  BUILT_IN_VIEW_PRESETS,
   DEFAULT_DUTY_PICKER_CATEGORY,
   getDefaultSlotPickerCategory,
   getDefaultViewConfig,
@@ -32,6 +33,7 @@ import {
   displaysTable,
   displayViewAssignmentsTable,
   dutiesTable,
+  savedViewsTable,
   symbolLibrariesTable,
   symbolsTable,
   symbolUsageHistoryTable,
@@ -218,6 +220,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         fillMode: 'fixed',
         symbol: 'Frühstück',
         pickerCategory: null,
+        tags: ['morning', 'meal'],
       },
       {
         id: 'slot-forenoon',
@@ -228,6 +231,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         type: 'activity',
         fillMode: 'prompt_daily',
         allowAlternative: false,
+        tags: ['morning', 'activity'],
       },
       {
         id: 'slot-lunch',
@@ -239,6 +243,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         fillMode: 'prompt_daily',
         symbol: 'Mittagessen',
         pickerCategory: null,
+        tags: ['midday', 'meal'],
       },
       {
         id: 'slot-afternoon',
@@ -249,6 +254,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         type: 'activity',
         fillMode: 'prompt_daily',
         allowAlternative: true,
+        tags: ['afternoon', 'activity'],
       },
       {
         id: 'slot-teatime',
@@ -260,6 +266,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         fillMode: 'fixed',
         symbol: 'Tee-Zeit',
         pickerCategory: null,
+        tags: ['afternoon', 'meal'],
       },
     ],
     planInfo: [
@@ -275,6 +282,7 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
           assigneeCount: 1,
           nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
         },
+        tags: ['duty'],
       },
       {
         id: 'slot-day-info',
@@ -282,9 +290,10 @@ function buildStarterBasicTemplateFile(): PortableTemplateFile {
         titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-day-info'],
         type: 'info',
         fillMode: 'prompt_daily',
+        tags: ['info'],
       },
     ],
-    views: buildStarterViews('basic'),
+    views: [],
   };
 }
 
@@ -307,6 +316,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         fillMode: 'fixed',
         symbol: 'Frühstück',
         pickerCategory: null,
+        tags: ['morning', 'meal'],
       },
       {
         id: 'slot-wk-forenoon',
@@ -317,6 +327,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         type: 'activity',
         fillMode: 'prompt_daily',
         allowAlternative: false,
+        tags: ['morning', 'activity'],
       },
       {
         id: 'slot-wk-lunch',
@@ -328,6 +339,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         fillMode: 'prompt_daily',
         symbol: 'Mittagessen',
         pickerCategory: null,
+        tags: ['midday', 'meal'],
       },
       {
         id: 'slot-wk-afternoon',
@@ -338,6 +350,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         type: 'activity',
         fillMode: 'prompt_daily',
         allowAlternative: true,
+        tags: ['afternoon', 'activity'],
       },
       {
         id: 'slot-wk-teatime',
@@ -349,6 +362,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         fillMode: 'fixed',
         symbol: 'Tee-Zeit',
         pickerCategory: null,
+        tags: ['afternoon', 'meal'],
       },
     ],
     planInfo: [
@@ -364,6 +378,7 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
           assigneeCount: 1,
           nameTranslations: KITCHEN_DUTY_TRANSLATIONS,
         },
+        tags: ['duty'],
       },
       {
         id: 'slot-wk-info',
@@ -371,9 +386,10 @@ function buildStarterWeekendTemplateFile(): PortableTemplateFile {
         titleTranslations: SLOT_TITLE_TRANSLATIONS['slot-wk-info'],
         type: 'info',
         fillMode: 'prompt_daily',
+        tags: ['info'],
       },
     ],
-    views: buildStarterViews('wk'),
+    views: [],
   };
 }
 
@@ -488,6 +504,7 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
         ...(type === 'activity' && s.alternativePickerCategory
           ? { alternativePickerCategory: s.alternativePickerCategory }
           : {}),
+        tags: [],
       };
     };
 
@@ -561,9 +578,14 @@ function migrateLegacySqliteTemplates(db: AppDb, templateFileStore: TemplateFile
   }
 }
 
+export interface EnsureBootstrapOptions {
+  seedStarterSavedViews?: boolean;
+}
+
 export function ensureBootstrapData(
   db: AppDb,
-  templateFileStore: TemplateFileStore
+  templateFileStore: TemplateFileStore,
+  options?: EnsureBootstrapOptions
 ): void {
   // 1. One-time removal of legacy built-in placeholder library (`lib-builtin`)
   if (!getMeta(db, 'remove_builtin_lib_v1')) {
@@ -841,5 +863,30 @@ export function ensureBootstrapData(
     }
 
     setMeta(db, 'symbol_usage_history_backfill_v1', '1');
+  }
+
+  // 7. Seed 3 editable starter facility views in saved_views on fresh bootstrap when explicitly enabled
+  if (options?.seedStarterSavedViews && !getMeta(db, 'seeded_starter_saved_views_v1')) {
+    const existingSavedViews = db.select({ id: savedViewsTable.id }).from(savedViewsTable).limit(1).all();
+    if (existingSavedViews.length === 0) {
+      const nowIso = new Date().toISOString();
+      const starterIds = ['group_overview', 'single_client', 'current_item_focus'];
+      for (const presetId of starterIds) {
+        const preset = BUILT_IN_VIEW_PRESETS.find((p) => p.id === presetId);
+        if (!preset) continue;
+        db.insert(savedViewsTable)
+          .values({
+            id: `sv-starter-${presetId}`,
+            name: preset.name,
+            description: preset.description,
+            viewType: preset.viewType,
+            configJson: JSON.stringify(preset.config),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          })
+          .run();
+      }
+    }
+    setMeta(db, 'seeded_starter_saved_views_v1', '1');
   }
 }

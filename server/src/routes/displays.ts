@@ -11,7 +11,7 @@ import {
   type TemplateViewConfig,
   type ViewType,
 } from '@plan-e/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
 import { DEFAULT_TEMPLATE_ID } from '../db/bootstrap.js';
@@ -23,6 +23,7 @@ import {
 } from '../db/schema.js';
 import { buildDisplayPayloadForPlan } from '../services/projectionService.js';
 import {
+  getSavedViewById,
   listDisplayAssignments,
   listDisplays,
   mapDisplayRow,
@@ -63,6 +64,23 @@ function reconcileDisplayViewConfig(
   return viewTypeChanged ? getDefaultViewConfig(nextViewType) : currentViewConfig;
 }
 
+function normalizeClientSubsetIds(
+  dbCtx: DatabaseContext,
+  rawIds: string[]
+): string[] {
+  const uniqueIds = Array.from(
+    new Set(rawIds.map((id) => id.trim()).filter((id) => id.length > 0))
+  );
+  if (uniqueIds.length === 0) return [];
+  const rows = dbCtx.db
+    .select({ id: peopleTable.id })
+    .from(peopleTable)
+    .where(inArray(peopleTable.id, uniqueIds))
+    .all();
+  const validSet = new Set(rows.map((r) => r.id));
+  return uniqueIds.filter((id) => validSet.has(id));
+}
+
 export function registerDisplayRoutes(
   app: FastifyInstance,
   dbCtx: DatabaseContext,
@@ -86,16 +104,20 @@ export function registerDisplayRoutes(
       }
 
       const display = mapDisplayRow(existingRow);
+      const linkedPreset = display.linkedViewId
+        ? getSavedViewById(dbCtx.db, display.linkedViewId)
+        : null;
+      const effectiveConfig = linkedPreset ? linkedPreset.config : display.viewConfig;
       const orientationHint =
-        display.viewConfig.composition?.presentation.orientationHint;
+        effectiveConfig.composition?.presentation.orientationHint;
       const orientation =
         orientationHint === 'portrait'
           ? 'portrait'
           : orientationHint === 'landscape'
             ? 'landscape'
-            : display.viewConfig.layoutMode === 'tablet_portrait'
+            : effectiveConfig.layoutMode === 'tablet_portrait'
               ? 'portrait'
-              : display.viewConfig.layoutMode === 'tv_landscape'
+              : effectiveConfig.layoutMode === 'tv_landscape'
                 ? 'landscape'
                 : 'any';
 
@@ -157,15 +179,34 @@ export function registerDisplayRoutes(
       }
     }
 
+    const linkedViewId = parsed.data.linkedViewId ?? null;
+    let nextViewType: ViewType = parsed.data.viewType;
+    let viewConfig: TemplateViewConfig;
+
+    if (linkedViewId !== null) {
+      const preset = getSavedViewById(dbCtx.db, linkedViewId);
+      if (!preset) {
+        return reply.code(400).send({ error: 'linkedViewId must reference a saved view preset' });
+      }
+      nextViewType = preset.viewType;
+      viewConfig = preset.config;
+    } else {
+      const baseConfig = getDefaultViewConfig(parsed.data.viewType);
+      const mergedConfig = { ...baseConfig, ...(parsed.data.viewConfig ?? {}) };
+      viewConfig = mergedConfig.composition
+        ? syncLegacyConfigFromComposition(
+            parsed.data.viewType,
+            mergedConfig.composition
+          )
+        : mergedConfig;
+    }
+
+    const clientSubsetIds = normalizeClientSubsetIds(
+      dbCtx,
+      parsed.data.clientSubsetIds ?? []
+    );
+
     const id = `disp-${crypto.randomUUID().slice(0, 8)}`;
-    const baseConfig = getDefaultViewConfig(parsed.data.viewType);
-    const mergedConfig = { ...baseConfig, ...(parsed.data.viewConfig ?? {}) };
-    const viewConfig = mergedConfig.composition
-      ? syncLegacyConfigFromComposition(
-          parsed.data.viewType,
-          mergedConfig.composition
-        )
-      : mergedConfig;
 
     dbCtx.db
       .insert(displaysTable)
@@ -173,9 +214,11 @@ export function registerDisplayRoutes(
         id,
         name: parsed.data.name,
         language: parsed.data.language,
-        viewType: parsed.data.viewType,
+        viewType: nextViewType,
         viewConfigJson: JSON.stringify(viewConfig),
         targetClientId: parsed.data.targetClientId,
+        linkedViewId,
+        clientSubsetIdsJson: JSON.stringify(clientSubsetIds),
         activeOverrideViewId: null,
       })
       .run();
@@ -219,13 +262,34 @@ export function registerDisplayRoutes(
         }
       }
 
-      const nextViewType = parsed.data.viewType ?? currentDisplay.viewType;
-      const nextViewConfig = reconcileDisplayViewConfig(
+      const nextLinkedViewId =
+        parsed.data.linkedViewId !== undefined
+          ? parsed.data.linkedViewId
+          : currentDisplay.linkedViewId;
+
+      let nextViewType = parsed.data.viewType ?? currentDisplay.viewType;
+      let nextViewConfig = reconcileDisplayViewConfig(
         currentDisplay.viewType,
         currentDisplay.viewConfig,
         nextViewType,
         parsed.data.viewConfig
       );
+
+      if (parsed.data.linkedViewId !== undefined && parsed.data.linkedViewId !== null) {
+        const preset = getSavedViewById(dbCtx.db, parsed.data.linkedViewId);
+        if (!preset) {
+          return reply
+            .code(400)
+            .send({ error: 'linkedViewId must reference a saved view preset' });
+        }
+        nextViewType = preset.viewType;
+        nextViewConfig = preset.config;
+      }
+
+      const nextClientSubsetIds =
+        parsed.data.clientSubsetIds !== undefined
+          ? normalizeClientSubsetIds(dbCtx, parsed.data.clientSubsetIds)
+          : currentDisplay.clientSubsetIds;
 
       const nextTargetClientId =
         parsed.data.targetClientId !== undefined
@@ -240,19 +304,16 @@ export function registerDisplayRoutes(
           viewType: nextViewType,
           viewConfigJson: JSON.stringify(nextViewConfig),
           targetClientId: nextTargetClientId,
+          linkedViewId: nextLinkedViewId,
+          clientSubsetIdsJson: JSON.stringify(nextClientSubsetIds),
           activeOverrideViewId: null,
         })
         .where(eq(displaysTable.id, existingRow.id))
         .run();
 
-      // Changing base viewType or viewConfig clears old per-template overrides so Model A takes effect immediately;
-      // otherwise keep optional per-template assignments aligned on targetClientId.
-      if (parsed.data.viewType !== undefined || parsed.data.viewConfig !== undefined) {
-        dbCtx.db
-          .delete(displayViewAssignmentsTable)
-          .where(eq(displayViewAssignmentsTable.displayId, existingRow.id))
-          .run();
-      } else if (parsed.data.targetClientId !== undefined) {
+      // Keep explicit per-template overrides intact (never silently wipe display_view_assignments).
+      // Propagate targetClientId updates when explicitly changed.
+      if (parsed.data.targetClientId !== undefined) {
         dbCtx.db
           .update(displayViewAssignmentsTable)
           .set({ targetClientId: parsed.data.targetClientId })
@@ -443,21 +504,60 @@ export function registerDisplayRoutes(
       };
 
       const baseDisplay = mapDisplayRow(displayRow);
+      const rawBody =
+        typeof req.body === 'object' && req.body !== null
+          ? (req.body as Record<string, unknown>)
+          : {};
+      const hasLinkedViewProp = Object.prototype.hasOwnProperty.call(
+        rawBody,
+        'linkedViewId'
+      );
+      const hasClientSubsetProp = Object.prototype.hasOwnProperty.call(
+        rawBody,
+        'clientSubsetIds'
+      );
+
       const hasViewOverride =
-        parsed.data.viewType !== undefined || parsed.data.viewConfig !== undefined;
-      const nextViewType = parsed.data.viewType ?? baseDisplay.viewType;
-      const nextViewConfig = reconcileDisplayViewConfig(
+        parsed.data.viewType !== undefined ||
+        parsed.data.viewConfig !== undefined ||
+        hasLinkedViewProp;
+
+      const nextLinkedViewId = hasLinkedViewProp
+        ? parsed.data.linkedViewId
+        : baseDisplay.linkedViewId;
+
+      let nextViewType = parsed.data.viewType ?? baseDisplay.viewType;
+      let nextViewConfig = reconcileDisplayViewConfig(
         baseDisplay.viewType,
         baseDisplay.viewConfig,
         nextViewType,
         parsed.data.viewConfig
       );
 
+      if (hasLinkedViewProp && parsed.data.linkedViewId !== null) {
+        const preset = getSavedViewById(dbCtx.db, parsed.data.linkedViewId);
+        if (!preset) {
+          return reply
+            .code(400)
+            .send({ error: 'linkedViewId must reference a saved view preset' });
+        }
+        if (parsed.data.viewType === undefined && parsed.data.viewConfig === undefined) {
+          nextViewType = preset.viewType;
+          nextViewConfig = preset.config;
+        }
+      }
+
+      const nextClientSubsetIds = hasClientSubsetProp
+        ? normalizeClientSubsetIds(dbCtx, parsed.data.clientSubsetIds)
+        : baseDisplay.clientSubsetIds;
+
       const previewDisplay: Display = {
         ...baseDisplay,
         language: parsed.data.language ?? baseDisplay.language,
         viewType: nextViewType,
         viewConfig: nextViewConfig,
+        linkedViewId: nextLinkedViewId,
+        clientSubsetIds: nextClientSubsetIds,
         targetClientId:
           parsed.data.targetClientId !== undefined
             ? parsed.data.targetClientId

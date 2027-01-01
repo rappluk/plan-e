@@ -15,7 +15,7 @@ import {
   type TemplateSlot,
   type TemplateView,
 } from '@plan-e/shared';
-import { asc } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppDb } from '../db/index.js';
@@ -189,6 +189,7 @@ export function resolvePortableTemplate(
           pSlot.type === 'activity'
             ? pSlot.alternativePickerCategory?.trim() || null
             : null,
+        tags: pSlot.tags ?? [],
       });
     });
   };
@@ -231,11 +232,45 @@ export function serializeTemplateToPortableFile(
   db: AppDb,
   previousFile?: PortableTemplateFile | null
 ): PortableTemplateFile {
-  const symbolsById = new Map<string, SymbolItem>(
-    db.select().from(symbolsTable).all().map(mapSymbolRow).map((s) => [s.id, s])
+  const neededDutyIds = Array.from(
+    new Set(
+      template.slots
+        .filter((s) => s.slotType === 'duty' && s.dutyId)
+        .map((s) => s.dutyId!)
+    )
   );
   const dutiesById = new Map<string, Duty>(
-    db.select().from(dutiesTable).all().map(mapDutyRow).map((d) => [d.id, d])
+    neededDutyIds.length > 0
+      ? db
+          .select()
+          .from(dutiesTable)
+          .where(inArray(dutiesTable.id, neededDutyIds))
+          .all()
+          .map(mapDutyRow)
+          .map((d) => [d.id, d])
+      : []
+  );
+
+  const neededSymbolIds = Array.from(
+    new Set([
+      ...template.slots
+        .map((s) => s.fixedSymbolId)
+        .filter((id): id is string => Boolean(id)),
+      ...Array.from(dutiesById.values())
+        .map((d) => d.symbolId)
+        .filter((id): id is string => Boolean(id)),
+    ])
+  );
+  const symbolsById = new Map<string, SymbolItem>(
+    neededSymbolIds.length > 0
+      ? db
+          .select()
+          .from(symbolsTable)
+          .where(inArray(symbolsTable.id, neededSymbolIds))
+          .all()
+          .map(mapSymbolRow)
+          .map((s) => [s.id, s])
+      : []
   );
 
   const prevSlotsById = new Map<string, PortableSlot>();
@@ -307,6 +342,7 @@ export function serializeTemplateToPortableFile(
       ...(normalizedAltPickerCategory
         ? { alternativePickerCategory: normalizedAltPickerCategory }
         : {}),
+      tags: slot.tags ?? [],
     };
   };
 
@@ -560,10 +596,15 @@ export class TemplateFileStore {
       $schema: file.$schema ?? TEMPLATE_SCHEMA_REF,
     });
 
+    const toWrite: Record<string, unknown> = { ...validated };
+    if (validated.views.length === 0) {
+      delete toWrite.views;
+    }
+
     fs.mkdirSync(this.templatesDir, { recursive: true });
     const finalPath = path.join(this.templatesDir, `${safeId}.json`);
     const tmpPath = path.join(this.templatesDir, `${safeId}.json.tmp`);
-    const serialized = JSON.stringify(validated, null, 2) + '\n';
+    const serialized = JSON.stringify(toWrite, null, 2) + '\n';
 
     fs.writeFileSync(tmpPath, serialized, 'utf8');
     fs.renameSync(tmpPath, finalPath);

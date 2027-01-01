@@ -305,6 +305,7 @@ export function registerTemplateRoutes(
           slot.slotType === 'activity'
             ? slot.alternativePickerCategory?.trim() || null
             : null,
+        tags: slot.tags ?? [],
       };
     });
 
@@ -455,11 +456,15 @@ export function registerTemplateRoutes(
       dbCtx.db,
       rawFile
     );
+    const toExport: Record<string, unknown> = { ...portable };
+    if (portable.views.length === 0) {
+      delete toExport.views;
+    }
 
     return reply
       .header('Content-Type', 'application/json; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="${safeId}.json"`)
-      .send(JSON.stringify(portable, null, 2) + '\n');
+      .send(JSON.stringify(toExport, null, 2) + '\n');
   });
 
   app.post<{ Params: { id: string } }>('/api/templates/:id/resolve', async (req, reply) => {
@@ -592,6 +597,7 @@ export function registerTemplateRoutes(
           slot.slotType === 'activity'
             ? slot.alternativePickerCategory?.trim() || null
             : null,
+        tags: slot.tags ?? [],
       };
     });
 

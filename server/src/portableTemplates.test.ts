@@ -459,6 +459,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
           type: 'meal',
           fillMode: 'fixed',
           symbol: 'Frühstück', // case-insensitive label match
+          tags: [],
         },
         {
           id: 'slot-missing-sym',
@@ -468,6 +469,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
           type: 'info',
           fillMode: 'fixed',
           symbol: 'custom:missing-ritual',
+          tags: [],
         },
       ],
       planInfo: [
@@ -482,6 +484,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
             assigneeCount: 2,
             description: 'Blumen gießen',
           },
+          tags: [],
         },
         {
           id: 'slot-table',
@@ -492,6 +495,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
             name: 'Tischdienst',
             assigneeCount: 1,
           },
+          tags: [],
         },
         {
           id: 'slot-drop-duty',
@@ -502,6 +506,7 @@ describe('Portable File-Backed Tagesablauf v2', () => {
             name: 'Postdienst',
             assigneeCount: 1,
           },
+          tags: [],
         },
       ],
       views: [

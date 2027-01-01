@@ -169,6 +169,8 @@ CREATE TABLE IF NOT EXISTS displays (
   view_type TEXT NOT NULL DEFAULT 'group_overview',
   view_config_json TEXT NOT NULL DEFAULT '{}',
   target_client_id TEXT,
+  linked_view_id TEXT,
+  client_subset_ids_json TEXT NOT NULL DEFAULT '[]',
   active_override_view_id TEXT
 );
 
@@ -358,6 +360,12 @@ export function createDatabase(dbPath: string): DatabaseContext {
   }
   if (!displayCols.includes('target_client_id')) {
     sqlite.exec('ALTER TABLE displays ADD COLUMN target_client_id TEXT;');
+  }
+  if (!displayCols.includes('linked_view_id')) {
+    sqlite.exec('ALTER TABLE displays ADD COLUMN linked_view_id TEXT;');
+  }
+  if (!displayCols.includes('client_subset_ids_json')) {
+    sqlite.exec("ALTER TABLE displays ADD COLUMN client_subset_ids_json TEXT NOT NULL DEFAULT '[]';");
   }
   if (!displayCols.includes('show_sub_steps_override')) {
     sqlite.exec('ALTER TABLE displays ADD COLUMN show_sub_steps_override INTEGER;');

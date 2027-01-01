@@ -74,11 +74,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'hide_clients',
             staffScope: 'hide',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -99,11 +114,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -293,11 +323,24 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
                   clientScope: 'hide_clients',
                   staffScope: 'hide',
                   maxItems: null,
+                  tags: [],
+                  timeRangeStart: null,
+                  timeRangeEnd: null,
+                  rollingMinutesAhead: 120,
                 },
                 presentation: {
                   showTitle: true,
                   emptyStateMessage: null,
                   noteText: null,
+                  symbolId: null,
+                  imageUrl: null,
+                  titleTranslations: {},
+                  noteTranslations: {},
+                  tone: 'amber',
+                  staticItems: [],
+                  showCountdown: true,
+                  showDate: true,
+                  showWeekday: true,
                 },
               },
             ],
@@ -441,11 +484,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -605,11 +663,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients', // non-data-bearing block must NOT disable DSGVO stripping!
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: 'Willkommen im Haus',
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -630,11 +703,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'hide_clients',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -683,6 +771,11 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
           filter: {
             ...caseAComp.blocks[1].filter,
             entryKinds: ['meals', 'activities', 'duties', 'infos'],
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
         },
       ],
@@ -723,11 +816,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients', // text_note_banner must not weaken Case B isolation!
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: 'Schönen Tag!',
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -748,11 +856,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'hide_clients',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -773,11 +896,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -892,11 +1030,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'hide_clients',
             staffScope: 'hide',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -917,11 +1070,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients',
             staffScope: 'hide',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -987,11 +1155,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -1114,6 +1297,7 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
           type: 'meal',
           fillMode: 'fixed',
           symbol: 'Frühstück',
+          tags: [],
         },
       ],
       planInfo: [
@@ -1123,6 +1307,7 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
           type: 'duty',
           fillMode: 'prompt_daily',
           duty: { name: 'Fremder Dienst', assigneeCount: 1 },
+          tags: [],
         },
       ],
       views: [
@@ -1147,6 +1332,10 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
                     ...comp.blocks[0].filter,
                     slotIds: ['slot-keep', 'slot-drop'],
                     pinnedSlotId: 'slot-drop',
+                    tags: [],
+                    timeRangeStart: null,
+                    timeRangeEnd: null,
+                    rollingMinutesAhead: 120,
                   },
                 },
               ],
@@ -1369,11 +1558,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -1394,11 +1598,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -1472,11 +1691,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -1534,11 +1768,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'all_clients',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: false,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
         {
@@ -1559,11 +1808,26 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
             clientScope: 'display_target',
             staffScope: 'show',
             maxItems: null,
+
+            tags: [],
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
           },
           presentation: {
             showTitle: true,
             emptyStateMessage: null,
             noteText: null,
+
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
           },
         },
       ],
@@ -1600,5 +1864,475 @@ describe('M2 Composable Views, Saved Presets, Privacy Projection & Template Inte
       anna.id,
       ben.id,
     ]);
+  });
+
+  it('supports linkedViewId live broadcast, detach-on-delete, and manifest orientation from linked preset', async () => {
+    const { app, hub } = await createTestApp();
+
+    const presetRes = await app.inject({
+      method: 'POST',
+      url: '/api/views/presets',
+      payload: {
+        name: 'Flur-Shared',
+        description: 'Shared preset',
+        viewType: 'custom_sections',
+        config: {
+          includedSections: ['chronology'],
+          includedSlotIds: [],
+          focusSlotId: null,
+          showNowIndicator: true,
+          showCardLabels: true,
+          colorMode: 'weekday',
+          chronologyWindowMode: 'full',
+          layoutMode: 'standard',
+          composition: makeKitchenComposition({
+            presentation: {
+              ...makeKitchenComposition().presentation,
+              orientationHint: 'portrait',
+            },
+          }),
+        },
+      },
+    });
+    expect(presetRes.statusCode).toBe(201);
+    const preset = presetRes.json() as SavedViewPreset;
+
+    const dispRes = await app.inject({
+      method: 'POST',
+      url: '/api/displays',
+      payload: {
+        name: 'Linked Screen',
+        viewType: 'group_overview',
+        linkedViewId: preset.id,
+      },
+    });
+    expect(dispRes.statusCode).toBe(201);
+    const disp = dispRes.json() as Display;
+    expect(disp.linkedViewId).toBe(preset.id);
+
+    // Manifest orientation derives from linked preset (portrait)
+    const manifestRes = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${disp.id}/manifest.webmanifest`,
+    });
+    expect(manifestRes.statusCode).toBe(200);
+    expect(manifestRes.json().orientation).toBe('portrait');
+
+    // Track broadcasts when preset is updated and deleted
+    const broadcasted: string[] = [];
+    const origBroadcast = hub.broadcastDisplay.bind(hub);
+    hub.broadcastDisplay = (id: string, date?: string) => {
+      broadcasted.push(id);
+      return origBroadcast(id, date);
+    };
+
+    const updatedComp = makeKitchenComposition({
+      presentation: {
+        ...makeKitchenComposition().presentation,
+        orientationHint: 'landscape',
+      },
+    });
+    const updRes = await app.inject({
+      method: 'PUT',
+      url: `/api/views/presets/${preset.id}`,
+      payload: {
+        name: 'Flur-Shared V2',
+        config: {
+          ...preset.config,
+          composition: updatedComp,
+        },
+      },
+    });
+    expect(updRes.statusCode).toBe(200);
+    expect(broadcasted).toContain(disp.id);
+
+    const manifestAfterUpd = await app.inject({
+      method: 'GET',
+      url: `/api/displays/${disp.id}/manifest.webmanifest`,
+    });
+    expect(manifestAfterUpd.json().orientation).toBe('landscape');
+
+    // Deleting the preset cleanly detaches the display and preserves its last config snapshot
+    broadcasted.length = 0;
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/views/presets/${preset.id}`,
+    });
+    expect(delRes.statusCode).toBe(204);
+    expect(broadcasted).toContain(disp.id);
+
+    const bootAfterDel = (
+      await app.inject({ method: 'GET', url: '/api/bootstrap' })
+    ).json() as BootstrapPayload;
+    const detachedDisp = bootAfterDel.displays.find((d) => d.id === disp.id)!;
+    expect(detachedDisp.linkedViewId).toBeNull();
+    expect(detachedDisp.viewConfig.composition?.presentation.orientationHint).toBe(
+      'landscape'
+    );
+  });
+
+  it('returns mode=structured + isUnplanned=true + staticSymbols for unplanned days with always-on blocks', async () => {
+    const { app } = await createTestApp();
+
+    const staticComp: ComposableViewSpec = {
+      presetId: null,
+      canvasLayout: 'single_column',
+      blocks: [
+        {
+          id: 'blk-static',
+          zone: 'main',
+          kind: 'static_card',
+          title: 'Ruhezeit',
+          flexWeight: 1,
+          filter: {
+            sections: ['chronology', 'plan_info'],
+            slotTypes: [],
+            slotIds: [],
+            slotTitles: [],
+            tags: [],
+            entryKinds: ['meals', 'activities', 'duties', 'infos', 'appointments'],
+            timeWindow: 'all_today',
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
+            pinnedSlotId: null,
+            pinnedSlotTitle: null,
+            clientScope: 'hide_clients',
+            staffScope: 'hide',
+            maxItems: null,
+          },
+          presentation: {
+            showTitle: true,
+            emptyStateMessage: null,
+            noteText: 'Bitte leise sein',
+            symbolId: 'sym-rest',
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'info',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
+          },
+        },
+      ],
+      presentation: makeKitchenComposition().presentation,
+    };
+
+    const staticDisp = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/displays',
+        payload: {
+          name: 'Ruhe-Schild',
+          viewType: 'custom_sections',
+          viewConfig: { composition: staticComp },
+        },
+      })
+    ).json() as Display;
+
+    const unplannedStatic = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${staticDisp.id}/render?date=2026-12-30`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+
+    expect(unplannedStatic.mode).toBe('structured');
+    expect(unplannedStatic.isUnplanned).toBe(true);
+    expect(unplannedStatic.slots).toEqual([]);
+    expect(unplannedStatic.presentClients).toEqual([]);
+    expect(unplannedStatic.presentStaff).toEqual([]);
+    expect(unplannedStatic.staticSymbols['sym-rest']?.symbol?.id).toBe('sym-rest');
+
+    // A normal display without always-on blocks still returns mode=unplanned
+    const regularUnplanned = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-12-30`,
+      })
+    ).json() as DisplayRenderPayload;
+    expect(regularUnplanned.mode).toBe('unplanned');
+  });
+
+  it('enforces client_subset server-side privacy stripping and scrubs deleted people from clientSubsetIds', async () => {
+    const { app } = await createTestApp();
+
+    const makePerson = async (name: string, role: 'staff' | 'client') =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/people',
+          payload: { name, role },
+        })
+      ).json();
+
+    const staff = await makePerson('Laura', 'staff');
+    const anna = await makePerson('Anna', 'client');
+    const ben = await makePerson('Ben', 'client');
+    const clara = await makePerson('Clara', 'client');
+
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-12-22',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id, ben.id, clara.id],
+        presentStaffIds: [staff.id],
+        slotEntries: {
+          'slot-forenoon': [
+            {
+              id: 'c-1',
+              symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+              staffIds: [staff.id],
+              clientIds: [anna.id, ben.id, clara.id],
+            },
+          ],
+        },
+        specialAppointments: [
+          {
+            id: 'appt-anna',
+            symbols: [{ symbolId: 'sym-physio', role: 'primary' }],
+            staffIds: [],
+            clientIds: [anna.id],
+            startTime: '11:00',
+            endTime: '11:30',
+          },
+          {
+            id: 'appt-clara',
+            symbols: [{ symbolId: 'sym-physio', role: 'primary' }],
+            staffIds: [],
+            clientIds: [clara.id],
+            startTime: '11:00',
+            endTime: '11:30',
+          },
+        ],
+      },
+    });
+
+    const subsetComp: ComposableViewSpec = {
+      presetId: null,
+      canvasLayout: 'single_column',
+      blocks: [
+        {
+          id: 'blk-sub',
+          zone: 'main',
+          kind: 'schedule_window',
+          title: 'Wohngruppe Nord',
+          flexWeight: 1,
+          filter: {
+            sections: ['chronology', 'plan_info'],
+            slotTypes: [],
+            slotIds: [],
+            slotTitles: [],
+            tags: [],
+            entryKinds: ['meals', 'activities', 'duties', 'infos', 'appointments'],
+            timeWindow: 'all_today',
+            timeRangeStart: null,
+            timeRangeEnd: null,
+            rollingMinutesAhead: 120,
+            pinnedSlotId: null,
+            pinnedSlotTitle: null,
+            clientScope: 'client_subset',
+            staffScope: 'show',
+            maxItems: null,
+          },
+          presentation: {
+            showTitle: true,
+            emptyStateMessage: null,
+            noteText: null,
+            symbolId: null,
+            imageUrl: null,
+            titleTranslations: {},
+            noteTranslations: {},
+            tone: 'amber',
+            staticItems: [],
+            showCountdown: true,
+            showDate: true,
+            showWeekday: true,
+          },
+        },
+      ],
+      presentation: makeKitchenComposition().presentation,
+    };
+
+    const disp = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/displays',
+        payload: {
+          name: 'WG Nord',
+          viewType: 'custom_sections',
+          clientSubsetIds: [anna.id, ben.id, anna.id],
+          viewConfig: { composition: subsetComp },
+        },
+      })
+    ).json() as Display;
+    expect(disp.clientSubsetIds).toEqual([anna.id, ben.id]);
+
+    const payload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${disp.id}/render?date=2026-12-22`,
+      })
+    ).json() as Extract<DisplayRenderPayload, { mode: 'structured' }>;
+
+    expect(payload.presentClients.map((p) => p.id)).toEqual([anna.id, ben.id]);
+    expect(payload.specialAppointments.map((a) => a.id)).toEqual(['appt-anna']);
+    expect(JSON.stringify(payload)).not.toContain(clara.id);
+
+    // DSGVO person deletion scrubs Anna from clientSubsetIds
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/people/${anna.id}`,
+    });
+    expect(delRes.statusCode).toBe(204);
+
+    const bootAfter = (
+      await app.inject({ method: 'GET', url: '/api/bootstrap' })
+    ).json() as BootstrapPayload;
+    const dispAfter = bootAfter.displays.find((d) => d.id === disp.id)!;
+    expect(dispAfter.clientSubsetIds).toEqual([ben.id]);
+  });
+
+  it('does NOT silently wipe display_view_assignments when PUT /api/displays/:id updates viewType or viewConfig', async () => {
+    const { app } = await createTestApp();
+
+    const tplRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates',
+      payload: {
+        name: 'Override Test Plan',
+        description: '',
+        enableSpecialAppointments: true,
+        slots: [
+          {
+            id: 'slot-ov-1',
+            section: 'chronology',
+            sortOrder: 0,
+            startTime: '09:00',
+            endTime: '10:00',
+            title: 'Morgenkreis',
+            slotType: 'activity',
+            fillMode: 'prompt_daily',
+          },
+        ],
+        views: [
+          {
+            id: 'view-ov-1',
+            name: 'Spezial-Ansicht',
+            viewType: 'group_overview',
+            isDefault: true,
+            config: {
+              includedSections: ['chronology'],
+              includedSlotIds: ['slot-ov-1'],
+              focusSlotId: null,
+              showNowIndicator: true,
+              showCardLabels: true,
+              colorMode: 'weekday',
+              chronologyWindowMode: 'full',
+              layoutMode: 'standard',
+            },
+          },
+        ],
+      },
+    });
+    expect(tplRes.statusCode).toBe(201);
+    const tpl = (tplRes.json() as { template: Template; views: TemplateView[] }).template;
+
+    const assignRes = await app.inject({
+      method: 'PUT',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}/assignment`,
+      payload: {
+        templateId: tpl.id,
+        viewId: 'view-ov-1',
+      },
+    });
+    expect(assignRes.statusCode).toBe(200);
+
+    const putDisp = await app.inject({
+      method: 'PUT',
+      url: `/api/displays/${DEFAULT_DISPLAY_ID}`,
+      payload: {
+        viewType: 'custom_sections',
+        viewConfig: { composition: makeKitchenComposition() },
+      },
+    });
+    expect(putDisp.statusCode).toBe(200);
+
+    const boot = (
+      await app.inject({ method: 'GET', url: '/api/bootstrap' })
+    ).json() as BootstrapPayload;
+    const stillAssigned = boot.displayAssignments.find(
+      (a) => a.displayId === DEFAULT_DISPLAY_ID && a.templateId === tpl.id
+    );
+    expect(stillAssigned?.viewId).toBe('view-ov-1');
+  });
+
+  it('uploads view media via POST /api/views/media and rejects unsupported MIME types', async () => {
+    const { app } = await createTestApp();
+
+    const buildMultipart = (
+      filename: string,
+      contentType: string,
+      data: Buffer
+    ) => {
+      const boundary = '----plan-e-test-boundary';
+      const head = Buffer.from(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="file"; filename="${filename}"\r\n` +
+          `Content-Type: ${contentType}\r\n\r\n`
+      );
+      const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+      return {
+        body: Buffer.concat([head, data, tail]),
+        headers: {
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+        },
+      };
+    };
+
+    const svgPayload = buildMultipart(
+      'poster.svg',
+      'image/svg+xml',
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>')
+    );
+    const svgRes = await app.inject({
+      method: 'POST',
+      url: '/api/views/media',
+      payload: svgPayload.body,
+      headers: svgPayload.headers,
+    });
+    expect(svgRes.statusCode).toBe(201);
+    expect(svgRes.json().imageUrl).toMatch(/^\/media\/uploads\/views\/view-[a-f0-9-]+\.svg$/);
+
+    // 1x1 valid PNG
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const pngPayload = buildMultipart('poster.png', 'image/png', pngBytes);
+    const pngRes = await app.inject({
+      method: 'POST',
+      url: '/api/views/media',
+      payload: pngPayload.body,
+      headers: pngPayload.headers,
+    });
+    expect(pngRes.statusCode).toBe(201);
+    expect(pngRes.json().imageUrl).toMatch(/^\/media\/uploads\/views\/view-[a-f0-9-]+\.webp$/);
+
+    const badPayload = buildMultipart(
+      'note.txt',
+      'text/plain',
+      Buffer.from('not an image')
+    );
+    const badRes = await app.inject({
+      method: 'POST',
+      url: '/api/views/media',
+      payload: badPayload.body,
+      headers: badPayload.headers,
+    });
+    expect(badRes.statusCode).toBe(400);
   });
 });

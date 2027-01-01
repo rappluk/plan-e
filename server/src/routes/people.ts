@@ -23,7 +23,7 @@ import {
   validateImageExtension,
 } from '../lib/multipart.js';
 import { removeClientFromDutyExclusions } from '../services/dutyService.js';
-import { listPeople, mapPersonRow } from '../services/repository.js';
+import { listPeople, mapPersonRow, safeJsonParse } from '../services/repository.js';
 import type { DisplayHub } from '../ws/displayHub.js';
 
 function isValidPresenceModeForRole(role: PersonRole, mode: PersonPresenceMode): boolean {
@@ -251,6 +251,26 @@ export function registerPeopleRoutes(
       .set({ targetClientId: null })
       .where(eq(displayViewAssignmentsTable.targetClientId, req.params.id))
       .run();
+
+    // Scrub deleted person from displays.client_subset_ids_json
+    const displaysWithSubsets = dbCtx.db
+      .select({
+        id: displaysTable.id,
+        clientSubsetIdsJson: displaysTable.clientSubsetIdsJson,
+      })
+      .from(displaysTable)
+      .all();
+    for (const d of displaysWithSubsets) {
+      const subset = safeJsonParse<string[]>(d.clientSubsetIdsJson, []);
+      if (Array.isArray(subset) && subset.includes(req.params.id)) {
+        const nextSubset = subset.filter((id) => id !== req.params.id);
+        dbCtx.db
+          .update(displaysTable)
+          .set({ clientSubsetIdsJson: JSON.stringify(nextSubset) })
+          .where(eq(displaysTable.id, d.id))
+          .run();
+      }
+    }
 
     dbCtx.db
       .delete(dutyAssignmentsTable)

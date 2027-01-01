@@ -47,22 +47,19 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
       DEFAULT_FOCUS_DISPLAY_ID,
     ]);
     const tplViews = boot.views.filter((v) => v.templateId === DEFAULT_TEMPLATE_ID);
-    expect(tplViews.map((v) => v.id)).toEqual([
-      DEFAULT_VIEW_ID,
-      DEFAULT_CLIENT_VIEW_ID,
-      DEFAULT_FOCUS_VIEW_ID,
-    ]);
+    expect(tplViews).toEqual([]);
 
-    const groupView = tplViews.find((v) => v.id === DEFAULT_VIEW_ID)!;
-    expect(groupView.config.chronologyWindowMode).toBe('current_and_next');
-    expect(groupView.config.layoutMode).toBe('tv_landscape');
+    expect(boot.displays.find((d) => d.id === DEFAULT_DISPLAY_ID)?.viewType).toBe(
+      'group_overview'
+    );
+    expect(
+      boot.displays.find((d) => d.id === DEFAULT_CLIENT_DISPLAY_ID)?.viewType
+    ).toBe('single_client');
+    expect(
+      boot.displays.find((d) => d.id === DEFAULT_FOCUS_DISPLAY_ID)?.viewType
+    ).toBe('current_item_focus');
 
-    const clientView = tplViews.find((v) => v.id === DEFAULT_CLIENT_VIEW_ID)!;
-    expect(clientView.viewType).toBe('single_client');
-    expect(clientView.config.chronologyWindowMode).toBe('full');
-    expect(clientView.config.layoutMode).toBe('tablet_portrait');
-
-    expect(boot.displayAssignments).toHaveLength(3);
+    expect(boot.displayAssignments).toEqual([]);
     const tpl = boot.templates.find((t) => t.id === DEFAULT_TEMPLATE_ID)!;
     const morning = tpl.slots.find((s) => s.id === 'slot-morning')!;
     const teatime = tpl.slots.find((s) => s.id === 'slot-teatime')!;
@@ -101,21 +98,21 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
     // Rejects unknown display or assigning staff as targetClientId
     const missingDisp = await app.inject({
       method: 'PUT',
-      url: '/api/displays/disp-nope/assignment',
+      url: '/api/displays/disp-nope',
       payload: { targetClientId: client.id },
     });
     expect(missingDisp.statusCode).toBe(404);
 
     const invalidRole = await app.inject({
       method: 'PUT',
-      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/assignment`,
+      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}`,
       payload: { targetClientId: staff.id },
     });
     expect(invalidRole.statusCode).toBe(400);
 
     const assigned = await app.inject({
       method: 'PUT',
-      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/assignment`,
+      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}`,
       payload: { targetClientId: client.id },
     });
     expect(assigned.statusCode).toBe(200);
@@ -129,10 +126,10 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
     expect(delRes.statusCode).toBe(204);
 
     const bootAfterDel = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
-    const disp2Assign = bootAfterDel.displayAssignments.find(
-      (a) => a.displayId === DEFAULT_CLIENT_DISPLAY_ID
+    const disp2AfterDel = bootAfterDel.displays.find(
+      (d) => d.id === DEFAULT_CLIENT_DISPLAY_ID
     );
-    expect(disp2Assign?.targetClientId).toBeNull();
+    expect(disp2AfterDel?.targetClientId).toBeNull();
 
     // seedRandomPeople auto-binds disp-2 to the first seeded client
     const seeded = await seedRandomPeople(dbCtx, {
@@ -141,10 +138,10 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
       reset: true,
     });
     const bootAfterSeed = (await app.inject({ method: 'GET', url: '/api/bootstrap' })).json() as BootstrapPayload;
-    const seededAssign = bootAfterSeed.displayAssignments.find(
-      (a) => a.displayId === DEFAULT_CLIENT_DISPLAY_ID
+    const seededDisp2 = bootAfterSeed.displays.find(
+      (d) => d.id === DEFAULT_CLIENT_DISPLAY_ID
     );
-    expect(seededAssign?.targetClientId).toBe(seeded.createdClients[0].id);
+    expect(seededDisp2?.targetClientId).toBe(seeded.createdClients[0].id);
   });
 
   it('projects single_client view with missing/absent states, other-clients-only, Dein Dienst, Freie Zeit, and endsDay', async () => {
@@ -244,7 +241,7 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
     // 2. Absent target client (Clara)
     await app.inject({
       method: 'PUT',
-      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/assignment`,
+      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}`,
       payload: { targetClientId: clara.id },
     });
     const absentRender = (
@@ -259,7 +256,7 @@ describe('Phase 3.5 Parameterized Views & Display Routing', () => {
     // 3. Present target client (Anna)
     await app.inject({
       method: 'PUT',
-      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}/assignment`,
+      url: `/api/displays/${DEFAULT_CLIENT_DISPLAY_ID}`,
       payload: { targetClientId: anna.id },
     });
     const annaRender = (
