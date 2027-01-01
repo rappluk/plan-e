@@ -2624,6 +2624,7 @@ export function PlanningWizardPage() {
                 staffMap={staffMap}
                 clientMap={clientMap}
                 symbolsById={symbolsById}
+                dutiesById={dutiesById}
                 slotEntries={slotEntries}
                 specialAppointments={specialAppointments}
                 onOpenStepFromReview={openStepFromReview}

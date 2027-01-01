@@ -137,7 +137,7 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
           : 'border-2 border-dashed border-[#B5AA96] bg-[#FFFDF8]/75 text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)] hover:bg-[#FFFFFF] hover:text-[var(--brand-petrol)]';
 
   return (
-    <div className="relative h-[72px] w-[72px] shrink-0">
+    <div className="relative h-[92px] w-[92px] shrink-0">
       <button
         ref={setCombinedRef}
         type="button"
@@ -147,7 +147,7 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
         onContextMenu={hasContent ? (e) => e.preventDefault() : undefined}
         onDragStart={hasContent ? (e) => e.preventDefault() : undefined}
         className={[
-          'flex h-[72px] w-[72px] cursor-pointer flex-col items-center justify-between rounded-[12px] p-1.5 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
+          'flex h-[92px] w-[92px] cursor-pointer flex-col items-center justify-between rounded-[12px] px-1 pt-1 pb-0.5 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]',
           tileClasses,
           hasContent ? 'touch-drag-item cursor-grab active:cursor-grabbing' : '',
           isDragging ? 'scale-95 opacity-35' : '',
@@ -163,15 +163,16 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
                 alt={symbol.label}
                 draggable={false}
                 decoding="async"
-                className="pointer-events-none h-10 w-10 select-none object-contain"
+                className="pointer-events-none h-14 w-14 select-none object-contain"
               />
             </div>
             <FittedCardLabel
               text={symbol.label}
               lang={i18n.language}
-              baseFontPx={10.5}
-              minFontPx={8}
-              maxHeightPx={22}
+              baseFontPx={11.5}
+              minFontPx={8.5}
+              maxHeightPx={20}
+              lineHeight={1.1}
               maxLines={2}
               className="font-bold text-[var(--ink-primary)]"
             />
@@ -179,16 +180,16 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
         ) : hasNote ? (
           <>
             <StickyNote
-              className="h-3 w-3 shrink-0 text-[#8E5306]"
+              className="h-3.5 w-3.5 shrink-0 text-[#8E5306]"
               aria-hidden="true"
             />
             <div className="flex min-h-0 w-full flex-1 items-center justify-center">
               <FittedCardLabel
                 text={noteText!.trim()}
                 lang={i18n.language}
-                baseFontPx={10.5}
-                minFontPx={7.5}
-                maxHeightPx={46}
+                baseFontPx={11.5}
+                minFontPx={8}
+                maxHeightPx={56}
                 maxLines={3}
                 className="font-bold text-[#4A3008]"
               />
@@ -196,12 +197,12 @@ const ActivitySymbolTile = memo(function ActivitySymbolTile({
           </>
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 px-0.5">
-            <Plus className="h-4.5 w-4.5 stroke-[2.3]" aria-hidden="true" />
-            <span className="text-[9.5px] font-bold leading-[1.15]">
+            <Plus className="h-5 w-5 stroke-[2.3]" aria-hidden="true" />
+            <span className="text-[10.5px] font-bold leading-[1.15]">
               {placeholderLabel}
             </span>
             {isAlternative && (
-              <span className="text-[8.5px] font-semibold leading-none opacity-75">
+              <span className="text-[9px] font-semibold leading-none opacity-75">
                 (optional)
               </span>
             )}
@@ -388,11 +389,11 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
       )}
 
       {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-start justify-between gap-3 px-3 pr-5">
+      <div className="flex flex-wrap items-start justify-between gap-2.5 px-3 pr-5">
         {/* Left Cluster: Staff directly on warm paper */}
         <div
           className={[
-            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-2.5 rounded-[12px] transition-all sm:justify-start',
+            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-1.5 rounded-[12px] transition-all sm:justify-start',
             isStaffDropOver
               ? 'bg-[var(--role-staff-soft)] ring-4 ring-[var(--role-staff-border)]/70'
               : '',
@@ -420,7 +421,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
             acceptRole="staff"
             availablePeople={availableStaff}
             extraAvailablePeople={extraStaff}
-            tileSizeClass="h-[72px] w-[72px]"
+            tileSizeClass="h-[92px] w-[92px]"
             onQuickAssign={(pid) => onAssignStaff(slot, card.id, pid)}
             onQuickEnableAndAssign={
               onQuickEnableAndAssignStaff
@@ -436,7 +437,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
 
         {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt */}
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5">
           <ActivitySymbolTile
             slotId={slotId}
             cardId={card.id}
@@ -475,10 +476,10 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
       </div>
 
-      {/* Row 2: Full-width sky-blue Client Well with exact 12px inner padding (p-3) */}
+      {/* Row 2: Full-width sky-blue Client Well with tight inner padding */}
       <div
         className={[
-          'wizard-role-zone-client mt-3 flex flex-wrap items-start gap-2.5 rounded-[14px] border p-3 transition-all',
+          'wizard-role-zone-client mt-3 flex flex-wrap items-start gap-1.5 rounded-[14px] border p-2 transition-all',
           isClientDropOver
             ? 'border-[#2162A8] bg-[#DCEBFC] ring-2 ring-[#2162A8]/50'
             : 'border-[#D8E8FA] bg-[#EAF3FD]',
@@ -538,7 +539,7 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
           acceptRole="client"
           availablePeople={availableClients}
           extraAvailablePeople={extraClients}
-          tileSizeClass="h-[72px] w-[72px]"
+          tileSizeClass="h-[92px] w-[92px]"
           onQuickAssign={(pid) => {
             if (pid && !card.clientIds.includes(pid)) {
               onUpdateCard(slotId, {
@@ -764,34 +765,24 @@ export function ActivityPinboardStep({
       };
     }
 
-    // md+ Vertical Magnetic Client Rail (keep 2 compact columns on md/tablet portrait)
+    // md+ Vertical Magnetic Client Rail (+15% pane width, uniform 92px cards matching groups & activities)
     const useThreeCols =
       viewportWidth >= 1024 &&
       (totalClients >= 9 ||
-        (totalClients > 0 && Math.ceil(totalClients / 2) * 96 + 20 > railBodyHeight));
+        (totalClients > 0 && Math.ceil(totalClients / 2) * 96 + 16 > railBodyHeight));
 
     if (!useThreeCols) {
       return {
         cols: 2,
-        railWidthClass: 'md:w-[196px] lg:w-[216px]',
+        railWidthClass: 'md:w-[225px] lg:w-[248px]',
         tileScaleMode: 'normal' as const,
-      };
-    }
-
-    const rowsWithoutCompact = Math.max(1, Math.floor((railBodyHeight - 24) / 82));
-    const capacityWithoutCompact = Math.min(18, rowsWithoutCompact * 3);
-    if (totalClients <= capacityWithoutCompact) {
-      return {
-        cols: 3,
-        railWidthClass: 'md:w-[244px] lg:w-[266px]',
-        tileScaleMode: 'medium' as const,
       };
     }
 
     return {
       cols: 3,
-      railWidthClass: 'md:w-[244px] lg:w-[266px]',
-      tileScaleMode: 'compact' as const,
+      railWidthClass: 'md:w-[281px] lg:w-[306px]',
+      tileScaleMode: 'normal' as const,
     };
   }, [isDesktopRail, railBodyHeight, totalClients, viewportWidth]);
 
@@ -861,12 +852,12 @@ export function ActivityPinboardStep({
               </div>
             ) : !isDesktopRail ? (
               <AlwaysVisibleScrollArea
-                scrollbarSize="md"
+                scrollbarSize="sm"
                 reserveGutter={false}
-                className="max-h-[152px] min-h-0"
-                viewportClassName="px-3 py-2"
+                className="max-h-[196px] min-h-0"
+                viewportClassName="px-1.5 py-1"
               >
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
                   {sortedPoolClients.ordered.map((person) => {
                     const meta = activityClientApptMetaById.get(person.id);
                     const isDisabled = meta?.disabled ?? false;
@@ -874,9 +865,9 @@ export function ActivityPinboardStep({
                     return (
                       <div
                         key={person.id}
-                        className="flex h-[62px] w-[62px] items-center justify-center"
+                        className="flex h-[92px] w-[92px] items-center justify-center"
                       >
-                        <div className="origin-center scale-[0.69] transform-gpu">
+                        <div className="origin-center">
                           <DraggablePersonChip
                             person={person}
                             disabled={isDisabled}
@@ -901,37 +892,23 @@ export function ActivityPinboardStep({
               </AlwaysVisibleScrollArea>
             ) : (
               <AlwaysVisibleScrollArea
-                scrollbarSize="md"
+                scrollbarSize="sm"
                 reserveGutter={false}
                 className="min-h-0 flex-1"
-                viewportClassName="p-3"
+                viewportClassName="px-0.5 py-1.5"
               >
                 <div
                   className={[
-                    'grid justify-items-center',
-                    clientLayout.cols === 3
-                      ? clientLayout.tileScaleMode === 'compact'
-                        ? 'grid-cols-3 gap-2'
-                        : 'grid-cols-3 gap-2.5'
-                      : 'grid-cols-2 gap-3',
+                    'mx-auto grid w-fit justify-items-center gap-1',
+                    clientLayout.cols === 3 ? 'grid-cols-3' : 'grid-cols-2',
                   ].join(' ')}
                 >
                   {sortedPoolClients.ordered.map((person) => {
                     const meta = activityClientApptMetaById.get(person.id);
                     const isDisabled = meta?.disabled ?? false;
                     const isAssigned = currentSlotAssignedClientSet.has(person.id);
-                    const sizeBoxClass =
-                      clientLayout.cols === 3
-                        ? clientLayout.tileScaleMode === 'compact'
-                          ? 'h-[66px] w-[66px]'
-                          : 'h-[72px] w-[72px]'
-                        : 'h-[82px] w-[82px]';
-                    const scaleClass =
-                      clientLayout.cols === 3
-                        ? clientLayout.tileScaleMode === 'compact'
-                          ? 'scale-[0.75]'
-                          : 'scale-[0.818]'
-                        : 'scale-[0.932]';
+                    const sizeBoxClass = 'h-[92px] w-[92px]';
+                    const scaleClass = '';
 
                     return (
                       <div

@@ -161,7 +161,7 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
         {partialOverlayTime && !overlayBadge && (
           <span
             title={badgeTitle ?? partialOverlayTime}
-            className="font-mono tabular-nums pointer-events-none absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[7.5px] font-bold leading-none tracking-[-0.04em] text-[#FFFDF8] shadow-xs"
+            className="font-mono tabular-nums pointer-events-none absolute top-1 right-1 z-10 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[8px] font-bold leading-none tracking-[-0.03em] text-[#FFFDF8] shadow-xs"
           >
             {partialOverlayTime}
           </span>
@@ -222,7 +222,7 @@ export const DraggablePersonChip = memo(function DraggablePersonChip({
       {badgeText && !overlayBadge && (
         <span
           title={badgeTitle ?? badgeText}
-          className={`font-mono tabular-nums inline-flex w-22 items-center justify-center gap-1 border px-1.5 py-0.5 text-center text-[10px] font-bold leading-tight ${badgeStyles}`}
+          className={`font-mono tabular-nums inline-flex w-[92px] items-center justify-center gap-1 border px-1.5 py-0.5 text-center text-[10px] font-bold leading-tight ${badgeStyles}`}
         >
           {badgeIcon}
           <span className={badgeIcon ? 'whitespace-nowrap' : 'truncate'}>
@@ -281,17 +281,11 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
       <div
         className={
           compactTile
-            ? 'relative flex h-[72px] w-[72px] items-center justify-center'
+            ? 'relative flex h-[92px] w-[92px] items-center justify-center'
             : 'relative'
         }
       >
-        <div
-          className={
-            compactTile
-              ? 'origin-center scale-[0.818] transform-gpu'
-              : ''
-          }
-        >
+        <div>
           <PersonAvatar
             person={person}
             size="sm"
@@ -299,15 +293,15 @@ export const DraggableAssignedPerson = memo(function DraggableAssignedPerson({
             frameTone={frameTone}
           />
         </div>
+        {partialBottomPill && (
+          <span
+            title={partialBottomPill.title}
+            className="font-mono tabular-nums pointer-events-none absolute top-1 left-1 z-10 max-w-[64px] truncate rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1 py-0.5 text-[8px] font-bold leading-none tracking-[-0.03em] text-[#FFFDF8] shadow-xs"
+          >
+            {partialBottomPill.text}
+          </span>
+        )}
       </div>
-      {partialBottomPill && (
-        <span
-          title={partialBottomPill.title}
-          className="font-mono tabular-nums pointer-events-none mt-0.5 whitespace-nowrap rounded-[5px] border border-[#FFFDF8] bg-[var(--sem-warning)] px-1.5 py-0.5 text-[9px] font-bold leading-none tracking-[-0.03em] text-[#FFFDF8] shadow-xs"
-        >
-          {partialBottomPill.text}
-        </span>
-      )}
       {cornerBubble}
       {extraBadges}
     </div>
@@ -431,7 +425,7 @@ export const WizardDragOverlay = memo(function WizardDragOverlay({
       {overlaySymbolDrag ? (
         overlaySymbolDrag.noteText ? (
           <div
-            className={`pointer-events-none flex h-20 w-20 select-none flex-col items-center justify-center gap-1 rounded-[12px] border-[1.5px] p-1.5 text-center shadow-lg ${
+            className={`pointer-events-none flex h-[92px] w-[92px] select-none flex-col items-center justify-center gap-1 rounded-[12px] border-[1.5px] p-1.5 text-center shadow-lg ${
               isOverTrash
                 ? 'scale-90 border-[var(--sem-danger)] bg-[var(--sem-danger-soft)] opacity-85 ring-4 ring-[var(--sem-danger)]/50'
                 : 'rotate-1 border-[#E4C796] bg-[#FFF9EC] shadow-[0_4px_14px_rgba(35,32,27,0.2)]'
@@ -441,31 +435,40 @@ export const WizardDragOverlay = memo(function WizardDragOverlay({
             <FittedCardLabel
               text={overlaySymbolDrag.noteText}
               lang={i18n.language}
-              baseFontPx={11}
+              baseFontPx={11.5}
               minFontPx={8}
-              maxHeightPx={42}
+              maxHeightPx={54}
               maxLines={3}
               className="font-bold text-[var(--ink-primary)]"
             />
           </div>
         ) : overlaySymbolDrag.symbol ? (
           <div
-            className={`pointer-events-none flex h-20 w-20 select-none flex-col items-center justify-between rounded-[12px] border-[1.5px] p-1.5 text-center shadow-lg ${
+            className={`pointer-events-none flex h-[92px] w-[92px] select-none flex-col items-center justify-between rounded-[12px] border-[1.5px] px-1 pt-1 pb-0.5 text-center shadow-lg ${
               isOverTrash
                 ? 'scale-90 border-[var(--sem-danger)] bg-[var(--sem-danger-soft)] opacity-85 ring-4 ring-[var(--sem-danger)]/50'
                 : 'rotate-1 border-[var(--brand-petrol)] bg-[#FFFFFF] shadow-[0_4px_14px_rgba(35,32,27,0.2)]'
             }`}
           >
-            <img
-              src={overlaySymbolDrag.symbol.imageUrl}
-              alt={overlaySymbolDrag.symbol.label}
-              draggable={false}
-              decoding="async"
-              className="pointer-events-none h-11 w-11 select-none object-contain"
+            <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+              <img
+                src={overlaySymbolDrag.symbol.imageUrl}
+                alt={overlaySymbolDrag.symbol.label}
+                draggable={false}
+                decoding="async"
+                className="pointer-events-none h-14 w-14 select-none object-contain"
+              />
+            </div>
+            <FittedCardLabel
+              text={overlaySymbolDrag.symbol.label}
+              lang={i18n.language}
+              baseFontPx={11.5}
+              minFontPx={8.5}
+              maxHeightPx={20}
+              lineHeight={1.1}
+              maxLines={2}
+              className="font-bold text-[var(--ink-primary)]"
             />
-            <span className="line-clamp-1 text-[10.5px] font-bold text-[var(--ink-primary)]">
-              {overlaySymbolDrag.symbol.label}
-            </span>
           </div>
         ) : null
       ) : overlayDrag ? (
@@ -498,7 +501,7 @@ export const QuickAssignPlusTile = memo(function QuickAssignPlusTile({
   acceptRole,
   availablePeople,
   extraAvailablePeople = [],
-  tileSizeClass = 'h-[72px] w-[72px]',
+  tileSizeClass = 'h-[92px] w-[92px]',
   onQuickAssign,
   onQuickEnableAndAssign,
   onOpenOneDayCreate,

@@ -1027,7 +1027,7 @@ export function DutyStepWorkspace({
                         ) : null
                       }
                       extraBadges={
-                        <div className="flex w-22 flex-col gap-0.5">
+                        <div className="flex w-[92px] flex-col gap-0.5">
                           <span
                             title={
                               formattedShortDate
@@ -1069,7 +1069,7 @@ export function DutyStepWorkspace({
                   <QuickAssignPlusTile
                     acceptRole="client"
                     availablePeople={availableClients}
-                    tileSizeClass="h-22 w-22"
+                    tileSizeClass="h-[92px] w-[92px]"
                     onQuickAssign={(pid) => {
                       if (pid && !card.clientIds.includes(pid)) {
                         onUpdateCard({
@@ -1116,6 +1116,7 @@ export function ReviewStepSection({
   staffMap,
   clientMap,
   symbolsById,
+  dutiesById,
   slotEntries,
   specialAppointments,
   onOpenStepFromReview,
@@ -1128,6 +1129,7 @@ export function ReviewStepSection({
   staffMap: Map<string, Person>;
   clientMap: Map<string, Person>;
   symbolsById: Map<string, SymbolItem>;
+  dutiesById?: Map<string, Duty>;
   slotEntries: Record<string, AssociationCard[]>;
   specialAppointments: AssociationCard[];
   onOpenStepFromReview: (stepIdx: number) => void;
@@ -1311,6 +1313,14 @@ export function ReviewStepSection({
           const targetIdx = steps.findIndex((s) => s.id === `slot:${slot.id}`);
           const configured = isSlotConfigured(slot, cards);
           const canEdit = slot.fillMode !== 'fixed' && targetIdx >= 0;
+          const linkedDuty =
+            slot.slotType === 'duty' && slot.dutyId
+              ? dutiesById?.get(slot.dutyId)
+              : undefined;
+          const effectiveDutyTitle =
+            slot.slotType === 'duty'
+              ? linkedDuty?.name?.trim() || slot.title?.trim() || ''
+              : '';
 
           return (
             <Card
@@ -1331,7 +1341,7 @@ export function ReviewStepSection({
                         {slot.endTime ? `–${slot.endTime}` : ''}
                       </span>
                     )}
-                    <span>{slot.title}</span>
+                    <span>{effectiveDutyTitle || slot.title}</span>
                   </span>
                 }
                 action={
@@ -1615,20 +1625,38 @@ export function ReviewStepSection({
                           );
                         }
 
+                        const effectiveNonActivitySym =
+                          slot.slotType === 'duty'
+                            ? (linkedDuty?.symbolId
+                                ? symbolsById.get(linkedDuty.symbolId)
+                                : undefined) ??
+                              primarySym ??
+                              (slot.fixedSymbolId
+                                ? symbolsById.get(slot.fixedSymbolId)
+                                : undefined)
+                            : primarySym ??
+                              (slot.fixedSymbolId
+                                ? symbolsById.get(slot.fixedSymbolId)
+                                : undefined);
+                        const effectiveNonActivitySymLabel =
+                          slot.slotType === 'duty' && effectiveDutyTitle
+                            ? effectiveDutyTitle
+                            : effectiveNonActivitySym?.label ?? '';
+
                         return (
                           <div
                             key={card.id}
                             className="flex flex-wrap items-center gap-3.5 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-3.5"
                           >
-                            {primarySym ? (
+                            {effectiveNonActivitySym ? (
                               <div className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#D9CEBC] bg-[#FFFFFF] px-3 py-2 shadow-[0_2px_0_#D4C8B3]">
                                 <img
-                                  src={primarySym.imageUrl}
-                                  alt={primarySym.label}
+                                  src={effectiveNonActivitySym.imageUrl}
+                                  alt={effectiveNonActivitySymLabel}
                                   className="h-11 w-11 object-contain"
                                 />
                                 <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
-                                  {primarySym.label}
+                                  {effectiveNonActivitySymLabel}
                                 </span>
                               </div>
                             ) : primaryNote ? (

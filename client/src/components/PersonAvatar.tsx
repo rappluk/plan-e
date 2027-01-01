@@ -37,19 +37,19 @@ export const PersonAvatar = memo(function PersonAvatar({
 
   const sizeConfig = {
     sm: {
-      card: 'h-22 w-22 rounded-[12px]',
-      inner: 'pt-1 px-1',
+      card: 'h-[92px] w-[92px] rounded-[12px]',
+      inner: 'pt-[3px] px-[3px]',
       innerNoLabel: 'p-1',
-      circle: 'h-[66px] w-[66px]',
-      circleNoLabel: 'h-[74px] w-[74px]',
+      circle: 'h-[78px] w-[78px]',
+      circleNoLabel: 'h-[80px] w-[80px]',
       portraitBorder: 'border-[3px]',
       initialsText: 'text-lg',
       initialsTextNoLabel: 'text-xl',
-      banderolePosition: 'inset-x-0 bottom-0 px-1 pt-0.5 pb-[3px]',
-      baseFontPx: 12,
-      minFontPx: 9,
-      labelHeightPx: 23,
-      lineHeight: 1.15,
+      banderolePosition: 'inset-x-0 bottom-0 px-0.5 py-0',
+      baseFontPx: 11.5,
+      minFontPx: 8.5,
+      labelHeightPx: 18,
+      lineHeight: 1.1,
       nameWeight: 'font-bold',
     },
     md: {

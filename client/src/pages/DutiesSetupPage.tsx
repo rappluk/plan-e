@@ -220,11 +220,11 @@ function DutyFormFields({
             <>
               <img
                 src={selectedSym.imageUrl}
-                alt={selectedSym.label}
+                alt={value.name.trim() || selectedSym.label}
                 className="h-20 w-20 object-contain"
               />
               <span className="line-clamp-1 text-[12px] font-bold text-[var(--ink-primary)]">
-                {selectedSym.label}
+                {value.name.trim() || selectedSym.label}
               </span>
             </>
           ) : (
@@ -714,7 +714,7 @@ export function DutiesSetupPage() {
                           {sym ? (
                             <img
                               src={sym.imageUrl}
-                              alt={sym.label}
+                              alt={duty.name.trim() || sym.label}
                               className="h-full w-full object-contain"
                             />
                           ) : (

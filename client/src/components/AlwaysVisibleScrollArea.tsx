@@ -40,7 +40,7 @@ export function AlwaysVisibleScrollArea({
   className?: string;
   viewportClassName?: string;
   resetKey?: string | number;
-  scrollbarSize?: 'md' | 'lg';
+  scrollbarSize?: 'sm' | 'md' | 'lg';
   reserveGutter?: boolean;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -201,12 +201,15 @@ export function AlwaysVisibleScrollArea({
   };
 
   const showGutter = metrics.scrollable || reserveGutter;
+  const gapClass = showGutter
+    ? scrollbarSize === 'sm'
+      ? 'gap-1'
+      : 'gap-1.5'
+    : '';
 
   return (
     <div
-      className={`relative flex min-h-0 items-stretch ${
-        showGutter ? 'gap-1.5' : ''
-      } ${className}`}
+      className={`relative flex min-h-0 items-stretch ${gapClass} ${className}`}
     >
       <div
         ref={viewportRef}
@@ -228,7 +231,9 @@ export function AlwaysVisibleScrollArea({
           className={
             scrollbarSize === 'lg'
               ? 'relative my-2 mr-2.5 w-6 shrink-0 cursor-pointer touch-none select-none rounded-full border-[1.5px] border-[#C9BCAA] bg-[#E5DAC7]'
-              : 'relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]'
+              : scrollbarSize === 'sm'
+                ? 'relative my-1.5 mr-1 w-2.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]'
+                : 'relative my-1.5 mr-1.5 w-3.5 shrink-0 cursor-pointer touch-none select-none rounded-full border border-[#D7CCB7] bg-[#EAE1D1]'
           }
         >
           <div
@@ -253,7 +258,9 @@ export function AlwaysVisibleScrollArea({
           className={
             scrollbarSize === 'lg'
               ? 'my-2 mr-2.5 w-6 shrink-0'
-              : 'my-1.5 mr-1.5 w-3.5 shrink-0'
+              : scrollbarSize === 'sm'
+                ? 'my-1.5 mr-1 w-2.5 shrink-0'
+                : 'my-1.5 mr-1.5 w-3.5 shrink-0'
           }
         />
       ) : null}
