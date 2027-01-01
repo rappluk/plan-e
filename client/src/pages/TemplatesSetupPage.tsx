@@ -38,7 +38,6 @@ import {
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
   ArrowRight,
   ArrowUp,
   CalendarClock,
@@ -557,6 +556,10 @@ export function TemplatesSetupPage() {
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
   // Buffered Slot Modal state (real Cancel, zero orphan slots!)
   const [slotDraft, setSlotDraft] = useState<TemplateSlot | null>(null);
+  const [cachedSlotTimes, setCachedSlotTimes] = useState<{
+    startTime: string | null;
+    endTime: string | null;
+  }>({ startTime: null, endTime: null });
   const [isNewSlot, setIsNewSlot] = useState(false);
   const [slotValidationError, setSlotValidationError] = useState<string | null>(null);
   const [slotTagInput, setSlotTagInput] = useState('');
@@ -1179,11 +1182,22 @@ export function TemplatesSetupPage() {
     }
   };
 
+  const formatSlotTagLabel = (tag: string): string => {
+    const normalized = tag.trim().toLowerCase();
+    const key = `viewCustomizer.presetTags.${normalized}`;
+    const translated = t(key, { defaultValue: '' });
+    return translated || tag;
+  };
+
   const openEditSlotModal = (slot: TemplateSlot) => {
     setSlotAdvancedOpen(false);
     setSlotValidationError(null);
     setSlotTagInput('');
     setIsNewSlot(false);
+    setCachedSlotTimes({
+      startTime: slot.startTime ?? null,
+      endTime: slot.endTime ?? null,
+    });
     setSlotDraft({
       ...slot,
       titleTranslations: { ...(slot.titleTranslations ?? {}) },
@@ -1196,6 +1210,7 @@ export function TemplatesSetupPage() {
     setIsNewSlot(false);
     setSlotValidationError(null);
     setSlotTagInput('');
+    setCachedSlotTimes({ startTime: null, endTime: null });
   };
 
   const updateSlotDraft = (updater: (prev: TemplateSlot) => TemplateSlot) => {
@@ -1245,11 +1260,41 @@ export function TemplatesSetupPage() {
       const en = parseTimeToMinutes(source.endTime);
       if (st !== null) {
         const dur = en !== null && en > st ? en - st : 60;
-        const shiftedStart = st + 60;
-        const shiftedEnd = shiftedStart + dur;
-        if (shiftedEnd <= 23 * 60 + 45) {
-          nextStart = formatMinutesToTime(shiftedStart);
-          nextEnd = en !== null ? formatMinutesToTime(shiftedEnd) : null;
+        const maxStart = 23 * 60 + 55 - dur;
+        const occupied = draft.slots
+          .filter((s) => s.section === 'chronology' && s.startTime)
+          .map((s) => {
+            const sMin = parseTimeToMinutes(s.startTime) ?? 0;
+            const eMin = parseTimeToMinutes(s.endTime) ?? sMin + 60;
+            return { start: sMin, end: Math.max(eMin, sMin + 15) };
+          })
+          .sort((a, b) => a.start - b.start);
+
+        const collides = (candStart: number, candEnd: number) =>
+          occupied.some((r) => candStart < r.end && candEnd > r.start);
+
+        // Start searching right after the source slot (rounded to 15 min) for the first non-colliding gap
+        const baseCandidate = Math.max(
+          st + 15,
+          en !== null && en > st ? en : st + dur
+        );
+        let chosenStart: number | null = null;
+        for (let cand = baseCandidate; cand <= maxStart; cand += 15) {
+          if (!collides(cand, cand + dur)) {
+            chosenStart = cand;
+            break;
+          }
+        }
+        // Fallback: after the latest slot if fitting
+        if (chosenStart === null && occupied.length > 0) {
+          const afterAll = occupied[occupied.length - 1].end;
+          if (afterAll <= maxStart) {
+            chosenStart = afterAll;
+          }
+        }
+        if (chosenStart !== null) {
+          nextStart = formatMinutesToTime(chosenStart);
+          nextEnd = en !== null ? formatMinutesToTime(chosenStart + dur) : null;
         }
       }
     }
@@ -1741,15 +1786,7 @@ export function TemplatesSetupPage() {
           /* SCREEN 2: Focused Edit Mode for Single Selected Template */
           <>
             <Card variant="paper" padding="md" className="space-y-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <Button
-                  variant="ghost"
-                  iconLeft={<ArrowLeft className="h-4 w-4" />}
-                  onClick={handleBackToSelection}
-                >
-                  {t('templates.backToSelectionBtn')}
-                </Button>
-
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="warm"
@@ -2206,7 +2243,7 @@ export function TemplatesSetupPage() {
                             ]}
                             value={chronologyMode}
                             onChange={setChronologyMode}
-                            size="sm"
+                            size="md"
                             ariaLabel={t('templates.boardChronologyTitle')}
                           />
 
@@ -2376,7 +2413,7 @@ export function TemplatesSetupPage() {
                                                 className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
                                               >
                                                 <Hash className="h-2.5 w-2.5" />
-                                                {tag}
+                                                {formatSlotTagLabel(tag)}
                                               </span>
                                             ))}
                                           </div>
@@ -3314,7 +3351,7 @@ export function TemplatesSetupPage() {
                                       className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
                                     >
                                       <Hash className="h-2.5 w-2.5" />
-                                      {tag}
+                                      {formatSlotTagLabel(tag)}
                                     </span>
                                   ))}
                                 </div>
@@ -3584,8 +3621,8 @@ export function TemplatesSetupPage() {
                     updateSlotDraft((prev) => ({
                       ...prev,
                       section: 'chronology',
-                      startTime: prev.startTime || '10:00',
-                      endTime: prev.endTime || '11:00',
+                      startTime: prev.startTime || cachedSlotTimes.startTime || '10:00',
+                      endTime: prev.endTime || cachedSlotTimes.endTime || '11:00',
                     }))
                   }
                   className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
@@ -3599,14 +3636,20 @@ export function TemplatesSetupPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (slotDraft.section === 'chronology') {
+                      setCachedSlotTimes({
+                        startTime: slotDraft.startTime ?? null,
+                        endTime: slotDraft.endTime ?? null,
+                      });
+                    }
                     updateSlotDraft((prev) => ({
                       ...prev,
                       section: 'plan_info',
                       startTime: null,
                       endTime: null,
-                    }))
-                  }
+                    }));
+                  }}
                   className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
                     slotDraft.section === 'plan_info'
                       ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
@@ -3662,6 +3705,11 @@ export function TemplatesSetupPage() {
                             endTime: e.target.value || null,
                           }))
                         }
+                        className={
+                          slotValidationError === t('templates.slotValidationEndAfterStart')
+                            ? '!border-[var(--sem-danger)] !ring-2 !ring-[var(--sem-danger)]/20'
+                            : ''
+                        }
                       />
                       {slotDraft.endTime && (
                         <Button
@@ -3679,6 +3727,15 @@ export function TemplatesSetupPage() {
                     </div>
                   </FormField>
                 </div>
+
+                {slotValidationError === t('templates.slotValidationEndAfterStart') && (
+                  <p
+                    role="alert"
+                    className="rounded-[9px] border border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] px-3 py-2 text-xs font-bold text-[var(--sem-danger-deep)]"
+                  >
+                    {slotValidationError}
+                  </p>
+                )}
 
                 {slotDraft.startTime && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -3719,6 +3776,7 @@ export function TemplatesSetupPage() {
                       <Button
                         key={tag}
                         size="sm"
+                        aria-pressed={active}
                         variant={active ? 'warm' : 'secondary'}
                         onClick={() =>
                           updateSlotDraft((prev) => {
@@ -3758,7 +3816,7 @@ export function TemplatesSetupPage() {
                           className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 text-xs font-bold text-[var(--brand-petrol-deep)] hover:bg-[var(--sem-danger-soft)] hover:text-[var(--sem-danger-deep)]"
                         >
                           <Hash className="h-3 w-3" />
-                          <span>{tag}</span>
+                          <span>{formatSlotTagLabel(tag)}</span>
                           <span aria-hidden="true">×</span>
                         </button>
                       ))}
@@ -3767,6 +3825,9 @@ export function TemplatesSetupPage() {
 
                 <div className="flex items-center gap-2">
                   <TextInput
+                    id="slot-tag-input"
+                    name="slot-tag-input"
+                    aria-label={t('templates.slotTagsLabel')}
                     value={slotTagInput}
                     placeholder={t('templates.slotTagsPlaceholder')}
                     onChange={(e) => setSlotTagInput(e.target.value)}
@@ -4272,7 +4333,7 @@ export function TemplatesSetupPage() {
                                 : prev
                             )
                           }
-                          className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                          className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition sm:col-span-2 ${
                             selected
                               ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
                               : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
@@ -4301,7 +4362,7 @@ export function TemplatesSetupPage() {
                         prev ? { ...prev, sourceTemplateId: 'blank' } : prev
                       )
                     }
-                    className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                    className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition sm:col-span-2 ${
                       starterModal.sourceTemplateId === 'blank'
                         ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
                         : 'border-dashed border-[var(--border-strong)] bg-[var(--bg-card-sub)] hover:border-[var(--brand-petrol)]'
@@ -4347,7 +4408,7 @@ export function TemplatesSetupPage() {
                                   : prev
                               )
                             }
-                            className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                            className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition sm:col-span-2 ${
                               selected
                                 ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
                                 : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'

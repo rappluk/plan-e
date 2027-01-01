@@ -77,7 +77,9 @@
     "adminAreaMenuSubtitleBold": "not",
     "adminAreaMenuSubtitleAfter": " a daily planning step and should be performed by trained staff.",
     "adminAreaSummary": "{{libraries}} libraries • {{templates}} templates • {{displays}} displays",
-    "backToAdminArea": "Admin Area"
+    "backToAdminArea": "Admin Area",
+    "viewsTileTitle": "Views",
+    "viewsTileDesc": "Design and maintain reusable screen layouts."
   },
   "duties": {
     "pageTitle": "Manage Duties",
@@ -216,10 +218,23 @@
     "deleteConfirmDesc": "All personal data and the photo for {{name}} will be permanently erased immediately. Active schedules will show “Unknown Person” instead.",
     "deleteConfirmButton": "Delete permanently"
   },
+  "viewsPage": {
+    "title": "Views",
+    "subtitle": "Design reusable screen layouts centrally and publish changes live to linked displays.",
+    "hint": "Changes to a view automatically update every display assigned to it under “Plan Displays”.",
+    "assignDisplaysLink": "Assign displays",
+    "usedByLabel": "Used by",
+    "deleteInUseHint": "Still used by {{count}} display(s) — assign those displays to another view first."
+  },
   "displaysPage": {
     "title": "Plan Displays",
     "subtitle": "What does this screen show in everyday life? Each display has a permanent kiosk URL and adapts automatically to every daily schedule.",
-    "everydayOverviewHint": "Manage reusable views and physical screens here. Changes to a linked view update all assigned displays live.",
+    "everydayOverviewHint": "Manage physical screens, languages, and resident bindings here. All views live centrally under “Views”.",
+    "manageViewsLink": "Manage views",
+    "editLinkedViewBtn": "Edit view",
+    "selectViewPlaceholder": "Select a view…",
+    "noViewAssignedBadge": "No view assigned",
+    "noSavedViewsWarning": "Create a view first before adding a display:",
     "createDisplayBtn": "New Display",
     "createTitle": "Create New Display",
     "nameLabel": "Display Name",
@@ -228,9 +243,10 @@
     "createAndCustomizeSubmit": "Create & Customize View",
     "startingPresetLabel": "Starting View Preset",
     "customizeViewBtn": "Customize View",
-    "deviceAndOverridesBtn": "Device & Overrides",
-    "deviceAndOverridesTitle": "Rename Device & Schedule Overrides",
-    "deviceAndOverridesSubtitle": "Name, display language, and optional per-template special views.",
+    "displaysSectionHeading": "Plan Displays",
+    "deviceAndOverridesBtn": "Device & Residents",
+    "deviceAndOverridesTitle": "Device & Residents",
+    "deviceAndOverridesSubtitle": "Name, display language, and assigned residents for this display.",
     "renameBtn": "Rename",
     "deleteBtn": "Delete display",
     "deleteConfirm": "Really delete?",
@@ -303,7 +319,7 @@
     "titleSavedView": "Reusable View – {{name}}",
     "titleNewSavedView": "New Reusable View",
     "titleTemplateView": "Customize Special View – {{name}}",
-    "subtitleDisplay": "Click any region in the preview on the left to edit it directly on the right.",
+    "subtitleDisplay": "Click any region in the preview to edit it directly.",
     "subtitleSavedView": "Changes apply live to all displays linked to this view.",
     "subtitleTemplateView": "Client-agnostic special view for this schedule template only (no resident binding).",
     "liveLinkedDisplaysNotice": "Changes update {{count}} linked display(s) live immediately.",
@@ -319,7 +335,8 @@
     "previewDeviceFrameLabel": "Screen Format",
     "previewThisDevice": "This Device ({{width}}×{{height}})",
     "previewLegibleGood": "Clearly legible",
-    "previewLegibleWarn": "Too much content for this screen — consider showing less",
+    "previewLegibleWarn": "Too dense",
+    "previewLegibleWarnTitle": "Too much content for this screen — consider showing less",
     "previewClickToSelectHint": "Tip: Click directly on any area inside the preview.",
     "displaySettingsBarTitle": "Display & Resident",
     "displayNameLabel": "Display Name",
@@ -329,6 +346,8 @@
     "templateViewNameLabel": "Special View Name",
     "templateViewDefaultLabel": "Mark as default special view for this schedule",
     "saveSavedViewBtn": "Save View",
+    "applyLiveBtn": "Publish live",
+    "applyLiveSuccess": "Published live!",
     "tabs": {
       "builder": "Layout & Block",
       "extras": "Presets & Appearance",
@@ -503,7 +522,11 @@
       "morning": "Morning",
       "midday": "Midday",
       "afternoon": "Afternoon",
-      "evening": "Evening"
+      "evening": "Evening",
+      "meal": "Meal",
+      "activity": "Activity",
+      "duty": "Duty",
+      "info": "Info"
     },
     "filterUnifiedKindsLabel": "Which content to show?",
     "filterUnifiedKindsHint": "Select exactly which entry types should appear in this block.",
@@ -540,7 +563,8 @@
       "client_subset": "Selected Resident Group",
       "hide_clients": "Hide Residents (Anonymous)"
     },
-    "clientSubsetNotice": "Pick the exact residents for this group on each display under “Device & Overrides”.",
+    "clientSubsetNotice": "Pick the exact residents for this group on each display under “Device & Residents”.",
+    "displayTargetNotice": "Assign the exact resident on each display under “Device & Residents”.",
     "filterStaffScopeLabel": "Employee Visibility",
     "staffScopes": {
       "show": "Show Employees",

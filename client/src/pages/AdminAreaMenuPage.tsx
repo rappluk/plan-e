@@ -1,5 +1,5 @@
 import type { BootstrapPayload } from '@plan-e/shared';
-import { Images, ListTodo, Monitor } from 'lucide-react';
+import { Images, LayoutGrid, ListTodo, Monitor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
@@ -64,6 +64,13 @@ export function AdminAreaMenuPage() {
               title={t('dashboard.templatesTile')}
               hint={t('dashboard.templatesTileDesc')}
               statusDot={hasUnresolvedTemplateIssues ? 'warning' : undefined}
+            />
+            <ListActionRow
+              to="/admin/views"
+              icon={<LayoutGrid className="h-5 w-5" />}
+              iconTone="terracotta"
+              title={t('dashboard.viewsTileTitle')}
+              hint={t('dashboard.viewsTileDesc')}
             />
             <ListActionRow
               to="/admin/displays"

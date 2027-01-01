@@ -1,7 +1,5 @@
 import {
-  BUILT_IN_VIEW_PRESETS,
   BUNDLED_DISPLAY_LANGUAGES,
-  createBlankViewPreset,
   deriveCompositionCapabilities,
   isClientEligibleForDuties,
   resolveEffectiveViewComposition,
@@ -12,13 +10,13 @@ import {
   type Duty,
   type Person,
   type SavedViewPreset,
-  type SymbolItem,
   type Template,
   type TemplateView,
   type TemplateViewConfig,
   type ViewType,
 } from '@plan-e/shared';
 import {
+  AlertTriangle,
   Check,
   Clock,
   Copy,
@@ -26,6 +24,7 @@ import {
   EyeOff,
   Globe,
   Layers,
+  LayoutGrid,
   Link2,
   Monitor,
   Pencil,
@@ -33,10 +32,8 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Trash2,
   Type,
-  Unlink,
   User,
   Users,
   Wifi,
@@ -44,9 +41,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { AdminHeader } from '../components/AdminHeader';
 import { AppInstallGuideModal } from '../components/AppInstallGuideModal';
-import { ViewCustomizerModal } from '../components/ViewCustomizerModal';
 import {
   Button,
   Card,
@@ -63,14 +60,11 @@ import {
 } from '../components/ui';
 import {
   createDisplay,
-  createSavedView,
   deleteDisplay,
   deleteDisplayAssignment,
-  deleteSavedView,
   fetchBootstrap,
   updateDisplay,
   updateDisplayAssignment,
-  updateSavedView,
 } from '../lib/api';
 
 const DEV_TIME_PRESETS = ['08:00', '10:30', '12:45', '13:45', '14:30', '16:15', '17:30'];
@@ -79,7 +73,7 @@ const BUNDLED_CODES = new Set<string>(BUNDLED_DISPLAY_LANGUAGES.map((l) => l.cod
 
 interface CreateDisplayFormState {
   name: string;
-  presetId: string;
+  savedViewId: string;
   languageChoice: string;
   customLanguage: string;
   targetClientId: string;
@@ -96,11 +90,6 @@ interface DeviceSettingsModalState {
   templateOverrides: Record<string, string>;
 }
 
-type CustomizerTarget =
-  | { kind: 'display'; displayId: string }
-  | { kind: 'saved_view'; savedViewId: string }
-  | { kind: 'new_saved_view' };
-
 export function DisplaysOverviewPage() {
   const { t } = useTranslation();
   const [displays, setDisplays] = useState<Display[]>([]);
@@ -108,8 +97,6 @@ export function DisplaysOverviewPage() {
   const [views, setViews] = useState<TemplateView[]>([]);
   const [assignments, setAssignments] = useState<DisplayViewAssignment[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
-  const [symbols, setSymbols] = useState<SymbolItem[]>([]);
-  const [duties, setDuties] = useState<Duty[]>([]);
   const [savedViews, setSavedViews] = useState<SavedViewPreset[]>([]);
   const [todayDate, setTodayDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [todayPlan, setTodayPlan] = useState<DailyPlan | null>(null);
@@ -130,14 +117,6 @@ export function DisplaysOverviewPage() {
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [savingDevice, setSavingDevice] = useState(false);
 
-  // 2-Column Direct-Click View Studio Target (Display, SavedView, or New SavedView)
-  const [customizerTarget, setCustomizerTarget] = useState<CustomizerTarget | null>(null);
-
-  // Saved View Delete Confirmation
-  const [deleteSavedTarget, setDeleteSavedTarget] = useState<SavedViewPreset | null>(null);
-  const [deletingSaved, setDeletingSaved] = useState(false);
-  const [duplicatingSavedId, setDuplicatingSavedId] = useState<string | null>(null);
-
   // Display Delete Confirmation State
   const [deleteTarget, setDeleteTarget] = useState<Display | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -149,11 +128,9 @@ export function DisplaysOverviewPage() {
 
   // P0 POLLING FIX: Track whether ANY modal is open so background polling pauses cleanly
   const isAnyModalOpen =
-    customizerTarget !== null ||
     createState !== null ||
     deviceModal !== null ||
     deleteTarget !== null ||
-    deleteSavedTarget !== null ||
     showInstallGuide;
   const isAnyModalOpenRef = useRef(isAnyModalOpen);
   isAnyModalOpenRef.current = isAnyModalOpen;
@@ -166,8 +143,6 @@ export function DisplaysOverviewPage() {
       setViews(boot.views);
       setAssignments(boot.displayAssignments ?? []);
       setPeople(boot.people);
-      setSymbols(boot.symbols);
-      setDuties(boot.duties ?? []);
       setSavedViews(boot.savedViews ?? []);
       setTodayDate(boot.todayDate);
       setTodayPlan(boot.todayPlan);
@@ -205,16 +180,6 @@ export function DisplaysOverviewPage() {
     return map;
   }, [savedViews]);
 
-  const linkedCountsByViewId = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const d of displays) {
-      if (d.linkedViewId) {
-        counts.set(d.linkedViewId, (counts.get(d.linkedViewId) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [displays]);
-
   const assignmentsByKey = useMemo(() => {
     const map = new Map<string, DisplayViewAssignment>();
     for (const a of assignments) {
@@ -233,8 +198,6 @@ export function DisplaysOverviewPage() {
     return map;
   }, [views]);
 
-  const blankPreset = useMemo(() => createBlankViewPreset(), []);
-
   const getEffectiveDisplayView = useCallback(
     (disp: Display): { viewType: ViewType; viewConfig: TemplateViewConfig; linkedView: SavedViewPreset | null } => {
       const linked = disp.linkedViewId ? (savedViewsById.get(disp.linkedViewId) ?? null) : null;
@@ -246,54 +209,21 @@ export function DisplaysOverviewPage() {
     [savedViewsById]
   );
 
-  const selectedCreateOption = useMemo(() => {
-    if (!createState) return null;
-    if (createState.presetId.startsWith('saved:')) {
-      const id = createState.presetId.slice('saved:'.length);
-      const sv = savedViewsById.get(id);
-      if (sv) {
-        return {
-          kind: 'saved' as const,
-          savedViewId: sv.id,
-          name: sv.name,
-          viewType: sv.viewType,
-          config: sv.config,
-        };
-      }
-    }
-    if (createState.presetId === 'builtin:blank') {
-      return {
-        kind: 'builtin' as const,
-        savedViewId: null,
-        name: t('viewCustomizer.presetsBlankTitle'),
-        viewType: blankPreset.viewType,
-        config: blankPreset.config,
-      };
-    }
-    const builtinId = createState.presetId.startsWith('builtin:')
-      ? createState.presetId.slice('builtin:'.length)
-      : createState.presetId;
-    const found =
-      BUILT_IN_VIEW_PRESETS.find((p) => p.id === builtinId) ?? BUILT_IN_VIEW_PRESETS[0];
-    return {
-      kind: 'builtin' as const,
-      savedViewId: null,
-      name: found.name,
-      viewType: found.viewType,
-      config: found.config,
-    };
-  }, [createState, savedViewsById, blankPreset, t]);
+  const selectedCreateView = useMemo(
+    () => (createState?.savedViewId ? (savedViewsById.get(createState.savedViewId) ?? null) : null),
+    [createState, savedViewsById]
+  );
 
   const createCapabilities = useMemo(() => {
-    if (!selectedCreateOption) {
+    if (!selectedCreateView) {
       return { usesTargetClient: false, usesClientSubset: false };
     }
     const comp = resolveEffectiveViewComposition(
-      selectedCreateOption.viewType,
-      selectedCreateOption.config
+      selectedCreateView.viewType,
+      selectedCreateView.config
     );
     return deriveCompositionCapabilities(comp);
-  }, [selectedCreateOption]);
+  }, [selectedCreateView]);
 
   const deviceModalDisplay = useMemo(
     () => (deviceModal ? (displays.find((d) => d.id === deviceModal.displayId) ?? null) : null),
@@ -359,11 +289,9 @@ export function DisplaysOverviewPage() {
   const openCreateModal = () => {
     setErrorMsg(null);
     setCreateError(null);
-    const defaultPresetId =
-      savedViews.length > 0 ? `saved:${savedViews[0].id}` : 'builtin:group_overview';
     setCreateState({
       name: '',
-      presetId: defaultPresetId,
+      savedViewId: savedViews[0]?.id ?? '',
       languageChoice: 'de',
       customLanguage: '',
       targetClientId: '',
@@ -371,13 +299,13 @@ export function DisplaysOverviewPage() {
     });
   };
 
-  const handleCreateSubmit = async (openCustomizerAfter: boolean) => {
-    if (!createState || !createState.name.trim() || !selectedCreateOption) return;
+  const handleCreateSubmit = async () => {
+    if (!createState || !createState.name.trim() || !selectedCreateView) return;
     const comp = resolveEffectiveViewComposition(
-      selectedCreateOption.viewType,
-      selectedCreateOption.config
+      selectedCreateView.viewType,
+      selectedCreateView.config
     );
-    const syncedCfg = syncLegacyConfigFromComposition(selectedCreateOption.viewType, comp);
+    const syncedCfg = syncLegacyConfigFromComposition(selectedCreateView.viewType, comp);
     const caps = deriveCompositionCapabilities(comp);
     const resolvedLang =
       createState.languageChoice === '__custom__'
@@ -389,22 +317,15 @@ export function DisplaysOverviewPage() {
     try {
       const created = await createDisplay({
         name: createState.name.trim(),
-        viewType: selectedCreateOption.viewType,
+        viewType: selectedCreateView.viewType,
         language: resolvedLang,
         viewConfig: syncedCfg,
-        linkedViewId: openCustomizerAfter
-          ? null
-          : selectedCreateOption.kind === 'saved'
-            ? selectedCreateOption.savedViewId
-            : null,
+        linkedViewId: selectedCreateView.id,
         targetClientId: caps.usesTargetClient ? createState.targetClientId || null : null,
         clientSubsetIds: caps.usesClientSubset ? createState.clientSubsetIds : [],
       });
       setDisplays((prev) => [...prev, created]);
       setCreateState(null);
-      if (openCustomizerAfter) {
-        setCustomizerTarget({ kind: 'display', displayId: created.id });
-      }
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -522,120 +443,22 @@ export function DisplaysOverviewPage() {
     }
   };
 
-  const handleChangeDisplayBinding = async (disp: Display, nextValue: string) => {
-    setBindingBusyDisplayId(disp.id);
-    setErrorMsg(null);
-    try {
-      if (!nextValue || nextValue === '__custom__') {
-        const eff = getEffectiveDisplayView(disp);
-        const updated = await updateDisplay(disp.id, {
-          linkedViewId: null,
-          viewType: eff.viewType,
-          viewConfig: eff.viewConfig,
-        });
-        setDisplays((prev) => prev.map((d) => (d.id === disp.id ? updated : d)));
-      } else {
-        const sv = savedViewsById.get(nextValue);
-        if (!sv) return;
-        const updated = await updateDisplay(disp.id, {
-          linkedViewId: sv.id,
-          viewType: sv.viewType,
-          viewConfig: sv.config,
-        });
-        setDisplays((prev) => prev.map((d) => (d.id === disp.id ? updated : d)));
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBindingBusyDisplayId(null);
-    }
-  };
-
-  const handleDetachAndCustomize = async (disp: Display) => {
-    const eff = getEffectiveDisplayView(disp);
+  const handleChangeDisplayBinding = async (disp: Display, nextViewId: string) => {
+    const sv = savedViewsById.get(nextViewId);
+    if (!sv) return;
     setBindingBusyDisplayId(disp.id);
     setErrorMsg(null);
     try {
       const updated = await updateDisplay(disp.id, {
-        linkedViewId: null,
-        viewType: eff.viewType,
-        viewConfig: eff.viewConfig,
+        linkedViewId: sv.id,
+        viewType: sv.viewType,
+        viewConfig: sv.config,
       });
       setDisplays((prev) => prev.map((d) => (d.id === disp.id ? updated : d)));
-      setCustomizerTarget({ kind: 'display', displayId: disp.id });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setBindingBusyDisplayId(null);
-    }
-  };
-
-  const handleSaveDisplayFromCustomizer = async (
-    displayId: string,
-    data: {
-      name: string;
-      language: string;
-      targetClientId: string | null;
-      clientSubsetIds: string[];
-      viewType: ViewType;
-      viewConfig: TemplateViewConfig;
-    }
-  ) => {
-    const updated = await updateDisplay(displayId, {
-      name: data.name,
-      language: data.language,
-      targetClientId: data.targetClientId,
-      clientSubsetIds: data.clientSubsetIds,
-      linkedViewId: null,
-      viewType: data.viewType,
-      viewConfig: data.viewConfig,
-    });
-    setDisplays((prev) => prev.map((d) => (d.id === displayId ? updated : d)));
-  };
-
-  const handleSaveSavedViewFromCustomizer = async (
-    savedViewId: string | null,
-    data: {
-      name: string;
-      description: string;
-      viewType: ViewType;
-      config: TemplateViewConfig;
-    }
-  ) => {
-    if (savedViewId) {
-      const updated = await updateSavedView(savedViewId, {
-        name: data.name,
-        description: data.description,
-        viewType: data.viewType,
-        config: data.config,
-      });
-      setSavedViews((prev) => prev.map((sv) => (sv.id === savedViewId ? updated : sv)));
-    } else {
-      const created = await createSavedView({
-        name: data.name,
-        description: data.description,
-        viewType: data.viewType,
-        config: data.config,
-      });
-      setSavedViews((prev) => [...prev, created]);
-    }
-  };
-
-  const handleDuplicateSavedView = async (sv: SavedViewPreset) => {
-    setDuplicatingSavedId(sv.id);
-    setErrorMsg(null);
-    try {
-      const created = await createSavedView({
-        name: `${sv.name}${t('displaysPage.savedViewDuplicateSuffix')}`,
-        description: sv.description ?? '',
-        viewType: sv.viewType,
-        config: sv.config,
-      });
-      setSavedViews((prev) => [...prev, created]);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDuplicatingSavedId(null);
     }
   };
 
@@ -655,53 +478,10 @@ export function DisplaysOverviewPage() {
     }
   };
 
-  const handleConfirmDeleteSavedView = async () => {
-    if (!deleteSavedTarget) return;
-    const deletedId = deleteSavedTarget.id;
-    setDeletingSaved(true);
-    setErrorMsg(null);
-    try {
-      await deleteSavedView(deletedId);
-      setSavedViews((prev) => prev.filter((sv) => sv.id !== deletedId));
-      // Mirror server detachment locally so cards update immediately
-      setDisplays((prev) =>
-        prev.map((d) =>
-          d.linkedViewId === deletedId ? { ...d, linkedViewId: null } : d
-        )
-      );
-      setDeleteSavedTarget(null);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDeletingSaved(false);
-    }
-  };
-
   const formatLanguageName = (code: string) => {
     const found = BUNDLED_DISPLAY_LANGUAGES.find((l) => l.code === code);
     return found ? `${found.nativeName} (${found.code.toUpperCase()})` : code.toUpperCase();
   };
-
-  const customizerDisplay = useMemo(
-    () =>
-      customizerTarget?.kind === 'display'
-        ? (displays.find((d) => d.id === customizerTarget.displayId) ?? null)
-        : null,
-    [customizerTarget, displays]
-  );
-
-  const customizerSavedView = useMemo(
-    () =>
-      customizerTarget?.kind === 'saved_view'
-        ? (savedViews.find((sv) => sv.id === customizerTarget.savedViewId) ?? null)
-        : null,
-    [customizerTarget, savedViews]
-  );
-
-  const newViewDefaults = useMemo(() => {
-    const base = BUILT_IN_VIEW_PRESETS[0];
-    return { viewType: base.viewType, config: base.config };
-  }, []);
 
   return (
     <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden text-[var(--ink-primary)]">
@@ -721,6 +501,13 @@ export function DisplaysOverviewPage() {
             </NoticeBanner>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/admin/views"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-4 text-sm font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D8CCB6] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/40"
+              >
+                <LayoutGrid className="h-4 w-4 text-[var(--brand-petrol)]" />
+                <span>{t('displaysPage.manageViewsLink')}</span>
+              </Link>
               <Button
                 variant="secondary"
                 iconLeft={<Smartphone className="h-4 w-4 text-[var(--brand-petrol)]" />}
@@ -804,141 +591,12 @@ export function DisplaysOverviewPage() {
             </Card>
           )}
 
-          {/* PROMINENT REUSABLE VIEWS LIBRARY (FIX-1) */}
-          <Card variant="paper" padding="md" className="space-y-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-[20px] font-semibold text-[var(--ink-primary)]">
-                  {t('displaysPage.summarySavedViewsTitle', {
-                    count: savedViews.length,
-                  })}
-                </h2>
-                <p className="mt-0.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
-                  {t('displaysPage.summarySavedViewsHint')}
-                </p>
-              </div>
-
-              <Button
-                variant="warm"
-                iconLeft={<Plus className="h-4 w-4" />}
-                onClick={() => setCustomizerTarget({ kind: 'new_saved_view' })}
-              >
-                {t('displaysPage.createSavedViewBtn')}
-              </Button>
-            </div>
-
-            {savedViews.length === 0 ? (
-              <Card
-                variant="dashed"
-                padding="md"
-                className="p-6 text-center text-[13.5px] font-medium text-[var(--ink-muted)]"
-              >
-                {t('displaysPage.savedViewsEmptyHint')}
-              </Card>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {savedViews.map((sv) => {
-                  const svComp = resolveEffectiveViewComposition(sv.viewType, sv.config);
-                  const linkedCount = linkedCountsByViewId.get(sv.id) ?? 0;
-                  const svCaps = deriveCompositionCapabilities(svComp);
-                  return (
-                    <div
-                      key={sv.id}
-                      className="flex flex-col justify-between gap-3 rounded-[16px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card-sub)] p-4"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-honey)]" />
-                              <span className="truncate font-display text-[17px] font-semibold text-[var(--ink-primary)]">
-                                {sv.name}
-                              </span>
-                            </div>
-                            {sv.description && (
-                              <p className="mt-0.5 text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                                {sv.description}
-                              </p>
-                            )}
-                          </div>
-
-                          <span
-                            className={`shrink-0 rounded-[8px] border px-2.5 py-0.5 text-[11px] font-bold ${
-                              linkedCount > 0
-                                ? 'border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
-                                : 'border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--ink-muted)]'
-                            }`}
-                          >
-                            {linkedCount === 0
-                              ? t('displaysPage.savedViewLinkedZero')
-                              : t('displaysPage.savedViewLinkedCount', {
-                                  count: linkedCount,
-                                })}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
-                            <Layers className="h-3 w-3 text-[var(--brand-petrol)]" />
-                            <span>
-                              {t(`viewCustomizer.archetypes.${svComp.canvasLayout}.label`)}
-                            </span>
-                          </span>
-                          <span className="rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)]">
-                            {svComp.blocks.length === 1
-                              ? t('displaysPage.summaryBlocksCount', { count: 1 })
-                              : t('displaysPage.summaryBlocksCountPlural', {
-                                  count: svComp.blocks.length,
-                                })}
-                          </span>
-                          {svCaps.isPureAnonymous && (
-                            <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--sem-success-deep)]">
-                              <EyeOff className="h-3 w-3" />
-                              <span>{t('displaysPage.summaryAnonymousBadge')}</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          iconLeft={<Pencil className="h-3.5 w-3.5" />}
-                          onClick={() =>
-                            setCustomizerTarget({ kind: 'saved_view', savedViewId: sv.id })
-                          }
-                        >
-                          {t('displaysPage.savedViewEditBtn')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          loading={duplicatingSavedId === sv.id}
-                          iconLeft={<Copy className="h-3.5 w-3.5" />}
-                          onClick={() => void handleDuplicateSavedView(sv)}
-                        >
-                          {t('displaysPage.savedViewDuplicateBtn')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger-soft"
-                          iconLeft={<Trash2 className="h-3.5 w-3.5" />}
-                          aria-label={`${t('displaysPage.savedViewDeleteBtn')}: ${sv.name}`}
-                          onClick={() => setDeleteSavedTarget(sv)}
-                        >
-                          {t('displaysPage.savedViewDeleteBtn')}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
           {/* Registered Displays Grid */}
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-3">
+            <h2 className="font-display text-[20px] font-semibold text-[var(--ink-primary)]">
+              {t('displaysPage.displaysSectionHeading')} ({displays.length})
+            </h2>
+            <div className="grid gap-5 lg:grid-cols-2">
             {displays.map((disp) => {
               const isOnline = (disp.onlineCount ?? 0) > 0;
               const displayHref = buildDisplayHref(disp.id);
@@ -1006,57 +664,48 @@ export function DisplaysOverviewPage() {
                             className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-0.5 text-[11.5px] font-bold ${
                               eff.linkedView
                                 ? 'border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
-                                : 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]'
+                                : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
                             }`}
                           >
                             {eff.linkedView ? (
                               <Link2 className="h-3.5 w-3.5 shrink-0" />
                             ) : (
-                              <Unlink className="h-3.5 w-3.5 shrink-0" />
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                             )}
                             <span>
                               {eff.linkedView
                                 ? t('displaysPage.linkedToViewBadge', {
                                     name: eff.linkedView.name,
                                   })
-                                : t('displaysPage.customDisplayViewBadge')}
+                                : t('displaysPage.noViewAssignedBadge')}
                             </span>
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        {savedViews.length > 0 && (
                           <SelectField
+                            id={`binding-select-${disp.id}`}
+                            name={`binding-select-${disp.id}`}
                             aria-label={`${t('displaysPage.bindingSelectLabel')}: ${disp.name}`}
                             disabled={bindingBusyDisplayId === disp.id}
-                            value={eff.linkedView ? eff.linkedView.id : '__custom__'}
+                            value={eff.linkedView ? eff.linkedView.id : ''}
                             onChange={(e) =>
                               void handleChangeDisplayBinding(disp, e.target.value)
                             }
-                            className="!min-h-[40px] min-w-[180px] flex-1 !text-[13px] font-semibold"
+                            className="!min-h-[40px] w-full !text-[13px] font-semibold"
                           >
-                            <option value="__custom__">
-                              {t('displaysPage.bindingCustomOption')}
-                            </option>
+                            {!eff.linkedView && (
+                              <option value="" disabled>
+                                {t('displaysPage.selectViewPlaceholder')}
+                              </option>
+                            )}
                             {savedViews.map((sv) => (
                               <option key={sv.id} value={sv.id}>
                                 {sv.name}
                               </option>
                             ))}
                           </SelectField>
-
-                          {eff.linkedView && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              loading={bindingBusyDisplayId === disp.id}
-                              iconLeft={<Copy className="h-3.5 w-3.5" />}
-                              onClick={() => void handleDetachAndCustomize(disp)}
-                              className="!min-h-[40px]"
-                            >
-                              {t('displaysPage.detachCopyBtn')}
-                            </Button>
-                          )}
-                        </div>
+                        )}
                       </div>
 
                       {/* Plain-German Composition Summary Chips */}
@@ -1168,23 +817,26 @@ export function DisplaysOverviewPage() {
 
                   <CardFooter align="between">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="warm"
-                        size="sm"
-                        iconLeft={<SlidersHorizontal className="h-4 w-4" />}
-                        aria-label={`${t('displaysPage.customizeViewBtn')}: ${disp.name}`}
-                        onClick={() =>
+                      <Link
+                        to={
                           eff.linkedView
-                            ? setCustomizerTarget({
-                                kind: 'saved_view',
-                                savedViewId: eff.linkedView.id,
-                              })
-                            : setCustomizerTarget({ kind: 'display', displayId: disp.id })
+                            ? `/admin/views?edit=${encodeURIComponent(eff.linkedView.id)}`
+                            : '/admin/views'
                         }
-                        className="min-h-[44px]"
+                        aria-label={
+                          eff.linkedView
+                            ? `${t('displaysPage.savedViewEditBtn')}: ${eff.linkedView.name}`
+                            : t('displaysPage.manageViewsLink')
+                        }
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--accent-honey-deep)] bg-[var(--accent-honey)] px-3.5 text-sm font-bold leading-none text-[#23201B] shadow-[0_2px_0_#A97214] transition hover:brightness-95"
                       >
-                        {t('displaysPage.customizeViewBtn')}
-                      </Button>
+                        <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                        <span>
+                          {eff.linkedView
+                            ? t('displaysPage.editLinkedViewBtn')
+                            : t('displaysPage.manageViewsLink')}
+                        </span>
+                      </Link>
 
                       <Button
                         variant="secondary"
@@ -1212,6 +864,7 @@ export function DisplaysOverviewPage() {
                 </Card>
               );
             })}
+            </div>
           </div>
         </main>
       </div>
@@ -1238,25 +891,14 @@ export function DisplaysOverviewPage() {
             >
               {t('common.cancel')}
             </Button>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                loading={savingCreate}
-                disabled={!createState?.name.trim()}
-                onClick={() => void handleCreateSubmit(false)}
-              >
-                {t('displaysPage.createSubmit')}
-              </Button>
-              <Button
-                variant="primary"
-                loading={savingCreate}
-                disabled={!createState?.name.trim()}
-                iconLeft={<SlidersHorizontal className="h-4 w-4" />}
-                onClick={() => void handleCreateSubmit(true)}
-              >
-                {t('displaysPage.createAndCustomizeSubmit')}
-              </Button>
-            </div>
+            <Button
+              variant="primary"
+              loading={savingCreate}
+              disabled={!createState?.name.trim() || !selectedCreateView}
+              onClick={() => void handleCreateSubmit()}
+            >
+              {t('displaysPage.createSubmit')}
+            </Button>
           </>
         }
       >
@@ -1282,66 +924,61 @@ export function DisplaysOverviewPage() {
               />
             </FormField>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                label={t('displaysPage.startingPresetLabel')}
-                htmlFor="create-display-preset"
-              >
-                <SelectField
-                  id="create-display-preset"
-                  value={createState.presetId}
-                  onChange={(e) =>
-                    setCreateState((prev) =>
-                      prev ? { ...prev, presetId: e.target.value } : prev
-                    )
-                  }
+            {savedViews.length === 0 ? (
+              <NoticeBanner tone="warning">
+                {t('displaysPage.noSavedViewsWarning')}{' '}
+                <Link to="/admin/views" className="font-bold underline">
+                  {t('displaysPage.manageViewsLink')}
+                </Link>
+              </NoticeBanner>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  label={t('displaysPage.startingPresetLabel')}
+                  htmlFor="create-display-preset"
                 >
-                  {savedViews.length > 0 && (
-                    <optgroup label={t('displaysPage.createPresetGroupSaved')}>
-                      {savedViews.map((sv) => (
-                        <option key={`saved:${sv.id}`} value={`saved:${sv.id}`}>
-                          {sv.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label={t('displaysPage.createPresetGroupBuiltin')}>
-                    {BUILT_IN_VIEW_PRESETS.map((p) => (
-                      <option key={`builtin:${p.id}`} value={`builtin:${p.id}`}>
-                        {p.name}
+                  <SelectField
+                    id="create-display-preset"
+                    value={createState.savedViewId}
+                    onChange={(e) =>
+                      setCreateState((prev) =>
+                        prev ? { ...prev, savedViewId: e.target.value } : prev
+                      )
+                    }
+                  >
+                    {savedViews.map((sv) => (
+                      <option key={sv.id} value={sv.id}>
+                        {sv.name}
                       </option>
                     ))}
-                    <option value="builtin:blank">
-                      {t('viewCustomizer.presetsBlankTitle')}
-                    </option>
-                  </optgroup>
-                </SelectField>
-              </FormField>
+                  </SelectField>
+                </FormField>
 
-              <FormField
-                label={t('displaysPage.languageLabel')}
-                htmlFor="create-display-lang"
-              >
-                <SelectField
-                  id="create-display-lang"
-                  value={createState.languageChoice}
-                  onChange={(e) =>
-                    setCreateState((prev) =>
-                      prev ? { ...prev, languageChoice: e.target.value } : prev
-                    )
-                  }
+                <FormField
+                  label={t('displaysPage.languageLabel')}
+                  htmlFor="create-display-lang"
                 >
-                  {BUNDLED_DISPLAY_LANGUAGES.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.nativeName} ({lang.code.toUpperCase()})
+                  <SelectField
+                    id="create-display-lang"
+                    value={createState.languageChoice}
+                    onChange={(e) =>
+                      setCreateState((prev) =>
+                        prev ? { ...prev, languageChoice: e.target.value } : prev
+                      )
+                    }
+                  >
+                    {BUNDLED_DISPLAY_LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.nativeName} ({lang.code.toUpperCase()})
+                      </option>
+                    ))}
+                    <option value="__custom__">
+                      {t('displaysPage.customLanguageOption')}
                     </option>
-                  ))}
-                  <option value="__custom__">
-                    {t('displaysPage.customLanguageOption')}
-                  </option>
-                </SelectField>
-              </FormField>
-            </div>
+                  </SelectField>
+                </FormField>
+              </div>
+            )}
 
             {createState.languageChoice === '__custom__' && (
               <FormField
@@ -1402,6 +1039,7 @@ export function DisplaysOverviewPage() {
                       <Button
                         key={c.id}
                         size="sm"
+                        aria-pressed={checked}
                         variant={checked ? 'primary' : 'secondary'}
                         onClick={() =>
                           setCreateState((prev) =>
@@ -1569,6 +1207,7 @@ export function DisplaysOverviewPage() {
                       <Button
                         key={c.id}
                         size="sm"
+                        aria-pressed={checked}
                         variant={checked ? 'primary' : 'secondary'}
                         onClick={() =>
                           setDeviceModal((prev) =>
@@ -1642,80 +1281,6 @@ export function DisplaysOverviewPage() {
         )}
       </ModalShell>
 
-      {/* Direct-Click View Studio: Editing an independent Display */}
-      {customizerTarget?.kind === 'display' && customizerDisplay && (
-        <ViewCustomizerModal
-          open={true}
-          mode="display"
-          onClose={() => setCustomizerTarget(null)}
-          displayId={customizerDisplay.id}
-          initialName={customizerDisplay.name}
-          initialLanguage={customizerDisplay.language}
-          initialTargetClientId={customizerDisplay.targetClientId}
-          initialClientSubsetIds={customizerDisplay.clientSubsetIds ?? []}
-          initialViewType={customizerDisplay.viewType}
-          initialConfig={customizerDisplay.viewConfig}
-          templates={templates}
-          symbols={symbols}
-          people={people}
-          duties={duties}
-          todayDate={todayDate}
-          todayPlan={todayPlan}
-          savedViews={savedViews}
-          onSavedViewsChange={setSavedViews}
-          onSaveDisplay={(data) =>
-            handleSaveDisplayFromCustomizer(customizerDisplay.id, data)
-          }
-        />
-      )}
-
-      {/* Direct-Click View Studio: Editing an existing Reusable View in place */}
-      {customizerTarget?.kind === 'saved_view' && customizerSavedView && (
-        <ViewCustomizerModal
-          open={true}
-          mode="saved_view"
-          onClose={() => setCustomizerTarget(null)}
-          linkedDisplayCount={linkedCountsByViewId.get(customizerSavedView.id) ?? 0}
-          initialName={customizerSavedView.name}
-          initialDescription={customizerSavedView.description ?? ''}
-          initialViewType={customizerSavedView.viewType}
-          initialConfig={customizerSavedView.config}
-          templates={templates}
-          symbols={symbols}
-          people={people}
-          duties={duties}
-          todayDate={todayDate}
-          todayPlan={todayPlan}
-          savedViews={savedViews}
-          onSavedViewsChange={setSavedViews}
-          onSaveSavedView={(data) =>
-            handleSaveSavedViewFromCustomizer(customizerSavedView.id, data)
-          }
-        />
-      )}
-
-      {/* Direct-Click View Studio: Creating a New Reusable View */}
-      {customizerTarget?.kind === 'new_saved_view' && (
-        <ViewCustomizerModal
-          open={true}
-          mode="new_saved_view"
-          onClose={() => setCustomizerTarget(null)}
-          initialName=""
-          initialDescription=""
-          initialViewType={newViewDefaults.viewType}
-          initialConfig={newViewDefaults.config}
-          templates={templates}
-          symbols={symbols}
-          people={people}
-          duties={duties}
-          todayDate={todayDate}
-          todayPlan={todayPlan}
-          savedViews={savedViews}
-          onSavedViewsChange={setSavedViews}
-          onSaveSavedView={(data) => handleSaveSavedViewFromCustomizer(null, data)}
-        />
-      )}
-
       {/* Display Delete Confirmation Dialog */}
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -1736,38 +1301,6 @@ export function DisplaysOverviewPage() {
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => {
           if (!deleting) setDeleteTarget(null);
-        }}
-      />
-
-      {/* Saved View Delete Confirmation Dialog */}
-      <ConfirmDialog
-        open={deleteSavedTarget !== null}
-        destructive={true}
-        loading={deletingSaved}
-        title={t('viewCustomizer.presetDeleteTitle')}
-        message={
-          deleteSavedTarget ? (
-            <div className="space-y-2">
-              <p>
-                {t('viewCustomizer.presetDeleteDesc', {
-                  name: deleteSavedTarget.name,
-                })}
-              </p>
-              {(linkedCountsByViewId.get(deleteSavedTarget.id) ?? 0) > 0 && (
-                <p className="font-semibold text-[var(--accent-honey-deep)]">
-                  {t('displaysPage.savedViewDeleteLinkedWarning', {
-                    count: linkedCountsByViewId.get(deleteSavedTarget.id) ?? 0,
-                  })}
-                </p>
-              )}
-            </div>
-          ) : null
-        }
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
-        onConfirm={() => void handleConfirmDeleteSavedView()}
-        onCancel={() => {
-          if (!deletingSaved) setDeleteSavedTarget(null);
         }}
       />
 

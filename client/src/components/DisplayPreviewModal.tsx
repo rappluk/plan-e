@@ -134,6 +134,7 @@ export function DisplayPreviewModal({
           >
             <SelectField
               id="preview-display-select"
+              name="preview-display-select"
               value={selectedDisplayId}
               onChange={(e) => setSelectedDisplayId(e.target.value)}
             >

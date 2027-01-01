@@ -62,6 +62,7 @@ import {
   Monitor,
   Pencil,
   Plus,
+  Radio,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -477,6 +478,20 @@ export interface ViewCustomizerModalProps {
     viewType: ViewType;
     config: TemplateViewConfig;
   }) => Promise<void> | void;
+  onApplyDisplayLive?: (data: {
+    name: string;
+    language: string;
+    targetClientId: string | null;
+    clientSubsetIds: string[];
+    viewType: ViewType;
+    viewConfig: TemplateViewConfig;
+  }) => Promise<void> | void;
+  onApplySavedViewLive?: (data: {
+    name: string;
+    description: string;
+    viewType: ViewType;
+    config: TemplateViewConfig;
+  }) => Promise<void> | void;
 }
 
 export function ViewCustomizerModal({
@@ -507,6 +522,8 @@ export function ViewCustomizerModal({
   onSaveDisplay,
   onSaveSavedView,
   onSaveTemplateView,
+  onApplyDisplayLive,
+  onApplySavedViewLive,
 }: ViewCustomizerModalProps) {
   const { t } = useTranslation();
 
@@ -515,6 +532,7 @@ export function ViewCustomizerModal({
   const isDisplayMode = resolvedMode === 'display';
   const isSavedViewMode =
     resolvedMode === 'saved_view' || resolvedMode === 'new_saved_view';
+  const isCreatingNewView = resolvedMode === 'new_saved_view';
   const isTemplateViewMode = resolvedMode === 'template_view';
   const isClientAgnostic = isTemplateViewMode;
 
@@ -554,6 +572,8 @@ export function ViewCustomizerModal({
   const [simulateUnplanned, setSimulateUnplanned] = useState(false);
   const [hardwarePresetId, setHardwarePresetId] = useState<string>('tv_16_9');
   const [contentScale, setContentScale] = useState<number>(1);
+  const [isLegible, setIsLegible] = useState<boolean>(true);
+  const [applyingLive, setApplyingLive] = useState<boolean>(false);
   const [previewTemplateId, setPreviewTemplateId] = useState<string>(
     () => activeTemplateId ?? todayPlan?.templateId ?? templates[0]?.id ?? ''
   );
@@ -639,6 +659,18 @@ export function ViewCustomizerModal({
     };
   }, []);
 
+  // Hysteresis + debounce for legibility badge so boundary scales never flicker/jitter.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setIsLegible((prev) => {
+        if (prev && contentScale < 0.73) return false;
+        if (!prev && contentScale > 0.78) return true;
+        return prev;
+      });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [contentScale]);
+
   const makeSnapshot = (snap: {
     name: string;
     description: string;
@@ -685,6 +717,8 @@ export function ViewCustomizerModal({
       setHardwarePresetId(deviceResolution ? '__device__' : defaultHw);
       setSimulateUnplanned(false);
       setContentScale(1);
+      setIsLegible(true);
+      setApplyingLive(false);
       setSaveError(null);
       setPreviewError(null);
       setMediaUploadError(null);
@@ -1020,8 +1054,8 @@ export function ViewCustomizerModal({
         targetClient: null,
         isUnplanned: true,
         staticSymbols: localStaticSymbols,
-        updatedAt: new Date().toISOString(),
-        serverTimeIso: new Date().toISOString(),
+        updatedAt: 'preview-unplanned',
+        serverTimeIso: 'preview-unplanned',
       };
     }
 
@@ -1029,6 +1063,16 @@ export function ViewCustomizerModal({
     if (previewPayload.mode === 'structured') {
       return {
         ...previewPayload,
+        display: {
+          ...previewPayload.display,
+          targetClientId: effectiveTargetClientId,
+          clientSubsetIds,
+        },
+        view: {
+          ...previewPayload.view,
+          viewType,
+          config: syncedViewConfig,
+        },
         staticSymbols: {
           ...localStaticSymbols,
           ...(previewPayload.staticSymbols ?? {}),
@@ -1278,6 +1322,56 @@ export function ViewCustomizerModal({
     }
   };
 
+  const canApplyLive =
+    (isDisplayMode && Boolean(onApplyDisplayLive)) ||
+    (isSavedViewMode && Boolean(onApplySavedViewLive));
+
+  const handleApplyLive = async () => {
+    const trimmedName = name.trim();
+    if (!trimmedName || !canApplyLive) return;
+    setApplyingLive(true);
+    setSaveError(null);
+    try {
+      const cleanedComp = stripDisplayTargetScope(composition, isClientAgnostic);
+      const finalConfig = syncLegacyConfigFromComposition(viewType, cleanedComp);
+
+      if (isSavedViewMode && onApplySavedViewLive) {
+        await onApplySavedViewLive({
+          name: trimmedName,
+          description: description.trim(),
+          viewType,
+          config: finalConfig,
+        });
+      } else if (isDisplayMode && onApplyDisplayLive) {
+        await onApplyDisplayLive({
+          name: trimmedName,
+          language: resolvedLanguage,
+          targetClientId: effectiveTargetClientId,
+          clientSubsetIds,
+          viewType,
+          viewConfig: finalConfig,
+        });
+      }
+
+      baselineSnapshotRef.current = makeSnapshot({
+        name: trimmedName,
+        description,
+        isDefault,
+        viewType,
+        composition: cleanedComp,
+        languageChoice,
+        customLanguage,
+        targetClientId,
+        clientSubsetIds,
+      });
+      showToast(t('viewCustomizer.applyLiveSuccess'));
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplyingLive(false);
+    }
+  };
+
   const handleSaveAsPresetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = presetNameInput.trim();
@@ -1347,7 +1441,12 @@ export function ViewCustomizerModal({
       label: t('viewCustomizer.tabs.builder'),
       count: composition.blocks.length,
     },
-    { value: 'extras', label: t('viewCustomizer.tabs.extras') },
+    {
+      value: 'extras',
+      label: isCreatingNewView
+        ? t('viewCustomizer.tabs.extras')
+        : t('viewCustomizer.tabs.presentation'),
+    },
   ];
 
   const availableZones = VALID_ZONES_MAP[composition.canvasLayout];
@@ -1395,7 +1494,6 @@ export function ViewCustomizerModal({
         ? t('viewCustomizer.subtitleTemplateView')
         : t('viewCustomizer.subtitleDisplay');
 
-  const isLegible = contentScale >= 0.75;
   const anyNestedModalOpen =
     savePresetOpen ||
     addBlockPickerOpen ||
@@ -1449,10 +1547,22 @@ export function ViewCustomizerModal({
                 </Button>
               )}
 
+              {canApplyLive && (
+                <Button
+                  variant="warm"
+                  loading={applyingLive}
+                  disabled={savingMain || !name.trim()}
+                  iconLeft={<Radio className="h-4 w-4" />}
+                  onClick={() => void handleApplyLive()}
+                >
+                  {t('viewCustomizer.applyLiveBtn')}
+                </Button>
+              )}
+
               <Button
                 variant="primary"
                 loading={savingMain}
-                disabled={!name.trim()}
+                disabled={applyingLive || !name.trim()}
                 iconLeft={<Check className="h-4 w-4" />}
                 onClick={() => void handleSaveMain()}
               >
@@ -1575,7 +1685,12 @@ export function ViewCustomizerModal({
               </div>
 
               <span
-                className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1 text-[11.5px] font-bold ${
+                title={
+                  isLegible
+                    ? t('viewCustomizer.previewLegibleGood')
+                    : t('viewCustomizer.previewLegibleWarnTitle')
+                }
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border px-2.5 py-1 text-[11.5px] font-bold ${
                   isLegible
                     ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
                     : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
@@ -1759,7 +1874,7 @@ export function ViewCustomizerModal({
                   }}
                   className={`mx-auto overflow-hidden rounded-[20px] bg-[#F3EDE2] ring-[5px] ring-[#23201B] shadow-[var(--shadow-modal)] ${
                     isPortraitFrame
-                      ? 'h-[min(56dvh,540px)] max-w-full'
+                      ? 'h-[min(42dvh,380px)] max-w-full lg:h-[min(56dvh,540px)]'
                       : 'w-full max-w-[min(680px,calc(52dvh*16/9))]'
                   }`}
                 >
@@ -1978,7 +2093,41 @@ export function ViewCustomizerModal({
                                       </div>
                                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
                                         <span className="truncate">
-                                          {t(`viewCustomizer.blockKinds.${block.kind}`)}
+                                          {(() => {
+                                            if (
+                                              block.kind === 'schedule_window' ||
+                                              block.kind === 'slot_cards'
+                                            ) {
+                                              const kindsLabel =
+                                                block.filter.entryKinds.length >= 5
+                                                  ? t('viewCustomizer.filterSpecificSlotsAll')
+                                                  : block.filter.entryKinds
+                                                      .slice(0, 2)
+                                                      .map((k) =>
+                                                        t(`viewCustomizer.entryKindChips.${k}`)
+                                                      )
+                                                      .join(', ') +
+                                                    (block.filter.entryKinds.length > 2
+                                                      ? ' …'
+                                                      : '');
+                                              const twLabel =
+                                                block.filter.timeWindow === 'time_range'
+                                                  ? `${block.filter.timeRangeStart ?? '07:00'}–${block.filter.timeRangeEnd ?? '13:00'}`
+                                                  : block.filter.timeWindow === 'rolling_window'
+                                                    ? t('viewCustomizer.filterRollingHours', {
+                                                        hours: Math.round(
+                                                          block.filter.rollingMinutesAhead / 60
+                                                        ),
+                                                      })
+                                                    : t(
+                                                        `viewCustomizer.timeWindows.${block.filter.timeWindow}`
+                                                      );
+                                              return `${kindsLabel} · ${twLabel}`;
+                                            }
+                                            return t(
+                                              `viewCustomizer.blockKinds.${block.kind}`
+                                            );
+                                          })()}
                                         </span>
                                         {isAlwaysOnBlockKind(block.kind) && (
                                           <span className="rounded-[5px] bg-[var(--sem-success-soft)] px-1.5 py-0 text-[10px] font-bold text-[var(--sem-success-deep)]">
@@ -2354,6 +2503,7 @@ export function ViewCustomizerModal({
                                   <Button
                                     key={ek}
                                     size="sm"
+                                    aria-pressed={active}
                                     variant={active ? 'primary' : 'secondary'}
                                     onClick={() =>
                                       updateBlock(selectedBlock.id, (prev) => {
@@ -2391,13 +2541,14 @@ export function ViewCustomizerModal({
                             <div className="flex flex-wrap gap-2">
                               {allAvailableTags.map((tag) => {
                                 const active = (selectedBlock.filter.tags ?? []).includes(tag);
-                                const isPreset = (PRESET_TAGS as readonly string[]).includes(
-                                  tag
-                                );
+                                const translated = t(`viewCustomizer.presetTags.${tag}`, {
+                                  defaultValue: '',
+                                });
                                 return (
                                   <Button
                                     key={tag}
                                     size="sm"
+                                    aria-pressed={active}
                                     variant={active ? 'warm' : 'secondary'}
                                     onClick={() =>
                                       updateBlock(selectedBlock.id, (prev) => {
@@ -2412,9 +2563,7 @@ export function ViewCustomizerModal({
                                       })
                                     }
                                   >
-                                    {isPreset
-                                      ? t(`viewCustomizer.presetTags.${tag}`, tag)
-                                      : `#${tag}`}
+                                    {translated || `#${tag}`}
                                   </Button>
                                 );
                               })}
@@ -3066,6 +3215,7 @@ export function ViewCustomizerModal({
                                   <Button
                                     key={scope}
                                     size="sm"
+                                    aria-pressed={active}
                                     variant={active ? 'primary' : 'secondary'}
                                     onClick={() =>
                                       updateBlock(selectedBlock.id, (prev) => ({
@@ -3080,6 +3230,13 @@ export function ViewCustomizerModal({
                               })}
                             </div>
                           </FormField>
+
+                          {selectedBlock.filter.clientScope === 'display_target' &&
+                            !isDisplayMode && (
+                              <NoticeBanner tone="info">
+                                {t('viewCustomizer.displayTargetNotice')}
+                              </NoticeBanner>
+                            )}
 
                           {selectedBlock.filter.clientScope === 'client_subset' &&
                             !isDisplayMode && (
@@ -3097,6 +3254,7 @@ export function ViewCustomizerModal({
                                     <Button
                                       key={c.id}
                                       size="sm"
+                                      aria-pressed={checked}
                                       variant={checked ? 'primary' : 'secondary'}
                                       onClick={() =>
                                         setClientSubsetIds((prev) =>
@@ -3535,144 +3693,149 @@ export function ViewCustomizerModal({
                     </div>
                   </div>
 
-                  {/* Built-in Presets */}
-                  <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-                    <div>
-                      <h4 className="font-display text-[17px] font-semibold text-[var(--ink-primary)]">
-                        {t('viewCustomizer.presetsBuiltinHeading')}
-                      </h4>
-                      <p className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
-                        {t('viewCustomizer.presetsBuiltinHint')}
-                      </p>
-                    </div>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {[...BUILT_IN_VIEW_PRESETS, blankPreset].map((preset) => {
-                        const isActive = composition.presetId === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => requestApplyPreset(preset)}
-                            className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3 text-left transition ${
-                              isActive
-                                ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
-                                : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
-                            }`}
-                          >
-                            <div className="flex w-full items-center justify-between gap-2">
-                              <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
-                                {preset.id === 'blank'
-                                  ? t('viewCustomizer.presetsBlankTitle')
-                                  : preset.name}
-                              </span>
-                              {isActive && (
-                                <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
-                              )}
-                            </div>
-                            <span className="text-[11.5px] font-medium leading-snug text-[var(--ink-secondary)]">
-                              {preset.id === 'blank'
-                                ? t('viewCustomizer.presetsBlankDesc')
-                                : preset.description}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Facility Saved View Presets */}
-                  <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
-                    <h4 className="font-display text-[17px] font-semibold text-[var(--ink-primary)]">
-                      {t('viewCustomizer.presetsCustomHeading')}
-                    </h4>
-                    {savedViews.length === 0 ? (
-                      <Card variant="well" padding="sm">
-                        <p className="text-[13px] font-medium text-[var(--ink-secondary)]">
-                          {t('viewCustomizer.presetsCustomEmpty')}
-                        </p>
-                      </Card>
-                    ) : (
-                      <div className="space-y-2">
-                        {savedViews.map((sv) => {
-                          const isRenaming = renamingPresetId === sv.id;
-                          return (
-                            <div
-                              key={sv.id}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-3"
-                            >
-                              {isRenaming ? (
-                                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                                  <TextInput
-                                    value={renamePresetText}
-                                    onChange={(e) => setRenamePresetText(e.target.value)}
-                                    className="!min-h-[40px] min-w-[140px] flex-1"
-                                  />
-                                  <Button
-                                    size="sm"
-                                    variant="primary"
-                                    loading={renamingBusy}
-                                    disabled={!renamePresetText.trim()}
-                                    onClick={() => void handleSaveRenamePreset(sv)}
-                                  >
-                                    {t('viewCustomizer.presetSaveRenameBtn')}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={renamingBusy}
-                                    onClick={() => setRenamingPresetId(null)}
-                                  >
-                                    {t('common.cancel')}
-                                  </Button>
+                  {/* Starting templates are ONLY offered when creating a new view (never on existing customized views) */}
+                  {isCreatingNewView && (
+                    <>
+                      {/* Built-in Presets */}
+                      <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
+                        <div>
+                          <h4 className="font-display text-[17px] font-semibold text-[var(--ink-primary)]">
+                            {t('viewCustomizer.presetsBuiltinHeading')}
+                          </h4>
+                          <p className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                            {t('viewCustomizer.presetsBuiltinHint')}
+                          </p>
+                        </div>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {[...BUILT_IN_VIEW_PRESETS, blankPreset].map((preset) => {
+                            const isActive = composition.presetId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => requestApplyPreset(preset)}
+                                className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3 text-left transition ${
+                                  isActive
+                                    ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                                    : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
+                                }`}
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
+                                    {preset.id === 'blank'
+                                      ? t('viewCustomizer.presetsBlankTitle')
+                                      : preset.name}
+                                  </span>
+                                  {isActive && (
+                                    <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                                  )}
                                 </div>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => requestApplyPreset(sv)}
-                                    className="min-w-0 flex-1 cursor-pointer rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]"
-                                  >
-                                    <div className="flex items-center gap-2">
-                                      <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-honey)]" />
-                                      <span className="truncate text-[14px] font-bold text-[var(--ink-primary)]">
-                                        {sv.name}
-                                      </span>
-                                    </div>
-                                    {sv.description && (
-                                      <p className="mt-0.5 text-[11.5px] font-medium text-[var(--ink-secondary)]">
-                                        {sv.description}
-                                      </p>
-                                    )}
-                                  </button>
-                                  <div className="flex shrink-0 items-center gap-1.5">
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      iconLeft={<Pencil className="h-3.5 w-3.5" />}
-                                      aria-label={`${t('viewCustomizer.presetRenameBtn')}: ${sv.name}`}
-                                      onClick={() => {
-                                        setRenamingPresetId(sv.id);
-                                        setRenamePresetText(sv.name);
-                                      }}
-                                    >
-                                      {t('viewCustomizer.presetRenameBtn')}
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="danger-soft"
-                                      iconLeft={<Trash2 className="h-3.5 w-3.5" />}
-                                      aria-label={`${t('common.delete')}: ${sv.name}`}
-                                      onClick={() => setDeletePresetTarget(sv)}
-                                    />
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          );
-                        })}
+                                <span className="text-[11.5px] font-medium leading-snug text-[var(--ink-secondary)]">
+                                  {preset.id === 'blank'
+                                    ? t('viewCustomizer.presetsBlankDesc')
+                                    : preset.description}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
-                  </div>
+
+                      {/* Facility Saved View Presets */}
+                      <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
+                        <h4 className="font-display text-[17px] font-semibold text-[var(--ink-primary)]">
+                          {t('viewCustomizer.presetsCustomHeading')}
+                        </h4>
+                        {savedViews.length === 0 ? (
+                          <Card variant="well" padding="sm">
+                            <p className="text-[13px] font-medium text-[var(--ink-secondary)]">
+                              {t('viewCustomizer.presetsCustomEmpty')}
+                            </p>
+                          </Card>
+                        ) : (
+                          <div className="space-y-2">
+                            {savedViews.map((sv) => {
+                              const isRenaming = renamingPresetId === sv.id;
+                              return (
+                                <div
+                                  key={sv.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] p-3"
+                                >
+                                  {isRenaming ? (
+                                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                                      <TextInput
+                                        value={renamePresetText}
+                                        onChange={(e) => setRenamePresetText(e.target.value)}
+                                        className="!min-h-[40px] min-w-[140px] flex-1"
+                                      />
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        loading={renamingBusy}
+                                        disabled={!renamePresetText.trim()}
+                                        onClick={() => void handleSaveRenamePreset(sv)}
+                                      >
+                                        {t('viewCustomizer.presetSaveRenameBtn')}
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={renamingBusy}
+                                        onClick={() => setRenamingPresetId(null)}
+                                      >
+                                        {t('common.cancel')}
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => requestApplyPreset(sv)}
+                                        className="min-w-0 flex-1 cursor-pointer rounded-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]"
+                                      >
+                                        <div className="flex items-center gap-2">
+                                          <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-honey)]" />
+                                          <span className="truncate text-[14px] font-bold text-[var(--ink-primary)]">
+                                            {sv.name}
+                                          </span>
+                                        </div>
+                                        {sv.description && (
+                                          <p className="mt-0.5 text-[11.5px] font-medium text-[var(--ink-secondary)]">
+                                            {sv.description}
+                                          </p>
+                                        )}
+                                      </button>
+                                      <div className="flex shrink-0 items-center gap-1.5">
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          iconLeft={<Pencil className="h-3.5 w-3.5" />}
+                                          aria-label={`${t('viewCustomizer.presetRenameBtn')}: ${sv.name}`}
+                                          onClick={() => {
+                                            setRenamingPresetId(sv.id);
+                                            setRenamePresetText(sv.name);
+                                          }}
+                                        >
+                                          {t('viewCustomizer.presetRenameBtn')}
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="danger-soft"
+                                          iconLeft={<Trash2 className="h-3.5 w-3.5" />}
+                                          aria-label={`${t('common.delete')}: ${sv.name}`}
+                                          onClick={() => setDeletePresetTarget(sv)}
+                                        />
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

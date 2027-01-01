@@ -77,7 +77,9 @@
     "adminAreaMenuSubtitleBold": "kein",
     "adminAreaMenuSubtitleAfter": " täglicher Planungsschritt, und sollte von geschulten Personen durchgeführt werden.",
     "adminAreaSummary": "{{libraries}} Bibliotheken • {{templates}} Tagesabläufe • {{displays}} Displays",
-    "backToAdminArea": "Administratorbereich"
+    "backToAdminArea": "Administratorbereich",
+    "viewsTileTitle": "Ansichten",
+    "viewsTileDesc": "Wiederverwendbare Bildschirm-Layouts gestalten und pflegen."
   },
   "duties": {
     "pageTitle": "Dienste verwalten",
@@ -216,10 +218,23 @@
     "deleteConfirmDesc": "Alle persönlichen Daten und das Foto von {{name}} werden sofort und unwiderruflich gelöscht. In aktiven Plänen erscheint stattdessen „Unbekannte Person“.",
     "deleteConfirmButton": "Dauerhaft löschen"
   },
+  "viewsPage": {
+    "title": "Ansichten",
+    "subtitle": "Wiederverwendbare Bildschirm-Layouts zentral gestalten und live auf verknüpfte Displays ausspielen.",
+    "hint": "Änderungen an einer Ansicht werden automatisch auf allen Displays übernommen, die diese Ansicht unter „Plan-Displays“ ausgewählt haben.",
+    "assignDisplaysLink": "Displays zuordnen",
+    "usedByLabel": "Genutzt von",
+    "deleteInUseHint": "Wird noch von {{count}} Display(s) genutzt — weise den Displays zuerst eine andere Ansicht zu."
+  },
   "displaysPage": {
     "title": "Plan-Displays",
     "subtitle": "Was zeigt dieser Bildschirm im Alltag? Jedes Display hat eine feste Kiosk-Adresse und passt sich automatisch jedem gewählten Tagesablauf an.",
-    "everydayOverviewHint": "Hier legst du wiederverwendbare Ansichten und physische Bildschirme fest. Änderungen an einer verknüpften Ansicht werden automatisch auf allen zugeordneten Displays übernommen.",
+    "everydayOverviewHint": "Hier verwaltest du physische Bildschirme, Sprachen und Bewohner-Zuordnungen. Alle Ansichten leben zentral unter „Ansichten“.",
+    "manageViewsLink": "Ansichten verwalten",
+    "editLinkedViewBtn": "Ansicht bearbeiten",
+    "selectViewPlaceholder": "Bitte Ansicht wählen…",
+    "noViewAssignedBadge": "Keine Ansicht zugeordnet",
+    "noSavedViewsWarning": "Lege zuerst eine Ansicht an, bevor du ein Display erstellst:",
     "createDisplayBtn": "Neues Display",
     "createTitle": "Neues Display anlegen",
     "nameLabel": "Name des Displays",
@@ -228,9 +243,10 @@
     "createAndCustomizeSubmit": "Anlegen & Ansicht gestalten",
     "startingPresetLabel": "Start-Vorlage für die Ansicht",
     "customizeViewBtn": "Ansicht gestalten",
-    "deviceAndOverridesBtn": "Gerät & Ausnahmen",
-    "deviceAndOverridesTitle": "Gerät umbenennen & Ausnahmen",
-    "deviceAndOverridesSubtitle": "Name, Anzeigesprache und optionale Sonder-Ansichten für einzelne Tagesabläufe.",
+    "displaysSectionHeading": "Plan-Displays",
+    "deviceAndOverridesBtn": "Gerät & Bewohner",
+    "deviceAndOverridesTitle": "Gerät & Bewohner",
+    "deviceAndOverridesSubtitle": "Name, Anzeigesprache und zugeordnete Bewohner für dieses Display.",
     "renameBtn": "Umbenennen",
     "deleteBtn": "Display löschen",
     "deleteConfirm": "Wirklich löschen?",
@@ -303,7 +319,7 @@
     "titleSavedView": "Wiederverwendbare Ansicht – {{name}}",
     "titleNewSavedView": "Neue wiederverwendbare Ansicht",
     "titleTemplateView": "Sonderansicht gestalten – {{name}}",
-    "subtitleDisplay": "Klicke links auf einen Bereich in der Vorschau, um ihn rechts direkt anzupassen.",
+    "subtitleDisplay": "Klicke auf einen Bereich in der Vorschau, um ihn direkt anzupassen.",
     "subtitleSavedView": "Änderungen gelten für alle mit dieser Ansicht verknüpften Displays.",
     "subtitleTemplateView": "Klientenunabhängige Sonderansicht nur für diesen Tagesablauf (ohne feste Bewohner-Zuordnung).",
     "liveLinkedDisplaysNotice": "Änderungen aktualisieren {{count}} verknüpfte(s) Display(s) sofort live.",
@@ -319,7 +335,8 @@
     "previewDeviceFrameLabel": "Bildschirm-Format",
     "previewThisDevice": "Dieses Gerät ({{width}}×{{height}})",
     "previewLegibleGood": "Gut lesbar",
-    "previewLegibleWarn": "Zu viel Inhalt für diesen Bildschirm — besser weniger anzeigen",
+    "previewLegibleWarn": "Sehr voll",
+    "previewLegibleWarnTitle": "Zu viel Inhalt für diesen Bildschirm — besser weniger anzeigen",
     "previewClickToSelectHint": "Tipp: Klicke direkt auf einen Bereich im Vorschaubild.",
     "displaySettingsBarTitle": "Display & Bewohner",
     "displayNameLabel": "Display-Name",
@@ -329,6 +346,8 @@
     "templateViewNameLabel": "Name der Sonderansicht",
     "templateViewDefaultLabel": "Als Standard-Sonderansicht dieses Tagesablaufs markieren",
     "saveSavedViewBtn": "Ansicht speichern",
+    "applyLiveBtn": "Ansicht ausspielen",
+    "applyLiveSuccess": "Live ausgespielt!",
     "tabs": {
       "builder": "Aufbau & Block",
       "extras": "Vorlagen & Darstellung",
@@ -503,7 +522,11 @@
       "morning": "Vormittag",
       "midday": "Mittag",
       "afternoon": "Nachmittag",
-      "evening": "Abend"
+      "evening": "Abend",
+      "meal": "Mahlzeit",
+      "activity": "Aktivität",
+      "duty": "Dienst",
+      "info": "Info"
     },
     "filterUnifiedKindsLabel": "Welche Inhalte anzeigen?",
     "filterUnifiedKindsHint": "Wähle genau die Arten aus, die in diesem Bereich erscheinen sollen.",
@@ -540,7 +563,8 @@
       "client_subset": "Ausgewählte Bewohner-Gruppe",
       "hide_clients": "Bewohner ausblenden (anonym)"
     },
-    "clientSubsetNotice": "Die konkreten Bewohner für diese Gruppe werden direkt am jeweiligen Display unter „Gerät & Ausnahmen“ gewählt.",
+    "clientSubsetNotice": "Die konkreten Bewohner für diese Gruppe werden direkt am jeweiligen Display unter „Gerät & Bewohner“ gewählt.",
+    "displayTargetNotice": "Der genaue Bewohner wird direkt am jeweiligen Display unter „Gerät & Bewohner“ gewählt.",
     "filterStaffScopeLabel": "Mitarbeiter-Anzeige",
     "staffScopes": {
       "show": "Mitarbeiter zeigen",
