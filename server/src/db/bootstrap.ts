@@ -889,4 +889,52 @@ export function ensureBootstrapData(
     }
     setMeta(db, 'seeded_starter_saved_views_v1', '1');
   }
+
+  // 8. One-time migration ensuring every physical display links to an Ansicht in saved_views
+  // (eliminating display-bound "Individuelle Display-Ansicht" states on live instances)
+  if (options?.seedStarterSavedViews && !getMeta(db, 'link_displays_to_saved_views_v1')) {
+    const allSaved = db.select().from(savedViewsTable).all();
+    const unlinkedDisplays = db.select().from(displaysTable).all().filter((d) => !d.linkedViewId);
+    const nowIso = new Date().toISOString();
+
+    for (const disp of unlinkedDisplays) {
+      let parsedConfig: Record<string, unknown> = {};
+      try {
+        parsedConfig = JSON.parse(disp.viewConfigJson || '{}') as Record<string, unknown>;
+      } catch {
+        parsedConfig = {};
+      }
+      const hasCustomComposition = Boolean(parsedConfig.composition);
+      const matchingStarter = allSaved.find((sv) => sv.id === `sv-starter-${disp.viewType}`);
+      const matchingByType = matchingStarter ?? allSaved.find((sv) => sv.viewType === disp.viewType);
+
+      if (matchingByType && !hasCustomComposition) {
+        db.update(displaysTable)
+          .set({ linkedViewId: matchingByType.id })
+          .where(eq(displaysTable.id, disp.id))
+          .run();
+      } else {
+        const promotedId = `sv-from-${disp.id}`;
+        const existingPromoted = allSaved.find((sv) => sv.id === promotedId);
+        if (!existingPromoted) {
+          const newRow = {
+            id: promotedId,
+            name: disp.name,
+            description: '',
+            viewType: disp.viewType,
+            configJson: disp.viewConfigJson || '{}',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          db.insert(savedViewsTable).values(newRow).run();
+          allSaved.push(newRow);
+        }
+        db.update(displaysTable)
+          .set({ linkedViewId: promotedId })
+          .where(eq(displaysTable.id, disp.id))
+          .run();
+      }
+    }
+    setMeta(db, 'link_displays_to_saved_views_v1', '1');
+  }
 }
