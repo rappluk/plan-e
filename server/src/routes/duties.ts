@@ -114,6 +114,67 @@ export function registerDutyRoutes(
         .set(updates)
         .where(eq(dutiesTable.id, req.params.id))
         .run();
+
+      const updated = getDutyById(dbCtx.db, req.params.id);
+      if (updated) {
+        const oldNameLower = existing.name.trim().toLowerCase();
+        const updatedSymRef = updated.symbolId
+          ? dbCtx.db
+              .select({ id: symbolsTable.id, label: symbolsTable.label })
+              .from(symbolsTable)
+              .where(eq(symbolsTable.id, updated.symbolId))
+              .get()
+          : undefined;
+        const portableSymbol =
+          updatedSymRef?.label?.trim() || updatedSymRef?.id || null;
+
+        for (const tplId of templateFileStore.listTemplateIds()) {
+          const rawFile = templateFileStore.getRawTemplateFile(tplId);
+          if (!rawFile) continue;
+          let changed = false;
+
+          const syncSlots = (slots: typeof rawFile.chronology) =>
+            slots.map((pSlot) => {
+              if (
+                pSlot.type !== 'duty' ||
+                !pSlot.duty ||
+                pSlot.duty.name.trim().toLowerCase() !== oldNameLower
+              ) {
+                return pSlot;
+              }
+              changed = true;
+              const nextTitle =
+                pSlot.title.trim().toLowerCase() === oldNameLower
+                  ? updated.name
+                  : pSlot.title;
+              return {
+                ...pSlot,
+                title: nextTitle,
+                duty: {
+                  ...pSlot.duty,
+                  name: updated.name,
+                  symbol: portableSymbol,
+                  assigneeCount: updated.assigneeCount,
+                  ...(Object.keys(updated.nameTranslations ?? {}).length > 0
+                    ? { nameTranslations: updated.nameTranslations }
+                    : {}),
+                  ...(updated.description ? { description: updated.description } : {}),
+                },
+              };
+            });
+
+          const nextChronology = syncSlots(rawFile.chronology);
+          const nextPlanInfo = syncSlots(rawFile.planInfo);
+          if (changed) {
+            templateFileStore.writeRawTemplateFile(tplId, {
+              ...rawFile,
+              chronology: nextChronology,
+              planInfo: nextPlanInfo,
+            });
+          }
+        }
+      }
+
       hub.broadcastAllDisplays();
     }
 

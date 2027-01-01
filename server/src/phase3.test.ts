@@ -499,4 +499,88 @@ describe('Phase 3 All Slot Types, Chronology-Integrated Appointments & Group Dut
       afternoon.cards[0].clients.map((c: { person: { id: string } }) => c.person.id)
     ).toEqual([ben.id]);
   });
+
+  it('always substitutes the duty title for the duty card symbol label', async () => {
+    const { app } = await createTestApp();
+
+    const anna = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/people',
+        payload: { name: 'Anna', role: 'client' },
+      })
+    ).json();
+
+    const duties = (await app.inject({ method: 'GET', url: '/api/duties' })).json();
+    const kitchenDuty = duties[0];
+    // Assign a symbol whose label ("Spaziergang") differs from the duty title ("Tischdienst")
+    const updatedDuty = await app.inject({
+      method: 'PUT',
+      url: `/api/duties/${kitchenDuty.id}`,
+      payload: {
+        name: 'Tischdienst',
+        symbolId: 'sym-walk',
+      },
+    });
+    expect(updatedDuty.statusCode).toBe(200);
+
+    await app.inject({
+      method: 'PUT',
+      url: '/api/plans/2026-11-29',
+      payload: {
+        templateId: DEFAULT_TEMPLATE_ID,
+        presentClientIds: [anna.id],
+        presentStaffIds: [],
+        slotEntries: {
+          'slot-duty-kitchen': [
+            {
+              id: 'duty-c1',
+              symbols: [{ symbolId: 'sym-walk', role: 'primary' }],
+              staffIds: [],
+              clientIds: [anna.id],
+            },
+          ],
+        },
+        specialAppointments: [],
+      },
+    });
+
+    // Standard / TV display projection
+    const tvPayload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${DEFAULT_DISPLAY_ID}/render?date=2026-11-29`,
+      })
+    ).json();
+    const dutySlot = tvPayload.slots.find(
+      (s: { slot: { id: string } }) => s.slot.id === 'slot-duty-kitchen'
+    );
+    expect(dutySlot.slot.title).toBe('Tischdienst');
+    expect(dutySlot.cards[0].symbols[0].customLabel).toBe('Tischdienst');
+    expect(dutySlot.cards[0].symbols[0].symbol.label).not.toBe('Tischdienst');
+
+    // Target-client single_client display projection
+    const clientDisplay = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/displays',
+        payload: {
+          name: 'Anna Tablet',
+          viewType: 'single_client',
+          targetClientId: anna.id,
+        },
+      })
+    ).json();
+    const singlePayload = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/displays/${clientDisplay.id}/render?date=2026-11-29`,
+      })
+    ).json();
+    const singleDutySlot = singlePayload.slots.find(
+      (s: { slot: { id: string } }) => s.slot.id === 'slot-duty-kitchen'
+    );
+    expect(singleDutySlot.slot.title).toBe('Tischdienst');
+    expect(singleDutySlot.cards[0].symbols[0].customLabel).toBe('Tischdienst');
+  });
 });

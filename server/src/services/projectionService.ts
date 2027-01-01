@@ -662,9 +662,7 @@ export function buildDisplayPayloadForPlan(
         const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
         const effectiveSlot = localizeSlot(slot, duty);
         const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
-        const dutyTitleOverride = duty?.name?.trim()
-          ? effectiveSlot.title
-          : undefined;
+        const dutyTitleOverride = effectiveSlot.title.trim() || undefined;
         const dutyCards: ProjectedCard[] = rawCards.map((c) => {
           const symId =
             duty?.symbolId ??
@@ -985,9 +983,7 @@ export function buildDisplayPayloadForPlan(
           const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
           const effectiveSlot = localizeSlot(slot, duty);
           const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
-          const dutyTitleOverride = duty?.name?.trim()
-            ? effectiveSlot.title
-            : undefined;
+          const dutyTitleOverride = effectiveSlot.title.trim() || undefined;
 
           const matchingCards = rawCards.filter((c) =>
             c.clientIds.includes(effectiveTargetClientId)
