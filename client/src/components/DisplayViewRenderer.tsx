@@ -290,7 +290,7 @@ export interface DisplayViewRendererProps {
 }
 
 export function DisplayViewRenderer({
-  payload,
+  payload: rawPayload,
   fallbackDisplayId = 'disp-1',
   effectiveNow,
   wsConnected,
@@ -300,6 +300,33 @@ export function DisplayViewRenderer({
   selectedBlockId = null,
   onSelectBlock,
 }: DisplayViewRendererProps) {
+  const payload = useMemo<DisplayRenderPayload | null>(() => {
+    if (!rawPayload || rawPayload.mode !== 'structured') {
+      return rawPayload;
+    }
+    const normalizedSlots = rawPayload.slots.map((projSlot) => {
+      const dutyTitle = projSlot.slot.title?.trim();
+      if (projSlot.slot.slotType !== 'duty' || !dutyTitle) {
+        return projSlot;
+      }
+      return {
+        ...projSlot,
+        cards: projSlot.cards.map((card) => ({
+          ...card,
+          symbols: card.symbols.map((sym) =>
+            isProjectedNoteSymbol(sym)
+              ? sym
+              : { ...sym, customLabel: dutyTitle }
+          ),
+        })),
+      };
+    });
+    return {
+      ...rawPayload,
+      slots: normalizedSlots,
+    };
+  }, [rawPayload]);
+
   const displayLang = payload?.display.language ?? 'de';
   const effectiveComposition = useMemo(
     () =>
@@ -4307,8 +4334,13 @@ export function DisplayViewRenderer({
       isSidebar = false
     ): ReactNode[] => {
       const isInteractivePreview = Boolean(isPreview && onSelectBlock);
+      const isGridLayout =
+        composition.canvasLayout === 'grid' && !isSidebar;
+      const gridCols = Math.min(4, Math.max(1, globalRules.gridColumns));
+      const hasMultipleInFlexZone = !isGridLayout && blocks.length > 1;
       return blocks
         .map((block) => {
+          const weight = Math.min(4, Math.max(1, block.flexWeight ?? 1));
           const node = renderComposableBlock(block, {
             isOnlyBodyBlockInZone: blocks.length === 1,
             isSidebar,
@@ -4327,6 +4359,12 @@ export function DisplayViewRenderer({
                 block.filter.timeWindow === 'current' ||
                 block.filter.timeWindow === 'next')) ||
               block.kind === 'image_poster');
+          const spanCols = Math.min(gridCols, weight);
+          const wrapperStyle = isGridLayout
+            ? { gridColumn: `span ${spanCols} / span ${spanCols}` }
+            : hasMultipleInFlexZone
+              ? { flexGrow: weight, flexShrink: 1, flexBasis: '0%' }
+              : undefined;
           const fallbackKindLabels: Record<string, string> =
             displayLang.startsWith('en')
               ? {
@@ -4349,7 +4387,7 @@ export function DisplayViewRenderer({
                   staff_roster: 'Team heute',
                   static_card: 'Hinweis / Schild',
                   static_board: 'Symbol-Tafel',
-                  image_poster: 'Bild / Plakat',
+                  image_poster: 'Foto / Plakat',
                   clock_widget: 'Uhrzeit',
                   text_note_banner: 'Hinweis',
                 };
@@ -4361,6 +4399,7 @@ export function DisplayViewRenderer({
           return (
             <div
               key={`${block.id}:${block.kind}`}
+              style={wrapperStyle}
               onClick={
                 isInteractivePreview
                   ? (e) => {
@@ -4383,7 +4422,11 @@ export function DisplayViewRenderer({
                   : undefined
               }
               className={`relative min-w-0 overflow-visible ${
-                isStretchBlock ? 'flex min-h-0 flex-1 flex-col' : ''
+                isStretchBlock || hasMultipleInFlexZone
+                  ? 'flex min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1'
+                  : isGridLayout && weight > 1
+                    ? 'flex min-h-0 flex-col [&>*]:flex-1'
+                    : ''
               } ${
                 isInteractivePreview
                   ? `cursor-pointer rounded-[20px] transition ${

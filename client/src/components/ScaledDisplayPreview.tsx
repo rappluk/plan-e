@@ -64,23 +64,38 @@ export function ScaledDisplayPreview({
     const outer = outerRef.current;
     if (!outer) return;
 
+    let rafId: number | null = null;
+
     const update = () => {
-      const cw = outer.clientWidth;
-      const ch = outer.clientHeight;
+      const cw = Math.round(outer.clientWidth);
+      const ch = Math.round(outer.clientHeight);
       if (cw <= 0 || ch <= 0) return;
       const nextScale = Math.min(cw / virtualWidth, ch / virtualHeight);
       const safeScale = Number.isFinite(nextScale) && nextScale > 0 ? nextScale : 0.4;
-      setScale(safeScale);
-      setOffset({
-        x: Math.max(0, (cw - virtualWidth * safeScale) / 2),
-        y: Math.max(0, (ch - virtualHeight * safeScale) / 2),
-      });
+      const nextX = Math.max(0, (cw - virtualWidth * safeScale) / 2);
+      const nextY = Math.max(0, (ch - virtualHeight * safeScale) / 2);
+
+      setScale((prev) => (Math.abs(safeScale - prev) < 0.002 ? prev : safeScale));
+      setOffset((prev) =>
+        Math.abs(nextX - prev.x) < 1 && Math.abs(nextY - prev.y) < 1
+          ? prev
+          : { x: nextX, y: nextY }
+      );
     };
 
     update();
-    const ro = new ResizeObserver(update);
+    const ro = new ResizeObserver(() => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        update();
+      });
+    });
     ro.observe(outer);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [virtualWidth, virtualHeight]);
 
   return (

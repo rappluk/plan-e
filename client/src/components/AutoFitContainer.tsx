@@ -23,6 +23,8 @@ export function AutoFitContainer({
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const lastReportedScaleRef = useRef<number | null>(null);
+  const lastOuterSizeRef = useRef<{ cw: number; ch: number }>({ cw: -1, ch: -1 });
+  const lastFitKeyRef = useRef<string | number | undefined>(undefined);
   const onScaleChangeRef = useRef(onScaleChange);
   onScaleChangeRef.current = onScaleChange;
 
@@ -32,12 +34,24 @@ export function AutoFitContainer({
     if (!outer || !inner) return;
 
     let cancelled = false;
+    let rafId: number | null = null;
+    const fitKeyChanged = lastFitKeyRef.current !== fitKey;
+    lastFitKeyRef.current = fitKey;
 
-    const fit = () => {
+    const fit = (force = false) => {
       if (cancelled) return;
-      const cw = outer.clientWidth;
-      const ch = outer.clientHeight;
+      const cw = Math.round(outer.clientWidth);
+      const ch = Math.round(outer.clientHeight);
       if (cw <= 0 || ch <= 0) return;
+
+      if (
+        !force &&
+        Math.abs(cw - lastOuterSizeRef.current.cw) < 2 &&
+        Math.abs(ch - lastOuterSizeRef.current.ch) < 2
+      ) {
+        return;
+      }
+      lastOuterSizeRef.current = { cw, ch };
 
       // Reset prior scale and height constraints before measuring natural overflow.
       inner.style.transform = 'none';
@@ -74,7 +88,7 @@ export function AutoFitContainer({
 
       if (
         lastReportedScaleRef.current === null ||
-        Math.abs(finalScale - lastReportedScaleRef.current) > 0.001
+        Math.abs(finalScale - lastReportedScaleRef.current) > 0.01
       ) {
         lastReportedScaleRef.current = finalScale;
         onScaleChangeRef.current?.(finalScale);
@@ -90,28 +104,38 @@ export function AutoFitContainer({
       inner.style.transformOrigin = 'top left';
     };
 
-    fit();
+    const scheduleFit = (force = false) => {
+      if (cancelled) return;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        fit(force);
+      });
+    };
+
+    fit(fitKeyChanged);
 
     const ro = new ResizeObserver(() => {
-      fit();
+      scheduleFit(false);
     });
     ro.observe(outer);
 
     const handleLoad = (ev: Event) => {
       if (ev.target instanceof HTMLImageElement) {
-        fit();
+        scheduleFit(true);
       }
     };
     inner.addEventListener('load', handleLoad, true);
 
     if (document.fonts?.ready) {
       void document.fonts.ready.then(() => {
-        if (!cancelled) fit();
+        if (!cancelled) scheduleFit(true);
       });
     }
 
     return () => {
       cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro.disconnect();
       inner.removeEventListener('load', handleLoad, true);
     };

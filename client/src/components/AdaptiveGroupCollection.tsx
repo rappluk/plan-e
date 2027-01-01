@@ -278,7 +278,7 @@ export function AdaptiveGroupCollection({
                   data-adaptive-card-idx={itemIdx}
                   className={
                     rowAlign === 'stretch'
-                      ? 'flex shrink-0 flex-col [&>*]:h-full [&>*]:justify-center'
+                      ? 'flex shrink-0 flex-col [&>*]:h-full [&>*]:justify-start'
                       : 'shrink-0'
                   }
                 >
