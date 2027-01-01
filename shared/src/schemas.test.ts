@@ -7,9 +7,12 @@ import {
   BootstrapPayloadSchema,
   CardSymbolRefSchema,
   CreateDutyInputSchema,
+  CreateDisplayInputSchema,
   CreatePersonInputSchema,
   CreateSavedViewInputSchema,
   CreateTemplateInputSchema,
+  DisplayRenderPayloadSchema,
+  DisplaySchema,
   DutyResolutionActionSchema,
   DutySchema,
   ImportTemplateCommitInputSchema,
@@ -44,6 +47,7 @@ import {
   TemplateViewSchema,
   TimeStringSchema,
   UpdateDutyInputSchema,
+  UpdateDisplayInputSchema,
   UpdateSavedViewInputSchema,
   UpdateSymbolInputSchema,
   UpdateTemplateInputSchema,
@@ -285,6 +289,7 @@ describe('buildWizardSteps & slotAcceptsPeople', () => {
     dutyId: null,
     pickerCategory: null,
     alternativePickerCategory: null,
+    tags: [],
   };
 
   it('orders daily-prompted chronology and plan-info slots step by step and skips fixed slots', () => {
@@ -1106,6 +1111,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
         dutyId: null,
         pickerCategory: null,
         alternativePickerCategory: null,
+        tags: [],
       },
       cards: [],
     });
@@ -1261,6 +1267,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     };
     const infoSlot = {
       ...activitySlot,
@@ -1347,6 +1354,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
       dutyId: 'duty-kitchen',
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     };
     const infoSlot = {
       ...dutySlot,
@@ -1556,6 +1564,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           dutyId: null,
           pickerCategory: null,
           alternativePickerCategory: null,
+          tags: [],
         },
         {
           id: 'slot-afternoon',
@@ -1572,6 +1581,7 @@ describe('Phase 3 appointment overlap, timeline, and slot helpers', () => {
           dutyId: null,
           pickerCategory: null,
           alternativePickerCategory: null,
+          tags: [],
         },
       ],
     };
@@ -2534,5 +2544,147 @@ describe('Phase 4.5 Symbol subcategories, usage history, picker categories & pas
       )
     );
     expect(validateDraft07(basisTemplate, diskSchema, diskSchema)).toEqual([]);
+
+    const wochenendeTemplate = JSON.parse(
+      fs.readFileSync(
+        path.resolve(process.cwd(), 'data/templates/wochenende.json'),
+        'utf8'
+      )
+    );
+    expect(validateDraft07(wochenendeTemplate, diskSchema, diskSchema)).toEqual([]);
+    expect(basisTemplate.views).toEqual([]);
+    expect(wochenendeTemplate.views).toEqual([]);
+    expect(
+      basisTemplate.chronology.every(
+        (s: { tags?: string[] }) => Array.isArray(s.tags) && s.tags.length > 0
+      )
+    ).toBe(true);
+    expect(
+      wochenendeTemplate.chronology.every(
+        (s: { tags?: string[] }) => Array.isArray(s.tags) && s.tags.length > 0
+      )
+    ).toBe(true);
+  });
+
+  it('validates Stage 1 TemplateSlot.tags, omitted views, linkedViewId/clientSubsetIds, and DisplayRenderPayload extensions', () => {
+    const slotDefaultTags = TemplateSlotSchema.parse({
+      id: 's1',
+      templateId: 'tpl-1',
+      section: 'chronology',
+      sortOrder: 1,
+      startTime: '08:00',
+      endTime: '09:00',
+      title: 'Frühstück',
+      slotType: 'meal',
+      fillMode: 'fixed',
+      fixedSymbolId: null,
+      dutyId: null,
+    });
+    expect(slotDefaultTags.tags).toEqual([]);
+
+    const slotWithTags = TemplateSlotInputSchema.parse({
+      section: 'chronology',
+      sortOrder: 1,
+      title: 'Morgenrunde',
+      slotType: 'activity',
+      tags: ['  morning  ', 'activity'],
+    });
+    expect(slotWithTags.tags).toEqual(['morning', 'activity']);
+    expect(
+      PortableSlotSchema.safeParse({
+        id: 's-bad',
+        title: 'Bad',
+        type: 'info',
+        tags: [''],
+      }).success
+    ).toBe(false);
+
+    const legacyFileWithoutViews = PortableTemplateFileSchema.parse({
+      format: 'plan-e-template-v2',
+      name: 'Ohne Views',
+      chronology: [
+        {
+          id: 's-1',
+          title: 'Abend',
+          type: 'meal',
+          tags: ['evening', 'meal'],
+        },
+      ],
+    });
+    expect(legacyFileWithoutViews.views).toEqual([]);
+    expect(legacyFileWithoutViews.chronology[0].tags).toEqual(['evening', 'meal']);
+
+    const display = DisplaySchema.parse({
+      id: 'disp-1',
+      name: 'Flur',
+      activeOverrideViewId: null,
+    });
+    expect(display.linkedViewId).toBeNull();
+    expect(display.clientSubsetIds).toEqual([]);
+
+    const createDisplay = CreateDisplayInputSchema.parse({
+      name: 'Wohnbereich A',
+      linkedViewId: 'sv-1',
+      clientSubsetIds: ['c1', 'c2'],
+    });
+    expect(createDisplay.linkedViewId).toBe('sv-1');
+    expect(createDisplay.clientSubsetIds).toEqual(['c1', 'c2']);
+
+    const partialUpdate = UpdateDisplayInputSchema.parse({ name: 'Neu' });
+    expect(partialUpdate.linkedViewId).toBeUndefined();
+    expect(partialUpdate.clientSubsetIds).toBeUndefined();
+
+    const preview = PreviewDisplayPlanInputSchema.parse({
+      date: '2026-12-31',
+      plan: {
+        templateId: 'tpl-1',
+        presentClientIds: [],
+        presentStaffIds: [],
+        slotEntries: {},
+      },
+    });
+    expect(preview.linkedViewId).toBeNull();
+    expect(preview.clientSubsetIds).toEqual([]);
+
+    const stateless = StatelessViewPreviewInputSchema.parse({
+      date: '2026-12-31',
+      plan: {
+        templateId: 'tpl-1',
+        presentClientIds: [],
+        presentStaffIds: [],
+        slotEntries: {},
+      },
+      viewType: 'custom_sections',
+      linkedViewId: 'sv-2',
+      clientSubsetIds: ['c3'],
+    });
+    expect(stateless.linkedViewId).toBe('sv-2');
+    expect(stateless.clientSubsetIds).toEqual(['c3']);
+
+    const structuredPayload = DisplayRenderPayloadSchema.parse({
+      mode: 'structured',
+      display,
+      view: {
+        id: 'v-1',
+        templateId: 'tpl-1',
+        name: 'View',
+        viewType: 'custom_sections',
+        isDefault: false,
+        config: {},
+      },
+      date: '2026-12-31',
+      templateName: 'Basis',
+      presentClients: [],
+      presentStaff: [],
+      slots: [],
+      specialAppointments: [],
+      updatedAt: '2026-12-31T10:00:00.000Z',
+      serverTimeIso: '2026-12-31T10:00:00.000Z',
+    });
+    expect(structuredPayload.mode).toBe('structured');
+    if (structuredPayload.mode === 'structured') {
+      expect(structuredPayload.isUnplanned).toBe(false);
+      expect(structuredPayload.staticSymbols).toEqual({});
+    }
   });
 });

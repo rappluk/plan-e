@@ -102,11 +102,32 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
     },
     ViewBlockKind: {
       type: 'string',
-      enum: ['schedule_window', 'slot_cards', 'appointments_list', 'client_focus_card', 'text_note_banner'],
+      enum: [
+        'schedule_window',
+        'slot_cards',
+        'appointments_list',
+        'client_focus_card',
+        'text_note_banner',
+        'static_card',
+        'static_board',
+        'staff_roster',
+        'clock_widget',
+        'image_poster',
+      ],
     },
     ViewTimeWindow: {
       type: 'string',
-      enum: ['all_today', 'current', 'next', 'current_and_next', 'upcoming_pair', 'remaining_today', 'pinned_slot'],
+      enum: [
+        'all_today',
+        'current',
+        'next',
+        'current_and_next',
+        'upcoming_pair',
+        'remaining_today',
+        'pinned_slot',
+        'time_range',
+        'rolling_window',
+      ],
     },
     ViewEntryKind: {
       type: 'string',
@@ -114,7 +135,40 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
     },
     ViewClientScope: {
       type: 'string',
-      enum: ['all_clients', 'display_target', 'hide_clients'],
+      enum: ['all_clients', 'display_target', 'client_subset', 'hide_clients'],
+    },
+    ViewBlockTone: {
+      type: 'string',
+      enum: ['neutral', 'info', 'amber', 'emerald'],
+    },
+    StaticBoardItem: {
+      type: 'object',
+      required: ['id'],
+      additionalProperties: false,
+      properties: {
+        id: {
+          type: 'string',
+          minLength: 1,
+        },
+        symbolId: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        imageUrl: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        label: {
+          type: 'string',
+          maxLength: 120,
+          default: '',
+        },
+        labelTranslations: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          default: {},
+        },
+      },
     },
     ViewStaffScope: {
       type: 'string',
@@ -160,6 +214,11 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
           items: { type: 'string' },
           default: [],
         },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          default: [],
+        },
         entryKinds: {
           type: 'array',
           items: { $ref: '#/definitions/ViewEntryKind' },
@@ -168,6 +227,20 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
         timeWindow: {
           $ref: '#/definitions/ViewTimeWindow',
           default: 'all_today',
+        },
+        timeRangeStart: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        timeRangeEnd: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        rollingMinutesAhead: {
+          type: 'integer',
+          minimum: 15,
+          maximum: 720,
+          default: 120,
         },
         pinnedSlotId: {
           type: ['string', 'null'],
@@ -231,6 +304,45 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
           type: ['string', 'null'],
           maxLength: 240,
           default: null,
+        },
+        symbolId: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        imageUrl: {
+          type: ['string', 'null'],
+          default: null,
+        },
+        titleTranslations: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          default: {},
+        },
+        noteTranslations: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          default: {},
+        },
+        tone: {
+          $ref: '#/definitions/ViewBlockTone',
+          default: 'amber',
+        },
+        staticItems: {
+          type: 'array',
+          items: { $ref: '#/definitions/StaticBoardItem' },
+          default: [],
+        },
+        showCountdown: {
+          type: 'boolean',
+          default: true,
+        },
+        showDate: {
+          type: 'boolean',
+          default: true,
+        },
+        showWeekday: {
+          type: 'boolean',
+          default: true,
         },
       },
     },
@@ -456,6 +568,16 @@ export const TEMPLATE_V2_JSON_SCHEMA = {
           maxLength: 40,
           description:
             'Optional initial symbol picker category for alternative symbols (null = Neighborhood Overview).',
+        },
+        tags: {
+          type: 'array',
+          items: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 32,
+          },
+          default: [],
+          description: 'Optional semantic tags for filtering slots in composable views.',
         },
       },
     },

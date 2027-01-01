@@ -468,6 +468,7 @@ export const PortableSlotSchema = z.object({
   wizardHint: z.string().trim().max(240).nullable().optional(),
   pickerCategory: z.string().trim().max(40).nullable().optional(),
   alternativePickerCategory: z.string().trim().max(40).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).default([]),
 });
 export type PortableSlot = z.infer<typeof PortableSlotSchema>;
 
@@ -508,6 +509,7 @@ export const TemplateSlotSchema = z.object({
   wizardHint: z.string().nullable().optional(),
   pickerCategory: z.string().nullable().default(null),
   alternativePickerCategory: z.string().nullable().default(null),
+  tags: z.array(z.string().trim().min(1).max(32)).default([]),
 });
 export type TemplateSlot = z.infer<typeof TemplateSlotSchema>;
 
@@ -716,6 +718,8 @@ export const DisplaySchema = z.object({
   viewType: ViewTypeSchema.default('group_overview'),
   viewConfig: TemplateViewConfigSchema.default(DEFAULT_VIEW_CONFIG_BY_TYPE.group_overview),
   targetClientId: z.string().nullable().default(null),
+  linkedViewId: z.string().min(1).nullable().default(null),
+  clientSubsetIds: z.array(z.string().min(1)).default([]),
   activeOverrideViewId: z.string().nullable(),
   onlineCount: z.number().int().nonnegative().optional(),
 });
@@ -727,6 +731,8 @@ export const CreateDisplayInputSchema = z.object({
   viewType: ViewTypeSchema.default('group_overview'),
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   targetClientId: z.string().min(1).nullable().default(null),
+  linkedViewId: z.string().min(1).nullable().default(null),
+  clientSubsetIds: z.array(z.string().min(1)).default([]),
 });
 export type CreateDisplayInput = z.input<typeof CreateDisplayInputSchema>;
 
@@ -736,6 +742,8 @@ export const UpdateDisplayInputSchema = z.object({
   viewType: ViewTypeSchema.optional(),
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   targetClientId: z.string().min(1).nullable().optional(),
+  linkedViewId: z.string().min(1).nullable().optional(),
+  clientSubsetIds: z.array(z.string().min(1)).optional(),
 });
 export type UpdateDisplayInput = z.infer<typeof UpdateDisplayInputSchema>;
 
@@ -755,6 +763,7 @@ export const TemplateSlotInputSchema = z.object({
   wizardHint: z.string().trim().max(240).nullable().optional(),
   pickerCategory: z.string().trim().max(40).nullable().optional(),
   alternativePickerCategory: z.string().trim().max(40).nullable().optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).default([]),
 });
 export type TemplateSlotInput = z.input<typeof TemplateSlotInputSchema>;
 
@@ -840,9 +849,11 @@ export const PreviewDisplayPlanInputSchema = z.object({
   viewType: ViewTypeSchema.optional(),
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   targetClientId: z.string().min(1).nullable().optional(),
+  linkedViewId: z.string().min(1).nullable().default(null),
+  clientSubsetIds: z.array(z.string().min(1)).default([]),
   language: z.string().trim().min(2).max(16).optional(),
 });
-export type PreviewDisplayPlanInput = z.infer<typeof PreviewDisplayPlanInputSchema>;
+export type PreviewDisplayPlanInput = z.input<typeof PreviewDisplayPlanInputSchema>;
 
 export const StatelessViewPreviewInputSchema = z.object({
   date: DateStringSchema,
@@ -851,6 +862,8 @@ export const StatelessViewPreviewInputSchema = z.object({
   viewConfig: TemplateViewConfigSchema.partial().optional(),
   language: z.string().trim().min(2).max(16).default('de'),
   targetClientId: z.string().min(1).nullable().optional(),
+  linkedViewId: z.string().min(1).nullable().default(null),
+  clientSubsetIds: z.array(z.string().min(1)).default([]),
 });
 export type StatelessViewPreviewInput = z.input<typeof StatelessViewPreviewInputSchema>;
 
@@ -941,6 +954,8 @@ export const DisplayRenderPayloadSchema = z.discriminatedUnion('mode', [
     targetClient: ResolvedPersonSchema.nullable().optional(),
     targetClientMissing: z.boolean().optional(),
     targetClientAbsent: z.boolean().optional(),
+    isUnplanned: z.boolean().default(false),
+    staticSymbols: z.record(z.string(), ProjectedSymbolSchema).default({}),
     updatedAt: z.string(),
     serverTimeIso: z.string(),
   }),

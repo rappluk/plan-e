@@ -53,6 +53,7 @@ function makeSlot(
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     cards: [],
   };

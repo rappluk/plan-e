@@ -123,6 +123,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-forenoon',
@@ -139,6 +140,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-lunch',
@@ -155,6 +157,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-afternoon',
@@ -171,6 +174,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-teatime',
@@ -187,6 +191,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-duty-kitchen',
@@ -203,6 +208,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: 'duty-kitchen',
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
     {
       id: 'slot-day-info',
@@ -219,6 +225,7 @@ const BASIC_TEMPLATE: Template = {
       dutyId: null,
       pickerCategory: null,
       alternativePickerCategory: null,
+      tags: [],
     },
   ],
 };

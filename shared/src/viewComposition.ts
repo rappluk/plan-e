@@ -52,14 +52,29 @@ export const ViewBlockKindSchema = z.enum([
   'appointments_list',
   'client_focus_card',
   'text_note_banner',
+  'static_card',
+  'static_board',
+  'staff_roster',
+  'clock_widget',
+  'image_poster',
 ]);
 export type ViewBlockKind = z.infer<typeof ViewBlockKindSchema>;
+
+export const ALWAYS_ON_BLOCK_KINDS = [
+  'text_note_banner',
+  'static_card',
+  'static_board',
+  'clock_widget',
+  'image_poster',
+] as const;
+export type AlwaysOnBlockKind = (typeof ALWAYS_ON_BLOCK_KINDS)[number];
 
 export const DATA_BEARING_BLOCK_KINDS = [
   'schedule_window',
   'slot_cards',
   'appointments_list',
   'client_focus_card',
+  'staff_roster',
 ] as const;
 export type DataBearingBlockKind = (typeof DATA_BEARING_BLOCK_KINDS)[number];
 
@@ -71,6 +86,8 @@ export const ViewTimeWindowSchema = z.enum([
   'upcoming_pair',
   'remaining_today',
   'pinned_slot',
+  'time_range',
+  'rolling_window',
 ]);
 export type ViewTimeWindow = z.infer<typeof ViewTimeWindowSchema>;
 
@@ -86,6 +103,7 @@ export type ViewEntryKind = z.infer<typeof ViewEntryKindSchema>;
 export const ViewClientScopeSchema = z.enum([
   'all_clients',
   'display_target',
+  'client_subset',
   'hide_clients',
 ]);
 export type ViewClientScope = z.infer<typeof ViewClientScopeSchema>;
@@ -116,15 +134,31 @@ export type ViewEmptyStateMode = z.infer<typeof ViewEmptyStateModeSchema>;
 const ViewSlotSectionSchema = z.enum(['chronology', 'plan_info']);
 const ViewSlotTypeSchema = z.enum(['meal', 'activity', 'duty', 'info']);
 
+export const StaticBoardItemSchema = z.object({
+  id: z.string().min(1),
+  symbolId: z.string().nullable().default(null),
+  imageUrl: z.string().nullable().default(null),
+  label: z.string().trim().max(120).default(''),
+  labelTranslations: z.record(z.string(), z.string()).default({}),
+});
+export type StaticBoardItem = z.infer<typeof StaticBoardItemSchema>;
+
+export const ViewBlockToneSchema = z.enum(['neutral', 'info', 'amber', 'emerald']);
+export type ViewBlockTone = z.infer<typeof ViewBlockToneSchema>;
+
 export const ViewBlockFilterSchema = z.object({
   sections: z.array(ViewSlotSectionSchema).default(['chronology', 'plan_info']),
   slotTypes: z.array(ViewSlotTypeSchema).default([]),
   slotIds: z.array(z.string()).default([]),
   slotTitles: z.array(z.string()).default([]),
+  tags: z.array(z.string()).default([]),
   entryKinds: z
     .array(ViewEntryKindSchema)
     .default(['meals', 'activities', 'duties', 'infos', 'appointments']),
   timeWindow: ViewTimeWindowSchema.default('all_today'),
+  timeRangeStart: z.string().nullable().default(null),
+  timeRangeEnd: z.string().nullable().default(null),
+  rollingMinutesAhead: z.number().int().min(15).max(720).default(120),
   pinnedSlotId: z.string().nullable().default(null),
   pinnedSlotTitle: z.string().nullable().default(null),
   clientScope: ViewClientScopeSchema.default('all_clients'),
@@ -144,6 +178,15 @@ export const ViewBlockPresentationSchema = z.object({
   emptyStateMode: ViewEmptyStateModeSchema.optional(),
   emptyStateMessage: z.string().trim().max(160).nullable().default(null),
   noteText: z.string().trim().max(240).nullable().default(null),
+  symbolId: z.string().nullable().default(null),
+  imageUrl: z.string().nullable().default(null),
+  titleTranslations: z.record(z.string(), z.string()).default({}),
+  noteTranslations: z.record(z.string(), z.string()).default({}),
+  tone: ViewBlockToneSchema.default('amber'),
+  staticItems: z.array(StaticBoardItemSchema).default([]),
+  showCountdown: z.boolean().default(true),
+  showDate: z.boolean().default(true),
+  showWeekday: z.boolean().default(true),
 });
 export type ViewBlockPresentation = z.infer<typeof ViewBlockPresentationSchema>;
 
@@ -192,21 +235,40 @@ export interface BuiltInViewPreset {
   config: TemplateViewConfig;
 }
 
+function cloneBlockFilter(filter: ViewBlockFilter): ViewBlockFilter {
+  return {
+    ...filter,
+    sections: [...filter.sections],
+    slotTypes: [...filter.slotTypes],
+    slotIds: [...filter.slotIds],
+    slotTitles: [...filter.slotTitles],
+    tags: [...filter.tags],
+    entryKinds: [...filter.entryKinds],
+  };
+}
+
+function cloneBlockPresentation(
+  presentation: ViewBlockPresentation
+): ViewBlockPresentation {
+  return {
+    ...presentation,
+    titleTranslations: { ...presentation.titleTranslations },
+    noteTranslations: { ...presentation.noteTranslations },
+    staticItems: presentation.staticItems.map((item) => ({
+      ...item,
+      labelTranslations: { ...item.labelTranslations },
+    })),
+  };
+}
+
 function cloneComposition(spec: ComposableViewSpec): ComposableViewSpec {
   return {
     presetId: spec.presetId,
     canvasLayout: spec.canvasLayout,
     blocks: spec.blocks.map((block) => ({
       ...block,
-      filter: {
-        ...block.filter,
-        sections: [...block.filter.sections],
-        slotTypes: [...block.filter.slotTypes],
-        slotIds: [...block.filter.slotIds],
-        slotTitles: [...block.filter.slotTitles],
-        entryKinds: [...block.filter.entryKinds],
-      },
-      presentation: { ...block.presentation },
+      filter: cloneBlockFilter(block.filter),
+      presentation: cloneBlockPresentation(block.presentation),
     })),
     presentation: { ...spec.presentation },
   };
@@ -228,10 +290,72 @@ function makeDefaultPresentationRules(
   return ViewPresentationRulesSchema.parse(overrides);
 }
 
+export function isAlwaysOnBlockKind(
+  kind: ViewBlockKind
+): kind is AlwaysOnBlockKind {
+  return (ALWAYS_ON_BLOCK_KINDS as readonly string[]).includes(kind);
+}
+
 export function isDataBearingBlockKind(
   kind: ViewBlockKind
 ): kind is DataBearingBlockKind {
   return (DATA_BEARING_BLOCK_KINDS as readonly string[]).includes(kind);
+}
+
+export interface CompositionCapabilities {
+  isPortrait: boolean;
+  usesTargetClient: boolean;
+  usesClientSubset: boolean;
+  isPureAnonymous: boolean;
+  hidesAllStaff: boolean;
+  hasAlwaysOnBlocks: boolean;
+}
+
+/**
+ * Derives layout, privacy, and data capabilities strictly from a `ComposableViewSpec`
+ * (never from legacy `viewType`).
+ *
+ * - `isPureAnonymous`: inspects only client-bearing blocks (`staff_roster` does not carry
+ *   clients, so a view with `staff_roster` + `hide_clients` schedule is still anonymous).
+ * - `hidesAllStaff`: inspects all data-bearing blocks including `staff_roster`.
+ */
+export function deriveCompositionCapabilities(
+  spec: ComposableViewSpec
+): CompositionCapabilities {
+  const dataBlocks = spec.blocks.filter((b) => isDataBearingBlockKind(b.kind));
+  const clientBearingBlocks = dataBlocks.filter((b) => b.kind !== 'staff_roster');
+
+  return {
+    isPortrait: spec.presentation.orientationHint === 'portrait',
+    usesTargetClient: clientBearingBlocks.some(
+      (b) => b.filter.clientScope === 'display_target'
+    ),
+    usesClientSubset: clientBearingBlocks.some(
+      (b) => b.filter.clientScope === 'client_subset'
+    ),
+    isPureAnonymous:
+      clientBearingBlocks.length > 0 &&
+      clientBearingBlocks.every((b) => b.filter.clientScope === 'hide_clients'),
+    hidesAllStaff:
+      dataBlocks.length > 0 &&
+      dataBlocks.every((b) => b.filter.staffScope === 'hide'),
+    hasAlwaysOnBlocks: spec.blocks.some((b) => isAlwaysOnBlockKind(b.kind)),
+  };
+}
+
+/**
+ * Normalizes a `ViewBlockFilter` to the unified filter model by clearing legacy
+ * `slotTypes` and resetting `sections` to both sections so `entryKinds` drives
+ * filtering without contradictions.
+ */
+export function normalizeUnifiedBlockFilter(
+  filter: ViewBlockFilter
+): ViewBlockFilter {
+  return {
+    ...cloneBlockFilter(filter),
+    slotTypes: [],
+    sections: ['chronology', 'plan_info'],
+  };
 }
 
 /**
@@ -996,15 +1120,8 @@ export function normalizeBlocksForLayout(
   return blocks.map((block) => ({
     ...block,
     zone: allowedZones.has(block.zone) ? block.zone : 'main',
-    filter: {
-      ...block.filter,
-      sections: [...block.filter.sections],
-      slotTypes: [...block.filter.slotTypes],
-      slotIds: [...block.filter.slotIds],
-      slotTitles: [...block.filter.slotTitles],
-      entryKinds: [...block.filter.entryKinds],
-    },
-    presentation: { ...block.presentation },
+    filter: cloneBlockFilter(block.filter),
+    presentation: cloneBlockPresentation(block.presentation),
   }));
 }
 
@@ -1019,8 +1136,11 @@ export interface SelectBlockContentPayload {
   slots: ProjectedSlot[];
   specialAppointments: ProjectedCard[];
   targetClient?: ResolvedPerson | null;
+  clientSubsetIds?: string[];
+  presentStaff?: ResolvedPerson[];
   view?: { config?: Partial<TemplateViewConfig> | null };
 }
+export type SelectBlockContentContext = SelectBlockContentPayload;
 
 export interface SelectBlockContentResult {
   slots: ProjectedSlot[];
@@ -1028,6 +1148,15 @@ export interface SelectBlockContentResult {
   appointments: ProjectedCard[];
   windowState: LunchRoomWindowState | FocusSlotState | null;
   isEmpty: boolean;
+}
+
+function parseOptionalTimeMinutes(
+  value: string | null | undefined
+): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) return null;
+  return timeToMinutes(trimmed);
 }
 
 function getTimedSlotBounds(
@@ -1038,6 +1167,17 @@ function getTimedSlotBounds(
   const endMins = slot.slot.endTime
     ? timeToMinutes(slot.slot.endTime)
     : startMins + 60;
+  return { startMins, endMins };
+}
+
+function getSlotRangeOverlapBounds(
+  slot: ProjectedSlot
+): { startMins: number; endMins: number } | null {
+  if (!slot.slot.startTime) return null;
+  const startMins = timeToMinutes(slot.slot.startTime);
+  const endMins = slot.slot.endTime
+    ? Math.max(timeToMinutes(slot.slot.endTime), startMins + 1)
+    : startMins + 1;
   return { startMins, endMins };
 }
 
@@ -1061,7 +1201,9 @@ function getAppointmentBounds(
 ): { startMins: number; endMins: number } | null {
   if (!appt.startTime) return null;
   const startMins = timeToMinutes(appt.startTime);
-  const endMins = appt.endTime ? timeToMinutes(appt.endTime) : startMins + 15;
+  const endMins = appt.endTime
+    ? Math.max(timeToMinutes(appt.endTime), startMins + 1)
+    : startMins + 15;
   return { startMins, endMins };
 }
 
@@ -1070,43 +1212,83 @@ function isAppointmentPast(appt: ProjectedCard, nowMins: number): boolean {
   return bounds !== null && bounds.endMins <= nowMins;
 }
 
+function resolvePayloadClientSubsetIds(
+  payload: SelectBlockContentPayload | Extract<DisplayRenderPayload, { mode: 'structured' }>
+): string[] {
+  if ('clientSubsetIds' in payload && Array.isArray(payload.clientSubsetIds)) {
+    return payload.clientSubsetIds;
+  }
+  if (
+    'display' in payload &&
+    payload.display &&
+    Array.isArray(payload.display.clientSubsetIds)
+  ) {
+    return payload.display.clientSubsetIds;
+  }
+  return [];
+}
+
 /**
  * Pure, deterministic content & time-window selector for any ViewLayoutBlock:
+ * - Returns `isEmpty: false` for all always-on blocks (`text_note_banner`, `static_card`,
+ *   `static_board`, `clock_widget`, `image_poster`)
+ * - Computes accurate `isEmpty` for `staff_roster` and `client_focus_card`
  * - Supports union matching of `slotIds` OR case-insensitive `slotTitles`
+ * - Supports case-insensitive `tags` intersection matching
  * - Strips `isSpecialAppointment` cards & `embeddedAppointments` when `'appointments'`
  *   is excluded from `entryKinds`
- * - Enforces block-level `clientScope` (`hide_clients`, `display_target`) and `staffScope`
- * - Applies all 7 `ViewTimeWindow` modes including untimed chronology slots
+ * - Enforces block-level `clientScope` (`hide_clients`, `display_target` incl. `endsDay`
+ *   pruning, self-dedup & `Freie Zeit`, and `client_subset`) and `staffScope`
+ * - Applies all 9 `ViewTimeWindow` modes including `time_range`, `rolling_window`,
+ *   and untimed chronology slots
  */
 export function selectBlockContent(
   block: ViewLayoutBlock,
   payload: SelectBlockContentPayload | Extract<DisplayRenderPayload, { mode: 'structured' }>,
   nowMins: number
 ): SelectBlockContentResult {
-  if (block.kind === 'text_note_banner') {
+  if (isAlwaysOnBlockKind(block.kind)) {
     return {
       slots: [],
       calloutAppointments: [],
       appointments: [],
       windowState: null,
-      isEmpty: !(block.presentation.noteText?.trim()),
+      isEmpty: false,
+    };
+  }
+
+  if (block.kind === 'staff_roster') {
+    const staffList =
+      block.filter.staffScope === 'hide' ? [] : (payload.presentStaff ?? []);
+    return {
+      slots: [],
+      calloutAppointments: [],
+      appointments: [],
+      windowState: null,
+      isEmpty: staffList.length === 0,
     };
   }
 
   const compositionDataBlocks = (
     payload.view?.config?.composition?.blocks ?? []
-  ).filter((b) => isDataBearingBlockKind(b.kind));
+  ).filter((b) => isDataBearingBlockKind(b.kind) && b.kind !== 'staff_roster');
   const isServerTargetScopedPayload =
     compositionDataBlocks.some(
       (b) => b.filter.clientScope === 'display_target'
     ) &&
-    !compositionDataBlocks.some((b) => b.filter.clientScope === 'all_clients');
+    !compositionDataBlocks.some(
+      (b) =>
+        b.filter.clientScope === 'all_clients' ||
+        b.filter.clientScope === 'client_subset'
+    );
 
   const entryKinds = block.filter.entryKinds;
   const includesAppointments = entryKinds.includes('appointments');
   const hideClients = block.filter.clientScope === 'hide_clients';
   const hideStaff = block.filter.staffScope === 'hide';
   const isTargetScoped = block.filter.clientScope === 'display_target';
+  const isSubsetScoped = block.filter.clientScope === 'client_subset';
+  const subsetSet = new Set(resolvePayloadClientSubsetIds(payload));
 
   if (isTargetScoped && !payload.targetClient?.id) {
     return {
@@ -1124,27 +1306,96 @@ export function selectBlockContent(
     targetClientId && !isServerTargetScopedPayload
   );
 
-  const sanitizeCard = (card: ProjectedCard): ProjectedCard => ({
-    ...card,
-    staff: hideStaff ? [] : card.staff,
-    clients: hideClients
-      ? []
-      : includesAppointments
-        ? card.clients
-        : card.clients.map((member) => ({
-            ...member,
-            embeddedAppointments: [],
-          })),
-  });
+  // Compute earliest `endsDay` cutoff for mixed-scope `display_target` pruning
+  let targetEndsDayMins: number | null = null;
+  if (shouldClientFilterOnClient && targetClientId) {
+    const candidateEndsDayTimes: number[] = [];
+    for (const appt of payload.specialAppointments) {
+      if (
+        appt.endsDay === true &&
+        appt.startTime &&
+        appt.clients.some((m) => m.person.id === targetClientId)
+      ) {
+        candidateEndsDayTimes.push(timeToMinutes(appt.startTime));
+      }
+    }
+    for (const projSlot of payload.slots) {
+      for (const card of projSlot.cards) {
+        if (
+          card.isSpecialAppointment &&
+          card.endsDay === true &&
+          card.startTime &&
+          card.clients.some((m) => m.person.id === targetClientId)
+        ) {
+          candidateEndsDayTimes.push(timeToMinutes(card.startTime));
+        }
+      }
+    }
+    if (candidateEndsDayTimes.length > 0) {
+      targetEndsDayMins = Math.min(...candidateEndsDayTimes);
+    }
+  }
+
+  const sanitizeCard = (card: ProjectedCard): ProjectedCard => {
+    let clients = card.clients;
+    if (hideClients) {
+      clients = [];
+    } else if (shouldClientFilterOnClient && targetClientId) {
+      clients = clients
+        .filter((member) => member.person.id !== targetClientId)
+        .map((member) =>
+          includesAppointments
+            ? member
+            : { ...member, embeddedAppointments: [] }
+        );
+    } else if (isSubsetScoped) {
+      clients = clients
+        .filter((member) => subsetSet.has(member.person.id))
+        .map((member) =>
+          includesAppointments
+            ? member
+            : { ...member, embeddedAppointments: [] }
+        );
+    } else if (!includesAppointments) {
+      clients = clients.map((member) => ({
+        ...member,
+        embeddedAppointments: [],
+      }));
+    }
+
+    return {
+      ...card,
+      staff: hideStaff ? [] : card.staff,
+      clients,
+    };
+  };
 
   const sanitizeAppointment = (appt: ProjectedCard): ProjectedCard | null => {
     if (!includesAppointments) return null;
-    if (
-      shouldClientFilterOnClient &&
-      targetClientId &&
-      !appt.clients.some((member) => member.person.id === targetClientId)
-    ) {
-      return null;
+    if (shouldClientFilterOnClient && targetClientId) {
+      if (!appt.clients.some((member) => member.person.id === targetClientId)) {
+        return null;
+      }
+      return {
+        ...appt,
+        staff: hideStaff ? [] : appt.staff,
+        clients: appt.clients.filter(
+          (member) => member.person.id !== targetClientId
+        ),
+      };
+    }
+    if (isSubsetScoped) {
+      const matchingClients = appt.clients.filter((member) =>
+        subsetSet.has(member.person.id)
+      );
+      if (matchingClients.length === 0) {
+        return null;
+      }
+      return {
+        ...appt,
+        staff: hideStaff ? [] : appt.staff,
+        clients: matchingClients,
+      };
     }
     return {
       ...appt,
@@ -1180,19 +1431,75 @@ export function selectBlockContent(
   }
 
   if (block.kind === 'client_focus_card') {
+    if (hideClients || !payload.targetClient?.id) {
+      return {
+        slots: [],
+        calloutAppointments: [],
+        appointments: [],
+        windowState: null,
+        isEmpty: true,
+      };
+    }
+
+    const focusTargetId = payload.targetClient.id;
+    const focusAppointments = payload.specialAppointments
+      .filter((appt) => {
+        if (!includesAppointments) return false;
+        if (isServerTargetScopedPayload) return true;
+        return appt.clients.some((m) => m.person.id === focusTargetId);
+      })
+      .map((appt) => ({
+        ...appt,
+        staff: hideStaff ? [] : appt.staff,
+        clients: isServerTargetScopedPayload
+          ? appt.clients
+          : appt.clients.filter((m) => m.person.id !== focusTargetId),
+      }));
+
     let appointments =
       completedItems === 'hide'
-        ? filteredAppointments.filter((appt) => !isAppointmentPast(appt, nowMins))
-        : filteredAppointments;
+        ? focusAppointments.filter((appt) => !isAppointmentPast(appt, nowMins))
+        : focusAppointments;
     if (block.filter.maxItems !== null) {
       appointments = appointments.slice(0, block.filter.maxItems);
     }
+
+    const hasTargetDuties =
+      entryKinds.includes('duties') &&
+      payload.slots.some(
+        (s) =>
+          s.slot.slotType === 'duty' &&
+          s.cards.some(
+            (c) =>
+              isServerTargetScopedPayload ||
+              c.clients.some((m) => m.person.id === focusTargetId)
+          )
+      );
+
+    const hasPersonalSlotItems = payload.slots.some(
+      (s) =>
+        s.slot.slotType !== 'meal' &&
+        s.slot.slotType !== 'info' &&
+        s.slot.slotType !== 'duty' &&
+        !s.isFreeTime &&
+        s.cards.some(
+          (c) =>
+            (isServerTargetScopedPayload &&
+              (!c.isSpecialAppointment || includesAppointments)) ||
+            (c.isSpecialAppointment &&
+              includesAppointments &&
+              c.clients.some((m) => m.person.id === focusTargetId)) ||
+            (!c.isSpecialAppointment &&
+              c.clients.some((m) => m.person.id === focusTargetId))
+        )
+    );
+
     return {
       slots: [],
       calloutAppointments: [],
       appointments,
       windowState: null,
-      isEmpty: false,
+      isEmpty: !hasTargetDuties && !hasPersonalSlotItems && appointments.length === 0,
     };
   }
 
@@ -1205,11 +1512,16 @@ export function selectBlockContent(
     block.filter.slotTitles.map((t) => t.trim().toLowerCase()).filter(Boolean)
   );
   const hasSlotTargetFilter = slotIdSet.size > 0 || slotTitlesLower.size > 0;
+  const filterTagsLower = new Set(
+    (block.filter.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)
+  );
 
-  const sanitizeProjectedSlot = (projSlot: ProjectedSlot): ProjectedSlot => {
+  const sanitizeProjectedSlot = (projSlot: ProjectedSlot): ProjectedSlot | null => {
     let cards = includesAppointments
       ? projSlot.cards
       : projSlot.cards.filter((card) => !card.isSpecialAppointment);
+
+    let markFreeTime = Boolean(projSlot.isFreeTime);
 
     if (shouldClientFilterOnClient && targetClientId) {
       cards = cards.filter(
@@ -1229,6 +1541,9 @@ export function selectBlockContent(
               c.isSpecialAppointment ||
               c.clients.some((m) => m.person.id === targetClientId)
           );
+          if (cards.length === 0) {
+            markFreeTime = true;
+          }
         }
       } else if (projSlot.slot.slotType === 'duty') {
         cards = cards.filter(
@@ -1236,12 +1551,42 @@ export function selectBlockContent(
             c.isSpecialAppointment ||
             c.clients.some((m) => m.person.id === targetClientId)
         );
+        if (cards.length === 0) {
+          return null;
+        }
+      }
+    } else if (isSubsetScoped) {
+      cards = cards.filter(
+        (c) =>
+          !c.isSpecialAppointment ||
+          c.clients.some((m) => subsetSet.has(m.person.id))
+      );
+
+      if (projSlot.slot.slotType === 'activity') {
+        const nonSpecialCards = cards.filter((c) => !c.isSpecialAppointment);
+        const allNonSpecialClientless =
+          nonSpecialCards.length > 0 &&
+          nonSpecialCards.every((c) => c.clients.length === 0);
+        if (!allNonSpecialClientless) {
+          cards = cards.filter(
+            (c) =>
+              c.isSpecialAppointment ||
+              c.clients.some((m) => subsetSet.has(m.person.id))
+          );
+        }
+      } else if (projSlot.slot.slotType === 'duty') {
+        cards = cards.filter(
+          (c) =>
+            c.isSpecialAppointment ||
+            c.clients.some((m) => subsetSet.has(m.person.id))
+        );
       }
     }
 
     return {
       ...projSlot,
       cards: cards.map(sanitizeCard),
+      ...(markFreeTime ? { isFreeTime: true } : {}),
     };
   };
 
@@ -1271,9 +1616,27 @@ export function selectBlockContent(
           return false;
         }
       }
+      if (filterTagsLower.size > 0) {
+        const slotTagsLower = (projSlot.slot.tags ?? [])
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+        if (!slotTagsLower.some((t) => filterTagsLower.has(t))) {
+          return false;
+        }
+      }
+      if (
+        shouldClientFilterOnClient &&
+        targetEndsDayMins !== null &&
+        projSlot.slot.section !== 'plan_info' &&
+        projSlot.slot.startTime &&
+        timeToMinutes(projSlot.slot.startTime) >= targetEndsDayMins
+      ) {
+        return false;
+      }
       return true;
     })
-    .map(sanitizeProjectedSlot);
+    .map(sanitizeProjectedSlot)
+    .filter((slot): slot is ProjectedSlot => slot !== null);
 
   const timedSorted = matchedSlots
     .filter((s) => Boolean(s.slot.startTime))
@@ -1346,6 +1709,69 @@ export function selectBlockContent(
       appointments = filteredAppointments.filter(
         (appt) => !isAppointmentPast(appt, nowMins)
       );
+      break;
+    }
+    case 'time_range': {
+      const rangeStart = parseOptionalTimeMinutes(block.filter.timeRangeStart);
+      const rangeEnd = parseOptionalTimeMinutes(block.filter.timeRangeEnd);
+
+      if (rangeStart === null && rangeEnd === null) {
+        selectedSlots = timedSorted;
+        appointments = filteredAppointments.filter((appt) =>
+          Boolean(appt.startTime)
+        );
+      } else {
+        const effectiveStart = rangeStart ?? 0;
+        const effectiveEnd = rangeEnd ?? 24 * 60;
+        if (effectiveEnd <= effectiveStart) {
+          selectedSlots = [];
+          appointments = [];
+        } else {
+          selectedSlots = timedSorted.filter((s) => {
+            const bounds = getSlotRangeOverlapBounds(s);
+            return (
+              bounds !== null &&
+              bounds.startMins < effectiveEnd &&
+              bounds.endMins > effectiveStart
+            );
+          });
+          appointments = filteredAppointments.filter((appt) => {
+            const bounds = getAppointmentBounds(appt);
+            return (
+              bounds !== null &&
+              bounds.startMins < effectiveEnd &&
+              bounds.endMins > effectiveStart
+            );
+          });
+        }
+      }
+
+      if (completedItems === 'hide') {
+        selectedSlots = selectedSlots.filter((s) => !isTimedSlotPast(s, nowMins));
+        appointments = appointments.filter(
+          (appt) => !isAppointmentPast(appt, nowMins)
+        );
+      }
+      break;
+    }
+    case 'rolling_window': {
+      const windowEnd = nowMins + block.filter.rollingMinutesAhead;
+      selectedSlots = timedSorted.filter((s) => {
+        const bounds = getSlotRangeOverlapBounds(s);
+        return (
+          bounds !== null &&
+          bounds.startMins <= windowEnd &&
+          bounds.endMins > nowMins
+        );
+      });
+      appointments = filteredAppointments.filter((appt) => {
+        const bounds = getAppointmentBounds(appt);
+        return (
+          bounds !== null &&
+          bounds.startMins <= windowEnd &&
+          bounds.endMins > nowMins
+        );
+      });
       break;
     }
     case 'pinned_slot': {

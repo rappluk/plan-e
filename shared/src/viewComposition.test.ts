@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALWAYS_ON_BLOCK_KINDS,
   ComposableViewSpecSchema,
   DATA_BEARING_BLOCK_KINDS,
+  StaticBoardItemSchema,
   ViewBlockFilterSchema,
   ViewBlockKindSchema,
   ViewBlockPresentationSchema,
@@ -21,8 +23,12 @@ import {
   applyLegacyPatchToComposition,
   buildSamplePreviewPlan,
   createBlankViewPreset,
+  deriveCompositionCapabilities,
   getBuiltInViewPreset,
+  isAlwaysOnBlockKind,
+  isDataBearingBlockKind,
   normalizeBlocksForLayout,
+  normalizeUnifiedBlockFilter,
   pruneCompositionSlotIds,
   remapCompositionSlotIds,
   resolveEffectiveViewComposition,
@@ -81,7 +87,8 @@ function makeSlot(
   section: TemplateSlot['section'],
   startTime: string | null,
   endTime: string | null,
-  sortOrder = 1
+  sortOrder = 1,
+  tags: string[] = []
 ): TemplateSlot {
   return {
     id,
@@ -98,6 +105,7 @@ function makeSlot(
     dutyId: null,
     pickerCategory: null,
     alternativePickerCategory: null,
+    tags,
   };
 }
 
@@ -131,17 +139,34 @@ describe('viewComposition schemas & presets', () => {
       'appointments_list',
       'client_focus_card',
       'text_note_banner',
+      'static_card',
+      'static_board',
+      'staff_roster',
+      'clock_widget',
+      'image_poster',
     ]) {
       expect(ViewBlockKindSchema.safeParse(kind).success).toBe(true);
     }
     expect(ViewBlockKindSchema.safeParse('header_banner').success).toBe(false);
 
+    expect(ALWAYS_ON_BLOCK_KINDS).toEqual([
+      'text_note_banner',
+      'static_card',
+      'static_board',
+      'clock_widget',
+      'image_poster',
+    ]);
     expect(DATA_BEARING_BLOCK_KINDS).toEqual([
       'schedule_window',
       'slot_cards',
       'appointments_list',
       'client_focus_card',
+      'staff_roster',
     ]);
+    expect(isAlwaysOnBlockKind('static_board')).toBe(true);
+    expect(isAlwaysOnBlockKind('staff_roster')).toBe(false);
+    expect(isDataBearingBlockKind('staff_roster')).toBe(true);
+    expect(isDataBearingBlockKind('clock_widget')).toBe(false);
 
     expect(ViewTimeWindowSchema.options).toEqual([
       'all_today',
@@ -151,6 +176,8 @@ describe('viewComposition schemas & presets', () => {
       'upcoming_pair',
       'remaining_today',
       'pinned_slot',
+      'time_range',
+      'rolling_window',
     ]);
     expect(ViewEntryKindSchema.options).toEqual([
       'meals',
@@ -162,6 +189,7 @@ describe('viewComposition schemas & presets', () => {
     expect(ViewClientScopeSchema.options).toEqual([
       'all_clients',
       'display_target',
+      'client_subset',
       'hide_clients',
     ]);
     expect(ViewStaffScopeSchema.options).toEqual(['show', 'hide']);
@@ -190,8 +218,12 @@ describe('viewComposition schemas & presets', () => {
       slotTypes: [],
       slotIds: [],
       slotTitles: [],
+      tags: [],
       entryKinds: ['meals', 'activities', 'duties', 'infos', 'appointments'],
       timeWindow: 'all_today',
+      timeRangeStart: null,
+      timeRangeEnd: null,
+      rollingMinutesAhead: 120,
       pinnedSlotId: null,
       pinnedSlotTitle: null,
       clientScope: 'all_clients',
@@ -200,11 +232,35 @@ describe('viewComposition schemas & presets', () => {
     });
     expect(ViewBlockFilterSchema.safeParse({ maxItems: 0 }).success).toBe(false);
     expect(ViewBlockFilterSchema.safeParse({ maxItems: 21 }).success).toBe(false);
+    expect(
+      ViewBlockFilterSchema.safeParse({ rollingMinutesAhead: 14 }).success
+    ).toBe(false);
+    expect(
+      ViewBlockFilterSchema.safeParse({ rollingMinutesAhead: 721 }).success
+    ).toBe(false);
 
     const blockPres = ViewBlockPresentationSchema.parse({});
     expect(blockPres.showTitle).toBe(true);
     expect(blockPres.emptyStateMessage).toBeNull();
     expect(blockPres.noteText).toBeNull();
+    expect(blockPres.symbolId).toBeNull();
+    expect(blockPres.imageUrl).toBeNull();
+    expect(blockPres.titleTranslations).toEqual({});
+    expect(blockPres.noteTranslations).toEqual({});
+    expect(blockPres.tone).toBe('amber');
+    expect(blockPres.staticItems).toEqual([]);
+    expect(blockPres.showCountdown).toBe(true);
+    expect(blockPres.showDate).toBe(true);
+    expect(blockPres.showWeekday).toBe(true);
+
+    const boardItem = StaticBoardItemSchema.parse({ id: 'item-1' });
+    expect(boardItem).toEqual({
+      id: 'item-1',
+      symbolId: null,
+      imageUrl: null,
+      label: '',
+      labelTranslations: {},
+    });
 
     const pres = ViewPresentationRulesSchema.parse({});
     expect(pres).toMatchObject({
@@ -1015,13 +1071,417 @@ describe('selectBlockContent', () => {
       'card-lunch',
       'appt-anna-lunch',
     ]);
-    // Ben-only single activity card is filtered out for Anna
-    expect(targetRes.slots.find((s) => s.slot.id === 'slot-afternoon')?.cards).toEqual([]);
-    // Shared duty preserves card with co-assigned Ben
+    // Ben-only single activity card is filtered out for Anna -> marks Freie Zeit
+    const afternoonRes = targetRes.slots.find((s) => s.slot.id === 'slot-afternoon')!;
+    expect(afternoonRes.cards).toEqual([]);
+    expect(afternoonRes.isFreeTime).toBe(true);
+    // Shared duty strips targetClient (Anna) and preserves co-assigned Ben
     const dutySlot = targetRes.slots.find((s) => s.slot.id === 'slot-duty')!;
     expect(dutySlot.cards).toHaveLength(1);
-    expect(dutySlot.cards[0].clients.map((c) => c.person.id)).toEqual(['c1', 'c2']);
+    expect(dutySlot.cards[0].clients.map((c) => c.person.id)).toEqual(['c2']);
     expect(targetRes.appointments.map((a) => a.id)).toEqual(['appt-anna-lunch']);
+    expect(targetRes.appointments[0].clients).toEqual([]);
+  });
+
+  it('supports tags, time_range, rolling_window, client_subset, endsDay pruning, and accurate isEmpty', () => {
+    const sMorningMeal = makeSlot(
+      's-morn-meal',
+      'Frühstück',
+      'meal',
+      'chronology',
+      '08:00',
+      '09:00',
+      1,
+      ['Morning', 'Meal']
+    );
+    const sMorningAct = makeSlot(
+      's-morn-act',
+      'Spaziergang',
+      'activity',
+      'chronology',
+      '09:30',
+      '11:00',
+      2,
+      ['morning', 'activity']
+    );
+    const sEveningMeal = makeSlot(
+      's-eve-meal',
+      'Abendessen',
+      'meal',
+      'chronology',
+      '18:00',
+      '19:00',
+      3,
+      ['evening', 'meal']
+    );
+    const sUntimedDuty = makeSlot(
+      's-duty-all',
+      'Tischdienst',
+      'duty',
+      'plan_info',
+      null,
+      null,
+      1,
+      ['duty']
+    );
+    const client3 = makePerson('c3', 'Clara', 'client');
+
+    const apptMorning: ProjectedCard = {
+      id: 'appt-morn',
+      symbols: [{ kind: 'symbol', role: 'primary', symbol: symAppt }],
+      staff: [],
+      clients: [{ person: client1, embeddedAppointments: [] }],
+      startTime: '11:15',
+      endTime: '11:45',
+      label: 'Logopädie',
+      isSpecialAppointment: true,
+    };
+    const apptEndsDay: ProjectedCard = {
+      id: 'appt-ends',
+      symbols: [{ kind: 'symbol', role: 'primary', symbol: symAppt }],
+      staff: [],
+      clients: [{ person: client1, embeddedAppointments: [] }],
+      startTime: '15:00',
+      label: 'Abgeholt',
+      endsDay: true,
+      isSpecialAppointment: true,
+    };
+
+    const richPayload = {
+      slots: [
+        makeProjectedSlot(sMorningMeal, [
+          {
+            id: 'card-bfast',
+            symbols: [{ kind: 'symbol', role: 'primary', symbol: symMeal }],
+            staff: [],
+            clients: [],
+          },
+        ]),
+        makeProjectedSlot(sMorningAct, [
+          {
+            id: 'card-morn-act',
+            symbols: [{ kind: 'symbol', role: 'primary', symbol: symWalk }],
+            staff: [staff1],
+            clients: [
+              { person: client1, embeddedAppointments: [] },
+              { person: client2, embeddedAppointments: [] },
+              { person: client3, embeddedAppointments: [] },
+            ],
+          },
+        ]),
+        makeProjectedSlot(sEveningMeal, [
+          {
+            id: 'card-dinner',
+            symbols: [{ kind: 'symbol', role: 'primary', symbol: symMeal }],
+            staff: [],
+            clients: [],
+          },
+        ]),
+        makeProjectedSlot(sUntimedDuty, [
+          {
+            id: 'card-duty-all',
+            symbols: [{ kind: 'symbol', role: 'primary', symbol: symDuty }],
+            staff: [],
+            clients: [
+              { person: client2, embeddedAppointments: [] },
+              { person: client3, embeddedAppointments: [] },
+            ],
+          },
+        ]),
+      ],
+      specialAppointments: [apptMorning, apptEndsDay],
+      presentStaff: [staff1],
+      clientSubsetIds: ['c1', 'c3'],
+      targetClient: client1,
+    };
+
+    // 1. tags filtering (case-insensitive intersection across differently-named slots)
+    const tagsBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-tags',
+          zone: 'main',
+          kind: 'slot_cards',
+          filter: { tags: ['MORNING'], timeWindow: 'all_today' },
+        },
+      ],
+    }).blocks[0];
+    expect(
+      selectBlockContent(tagsBlock, richPayload, 7 * 60).slots.map((s) => s.slot.id)
+    ).toEqual(['s-morn-meal', 's-morn-act']);
+
+    // 2. time_range filtering
+    const rangeBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-range',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: {
+            timeWindow: 'time_range',
+            timeRangeStart: '09:00',
+            timeRangeEnd: '12:00',
+          },
+        },
+      ],
+    }).blocks[0];
+    const rangeRes = selectBlockContent(rangeBlock, richPayload, 7 * 60);
+    expect(rangeRes.slots.map((s) => s.slot.id)).toEqual(['s-morn-act']);
+    expect(rangeRes.appointments.map((a) => a.id)).toEqual(['appt-morn']);
+
+    // time_range with empty bounds includes all timed slots
+    const openRangeBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-range-open',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: { timeWindow: 'time_range' },
+        },
+      ],
+    }).blocks[0];
+    expect(
+      selectBlockContent(openRangeBlock, richPayload, 7 * 60).slots.map((s) => s.slot.id)
+    ).toEqual(['s-morn-meal', 's-morn-act', 's-eve-meal']);
+
+    // time_range with end <= start returns empty safely
+    const invertedRangeBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-range-inv',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: {
+            timeWindow: 'time_range',
+            timeRangeStart: '12:00',
+            timeRangeEnd: '09:00',
+          },
+        },
+      ],
+    }).blocks[0];
+    expect(selectBlockContent(invertedRangeBlock, richPayload, 7 * 60).isEmpty).toBe(
+      true
+    );
+
+    // 3. rolling_window filtering [nowMins, nowMins + rollingMinutesAhead]
+    const rollingBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-rolling',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: { timeWindow: 'rolling_window', rollingMinutesAhead: 120 },
+        },
+      ],
+    }).blocks[0];
+    const rollingRes = selectBlockContent(rollingBlock, richPayload, 9 * 60 + 45);
+    expect(rollingRes.slots.map((s) => s.slot.id)).toEqual(['s-morn-act']);
+    expect(rollingRes.appointments.map((a) => a.id)).toEqual(['appt-morn']);
+
+    // 4. client_subset filtering
+    const subsetBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-subset',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: { clientScope: 'client_subset', timeWindow: 'all_today' },
+        },
+      ],
+    }).blocks[0];
+    const subsetRes = selectBlockContent(subsetBlock, richPayload, 7 * 60);
+    expect(
+      subsetRes.slots
+        .find((s) => s.slot.id === 's-morn-act')!
+        .cards[0].clients.map((m) => m.person.id)
+    ).toEqual(['c1', 'c3']);
+    expect(
+      subsetRes.slots
+        .find((s) => s.slot.id === 's-duty-all')!
+        .cards[0].clients.map((m) => m.person.id)
+    ).toEqual(['c3']);
+    expect(subsetRes.appointments.map((a) => a.id)).toEqual(['appt-morn', 'appt-ends']);
+
+    // 5. mixed-scope display_target endsDay pruning & empty duty drop
+    const targetBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-target-ends',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: { clientScope: 'display_target', timeWindow: 'all_today' },
+        },
+      ],
+    }).blocks[0];
+    const targetRes = selectBlockContent(targetBlock, richPayload, 7 * 60);
+    // Evening meal (18:00) pruned because Anna has endsDay at 15:00
+    // Duty (only Ben & Clara) dropped because Anna is not assigned
+    expect(targetRes.slots.map((s) => s.slot.id)).toEqual(['s-morn-meal', 's-morn-act']);
+    // Anna self-deduplicated from morning activity
+    expect(
+      targetRes.slots
+        .find((s) => s.slot.id === 's-morn-act')!
+        .cards[0].clients.map((m) => m.person.id)
+    ).toEqual(['c2', 'c3']);
+
+    // 6. Always-on blocks never report isEmpty: true
+    for (const kind of ALWAYS_ON_BLOCK_KINDS) {
+      const alwaysOnBlock = ComposableViewSpecSchema.parse({
+        blocks: [{ id: `b-${kind}`, zone: 'footer', kind }],
+      }).blocks[0];
+      expect(selectBlockContent(alwaysOnBlock, richPayload, 10 * 60).isEmpty).toBe(
+        false
+      );
+    }
+
+    // 7. staff_roster accurate isEmpty
+    const rosterBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-roster',
+          zone: 'sidebar',
+          kind: 'staff_roster',
+          filter: { staffScope: 'show' },
+        },
+      ],
+    }).blocks[0];
+    expect(selectBlockContent(rosterBlock, richPayload, 10 * 60).isEmpty).toBe(false);
+    expect(
+      selectBlockContent(rosterBlock, { ...richPayload, presentStaff: [] }, 10 * 60)
+        .isEmpty
+    ).toBe(true);
+    const hiddenRosterBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-roster-hidden',
+          zone: 'sidebar',
+          kind: 'staff_roster',
+          filter: { staffScope: 'hide' },
+        },
+      ],
+    }).blocks[0];
+    expect(selectBlockContent(hiddenRosterBlock, richPayload, 10 * 60).isEmpty).toBe(
+      true
+    );
+
+    // 8. client_focus_card accurate isEmpty
+    const focusBlock = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-focus',
+          zone: 'main',
+          kind: 'client_focus_card',
+          filter: { clientScope: 'display_target' },
+        },
+      ],
+    }).blocks[0];
+    expect(selectBlockContent(focusBlock, richPayload, 10 * 60).isEmpty).toBe(false);
+    expect(
+      selectBlockContent(
+        focusBlock,
+        { ...richPayload, targetClient: null },
+        10 * 60
+      ).isEmpty
+    ).toBe(true);
+    expect(
+      selectBlockContent(
+        focusBlock,
+        {
+          slots: [makeProjectedSlot(sMorningMeal, [])],
+          specialAppointments: [],
+          targetClient: client1,
+        },
+        10 * 60
+      ).isEmpty
+    ).toBe(true);
+  });
+});
+
+describe('deriveCompositionCapabilities & normalizeUnifiedBlockFilter', () => {
+  it('derives capabilities strictly from ComposableViewSpec (including staff_roster anonymity rules)', () => {
+    const anonWithStaffSpec = ComposableViewSpecSchema.parse({
+      canvasLayout: 'sidebar_main',
+      blocks: [
+        {
+          id: 'b-roster',
+          zone: 'sidebar',
+          kind: 'staff_roster',
+          filter: { staffScope: 'show' },
+        },
+        {
+          id: 'b-sched',
+          zone: 'main',
+          kind: 'schedule_window',
+          filter: { clientScope: 'hide_clients', staffScope: 'hide' },
+        },
+        {
+          id: 'b-clock',
+          zone: 'footer',
+          kind: 'clock_widget',
+        },
+      ],
+      presentation: { orientationHint: 'portrait' },
+    });
+
+    expect(deriveCompositionCapabilities(anonWithStaffSpec)).toEqual({
+      isPortrait: true,
+      usesTargetClient: false,
+      usesClientSubset: false,
+      isPureAnonymous: true,
+      hidesAllStaff: false,
+      hasAlwaysOnBlocks: true,
+    });
+
+    const subsetAndHiddenStaffSpec = ComposableViewSpecSchema.parse({
+      blocks: [
+        {
+          id: 'b-subset',
+          zone: 'main',
+          kind: 'slot_cards',
+          filter: {
+            clientScope: 'client_subset',
+            staffScope: 'hide',
+            timeWindow: 'rolling_window',
+            rollingMinutesAhead: 90,
+          },
+        },
+        {
+          id: 'b-roster',
+          zone: 'secondary',
+          kind: 'staff_roster',
+          filter: { staffScope: 'hide' },
+        },
+      ],
+    });
+    expect(deriveCompositionCapabilities(subsetAndHiddenStaffSpec)).toEqual({
+      isPortrait: false,
+      usesTargetClient: false,
+      usesClientSubset: true,
+      isPureAnonymous: false,
+      hidesAllStaff: true,
+      hasAlwaysOnBlocks: false,
+    });
+
+    const synced = syncLegacyConfigFromComposition(
+      'custom_sections',
+      subsetAndHiddenStaffSpec
+    );
+    expect(synced.chronologyWindowMode).toBe('full');
+    expect(synced.composition?.blocks[0].filter.timeWindow).toBe('rolling_window');
+  });
+
+  it('normalizes legacy filter fields via normalizeUnifiedBlockFilter', () => {
+    const raw = ViewBlockFilterSchema.parse({
+      sections: ['plan_info'],
+      slotTypes: ['meal'],
+      entryKinds: ['meals'],
+      tags: ['morning'],
+    });
+    const normalized = normalizeUnifiedBlockFilter(raw);
+    expect(normalized.slotTypes).toEqual([]);
+    expect(normalized.sections).toEqual(['chronology', 'plan_info']);
+    expect(normalized.entryKinds).toEqual(['meals']);
+    expect(normalized.tags).toEqual(['morning']);
   });
 });
 
