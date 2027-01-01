@@ -2468,8 +2468,9 @@ export function DisplayViewRenderer({
               const isDuty = slot.slotType === 'duty';
               const firstCard = cards[0];
               const symRef = firstCard?.symbols[0];
-              const cardLabel =
-                firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
+              const cardLabel = isDuty
+                ? slot.title?.trim() || firstCard?.label || (symRef ? symLabel(symRef) : '')
+                : firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
 
               const topRowNode = isDuty ? (
                 <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#8FD0D2] bg-[#E6F5F5] px-2 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-[#0A5C5F] uppercase">
@@ -2499,7 +2500,13 @@ export function DisplayViewRenderer({
                   ) : (
                     <SquareSymbolCard
                       imageUrl={symRef?.symbol?.imageUrl}
-                      imageAlt={symRef ? symLabel(symRef) : slot.title}
+                      imageAlt={
+                        isDuty && slot.title?.trim()
+                          ? slot.title
+                          : symRef
+                            ? symLabel(symRef)
+                            : slot.title
+                      }
                       label={cardLabel}
                       showLabel={rules.showCardLabels}
                       lang={displayLang}
@@ -2567,8 +2574,9 @@ export function DisplayViewRenderer({
                 const isDuty = slot.slotType === 'duty';
                 const firstCard = cards[0];
                 const symRef = firstCard?.symbols[0];
-                const cardLabel =
-                  firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
+                const cardLabel = isDuty
+                  ? slot.title?.trim() || firstCard?.label || (symRef ? symLabel(symRef) : '')
+                  : firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
 
                 const topRowNode = isDuty ? (
                   <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#8FD0D2] bg-[#E6F5F5] px-2 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-[#0A5C5F] uppercase">
@@ -2598,7 +2606,13 @@ export function DisplayViewRenderer({
                     ) : (
                       <SquareSymbolCard
                         imageUrl={symRef?.symbol?.imageUrl}
-                        imageAlt={symRef ? symLabel(symRef) : slot.title}
+                        imageAlt={
+                          isDuty && slot.title?.trim()
+                            ? slot.title
+                            : symRef
+                              ? symLabel(symRef)
+                              : slot.title
+                        }
                         label={cardLabel}
                         showLabel={rules.showCardLabels}
                         lang={displayLang}
@@ -5064,8 +5078,9 @@ export function DisplayViewRenderer({
                         const isDuty = slot.slotType === 'duty';
                         const firstCard = cards[0];
                         const symRef = firstCard?.symbols[0];
-                        const cardLabel =
-                          firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
+                        const cardLabel = isDuty
+                          ? slot.title?.trim() || firstCard?.label || (symRef ? symLabel(symRef) : '')
+                          : firstCard?.label || (symRef ? symLabel(symRef) : slot.title);
 
                         const topRowNode = isDuty ? (
                           <span className="mx-auto inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#8FD0D2] bg-[#E6F5F5] px-2 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-[#0A5C5F] uppercase">
@@ -5095,7 +5110,13 @@ export function DisplayViewRenderer({
                             ) : (
                               <SquareSymbolCard
                                 imageUrl={symRef?.symbol?.imageUrl}
-                                imageAlt={symRef ? symLabel(symRef) : slot.title}
+                                imageAlt={
+                                  isDuty && slot.title?.trim()
+                                    ? slot.title
+                                    : symRef
+                                      ? symLabel(symRef)
+                                      : slot.title
+                                }
                                 label={cardLabel}
                                 showLabel={showCardLabels}
                                 lang={displayLang}

@@ -662,6 +662,9 @@ export function buildDisplayPayloadForPlan(
         const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
         const effectiveSlot = localizeSlot(slot, duty);
         const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
+        const dutyTitleOverride = duty?.name?.trim()
+          ? effectiveSlot.title
+          : undefined;
         const dutyCards: ProjectedCard[] = rawCards.map((c) => {
           const symId =
             duty?.symbolId ??
@@ -671,7 +674,14 @@ export function buildDisplayPayloadForPlan(
           return finalizeCard({
             id: c.id,
             symbols: resolvedSym
-              ? [{ kind: 'symbol', role: 'primary', symbol: resolvedSym }]
+              ? [
+                  {
+                    kind: 'symbol',
+                    role: 'primary',
+                    symbol: resolvedSym,
+                    ...(dutyTitleOverride ? { customLabel: dutyTitleOverride } : {}),
+                  },
+                ]
               : [],
             staff: [],
             clients: stripClients
@@ -975,6 +985,9 @@ export function buildDisplayPayloadForPlan(
           const duty = slot.dutyId ? dutiesById.get(slot.dutyId) : undefined;
           const effectiveSlot = localizeSlot(slot, duty);
           const fallbackSymbolId = duty?.symbolId ?? slot.fixedSymbolId;
+          const dutyTitleOverride = duty?.name?.trim()
+            ? effectiveSlot.title
+            : undefined;
 
           const matchingCards = rawCards.filter((c) =>
             c.clientIds.includes(effectiveTargetClientId)
@@ -992,7 +1005,14 @@ export function buildDisplayPayloadForPlan(
             return {
               id: c.id,
               symbols: resolvedSym
-                ? [{ kind: 'symbol', role: 'primary', symbol: resolvedSym }]
+                ? [
+                    {
+                      kind: 'symbol',
+                      role: 'primary',
+                      symbol: resolvedSym,
+                      ...(dutyTitleOverride ? { customLabel: dutyTitleOverride } : {}),
+                    },
+                  ]
                 : [],
               staff: [],
               clients: c.clientIds

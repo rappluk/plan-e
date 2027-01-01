@@ -945,14 +945,14 @@ export function DutyStepWorkspace({
                     <div className="flex min-h-0 w-full flex-1 items-center justify-center">
                       <img
                         src={dutySym.imageUrl}
-                        alt={dutySym.label}
+                        alt={duty?.name?.trim() || slot.title?.trim() || dutySym.label}
                         draggable={false}
                         decoding="async"
                         className="pointer-events-none h-16 w-16 select-none object-contain"
                       />
                     </div>
                     <FittedCardLabel
-                      text={dutySym.label}
+                      text={duty?.name?.trim() || slot.title?.trim() || dutySym.label}
                       lang={i18n.language}
                       baseFontPx={11.5}
                       minFontPx={8.5}
