@@ -35,6 +35,12 @@ export interface DisplayMessages {
   clientFocusSummaryTitle: string;
   clientFocusNoItems: string;
   calmEmptyFallback: string;
+  staffRosterTitle: string;
+  staffRosterEmpty: string;
+  countdownPrefix: string;
+  unplannedBlockWaiting: string;
+  staticBoardTitle: string;
+  posterEmpty: string;
 }
 
 const DE_MESSAGES: DisplayMessages = {
@@ -72,6 +78,12 @@ const DE_MESSAGES: DisplayMessages = {
   clientFocusSummaryTitle: 'Heute für dich',
   clientFocusNoItems: 'Heute keine besonderen Termine oder Dienste',
   calmEmptyFallback: 'Aktuell keine Einträge',
+  staffRosterTitle: 'Heute im Dienst',
+  staffRosterEmpty: 'Noch kein Team eingetragen',
+  countdownPrefix: 'Noch',
+  unplannedBlockWaiting: 'Tagesplan wird vorbereitet',
+  staticBoardTitle: 'Hinweise',
+  posterEmpty: 'Noch kein Bild hochgeladen',
 };
 
 const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
@@ -111,6 +123,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'For you today',
     clientFocusNoItems: 'No special appointments or duties today',
     calmEmptyFallback: 'No items right now',
+    staffRosterTitle: 'On duty today',
+    staffRosterEmpty: 'No staff checked in yet',
+    countdownPrefix: 'In',
+    unplannedBlockWaiting: 'Daily plan is being prepared',
+    staticBoardTitle: 'Notes',
+    posterEmpty: 'No image uploaded yet',
   },
   tr: {
     now: 'ŞİMDİ',
@@ -147,6 +165,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'Bugün senin için',
     clientFocusNoItems: 'Bugün özel randevu veya görev yok',
     calmEmptyFallback: 'Şu anda öğe yok',
+    staffRosterTitle: 'Bugün görevde',
+    staffRosterEmpty: 'Henüz personel kaydedilmedi',
+    countdownPrefix: 'Kalan',
+    unplannedBlockWaiting: 'Günlük plan hazırlanıyor',
+    staticBoardTitle: 'Notlar',
+    posterEmpty: 'Henüz görsel yüklenmedi',
   },
   uk: {
     now: 'ЗАРАЗ',
@@ -183,6 +207,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'Сьогодні для тебе',
     clientFocusNoItems: 'Сьогодні немає особливих подій чи чергувань',
     calmEmptyFallback: 'Зараз немає записів',
+    staffRosterTitle: 'Сьогодні на зміні',
+    staffRosterEmpty: 'Персонал ще не відмічений',
+    countdownPrefix: 'Ще',
+    unplannedBlockWaiting: 'Розклад готується',
+    staticBoardTitle: 'Нотатки',
+    posterEmpty: 'Зображення ще не завантажено',
   },
   ru: {
     now: 'СЕЙЧАС',
@@ -219,6 +249,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'Сегодня для тебя',
     clientFocusNoItems: 'Сегодня нет особых встреч или дежурств',
     calmEmptyFallback: 'Сейчас нет записей',
+    staffRosterTitle: 'Сегодня на смене',
+    staffRosterEmpty: 'Сотрудники ещё не отмечены',
+    countdownPrefix: 'Через',
+    unplannedBlockWaiting: 'Расписание готовится',
+    staticBoardTitle: 'Заметки',
+    posterEmpty: 'Изображение ещё не загружено',
   },
   pl: {
     now: 'TERAZ',
@@ -255,6 +291,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'Na dziś dla ciebie',
     clientFocusNoItems: 'Brak ważnych terminów i dyżurów dzisiaj',
     calmEmptyFallback: 'Brak wpisów',
+    staffRosterTitle: 'Dzisiaj na dyżurze',
+    staffRosterEmpty: 'Nie wpisano jeszcze personelu',
+    countdownPrefix: 'Za',
+    unplannedBlockWaiting: 'Przygotowywanie planu dnia',
+    staticBoardTitle: 'Notatki',
+    posterEmpty: 'Nie przesłano jeszcze obrazu',
   },
   fr: {
     now: 'MAINTENANT',
@@ -291,6 +333,12 @@ const DISPLAY_DICTIONARIES: Record<string, DisplayMessages> = {
     clientFocusSummaryTitle: 'Pour toi aujourd’hui',
     clientFocusNoItems: 'Aucun rendez-vous spécial ni service aujourd’hui',
     calmEmptyFallback: 'Aucun élément pour le moment',
+    staffRosterTitle: 'En service aujourd’hui',
+    staffRosterEmpty: 'Aucune équipe enregistrée',
+    countdownPrefix: 'Dans',
+    unplannedBlockWaiting: 'Préparation du programme',
+    staticBoardTitle: 'Notes',
+    posterEmpty: 'Aucune image importée',
   },
 };
 

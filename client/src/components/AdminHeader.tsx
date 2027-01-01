@@ -12,6 +12,7 @@ interface AdminHeaderProps {
   subtitle?: string;
   backTo?: string;
   backLabel?: string;
+  onBack?: () => void;
   rightSlot?: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function AdminHeader({
   subtitle,
   backTo,
   backLabel,
+  onBack,
   rightSlot,
 }: AdminHeaderProps) {
   const { t, i18n } = useTranslation();
@@ -71,15 +73,25 @@ export function AdminHeader({
             </Link>
           ) : null}
 
-          {backTo && (
-            <Link
-              to={backTo}
-              className="inline-flex min-h-[44px] shrink-0 select-none items-center gap-1.5 rounded-[10px] border-[1.5px] border-transparent px-3 text-sm font-bold text-[var(--ink-secondary)] transition-colors duration-100 hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
-            >
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{backLabel ?? t('common.backToHome')}</span>
-            </Link>
-          )}
+          {backTo &&
+            (onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-[44px] shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[10px] border-[1.5px] border-transparent px-3 text-sm font-bold text-[var(--ink-secondary)] transition-colors duration-100 hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{backLabel ?? t('common.backToHome')}</span>
+              </button>
+            ) : (
+              <Link
+                to={backTo}
+                className="inline-flex min-h-[44px] shrink-0 select-none items-center gap-1.5 rounded-[10px] border-[1.5px] border-transparent px-3 text-sm font-bold text-[var(--ink-secondary)] transition-colors duration-100 hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{backLabel ?? t('common.backToHome')}</span>
+              </Link>
+            ))}
 
           <div className="min-w-0">
             {title ? (

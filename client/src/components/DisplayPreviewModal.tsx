@@ -1,7 +1,9 @@
-import type {
-  Display,
-  DisplayRenderPayload,
-  SaveDailyPlanInput,
+import {
+  deriveCompositionCapabilities,
+  resolveEffectiveViewComposition,
+  type Display,
+  type DisplayRenderPayload,
+  type SaveDailyPlanInput,
 } from '@plan-e/shared';
 import { Clock, Eye, Loader2, Monitor } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -87,15 +89,16 @@ export function DisplayPreviewModal({
     payload?.mode === 'structured'
       ? payload.view.config
       : selectedDisplay?.viewConfig;
-  const orientationHint =
-    activeViewConfig?.composition?.presentation.orientationHint ?? 'auto';
-  const isPortrait =
-    orientationHint === 'portrait'
-      ? true
-      : orientationHint === 'landscape'
-        ? false
-        : activeViewType === 'single_client' ||
-          activeViewConfig?.layoutMode === 'tablet_portrait';
+  const effectiveComposition = activeViewConfig?.composition
+    ? resolveEffectiveViewComposition(
+        activeViewType ?? 'group_overview',
+        activeViewConfig
+      )
+    : null;
+  const isPortrait = effectiveComposition
+    ? deriveCompositionCapabilities(effectiveComposition).isPortrait
+    : activeViewType === 'single_client' ||
+      activeViewConfig?.layoutMode === 'tablet_portrait';
 
   return (
     <ModalShell

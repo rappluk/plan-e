@@ -3,12 +3,15 @@ import {
   buildSingleClientTimeline,
   computeBalancedPeoplePerRow,
   computeTvSlotSplitLayout,
+  deriveCompositionCapabilities,
+  isAlwaysOnBlockKind,
   isDataBearingBlockKind,
   isProjectedNoteSymbol,
   normalizeBlocksForLayout,
   resolveDisplayIntlLocale,
   resolveEffectiveViewComposition,
   resolveLocalizedSymbolLabel,
+  resolveLocalizedText,
   selectBlockContent,
   selectFocusSlot,
   selectLunchRoomWindow,
@@ -18,6 +21,7 @@ import {
   type ProjectedCard,
   type ProjectedSlot,
   type ProjectedSymbol,
+  type ViewBlockTone,
   type ViewLayoutBlock,
   type ViewPresentationRules,
 } from '@plan-e/shared';
@@ -29,6 +33,8 @@ import {
   Clock,
   CloudRain,
   Coffee,
+  Image as ImageIcon,
+  Info,
   Pin,
   Sparkles,
   StickyNote,
@@ -170,7 +176,7 @@ function SquareSymbolCard({
         </div>
       )}
       {imageUrl && (
-        <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
           <div
             className={`aspect-square h-full max-h-full max-w-full overflow-hidden ${imageFrameClass}`}
           >
@@ -220,6 +226,36 @@ const SPECIAL_TILE_BORDER =
 const ALT_TILE_BORDER =
   'border-[1.5px] border-[#DFC798] bg-[#FFFDF8] shadow-[0_2px_0_#DFC798]';
 
+const BLOCK_TONE_STYLES: Record<
+  ViewBlockTone,
+  { container: string; icon: string; badge: string }
+> = {
+  neutral: {
+    container:
+      'border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] shadow-[0_3px_0_#D4C8B3]',
+    icon: 'text-[#575046]',
+    badge: 'border-[#D9CEBC] bg-[#FAF5EB] text-[#575046]',
+  },
+  info: {
+    container:
+      'border-[1.5px] border-[#9EC1E8] bg-[#F2F7FC] shadow-[0_3px_0_#9EC1E8]',
+    icon: 'text-[#2162A8]',
+    badge: 'border-[#9EC1E8] bg-[#EAF2FB] text-[#184B82]',
+  },
+  amber: {
+    container:
+      'border-[1.5px] border-[#E4C796] bg-[#FFF9EC] shadow-[0_3px_0_#DFC798]',
+    icon: 'text-[#B86D0B]',
+    badge: 'border-[#EBC27A] bg-[#FEF5E4] text-[#8E5306]',
+  },
+  emerald: {
+    container:
+      'border-[1.5px] border-[#9ED4BF] bg-[#F1FAF6] shadow-[0_3px_0_#9ED4BF]',
+    icon: 'text-[#187958]',
+    badge: 'border-[#9ED4BF] bg-[#E6F5EE] text-[#135D43]',
+  },
+};
+
 function getSlotTimeState(
   startTime: string | null,
   endTime: string | null,
@@ -248,6 +284,9 @@ export interface DisplayViewRendererProps {
   wsConnected: boolean;
   simulatedTimeLabel?: string | null;
   isPreview?: boolean;
+  onContentScaleChange?: (scale: number) => void;
+  selectedBlockId?: string | null;
+  onSelectBlock?: (blockId: string) => void;
 }
 
 export function DisplayViewRenderer({
@@ -257,6 +296,9 @@ export function DisplayViewRenderer({
   wsConnected,
   simulatedTimeLabel = null,
   isPreview = false,
+  onContentScaleChange,
+  selectedBlockId = null,
+  onSelectBlock,
 }: DisplayViewRendererProps) {
   const displayLang = payload?.display.language ?? 'de';
   const effectiveComposition = useMemo(
@@ -265,6 +307,13 @@ export function DisplayViewRenderer({
         ? resolveEffectiveViewComposition(payload.view.viewType, payload.view.config)
         : null,
     [payload]
+  );
+  const compositionCapabilities = useMemo(
+    () =>
+      effectiveComposition
+        ? deriveCompositionCapabilities(effectiveComposition)
+        : null,
+    [effectiveComposition]
   );
   const isComposableView = Boolean(effectiveComposition);
   const showCardLabels =
@@ -613,7 +662,7 @@ export function DisplayViewRenderer({
       : tabletLayout
         ? shrunk
           ? 'p-2.5'
-          : 'p-4'
+          : 'p-3.5'
         : tvLayout
           ? isVeryDenseTv
             ? 'p-1.5'
@@ -630,8 +679,8 @@ export function DisplayViewRenderer({
       ? 'gap-3.5'
       : tabletLayout
         ? shrunk
-          ? 'gap-3'
-          : 'gap-4'
+          ? 'gap-2.5'
+          : 'gap-3'
         : tvLayout
           ? isVeryDenseTv
             ? 'gap-1.5'
@@ -920,7 +969,7 @@ export function DisplayViewRenderer({
       return (
         <div
           key={card.id}
-          className={`flex w-full min-w-0 max-w-full flex-nowrap items-center justify-center rounded-[18px] border-[1.5px] text-center ${cardGap} ${cardPadding} ${
+          className={`flex w-full min-w-0 max-w-full flex-wrap items-center justify-center rounded-[18px] border-[1.5px] text-center ${cardGap} ${cardPadding} ${
             isSpecial
               ? 'border-[#EBC27A] bg-[#FEF5E4]/65'
               : isSecondary
@@ -2032,19 +2081,13 @@ export function DisplayViewRenderer({
     return renderCardCollection(cards, options);
   };
 
-  const hasDisplayTargetInComposition = Boolean(
-    effectiveComposition?.blocks.some(
-      (b) =>
-        b.filter.clientScope === 'display_target' ||
-        b.kind === 'client_focus_card'
-    )
-  );
-
   const targetClientHeaderPerson =
     payload?.mode === 'structured' &&
     (isSingleClientView ||
       (isFocusView && payload.targetClient) ||
-      (isComposableView && hasDisplayTargetInComposition && payload.targetClient))
+      (isComposableView &&
+        Boolean(compositionCapabilities?.usesTargetClient) &&
+        payload.targetClient))
       ? payload.targetClient
       : null;
 
@@ -2100,10 +2143,12 @@ export function DisplayViewRenderer({
       payload && (payload.mode === 'structured' || payload.mode === 'override')
         ? payload.updatedAt
         : '';
+    const isUnplannedFlag =
+      payload?.mode === 'structured' && payload.isUnplanned ? 'u1' : 'u0';
     const compositionKey = effectiveComposition
       ? JSON.stringify(effectiveComposition)
       : '';
-    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${showCardLabels ? '1' : '0'}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${updatedAt}:${nowMins}:${compositionKey}`;
+    return `${fitCounterRef.current}:${mode}:${displayId}:${displayLang}:${showCardLabels ? '1' : '0'}:${viewType}:${layoutMode}:${slotCount}:${apptCount}:${updatedAt}:${nowMins}:${isUnplannedFlag}:${compositionKey}`;
   }, [
     payload,
     fallbackDisplayId,
@@ -2122,6 +2167,51 @@ export function DisplayViewRenderer({
       composition.blocks,
       composition.canvasLayout
     );
+
+    const selectContentForBlock = (b: ViewLayoutBlock) =>
+      selectBlockContent(
+        b,
+        {
+          slots: structuredPayload.slots,
+          specialAppointments: structuredPayload.specialAppointments,
+          targetClient: structuredPayload.targetClient,
+          clientSubsetIds: structuredPayload.display.clientSubsetIds,
+          presentStaff: structuredPayload.presentStaff,
+          view: structuredPayload.view,
+        },
+        nowMins
+      );
+
+    const getStaticSymbol = (
+      symbolId?: string | null
+    ): ProjectedSymbol | undefined => {
+      if (!symbolId) return undefined;
+      return structuredPayload.staticSymbols?.[symbolId];
+    };
+
+    const resolveBlockTitle = (block: ViewLayoutBlock, fallback?: string) => {
+      const raw = block.title?.trim() || '';
+      if (!raw) return fallback?.trim() || '';
+      return resolveLocalizedText(
+        raw,
+        block.presentation.titleTranslations,
+        displayLang
+      );
+    };
+
+    const resolveBlockNote = (block: ViewLayoutBlock) => {
+      const raw = block.presentation.noteText?.trim() || '';
+      if (!raw) return '';
+      return resolveLocalizedText(
+        raw,
+        block.presentation.noteTranslations,
+        displayLang
+      );
+    };
+
+    const shouldUseAdaptiveGroups = (projSlot: ProjectedSlot) =>
+      projSlot.cards.length > 1 &&
+      (projSlot.slot.slotType === 'activity' || projSlot.slot.slotType === 'meal');
 
     const resolveBlockRules = (block: ViewLayoutBlock) => ({
       showTitle: block.presentation.showTitle ?? true,
@@ -2186,7 +2276,7 @@ export function DisplayViewRenderer({
       fallbackTitle?: string
     ) => {
       if (!rules.showTitle) return null;
-      const heading = block.title?.trim() || fallbackTitle?.trim();
+      const heading = resolveBlockTitle(block, fallbackTitle);
       if (!heading) return null;
       return (
         <div className="mb-1 flex shrink-0 items-center justify-between gap-2 overflow-visible">
@@ -2413,10 +2503,10 @@ export function DisplayViewRenderer({
                       label={cardLabel}
                       showLabel={rules.showCardLabels}
                       lang={displayLang}
-                      cardClass="w-36 rounded-[12px] p-2.5 gap-1"
-                      baseFontPx={14}
-                      minFontPx={9.5}
-                      labelHeightPx={28}
+                      cardClass="w-36 rounded-[12px] p-2 gap-1"
+                      baseFontPx={13.5}
+                      minFontPx={9}
+                      labelHeightPx={26}
                       borderClass={
                         isDuty
                           ? 'border-[1.5px] border-[#8FD0D2] bg-[#FFFFFF] shadow-[0_2px_0_#A9DADB]'
@@ -3051,29 +3141,105 @@ export function DisplayViewRenderer({
     const renderFocusBlock = (
       block: ViewLayoutBlock,
       rules: ResolvedBlockRules,
-      stretchHeight: boolean
+      stretchHeight: boolean,
+      windowContent?: ReturnType<typeof selectBlockContent>
     ): ReactNode => {
-      // Evaluate using selectBlockContent with 'all_today' on the block's filter
-      // so all slot/section/privacy filters apply, then delegate to selectFocusSlot.
-      const baseFiltered = selectBlockContent(
-        {
-          ...block,
-          filter: { ...block.filter, timeWindow: 'all_today' },
-        },
-        structuredPayload,
-        nowMins
-      );
-      const pinnedContent = selectBlockContent(block, structuredPayload, nowMins);
-      const focusSlotId = pinnedContent.slots[0]?.slot.id ?? block.filter.pinnedSlotId;
+      // Evaluate using selectContentForBlock with 'all_today' on the block's filter
+      // so all slot/section/privacy filters (incl. clientSubsetIds) apply cleanly.
+      const baseFiltered = selectContentForBlock({
+        ...block,
+        filter: { ...block.filter, timeWindow: 'all_today' },
+      });
       const chronologyOrFiltered = baseFiltered.slots.filter((s) =>
         block.filter.sections.includes(s.slot.section)
       );
-      const focusResult = selectFocusSlot(
-        chronologyOrFiltered,
-        baseFiltered.appointments,
-        nowMins,
-        focusSlotId
-      );
+
+      // Only pass focusSlotId when the user actually configured a pinned slot.
+      // Never pass the fallback current/next slot ID as focusSlotId (prevents false "Angepinnt" badge).
+      const isExplicitPinMode = block.filter.timeWindow === 'pinned_slot';
+      let explicitFocusSlotId: string | null = null;
+      if (isExplicitPinMode) {
+        if (
+          block.filter.pinnedSlotId &&
+          chronologyOrFiltered.some((s) => s.slot.id === block.filter.pinnedSlotId)
+        ) {
+          explicitFocusSlotId = block.filter.pinnedSlotId;
+        } else if (block.filter.pinnedSlotTitle?.trim()) {
+          const needle = block.filter.pinnedSlotTitle.trim().toLowerCase();
+          const matchedByTitle = chronologyOrFiltered.find((s) =>
+            [s.slot.title, ...Object.values(s.slot.titleTranslations ?? {})]
+              .map((t) => t.trim().toLowerCase())
+              .includes(needle)
+          );
+          explicitFocusSlotId = matchedByTitle?.slot.id ?? null;
+        }
+      }
+
+      let focusResult: ReturnType<typeof selectFocusSlot>;
+      if (
+        (block.filter.timeWindow === 'current' ||
+          block.filter.timeWindow === 'next') &&
+        windowContent
+      ) {
+        const chosenSlot = windowContent.slots[0] ?? null;
+        if (!chosenSlot) {
+          if (rules.emptyStateMode === 'hide_block') return null;
+          if (rules.emptyStateMode === 'free_time') {
+            return renderBlockEmptyState(block, rules, dt('freeTimeSubtitle'));
+          }
+          const hasAnyFutureSlot = chronologyOrFiltered.some(
+            (s) =>
+              s.slot.startTime && timeToMinutes(s.slot.startTime) > nowMins
+          );
+          if (!hasAnyFutureSlot && chronologyOrFiltered.length > 0) {
+            return renderCalmStateCard({
+              icon: <Sparkles className="h-10 w-10" />,
+              iconToneClass: 'border-[#9DD6B4] bg-[#EBF7EF] text-[#1E824C]',
+              borderClass: 'border-[#9DD6B4]',
+              title: rules.emptyStateMessage?.trim() || dt('dayCompleteTitle'),
+              subtitle: rules.emptyStateMessage?.trim()
+                ? undefined
+                : dt('dayCompleteSubtitle'),
+              showClock: true,
+            });
+          }
+          return renderBlockEmptyState(block, rules, dt('calmEmptyFallback'));
+        }
+        const timedSorted = chronologyOrFiltered
+          .filter((s) => Boolean(s.slot.startTime))
+          .slice()
+          .sort(
+            (a, b) =>
+              timeToMinutes(a.slot.startTime!) - timeToMinutes(b.slot.startTime!)
+          );
+        const chosenIdx = timedSorted.findIndex(
+          (s) => s.slot.id === chosenSlot.slot.id
+        );
+        const nextSlot =
+          chosenIdx >= 0 && chosenIdx + 1 < timedSorted.length
+            ? timedSorted[chosenIdx + 1]
+            : null;
+        const isCurrentWindow = block.filter.timeWindow === 'current';
+        const minutesUntilStart =
+          !isCurrentWindow && chosenSlot.slot.startTime
+            ? Math.max(0, timeToMinutes(chosenSlot.slot.startTime) - nowMins)
+            : null;
+        focusResult = {
+          state: isCurrentWindow ? 'active' : 'upcoming',
+          slot: chosenSlot,
+          timeState: isCurrentWindow ? 'now' : 'upcoming',
+          minutesUntilStart,
+          nextSlot,
+          calloutAppointments: windowContent.calloutAppointments,
+        };
+      } else {
+        focusResult = selectFocusSlot(
+          chronologyOrFiltered,
+          baseFiltered.appointments,
+          nowMins,
+          explicitFocusSlotId
+        );
+      }
 
       if (focusResult.state === 'day_complete' || !focusResult.slot) {
         if (rules.emptyStateMode === 'hide_block') return null;
@@ -3202,30 +3368,400 @@ export function DisplayViewRenderer({
     ): ReactNode => {
       const rules = resolveBlockRules(block);
 
-      if (block.kind === 'text_note_banner') {
-        const note = block.presentation.noteText?.trim();
-        if (!note) {
-          return renderBlockEmptyState(block, rules, dt('calmEmptyFallback'));
-        }
+      // When today has no published plan yet, always-on blocks continue rendering
+      // normally while data-bearing blocks show a calm waiting card.
+      if (structuredPayload.isUnplanned && !isAlwaysOnBlockKind(block.kind)) {
+        const heading = rules.showTitle ? resolveBlockTitle(block) : '';
         return (
-          <section
-            key={block.id}
-            className="flex min-w-0 flex-col justify-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#E4C796] bg-[#FFF9EC] px-5 py-4 shadow-[0_3px_0_#DFC798]"
-          >
-            {rules.showTitle && block.title?.trim() && (
+          <section className="flex min-h-[160px] flex-1 flex-col items-center justify-center gap-3 overflow-visible rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] px-6 py-8 text-center shadow-[0_3px_0_#D4C8B3]">
+            {heading && (
               <h3 className="font-display text-lg font-semibold text-[#23201B]">
-                {block.title}
+                {heading}
               </h3>
             )}
-            <div className="flex items-start gap-3">
-              <StickyNote
-                className="mt-0.5 h-6 w-6 shrink-0 text-[#B86D0B]"
-                aria-hidden="true"
-              />
-              <p className="text-lg font-bold leading-snug whitespace-pre-wrap text-[#23201B]">
-                {note}
-              </p>
+            <div className="flex h-14 w-14 items-center justify-center rounded-[16px] border-[1.5px] border-[#EBB96F] bg-[#FDF3E3] text-[#CC7B18]">
+              <Clock className="h-7 w-7" aria-hidden="true" />
             </div>
+            <p className="font-display text-xl font-semibold text-[#23201B]">
+              {dt('unplannedBlockWaiting')}
+            </p>
+          </section>
+        );
+      }
+
+      if (block.kind === 'text_note_banner' || block.kind === 'static_card') {
+        const title = resolveBlockTitle(block);
+        const note = resolveBlockNote(block);
+        const tone: ViewBlockTone = block.presentation.tone ?? 'amber';
+        const toneStyle = BLOCK_TONE_STYLES[tone] ?? BLOCK_TONE_STYLES.amber;
+        const staticSym = getStaticSymbol(block.presentation.symbolId);
+        const uploadedImageUrl = block.presentation.imageUrl?.trim() || null;
+        const symImageUrl = staticSym?.symbol?.imageUrl ?? null;
+        const hasVisual = Boolean(uploadedImageUrl || symImageUrl);
+        const isCompact = rules.density === 'compact';
+        const isSpacious = rules.density === 'spacious';
+
+        if (!note && !title && !hasVisual) {
+          return renderBlockEmptyState(block, rules, dt('calmEmptyFallback'));
+        }
+
+        const isStaticCard = block.kind === 'static_card';
+        const IconComp = tone === 'info' ? Info : StickyNote;
+
+        return (
+          <section
+            className={`flex min-w-0 flex-col justify-center gap-3 overflow-visible rounded-[18px] ${
+              isCompact ? 'px-4 py-3' : isSpacious ? 'px-7 py-6' : 'px-5 py-4'
+            } ${toneStyle.container}`}
+          >
+            {rules.showTitle && title && !isStaticCard && (
+              <h3 className="font-display text-lg font-semibold text-[#23201B]">
+                {title}
+              </h3>
+            )}
+
+            <div
+              className={`flex items-center gap-4 ${
+                isStaticCard && !context.isSidebar
+                  ? 'flex-col text-center sm:flex-row sm:text-left'
+                  : 'items-start'
+              }`}
+            >
+              {uploadedImageUrl ? (
+                <div
+                  className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-[#D9CEBC] bg-[#FFFFFF] p-1.5 shadow-[0_2px_0_#D4C8B3] ${
+                    isCompact
+                      ? 'h-20 w-20'
+                      : isSpacious
+                        ? 'h-36 w-36'
+                        : 'h-28 w-28'
+                  }`}
+                >
+                  <img
+                    src={uploadedImageUrl}
+                    alt={title || note || ''}
+                    draggable={false}
+                    className="h-full w-full select-none object-contain"
+                  />
+                </div>
+              ) : staticSym?.symbol ? (
+                <SquareSymbolCard
+                  imageUrl={staticSym.symbol.imageUrl}
+                  imageAlt={symLabel(staticSym)}
+                  label={rules.showCardLabels ? symLabel(staticSym) : undefined}
+                  showLabel={rules.showCardLabels}
+                  lang={displayLang}
+                  cardClass={
+                    isCompact
+                      ? 'w-20 shrink-0 rounded-[12px] p-1.5 gap-0.5'
+                      : isSpacious
+                        ? 'w-36 shrink-0 rounded-[12px] p-2.5 gap-1'
+                        : 'w-28 shrink-0 rounded-[12px] p-2 gap-1'
+                  }
+                  baseFontPx={isCompact ? 11.5 : isSpacious ? 15 : 13}
+                  minFontPx={8.5}
+                  labelHeightPx={isCompact ? 20 : isSpacious ? 28 : 24}
+                  borderClass={DEFAULT_TILE_BORDER}
+                />
+              ) : (
+                <IconComp
+                  className={`mt-0.5 h-6 w-6 shrink-0 ${toneStyle.icon}`}
+                  aria-hidden="true"
+                />
+              )}
+
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                {rules.showTitle && title && isStaticCard && (
+                  <h3
+                    className={`font-display font-semibold text-[#23201B] ${
+                      isCompact
+                        ? 'text-lg'
+                        : isSpacious
+                          ? 'text-3xl'
+                          : 'text-2xl'
+                    }`}
+                  >
+                    {title}
+                  </h3>
+                )}
+                {note && (
+                  <p
+                    className={`font-bold leading-snug whitespace-pre-wrap text-[#23201B] ${
+                      isCompact
+                        ? 'text-base'
+                        : isSpacious
+                          ? 'text-2xl'
+                          : 'text-lg'
+                    }`}
+                  >
+                    {note}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      if (block.kind === 'static_board') {
+        const items = block.presentation.staticItems ?? [];
+        const isCompact = rules.density === 'compact';
+        const isSpacious = rules.density === 'spacious';
+
+        if (items.length === 0) {
+          return renderBlockEmptyState(block, rules, dt('calmEmptyFallback'));
+        }
+
+        const tileConfig = isCompact
+          ? {
+              cardClass: 'w-24 shrink-0 rounded-[12px] p-1.5 gap-0.5',
+              baseFontPx: 12,
+              minFontPx: 8.5,
+              labelHeightPx: 22,
+            }
+          : isSpacious
+            ? {
+                cardClass: 'w-40 shrink-0 rounded-[12px] p-2.5 gap-1.5',
+                baseFontPx: 16,
+                minFontPx: 10.5,
+                labelHeightPx: 32,
+              }
+            : {
+                cardClass: 'w-32 shrink-0 rounded-[12px] p-2 gap-1',
+                baseFontPx: 14,
+                minFontPx: 9.5,
+                labelHeightPx: 28,
+              };
+
+        return (
+          <section className="flex min-w-0 flex-col gap-3.5 overflow-visible rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#D4C8B3]">
+            {renderBlockTitleHeader(block, rules, dt('staticBoardTitle'))}
+            <div className="flex flex-wrap items-center justify-center gap-3.5">
+              {items.map((item, idx) => {
+                const itemSym = getStaticSymbol(item.symbolId);
+                const itemImageUrl =
+                  item.imageUrl?.trim() || itemSym?.symbol?.imageUrl || undefined;
+                const localizedLabel =
+                  (item.label?.trim()
+                    ? resolveLocalizedText(
+                        item.label,
+                        item.labelTranslations,
+                        displayLang
+                      )
+                    : '') || (itemSym ? symLabel(itemSym) : '');
+
+                if (!itemImageUrl) {
+                  return (
+                    <DisplayNoteCard
+                      key={item.id || `static-item-${idx}`}
+                      text={localizedLabel || '—'}
+                      lang={displayLang}
+                      cardClass={tileConfig.cardClass}
+                      baseFontPx={tileConfig.baseFontPx}
+                      minFontPx={tileConfig.minFontPx}
+                      labelHeightPx={tileConfig.labelHeightPx}
+                      borderClass={DEFAULT_NOTE_BORDER}
+                    />
+                  );
+                }
+
+                return (
+                  <SquareSymbolCard
+                    key={item.id || `static-item-${idx}`}
+                    imageUrl={itemImageUrl}
+                    imageAlt={localizedLabel}
+                    label={localizedLabel || undefined}
+                    showLabel={rules.showCardLabels}
+                    lang={displayLang}
+                    cardClass={tileConfig.cardClass}
+                    baseFontPx={tileConfig.baseFontPx}
+                    minFontPx={tileConfig.minFontPx}
+                    labelHeightPx={tileConfig.labelHeightPx}
+                    borderClass={DEFAULT_TILE_BORDER}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        );
+      }
+
+      if (block.kind === 'staff_roster') {
+        const staffList =
+          block.filter.staffScope === 'hide'
+            ? []
+            : structuredPayload.presentStaff;
+        const avatarSize: 'sm' | 'md' | 'lg' =
+          rules.density === 'compact'
+            ? 'sm'
+            : rules.density === 'spacious'
+              ? 'lg'
+              : 'md';
+
+        if (staffList.length === 0 && rules.emptyStateMode === 'hide_block') {
+          return null;
+        }
+
+        return (
+          <section className="flex min-w-0 flex-col gap-3.5 overflow-visible rounded-[18px] border-[1.5px] border-[#9ED4BF] bg-[#FFFDF8] p-5 shadow-[0_3px_0_#9ED4BF]">
+            {renderBlockTitleHeader(block, rules, dt('staffRosterTitle'))}
+            {staffList.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#9ED4BF] bg-[#F1FAF6] px-4 py-5 text-center">
+                <Users className="h-7 w-7 text-[#187958]" aria-hidden="true" />
+                <p className="text-base font-medium text-[#135D43]">
+                  {dt('staffRosterEmpty')}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {staffList.map((person) => (
+                  <PersonAvatar
+                    key={person.id}
+                    person={person}
+                    size={avatarSize}
+                    lang={displayLang}
+                    showLabel={rules.showCardLabels}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      }
+
+      if (block.kind === 'clock_widget') {
+        const showWeekday = block.presentation.showWeekday ?? true;
+        const showDate = block.presentation.showDate ?? true;
+        const showCountdown = block.presentation.showCountdown ?? true;
+        const isCompact = rules.density === 'compact';
+        const isSpacious = rules.density === 'spacious';
+
+        const weekdayLabel = new Intl.DateTimeFormat(intlLocale, {
+          weekday: 'long',
+        }).format(effectiveNow);
+        const dateOnlyLabel = new Intl.DateTimeFormat(intlLocale, {
+          day: '2-digit',
+          month: 'long',
+          year: 'numeric',
+        }).format(effectiveNow);
+
+        const nextUpcomingSlot =
+          showCountdown && !structuredPayload.isUnplanned
+            ? structuredPayload.slots
+                .filter(
+                  (s) =>
+                    s.slot.section !== 'plan_info' &&
+                    Boolean(s.slot.startTime) &&
+                    timeToMinutes(s.slot.startTime!) > nowMins
+                )
+                .slice()
+                .sort(
+                  (a, b) =>
+                    timeToMinutes(a.slot.startTime!) -
+                    timeToMinutes(b.slot.startTime!)
+                )[0] ?? null
+            : null;
+
+        const countdownMins =
+          nextUpcomingSlot?.slot.startTime
+            ? timeToMinutes(nextUpcomingSlot.slot.startTime) - nowMins
+            : null;
+        const countdownLabel =
+          countdownMins !== null
+            ? countdownMins >= 60
+              ? `${Math.floor(countdownMins / 60)} h${
+                  countdownMins % 60 > 0 ? ` ${countdownMins % 60} min` : ''
+                }`
+              : `${countdownMins} min`
+            : null;
+
+        return (
+          <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 overflow-visible rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] px-6 py-5 text-center shadow-[0_3px_0_#D4C8B3]">
+            {showWeekday && (
+              <span
+                style={{
+                  backgroundColor: weekdayTheme.bg,
+                  color: '#FFFDF8',
+                }}
+                className="rounded-[9px] px-3.5 py-1 text-xs font-extrabold tracking-[0.09em] uppercase"
+              >
+                {weekdayLabel}
+              </span>
+            )}
+            <div
+              className={`font-mono font-bold tracking-tight text-[#23201B] tabular-nums ${
+                isCompact
+                  ? 'text-4xl sm:text-5xl'
+                  : isSpacious
+                    ? 'text-6xl sm:text-8xl'
+                    : 'text-5xl sm:text-6xl'
+              }`}
+            >
+              {formattedClock}
+            </div>
+            {showDate && (
+              <div
+                className={`font-display font-semibold text-[#575046] ${
+                  isCompact ? 'text-base' : isSpacious ? 'text-2xl' : 'text-lg'
+                }`}
+              >
+                {dateOnlyLabel}
+              </div>
+            )}
+            {nextUpcomingSlot && countdownLabel && (
+              <div className="mt-1 inline-flex flex-wrap items-center justify-center gap-2 rounded-[11px] border border-[#9EC7D0] bg-[#E6F2F4] px-3.5 py-1.5 text-sm font-bold text-[#18505E]">
+                <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {dt('countdownPrefix')}{' '}
+                  <span className="font-mono tabular-nums">
+                    {countdownLabel}
+                  </span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{nextUpcomingSlot.slot.title}</span>
+              </div>
+            )}
+          </section>
+        );
+      }
+
+      if (block.kind === 'image_poster') {
+        const posterUrl = block.presentation.imageUrl?.trim() || null;
+        const captionTitle = resolveBlockTitle(block);
+        const captionNote = resolveBlockNote(block);
+
+        return (
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 overflow-visible rounded-[18px] border-[1.5px] border-[#D9CEBC] bg-[#FFFDF8] p-4 text-center shadow-[0_3px_0_#D4C8B3]">
+            {rules.showTitle && captionTitle && (
+              <h3 className="font-display shrink-0 text-xl font-semibold text-[#23201B]">
+                {captionTitle}
+              </h3>
+            )}
+            {posterUrl ? (
+              <div className="flex min-h-[140px] w-full flex-1 items-center justify-center overflow-hidden rounded-[12px] border border-[#E7DEC9] bg-[#FAF6EE] p-2">
+                <img
+                  src={posterUrl}
+                  alt={captionTitle || captionNote || ''}
+                  draggable={false}
+                  className="max-h-full max-w-full select-none object-contain"
+                />
+              </div>
+            ) : (
+              <div className="flex min-h-[160px] w-full flex-1 flex-col items-center justify-center gap-2 rounded-[12px] border-[1.5px] border-dashed border-[#CBBFA8] bg-[#FAF5EB] px-4 py-6 text-center">
+                <ImageIcon
+                  className="h-9 w-9 text-[#8A8072]"
+                  aria-hidden="true"
+                />
+                <p className="text-base font-medium text-[#575046]">
+                  {dt('posterEmpty')}
+                </p>
+              </div>
+            )}
+            {captionNote && (
+              <p className="shrink-0 text-base font-bold text-[#23201B]">
+                {captionNote}
+              </p>
+            )}
           </section>
         );
       }
@@ -3238,10 +3774,7 @@ export function DisplayViewRenderer({
         if (structuredPayload.targetClientAbsent) {
           if (rules.emptyStateMode === 'hide_block') return null;
           return (
-            <section
-              key={block.id}
-              className="flex flex-col items-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#D7CCB7] bg-[#FFFDF8] p-5 text-center shadow-[0_3px_0_#D4C8B3]"
-            >
+            <section className="flex flex-col items-center gap-2 overflow-visible rounded-[18px] border-[1.5px] border-[#D7CCB7] bg-[#FFFDF8] p-5 text-center shadow-[0_3px_0_#D4C8B3]">
               {renderBlockTitleHeader(block, rules, dt('clientAbsentTitle'))}
               <p className="text-base font-medium text-[#575046]">
                 {dt('clientAbsentSubtitle', {
@@ -3255,7 +3788,7 @@ export function DisplayViewRenderer({
         if (!target) {
           return renderBlockEmptyState(block, rules, dt('clientMissingSubtitle'));
         }
-        const content = selectBlockContent(block, structuredPayload, nowMins);
+        const content = selectContentForBlock(block);
         const isServerTargetScoped =
           block.filter.clientScope === 'display_target' &&
           !composition.blocks.some(
@@ -3350,7 +3883,7 @@ export function DisplayViewRenderer({
         );
       }
 
-      const content = selectBlockContent(block, structuredPayload, nowMins);
+      const content = selectContentForBlock(block);
 
       if (block.kind === 'appointments_list') {
         const visibleAppointments =
@@ -3475,7 +4008,7 @@ export function DisplayViewRenderer({
         const renderedSlotCards = filteredSlots
           .map((slot) =>
             renderStandardOrChronoSlotCard(slot, rules, {
-              tvLayout: structuredPayload.view.viewType === 'group_overview',
+              tvLayout: shouldUseAdaptiveGroups(slot),
             })
           )
           .filter((n): n is Exclude<ReactNode, null | undefined | boolean> => Boolean(n));
@@ -3506,10 +4039,12 @@ export function DisplayViewRenderer({
         );
       }
 
-      if (block.filter.timeWindow === 'current_and_next') {
+      if (
+        block.filter.timeWindow === 'current_and_next' ||
+        block.filter.timeWindow === 'upcoming_pair'
+      ) {
         return (
           <div
-            key={block.id}
             className={`flex min-w-0 flex-col overflow-visible ${
               context.isOnlyBodyBlockInZone ? 'min-h-0 flex-1' : ''
             }`}
@@ -3524,15 +4059,23 @@ export function DisplayViewRenderer({
         );
       }
 
-      if (block.filter.timeWindow === 'pinned_slot') {
+      if (
+        block.filter.timeWindow === 'pinned_slot' ||
+        block.filter.timeWindow === 'current' ||
+        block.filter.timeWindow === 'next'
+      ) {
         return (
           <div
-            key={block.id}
             className={`flex min-w-0 flex-col overflow-visible ${
               context.isOnlyBodyBlockInZone ? 'min-h-0 flex-1' : ''
             }`}
           >
-            {renderFocusBlock(block, rules, context.isOnlyBodyBlockInZone)}
+            {renderFocusBlock(
+              block,
+              rules,
+              context.isOnlyBodyBlockInZone,
+              content
+            )}
           </div>
         );
       }
@@ -3728,12 +4271,7 @@ export function DisplayViewRenderer({
                   }
 
                   return renderStandardOrChronoSlotCard(item.slot, rules, {
-                    tvLayout:
-                      structuredPayload.view.viewType === 'group_overview' ||
-                      Boolean(
-                        item.slot.cards.length > 1 &&
-                          item.slot.slot.slotType === 'activity'
-                      ),
+                    tvLayout: shouldUseAdaptiveGroups(item.slot),
                   });
                 })}
               </div>
@@ -3753,17 +4291,106 @@ export function DisplayViewRenderer({
     const renderZoneBlocks = (
       blocks: ViewLayoutBlock[],
       isSidebar = false
-    ): ReactNode[] =>
-      blocks
-        .map((block) =>
-          renderComposableBlock(block, {
+    ): ReactNode[] => {
+      const isInteractivePreview = Boolean(isPreview && onSelectBlock);
+      return blocks
+        .map((block) => {
+          const node = renderComposableBlock(block, {
             isOnlyBodyBlockInZone: blocks.length === 1,
             isSidebar,
-          })
-        )
-        .filter((node): node is Exclude<ReactNode, null | undefined | boolean> =>
-          Boolean(node)
-        );
+          });
+          if (!node) return null;
+
+          const isSelected = Boolean(
+            isInteractivePreview && selectedBlockId === block.id
+          );
+          const isStretchBlock =
+            blocks.length === 1 &&
+            ((block.kind === 'schedule_window' &&
+              (block.filter.timeWindow === 'current_and_next' ||
+                block.filter.timeWindow === 'upcoming_pair' ||
+                block.filter.timeWindow === 'pinned_slot' ||
+                block.filter.timeWindow === 'current' ||
+                block.filter.timeWindow === 'next')) ||
+              block.kind === 'image_poster');
+          const fallbackKindLabels: Record<string, string> =
+            displayLang.startsWith('en')
+              ? {
+                  schedule_window: 'Schedule',
+                  slot_cards: 'Selected Cards',
+                  appointments_list: 'Appointments',
+                  client_focus_card: 'Resident Status',
+                  staff_roster: 'Staff on Duty',
+                  static_card: 'Sign / Note',
+                  static_board: 'Symbol Board',
+                  image_poster: 'Image / Poster',
+                  clock_widget: 'Clock',
+                  text_note_banner: 'Note',
+                }
+              : {
+                  schedule_window: 'Tagesplan',
+                  slot_cards: 'Ausgewählte Karten',
+                  appointments_list: 'Termine',
+                  client_focus_card: 'Bewohner-Status',
+                  staff_roster: 'Team heute',
+                  static_card: 'Hinweis / Schild',
+                  static_board: 'Symbol-Tafel',
+                  image_poster: 'Bild / Plakat',
+                  clock_widget: 'Uhrzeit',
+                  text_note_banner: 'Hinweis',
+                };
+          const pillLabel = resolveBlockTitle(
+            block,
+            fallbackKindLabels[block.kind] ?? block.kind
+          );
+
+          return (
+            <div
+              key={`${block.id}:${block.kind}`}
+              onClick={
+                isInteractivePreview
+                  ? (e) => {
+                      e.stopPropagation();
+                      onSelectBlock?.(block.id);
+                    }
+                  : undefined
+              }
+              role={isInteractivePreview ? 'button' : undefined}
+              tabIndex={isInteractivePreview ? 0 : undefined}
+              onKeyDown={
+                isInteractivePreview
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectBlock?.(block.id);
+                      }
+                    }
+                  : undefined
+              }
+              className={`relative min-w-0 overflow-visible ${
+                isStretchBlock ? 'flex min-h-0 flex-1 flex-col' : ''
+              } ${
+                isInteractivePreview
+                  ? `cursor-pointer rounded-[20px] transition ${
+                      isSelected
+                        ? 'ring-3 ring-[#2563EB] ring-offset-2 ring-offset-[#F3EDE2]'
+                        : 'hover:ring-2 hover:ring-[#2563EB]/45 hover:ring-offset-2 hover:ring-offset-[#F3EDE2]'
+                    }`
+                  : ''
+              }`}
+            >
+              {isSelected && (
+                <span className="pointer-events-none absolute -top-3 left-3 z-20 rounded-[7px] bg-[#2563EB] px-2 py-0.5 text-[11px] font-bold tracking-wide text-[#FFFFFF] shadow-sm">
+                  {pillLabel}
+                </span>
+              )}
+              {node}
+            </div>
+          );
+        })
+        .filter((node) => node !== null);
+    };
 
     const renderedSidebar = renderZoneBlocks(sidebarBlocks, true);
     const renderedMain = renderZoneBlocks(mainBlocks, false);
@@ -4041,6 +4668,7 @@ export function DisplayViewRenderer({
           }
           fitKey={fitKey}
           minScale={0.15}
+          onScaleChange={onContentScaleChange}
         >
           {/* WAITING STATE (Unplanned / Loading) */}
           {(!payload || payload.mode === 'unplanned') &&

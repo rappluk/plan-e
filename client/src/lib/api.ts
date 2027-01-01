@@ -705,6 +705,17 @@ export async function deleteSavedView(id: string): Promise<void> {
   }
 }
 
+export async function uploadViewMedia(file: File): Promise<{ imageUrl: string }> {
+  const resizedFile = await downscaleImageFile(file, 1600, 0.88);
+  const form = new FormData();
+  form.append('file', resizedFile);
+  const res = await fetch('/api/views/media', {
+    method: 'POST',
+    body: form,
+  });
+  return checkJson<{ imageUrl: string }>(res);
+}
+
 export async function previewComposableView(
   input: StatelessViewPreviewInput
 ): Promise<DisplayRenderPayload> {

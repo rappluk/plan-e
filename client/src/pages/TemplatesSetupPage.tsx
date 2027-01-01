@@ -1,9 +1,10 @@
 import {
+  BUILT_IN_VIEW_PRESETS,
+  buildSamplePreviewPlan,
   buildWizardSteps,
   BUNDLED_DISPLAY_LANGUAGES,
   computeOverlapColumns,
   computeTimelineRange,
-  createBlankViewPreset,
   DEFAULT_SPECIAL_APPOINTMENTS_PICKER_CATEGORY,
   expandTimelineRangeForDrag,
   formatLocalizedDate,
@@ -14,9 +15,9 @@ import {
   PortableTemplateFileSchema,
   pruneCompositionSlotIds,
   remapCompositionSlotIds,
-  resolveEffectiveViewComposition,
   snapMinutes,
   type BootstrapPayload,
+  type DisplayRenderPayload,
   type Duty,
   type DutyResolutionAction,
   type ImportTemplatePreviewResponse,
@@ -33,7 +34,6 @@ import {
   type TemplateSlot,
   type TemplateView,
   type TimelineRange,
-  type ViewType,
 } from '@plan-e/shared';
 import {
   AlertTriangle,
@@ -51,26 +51,22 @@ import {
   Code2,
   Copy,
   Download,
+  Eye,
   FileJson,
   FolderCog,
   GripVertical,
+  Hash,
   ImagePlus,
   Info,
   Languages,
-  Layers,
-  LayoutGrid,
   List,
-  Maximize2,
   Pencil,
   Plus,
   RotateCcw,
   Save,
-  SlidersHorizontal,
   Sparkles,
   StickyNote,
-  Tablet,
   Trash2,
-  Tv,
   Upload,
   Users,
   Utensils,
@@ -85,8 +81,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminHeader } from '../components/AdminHeader';
+import { ScaledDisplayPreview } from '../components/ScaledDisplayPreview';
 import { SymbolPickerModal } from '../components/SymbolPickerModal';
-import { ViewCustomizerModal } from '../components/ViewCustomizerModal';
 import {
   Button,
   Card,
@@ -110,6 +106,8 @@ import {
   duplicateTemplate,
   fetchBootstrap,
   getTemplateExportUrl,
+  previewComposableView,
+  previewDisplayPlan,
   previewTemplateImport,
   resolveTemplateIssues,
   TemplateExistsError,
@@ -117,7 +115,24 @@ import {
   updateTemplate,
 } from '../lib/api';
 
-type SetupTab = 'chronology' | 'plan_info' | 'views';
+type SetupTab = 'chronology' | 'plan_info';
+
+const BUILTIN_TEMPLATE_IDS = new Set(['basis-tagesplan', 'wochenende']);
+const PRESET_SLOT_TAGS = ['morning', 'midday', 'afternoon', 'evening'] as const;
+const MEAL_CATEGORY_MATCHES = new Set([
+  'meals',
+  'mahlzeiten',
+  'essen',
+  'ernährung',
+  'speisen',
+]);
+const QUICK_DURATION_OPTIONS = [
+  { label: '+30 Min.', minutes: 30 },
+  { label: '+45 Min.', minutes: 45 },
+  { label: '+1 Std.', minutes: 60 },
+  { label: '+2 Std.', minutes: 120 },
+] as const;
+const TEST_CLOCK_PRESETS = ['08:45', '12:45', '14:30', '16:15', '18:00'] as const;
 
 const NORMAL_PIXELS_PER_HOUR = 240; // 60px per 15-min increment (4px per min)
 const HIGH_DETAIL_PIXELS_PER_HOUR = 720; // 60px per 5-min increment (12px per min)
@@ -179,7 +194,6 @@ type ResolutionModalState =
 
 type PendingDeleteState =
   | { kind: 'slot'; slot: TemplateSlot }
-  | { kind: 'view'; view: TemplateView }
   | {
       kind: 'template';
       template: Template;
@@ -212,6 +226,7 @@ function cloneTemplateToDraft(tpl: Template, views: TemplateView[]): DraftTempla
         pickerCategory: s.pickerCategory ?? null,
         alternativePickerCategory: s.alternativePickerCategory ?? null,
         wizardHint: s.wizardHint ?? null,
+        tags: [...(s.tags ?? [])],
       })),
     views: views
       .filter((v) => v.templateId === tpl.id)
@@ -330,47 +345,9 @@ function getSlotVisualMeta(slotType: SlotType): {
   }
 }
 
-function getViewVisualMeta(viewType: ViewType): {
-  Icon: typeof Tv;
-  iconTone: CardIconTone;
-  bg: string;
-  border: string;
-  iconColor: string;
-} {
-  switch (viewType) {
-    case 'group_overview':
-      return {
-        Icon: Tv,
-        iconTone: 'petrol',
-        bg: 'bg-[var(--brand-petrol-soft)]',
-        border: 'border-[var(--brand-petrol-border)]',
-        iconColor: 'text-[var(--brand-petrol-deep)]',
-      };
-    case 'single_client':
-      return {
-        Icon: Tablet,
-        iconTone: 'client',
-        bg: 'bg-[var(--role-client-soft)]',
-        border: 'border-[var(--role-client-border)]',
-        iconColor: 'text-[var(--role-client-deep)]',
-      };
-    case 'current_item_focus':
-      return {
-        Icon: Maximize2,
-        iconTone: 'honey',
-        bg: 'bg-[var(--accent-honey-soft)]',
-        border: 'border-[var(--accent-honey-border)]',
-        iconColor: 'text-[var(--accent-honey-deep)]',
-      };
-    case 'custom_sections':
-      return {
-        Icon: LayoutGrid,
-        iconTone: 'terracotta',
-        bg: 'bg-[var(--accent-terracotta-soft)]',
-        border: 'border-[var(--accent-terracotta-border)]',
-        iconColor: 'text-[var(--accent-terracotta-deep)]',
-      };
-  }
+function getFileBasename(filePath: string): string {
+  const parts = filePath.split(/[/\\]/);
+  return parts[parts.length - 1] || filePath;
 }
 
 function serializeDraftToPortableFile(
@@ -392,6 +369,7 @@ function serializeDraftToPortableFile(
       title: slot.title.trim() || 'Ohne Titel',
       type: slot.slotType,
       fillMode: slot.fillMode,
+      tags: [...(slot.tags ?? [])],
     };
     if (Object.keys(cleanTranslations).length > 0) {
       out.titleTranslations = cleanTranslations;
@@ -577,11 +555,21 @@ export function TemplatesSetupPage() {
   } | null>(null);
 
   const [addModalSection, setAddModalSection] = useState<SlotSection | null>(null);
-  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
+  // Buffered Slot Modal state (real Cancel, zero orphan slots!)
+  const [slotDraft, setSlotDraft] = useState<TemplateSlot | null>(null);
+  const [isNewSlot, setIsNewSlot] = useState(false);
+  const [slotValidationError, setSlotValidationError] = useState<string | null>(null);
+  const [slotTagInput, setSlotTagInput] = useState('');
   const [slotAdvancedOpen, setSlotAdvancedOpen] = useState(false);
-  const [editingViewId, setEditingViewId] = useState<string | null>(null);
   const [leaveDirtyModal, setLeaveDirtyModal] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteState | null>(null);
+
+  // "Auf Display testen" Preview Modal State
+  const [testPreviewOpen, setTestPreviewOpen] = useState(false);
+  const [testDisplayId, setTestDisplayId] = useState<string>('__default__');
+  const [testSimTime, setTestSimTime] = useState<string>('12:45');
+  const [testPayload, setTestPayload] = useState<DisplayRenderPayload | null>(null);
+  const [testLoading, setTestLoading] = useState(false);
 
   useEffect(() => {
     if (!expertMenuOpen) return;
@@ -688,8 +676,9 @@ export function TemplatesSetupPage() {
     setBaselineJson(JSON.stringify(nextDraft));
     setActiveTab('chronology');
     setErrorMsg(null);
-    setEditingSlotId(null);
-    setEditingViewId(null);
+    setSlotDraft(null);
+    setIsNewSlot(false);
+    setSlotValidationError(null);
     setLeaveDirtyModal(false);
   };
 
@@ -697,8 +686,9 @@ export function TemplatesSetupPage() {
     setEditingTemplateId(null);
     setDraft(null);
     setBaselineJson('');
-    setEditingSlotId(null);
-    setEditingViewId(null);
+    setSlotDraft(null);
+    setIsNewSlot(false);
+    setSlotValidationError(null);
     setLeaveDirtyModal(false);
     setErrorMsg(null);
   };
@@ -776,6 +766,7 @@ export function TemplatesSetupPage() {
             wizardHint: slot.wizardHint ?? null,
             pickerCategory: slot.pickerCategory ?? null,
             alternativePickerCategory: slot.alternativePickerCategory ?? null,
+            tags: [...(slot.tags ?? [])],
           };
         });
 
@@ -877,6 +868,7 @@ export function TemplatesSetupPage() {
               ? (slot.alternativePickerCategory ?? null)
               : null,
           wizardHint: slot.wizardHint?.trim() || null,
+          tags: (slot.tags ?? []).map((tag) => tag.trim()).filter(Boolean),
         };
       });
 
@@ -916,8 +908,9 @@ export function TemplatesSetupPage() {
       setDraft(nextDraft);
       setBaselineJson(JSON.stringify(nextDraft));
       setErrorMsg(null);
-      setEditingSlotId(null);
-      setEditingViewId(null);
+      setSlotDraft(null);
+      setIsNewSlot(false);
+      setSlotValidationError(null);
     }
   };
 
@@ -951,17 +944,11 @@ export function TemplatesSetupPage() {
           }),
         };
       });
-      if (editingSlotId === targetId) setEditingSlotId(null);
-      setPendingDelete(null);
-      return;
-    }
-
-    if (pendingDelete.kind === 'view') {
-      const targetId = pendingDelete.view.id;
-      setDraft((prev) =>
-        prev ? { ...prev, views: prev.views.filter((v) => v.id !== targetId) } : prev
-      );
-      if (editingViewId === targetId) setEditingViewId(null);
+      if (slotDraft?.id === targetId) {
+        setSlotDraft(null);
+        setIsNewSlot(false);
+        setSlotValidationError(null);
+      }
       setPendingDelete(null);
       return;
     }
@@ -1192,14 +1179,91 @@ export function TemplatesSetupPage() {
     }
   };
 
-  const updateSlot = (slotId: string, updater: (prev: TemplateSlot) => TemplateSlot) => {
+  const openEditSlotModal = (slot: TemplateSlot) => {
+    setSlotAdvancedOpen(false);
+    setSlotValidationError(null);
+    setSlotTagInput('');
+    setIsNewSlot(false);
+    setSlotDraft({
+      ...slot,
+      titleTranslations: { ...(slot.titleTranslations ?? {}) },
+      tags: [...(slot.tags ?? [])],
+    });
+  };
+
+  const closeSlotModal = () => {
+    setSlotDraft(null);
+    setIsNewSlot(false);
+    setSlotValidationError(null);
+    setSlotTagInput('');
+  };
+
+  const updateSlotDraft = (updater: (prev: TemplateSlot) => TemplateSlot) => {
+    setSlotDraft((prev) => (prev ? updater(prev) : prev));
+    if (slotValidationError) setSlotValidationError(null);
+  };
+
+  const commitSlotDraft = () => {
+    if (!slotDraft || !draft) return;
+    if (!slotDraft.title.trim()) {
+      setSlotValidationError(t('templates.slotValidationTitleRequired'));
+      return;
+    }
+    if (slotDraft.section === 'chronology') {
+      const st = parseTimeToMinutes(slotDraft.startTime);
+      const en = parseTimeToMinutes(slotDraft.endTime);
+      if (st !== null && en !== null && en <= st) {
+        setSlotValidationError(t('templates.slotValidationEndAfterStart'));
+        return;
+      }
+    }
+    const cleanSlot: TemplateSlot = {
+      ...slotDraft,
+      title: slotDraft.title.trim(),
+      startTime: slotDraft.section === 'plan_info' ? null : slotDraft.startTime || null,
+      endTime: slotDraft.section === 'plan_info' ? null : slotDraft.endTime || null,
+      tags: Array.from(
+        new Set((slotDraft.tags ?? []).map((x) => x.trim()).filter(Boolean))
+      ),
+    };
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const nextSlots = isNewSlot
+        ? [...prev.slots, cleanSlot]
+        : prev.slots.map((s) => (s.id === cleanSlot.id ? cleanSlot : s));
+      return { ...prev, slots: sortSlotsChronologically(nextSlots) };
+    });
+    closeSlotModal();
+  };
+
+  const handleDuplicateSlot = (source: TemplateSlot) => {
+    if (!draft) return;
+    let nextStart = source.startTime;
+    let nextEnd = source.endTime;
+    if (source.section === 'chronology' && source.startTime) {
+      const st = parseTimeToMinutes(source.startTime);
+      const en = parseTimeToMinutes(source.endTime);
+      if (st !== null) {
+        const dur = en !== null && en > st ? en - st : 60;
+        const shiftedStart = st + 60;
+        const shiftedEnd = shiftedStart + dur;
+        if (shiftedEnd <= 23 * 60 + 45) {
+          nextStart = formatMinutesToTime(shiftedStart);
+          nextEnd = en !== null ? formatMinutesToTime(shiftedEnd) : null;
+        }
+      }
+    }
+    const clone: TemplateSlot = {
+      ...source,
+      id: makeTempId('tmp-slot'),
+      title: `${source.title}${t('templates.slotCopySuffix')}`,
+      titleTranslations: { ...(source.titleTranslations ?? {}) },
+      tags: [...(source.tags ?? [])],
+      startTime: nextStart,
+      endTime: nextEnd,
+    };
     setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            slots: prev.slots.map((s) => (s.id === slotId ? updater(s) : s)),
-          }
-        : prev
+      prev ? { ...prev, slots: sortSlotsChronologically([...prev.slots, clone]) } : prev
     );
   };
 
@@ -1214,7 +1278,9 @@ export function TemplatesSetupPage() {
 
     const defaultMealSym =
       slotType === 'meal'
-        ? (boot?.symbols.find((s) => s.category === 'meals')?.id ?? null)
+        ? (boot?.symbols.find((s) =>
+            MEAL_CATEGORY_MATCHES.has(s.category.trim().toLowerCase())
+          )?.id ?? null)
         : null;
 
     const newSlot: TemplateSlot = {
@@ -1235,12 +1301,16 @@ export function TemplatesSetupPage() {
       pickerCategory: getDefaultSlotPickerCategory(slotType),
       alternativePickerCategory: null,
       wizardHint: null,
+      tags: [],
     };
 
-    setDraft({ ...draft, slots: [...draft.slots, newSlot] });
+    // Buffered: do NOT mutate draft.slots until user commits!
     setAddModalSection(null);
     setSlotAdvancedOpen(false);
-    setEditingSlotId(newSlot.id);
+    setSlotValidationError(null);
+    setSlotTagInput('');
+    setIsNewSlot(true);
+    setSlotDraft(newSlot);
   };
 
   const moveSlotInSection = (section: SlotSection, slotId: string, dir: -1 | 1) => {
@@ -1356,21 +1426,6 @@ export function TemplatesSetupPage() {
     setInitialDragRange(null);
   };
 
-  const addNewView = () => {
-    if (!draft) return;
-    const blank = createBlankViewPreset();
-    const newView: TemplateView = {
-      id: makeTempId('tmp-view'),
-      templateId: draft.id,
-      name: t('templates.newViewDefaultName'),
-      viewType: blank.viewType,
-      isDefault: draft.views.length === 0,
-      config: blank.config,
-    };
-    setDraft({ ...draft, views: [...draft.views, newView] });
-    setEditingViewId(newView.id);
-  };
-
   const draftAsTemplate = useMemo<Template | null>(() => {
     if (!draft) return null;
     const orderedSlots = sortSlotsChronologically(draft.slots);
@@ -1393,6 +1448,74 @@ export function TemplatesSetupPage() {
     return buildWizardSteps([draftAsTemplate], draftAsTemplate);
   }, [draftAsTemplate]);
 
+  // "Auf Display testen" live preview effect
+  const selectedTestDisplay = useMemo(
+    () =>
+      testDisplayId !== '__default__'
+        ? (boot?.displays.find((d) => d.id === testDisplayId) ?? null)
+        : null,
+    [boot?.displays, testDisplayId]
+  );
+
+  useEffect(() => {
+    if (!testPreviewOpen || !draftAsTemplate || !boot) return;
+    let cancelled = false;
+    setTestLoading(true);
+    const samplePlan = buildSamplePreviewPlan(
+      draftAsTemplate,
+      boot.symbols,
+      boot.people,
+      duties
+    );
+    const fallbackPreset = BUILT_IN_VIEW_PRESETS[0];
+    const req = selectedTestDisplay
+      ? previewDisplayPlan(selectedTestDisplay.id, {
+          date: boot.todayDate,
+          plan: samplePlan,
+          linkedViewId: selectedTestDisplay.linkedViewId ?? null,
+          clientSubsetIds: selectedTestDisplay.clientSubsetIds ?? [],
+        })
+      : previewComposableView({
+          date: boot.todayDate,
+          plan: samplePlan,
+          viewType: fallbackPreset.viewType,
+          viewConfig: fallbackPreset.config,
+          language: 'de',
+          linkedViewId: null,
+          clientSubsetIds: [],
+        });
+
+    void req
+      .then((res) => {
+        if (!cancelled) setTestPayload(res);
+      })
+      .catch(() => {
+        if (!cancelled) setTestPayload(null);
+      })
+      .finally(() => {
+        if (!cancelled) setTestLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [testPreviewOpen, draftAsTemplate, boot, duties, selectedTestDisplay]);
+
+  const testEffectiveNow = useMemo(() => {
+    const baseDate = boot?.todayDate ?? '2026-01-01';
+    const [y, m, d] = baseDate.split('-').map(Number);
+    const [hh, mm] = testSimTime.split(':').map(Number);
+    return new Date(
+      Number.isFinite(y) ? y : 2026,
+      Number.isFinite(m) ? m - 1 : 0,
+      Number.isFinite(d) ? d : 1,
+      Number.isFinite(hh) ? hh : 12,
+      Number.isFinite(mm) ? mm : 45,
+      0,
+      0
+    );
+  }, [boot?.todayDate, testSimTime]);
+
   if (!boot) {
     return (
       <div className="bg-magnet-dots flex h-dvh items-center justify-center font-medium text-[var(--ink-secondary)]">
@@ -1405,10 +1528,6 @@ export function TemplatesSetupPage() {
   const chronologySlots = draft ? draft.slots.filter((s) => s.section === 'chronology') : [];
   const planInfoSlots = draft ? draft.slots.filter((s) => s.section === 'plan_info') : [];
   const isUsedToday = draft ? boot.todayPlan?.templateId === draft.id : false;
-  const editingSlot =
-    draft && editingSlotId ? (draft.slots.find((s) => s.id === editingSlotId) ?? null) : null;
-  const editingView =
-    draft && editingViewId ? (draft.views.find((v) => v.id === editingViewId) ?? null) : null;
 
   const editorTabOptions: Array<SegmentedTabOption<SetupTab>> = draft
     ? [
@@ -1424,12 +1543,6 @@ export function TemplatesSetupPage() {
           count: planInfoSlots.length,
           icon: <ClipboardCheck className="h-5 w-5" />,
         },
-        {
-          value: 'views',
-          label: t('templates.tabViews'),
-          count: draft.views.length,
-          icon: <Tv className="h-5 w-5" />,
-        },
       ]
     : [];
 
@@ -1437,7 +1550,8 @@ export function TemplatesSetupPage() {
     <div className="bg-magnet-dots flex h-dvh flex-col overflow-hidden">
       <AdminHeader
         backTo="/admin/system"
-        backLabel={t('dashboard.backToAdminArea')}
+        backLabel={editingTemplateId ? t('templates.backToSelectionBtn') : t('dashboard.backToAdminArea')}
+        onBack={editingTemplateId ? handleBackToSelection : undefined}
         title={t('templates.pageTitle')}
         subtitle={t('templates.pageSubtitle')}
       />
@@ -1507,7 +1621,6 @@ export function TemplatesSetupPage() {
                 const missingDutyCount = tpl.unresolvedIssues?.missingDuties.length ?? 0;
                 const missingSymbolCount = tpl.unresolvedIssues?.missingSymbols.length ?? 0;
                 const issueCount = missingDutyCount + missingSymbolCount;
-                const viewCount = boot.views.filter((v) => v.templateId === tpl.id).length;
 
                 return (
                   <div key={tpl.id} className="flex items-stretch gap-2.5 sm:gap-3">
@@ -1587,8 +1700,6 @@ export function TemplatesSetupPage() {
 
                       <div className="font-mono tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold text-[var(--ink-muted)]">
                         <span>{t('templates.slotCount', { count: tpl.slots.length })}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{t('templates.viewCount', { count: viewCount })}</span>
                       </div>
                     </Card>
 
@@ -1640,6 +1751,19 @@ export function TemplatesSetupPage() {
                 </Button>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="warm"
+                    size="sm"
+                    iconLeft={<Eye className="h-4 w-4" />}
+                    onClick={() => {
+                      setTestDisplayId(boot.displays[0]?.id ?? '__default__');
+                      setTestPreviewOpen(true);
+                    }}
+                    className="min-h-[44px]"
+                  >
+                    {t('templates.testOnDisplayBtn')}
+                  </Button>
+
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1704,7 +1828,7 @@ export function TemplatesSetupPage() {
                         {editingTemplate?.filePath && (
                           <div className="border-t border-[var(--border-hairline)] px-3 pt-2 pb-1 font-mono text-[11px] font-medium break-all text-[var(--ink-muted)]">
                             {t('templates.filePathLabel', {
-                              path: editingTemplate.filePath,
+                              path: getFileBasename(editingTemplate.filePath),
                             })}
                           </div>
                         )}
@@ -1901,7 +2025,7 @@ export function TemplatesSetupPage() {
               );
             })()}
 
-            {/* 3 Large, Tablet-Friendly Category Segmented Tabs (min-h-[48px]) */}
+            {/* 2 Large, Tablet-Friendly Category Segmented Tabs (min-h-[48px]) */}
             <SegmentedTabs
               options={editorTabOptions}
               value={activeTab}
@@ -2059,7 +2183,7 @@ export function TemplatesSetupPage() {
                           <p className="text-[14px] font-medium text-[var(--ink-secondary)]">
                             {t('templates.boardChronologySubtitle')}
                           </p>
-                          {timedChronologySlots.length > 0 && (
+                          {chronologyMode === 'timeline' && timedChronologySlots.length > 0 && (
                             <p className="text-[12.5px] font-medium text-[var(--ink-muted)]">
                               {t('templates.timelineHint')}
                             </p>
@@ -2167,15 +2291,11 @@ export function TemplatesSetupPage() {
                                       padding="sm"
                                       role="button"
                                       tabIndex={0}
-                                      onClick={() => {
-                                        setSlotAdvancedOpen(false);
-                                        setEditingSlotId(slot.id);
-                                      }}
+                                      onClick={() => openEditSlotModal(slot)}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                           e.preventDefault();
-                                          setSlotAdvancedOpen(false);
-                                          setEditingSlotId(slot.id);
+                                          openEditSlotModal(slot);
                                         }
                                       }}
                                       className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-3 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-4"
@@ -2250,17 +2370,32 @@ export function TemplatesSetupPage() {
                                                 {t('templates.unresolvedSymbolBadge')}
                                               </span>
                                             )}
+                                            {(slot.tags ?? []).map((tag) => (
+                                              <span
+                                                key={tag}
+                                                className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
+                                              >
+                                                <Hash className="h-2.5 w-2.5" />
+                                                {tag}
+                                              </span>
+                                            ))}
                                           </div>
                                         </div>
                                       </div>
                                     </Card>
 
                                     <Button
+                                      variant="secondary"
+                                      onClick={() => handleDuplicateSlot(slot)}
+                                      aria-label={`${t('templates.duplicateSlotBtn')}: ${slot.title}`}
+                                      title={t('templates.duplicateSlotBtn')}
+                                      iconLeft={<Copy className="h-4.5 w-4.5" />}
+                                      className="w-12 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-14"
+                                    />
+
+                                    <Button
                                       variant="primary"
-                                      onClick={() => {
-                                        setSlotAdvancedOpen(false);
-                                        setEditingSlotId(slot.id);
-                                      }}
+                                      onClick={() => openEditSlotModal(slot)}
                                       aria-label={t('templates.editItemAria', {
                                         title: slot.title,
                                       })}
@@ -2686,14 +2821,12 @@ export function TemplatesSetupPage() {
                                       tabIndex={0}
                                       onClick={() => {
                                         if (timelineDrag) return;
-                                        setSlotAdvancedOpen(false);
-                                        setEditingSlotId(slot.id);
+                                        openEditSlotModal(slot);
                                       }}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                           e.preventDefault();
-                                          setSlotAdvancedOpen(false);
-                                          setEditingSlotId(slot.id);
+                                          openEditSlotModal(slot);
                                         }
                                       }}
                                       className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 sm:gap-3 sm:px-4 ${
@@ -2879,10 +3012,7 @@ export function TemplatesSetupPage() {
                                   {/* External Equal-Height Primary Edit Button */}
                                   <Button
                                     variant="primary"
-                                    onClick={() => {
-                                      setSlotAdvancedOpen(false);
-                                      setEditingSlotId(slot.id);
-                                    }}
+                                    onClick={() => openEditSlotModal(slot)}
                                     aria-label={t('templates.editItemAria', { title: slot.title })}
                                     title={t('templates.editTemplateBtn')}
                                     iconLeft={<Pencil className="h-4 w-4 sm:h-5 sm:w-5" />}
@@ -2951,22 +3081,13 @@ export function TemplatesSetupPage() {
                                   <Card
                                     variant="paper"
                                     padding="none"
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() => {
-                                      setSlotAdvancedOpen(false);
-                                      setEditingSlotId(slot.id);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setSlotAdvancedOpen(false);
-                                        setEditingSlotId(slot.id);
-                                      }
-                                    }}
-                                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-[14px] p-3.5 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                                    className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-[14px] p-3.5 transition-[border-color] hover:border-[var(--brand-petrol)]"
                                   >
-                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditSlotModal(slot)}
+                                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[8px] text-left focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                                    >
                                       <div
                                         className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px] border-[1.5px] p-1.5 shadow-[var(--shadow-tile)] ${
                                           sym
@@ -3005,14 +3126,20 @@ export function TemplatesSetupPage() {
                                               ? t('templates.fillPromptDailyShort')
                                               : t('templates.fillFixedShort')}
                                           </span>
+                                          {(slot.tags ?? []).map((tag) => (
+                                            <span
+                                              key={tag}
+                                              className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
+                                            >
+                                              <Hash className="h-2.5 w-2.5" />
+                                              {tag}
+                                            </span>
+                                          ))}
                                         </div>
                                       </div>
-                                    </div>
+                                    </button>
 
-                                    <div
-                                      className="flex shrink-0 items-center gap-1.5"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
+                                    <div className="flex shrink-0 items-center gap-1.5">
                                       <Button
                                         variant="secondary"
                                         size="sm"
@@ -3035,11 +3162,17 @@ export function TemplatesSetupPage() {
                                   </Card>
 
                                   <Button
+                                    variant="secondary"
+                                    onClick={() => handleDuplicateSlot(slot)}
+                                    aria-label={`${t('templates.duplicateSlotBtn')}: ${slot.title}`}
+                                    title={t('templates.duplicateSlotBtn')}
+                                    iconLeft={<Copy className="h-4.5 w-4.5" />}
+                                    className="w-12 shrink-0 self-stretch rounded-[14px] !px-0 sm:w-14"
+                                  />
+
+                                  <Button
                                     variant="primary"
-                                    onClick={() => {
-                                      setSlotAdvancedOpen(false);
-                                      setEditingSlotId(slot.id);
-                                    }}
+                                    onClick={() => openEditSlotModal(slot)}
                                     aria-label={t('templates.editItemAria', { title: slot.title })}
                                     title={t('templates.editTemplateBtn')}
                                     iconLeft={<Pencil className="h-5 w-5" />}
@@ -3115,22 +3248,13 @@ export function TemplatesSetupPage() {
                           <Card
                             variant="paper"
                             padding="sm"
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              setSlotAdvancedOpen(false);
-                              setEditingSlotId(slot.id);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setSlotAdvancedOpen(false);
-                                setEditingSlotId(slot.id);
-                              }
-                            }}
-                            className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center justify-between gap-4 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                            className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 transition-[border-color] hover:border-[var(--brand-petrol)]"
                           >
-                            <div className="flex min-w-0 flex-1 items-center gap-4">
+                            <button
+                              type="button"
+                              onClick={() => openEditSlotModal(slot)}
+                              className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 rounded-[10px] text-left focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none"
+                            >
                               <div
                                 className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] border-[1.5px] p-2 shadow-[var(--shadow-tile)] sm:h-[72px] sm:w-[72px] ${
                                   sym
@@ -3163,9 +3287,9 @@ export function TemplatesSetupPage() {
                                   </span>
                                   <span
                                     className={`rounded-[8px] border px-2.5 py-0.5 text-xs font-semibold ${
-                                    slot.fillMode === 'prompt_daily'
-                                      ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
-                                      : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
+                                      slot.fillMode === 'prompt_daily'
+                                        ? 'border-transparent bg-[var(--sem-success)] text-[#FFFDF8]'
+                                        : 'border-[var(--border-default)] bg-[var(--bg-well)] text-[var(--ink-secondary)]'
                                     }`}
                                   >
                                     {slot.fillMode === 'prompt_daily'
@@ -3184,14 +3308,20 @@ export function TemplatesSetupPage() {
                                       {t('templates.unresolvedSymbolBadge')}
                                     </span>
                                   )}
+                                  {(slot.tags ?? []).map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="inline-flex items-center gap-0.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]"
+                                    >
+                                      <Hash className="h-2.5 w-2.5" />
+                                      {tag}
+                                    </span>
+                                  ))}
                                 </div>
                               </div>
-                            </div>
+                            </button>
 
-                            <div
-                              className="flex shrink-0 items-center gap-1.5"
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                            <div className="flex shrink-0 items-center gap-1.5">
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -3214,11 +3344,17 @@ export function TemplatesSetupPage() {
                           </Card>
 
                           <Button
+                            variant="secondary"
+                            onClick={() => handleDuplicateSlot(slot)}
+                            aria-label={`${t('templates.duplicateSlotBtn')}: ${slot.title}`}
+                            title={t('templates.duplicateSlotBtn')}
+                            iconLeft={<Copy className="h-4.5 w-4.5" />}
+                            className="w-12 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-14"
+                          />
+
+                          <Button
                             variant="primary"
-                            onClick={() => {
-                              setSlotAdvancedOpen(false);
-                              setEditingSlotId(slot.id);
-                            }}
+                            onClick={() => openEditSlotModal(slot)}
                             aria-label={t('templates.editItemAria', { title: slot.title })}
                             title={t('templates.editTemplateBtn')}
                             iconLeft={<Pencil className="h-5 w-5" />}
@@ -3248,170 +3384,6 @@ export function TemplatesSetupPage() {
                   className="min-h-[56px]"
                 >
                   {t('templates.addPlanInfoSlotBtn').replace(/^\+\s*/, '')}
-                </Button>
-              </Card>
-            )}
-
-            {/* Tab 3: Ansichten (Client-Agnostic Display Presets) */}
-            {activeTab === 'views' && (
-              <Card variant="paper" padding="md" className="space-y-5 sm:p-6">
-                <div>
-                  <h2 className="font-display text-[21px] font-semibold leading-tight tracking-[-0.01em] text-[var(--ink-primary)]">
-                    {t('templates.viewsSectionTitle')}
-                  </h2>
-                  <p className="mt-1 text-[14px] font-medium text-[var(--ink-secondary)]">
-                    {t('templates.viewsSectionSubtitle')}
-                  </p>
-                </div>
-
-                {draft.views.length === 0 ? (
-                  <Card
-                    variant="dashed"
-                    padding="md"
-                    className="p-10 text-center text-sm font-medium text-[var(--ink-muted)]"
-                  >
-                    {t('templates.emptyViewsHint')}
-                  </Card>
-                ) : (
-                  <div className="space-y-3.5">
-                    {draft.views.map((view) => {
-                      const meta = getViewVisualMeta(view.viewType);
-                      const DeviceIcon = meta.Icon;
-                      const focusSlot = view.config.focusSlotId
-                        ? draft.slots.find((s) => s.id === view.config.focusSlotId)
-                        : null;
-                      const customSlotCount = view.config.includedSlotIds?.length ?? 0;
-
-                      return (
-                        <div key={view.id} className="flex items-stretch gap-2.5 sm:gap-3">
-                          <Card
-                            variant="paper"
-                            padding="sm"
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => setEditingViewId(view.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setEditingViewId(view.id);
-                              }
-                            }}
-                            className="flex min-w-0 flex-1 cursor-pointer flex-col justify-between gap-3 transition-[border-color] hover:border-[var(--brand-petrol)] focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none sm:p-5"
-                          >
-                            <div className="flex min-w-0 items-center gap-3.5">
-                              <span
-                                aria-hidden="true"
-                                className={`inline-flex h-13 w-13 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] ${ICON_TONE_CLASSES[meta.iconTone]}`}
-                              >
-                                <DeviceIcon className="h-6 w-6" />
-                              </span>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-display truncate text-[19px] font-semibold leading-snug tracking-[-0.01em] text-[var(--ink-primary)]">
-                                    {view.name}
-                                  </span>
-                                  {view.isDefault && (
-                                    <span className="rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--brand-petrol-deep)]">
-                                      {t('templates.defaultViewBadge')}
-                                    </span>
-                                  )}
-                                </div>
-                                {t(`displaysPage.viewTypes.${view.viewType}`) !== view.name && (
-                                  <div className="text-[13px] font-semibold text-[var(--ink-secondary)]">
-                                    {t(`displaysPage.viewTypes.${view.viewType}`)}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Compact Plain-German Composition Summary Tags */}
-                            {(() => {
-                              const comp = resolveEffectiveViewComposition(
-                                view.viewType,
-                                view.config
-                              );
-                              const firstBlock = comp.blocks[0];
-                              return (
-                                <div className="flex flex-wrap gap-2">
-                                  <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-petrol-deep)]">
-                                    <Layers className="h-3 w-3" />
-                                    <span>
-                                      {t(`viewCustomizer.archetypes.${comp.canvasLayout}.label`)}
-                                    </span>
-                                  </span>
-                                  <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                    {comp.blocks.length === 1
-                                      ? t('displaysPage.summaryBlocksCount', { count: 1 })
-                                      : t('displaysPage.summaryBlocksCountPlural', {
-                                          count: comp.blocks.length,
-                                        })}
-                                  </span>
-                                  {firstBlock && (
-                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                      {t(
-                                        `viewCustomizer.timeWindows.${firstBlock.filter.timeWindow}`
-                                      )}
-                                    </span>
-                                  )}
-                                  {comp.presentation.orientationHint !== 'auto' && (
-                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                      {t(
-                                        `viewCustomizer.orientations.${comp.presentation.orientationHint}`
-                                      )}
-                                    </span>
-                                  )}
-                                  {focusSlot && (
-                                    <span className="rounded-[8px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-honey-deep)]">
-                                      {focusSlot.title}
-                                    </span>
-                                  )}
-                                  {!comp.presentation.showCardLabels && (
-                                    <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                                      {t('displaysPage.cardLabelsHiddenBadge')}
-                                    </span>
-                                  )}
-                                  {customSlotCount > 0 && (
-                                    <span className="font-mono tabular-nums rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-petrol-deep)]">
-                                      {t('templates.slotCount', { count: customSlotCount })}
-                                    </span>
-                                  )}
-                                </div>
-                              );
-                            })()}
-                          </Card>
-
-                          <Button
-                            variant="primary"
-                            onClick={() => setEditingViewId(view.id)}
-                            aria-label={t('templates.editItemAria', { title: view.name })}
-                            title={t('templates.customizeViewBtn')}
-                            iconLeft={<SlidersHorizontal className="h-5 w-5" />}
-                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
-                          />
-
-                          <Button
-                            variant="danger-soft"
-                            onClick={() => setPendingDelete({ kind: 'view', view })}
-                            aria-label={`${t('templates.viewDeleteBtn')}: ${view.name}`}
-                            title={t('templates.viewDeleteBtn')}
-                            iconLeft={<Trash2 className="h-5 w-5" />}
-                            className="w-14 shrink-0 self-stretch rounded-[16px] !px-0 sm:w-16"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <Button
-                  variant="dashed"
-                  fullWidth
-                  size="lg"
-                  iconLeft={<Plus className="h-5 w-5" />}
-                  onClick={addNewView}
-                  className="min-h-[56px]"
-                >
-                  {t('templates.addViewBtn').replace(/^\+\s*/, '')}
                 </Button>
               </Card>
             )}
@@ -3483,49 +3455,72 @@ export function TemplatesSetupPage() {
         )}
       </ModalShell>
 
-      {/* Calm Slot Edit Modal */}
+      {/* Buffered Slot Create/Edit Modal (real Cancel, zero orphan slots!) */}
       <ModalShell
-        open={editingSlot !== null}
-        onClose={() => setEditingSlotId(null)}
+        open={slotDraft !== null}
+        onClose={closeSlotModal}
         size="md"
         zIndexClass="z-[60]"
         closeOnEscape={!pickerTarget && !pendingDelete}
-        title={t('templates.editModalTitle')}
-        headerIcon={<Pencil className="h-5 w-5" />}
+        title={isNewSlot ? t('templates.addModalTitle') : t('templates.editModalTitle')}
+        headerIcon={isNewSlot ? <Plus className="h-5 w-5" /> : <Pencil className="h-5 w-5" />}
         headerIconTone="petrol"
         closeLabel={t('common.close')}
         footer={
-          editingSlot ? (
+          slotDraft ? (
             <>
-              <Button
-                variant="danger-soft"
-                iconLeft={<Trash2 className="h-4 w-4" />}
-                onClick={() => setPendingDelete({ kind: 'slot', slot: editingSlot })}
-              >
-                {t('common.delete')}
-              </Button>
-              <Button variant="primary" onClick={() => setEditingSlotId(null)}>
-                {t('templates.doneEditingBtn')}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" onClick={closeSlotModal}>
+                  {t('common.cancel')}
+                </Button>
+                {!isNewSlot && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      iconLeft={<Copy className="h-4 w-4" />}
+                      onClick={() => {
+                        handleDuplicateSlot(slotDraft);
+                        closeSlotModal();
+                      }}
+                    >
+                      {t('templates.duplicateSlotBtn')}
+                    </Button>
+                    <Button
+                      variant="danger-soft"
+                      iconLeft={<Trash2 className="h-4 w-4" />}
+                      onClick={() => setPendingDelete({ kind: 'slot', slot: slotDraft })}
+                    >
+                      {t('common.delete')}
+                    </Button>
+                  </>
+                )}
+              </div>
+              <Button variant="primary" iconLeft={<Check className="h-4 w-4" />} onClick={commitSlotDraft}>
+                {isNewSlot ? t('templates.slotModalAddBtn') : t('templates.slotModalApplyBtn')}
               </Button>
             </>
           ) : undefined
         }
       >
-        {editingSlot && (
+        {slotDraft && (
           <div className="space-y-5 p-5 sm:p-6">
+            {slotValidationError && (
+              <NoticeBanner tone="danger">{slotValidationError}</NoticeBanner>
+            )}
+
             {/* Slot Type Selector */}
             <FormField label={t('templates.slotTypeLabel')}>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
                   const meta = getSlotVisualMeta(typeOption);
                   const TypeIcon = meta.Icon;
-                  const active = editingSlot.slotType === typeOption;
+                  const active = slotDraft.slotType === typeOption;
                   return (
                     <button
                       key={typeOption}
                       type="button"
                       onClick={() =>
-                        updateSlot(editingSlot.id, (prev) => {
+                        updateSlotDraft((prev) => {
                           const keepCustomPicker =
                             prev.pickerCategory !== getDefaultSlotPickerCategory(prev.slotType);
                           const nextPicker = keepCustomPicker
@@ -3571,77 +3566,245 @@ export function TemplatesSetupPage() {
             </FormField>
 
             {/* Title */}
-            <FormField label={t('templates.slotTitleLabel')} htmlFor="slot-edit-title">
+            <FormField label={t('templates.slotTitleLabel')} htmlFor="slot-edit-title" required>
               <TextInput
                 id="slot-edit-title"
-                value={editingSlot.title}
-                onChange={(e) =>
-                  updateSlot(editingSlot.id, (prev) => ({ ...prev, title: e.target.value }))
-                }
+                value={slotDraft.title}
+                onChange={(e) => updateSlotDraft((prev) => ({ ...prev, title: e.target.value }))}
                 className="font-bold"
               />
             </FormField>
 
-            {/* Time Inputs (Chronology only — Start & End) */}
-            {editingSlot.section === 'chronology' && (
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <FormField label={t('templates.slotStartLabel')} htmlFor="slot-edit-start">
-                  <div className="flex items-center gap-1.5">
-                    <TimeInput
-                      id="slot-edit-start"
-                      value={editingSlot.startTime ?? ''}
-                      onChange={(e) =>
-                        updateSlot(editingSlot.id, (prev) => ({
-                          ...prev,
-                          startTime: e.target.value || null,
-                        }))
-                      }
-                    />
-                    {editingSlot.startTime && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          updateSlot(editingSlot.id, (prev) => ({ ...prev, startTime: null }))
-                        }
-                        title={t('templates.clearTimeBtn')}
-                        aria-label={t('templates.clearTimeBtn')}
-                        iconLeft={<RotateCcw className="h-4 w-4" />}
-                        className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
-                      />
-                    )}
-                  </div>
-                </FormField>
+            {/* Flip Timed <-> All-Day Toggle */}
+            <FormField label={t('templates.slotSectionToggleLabel')}>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSlotDraft((prev) => ({
+                      ...prev,
+                      section: 'chronology',
+                      startTime: prev.startTime || '10:00',
+                      endTime: prev.endTime || '11:00',
+                    }))
+                  }
+                  className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
+                    slotDraft.section === 'chronology'
+                      ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
+                      : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <CalendarClock className="h-4 w-4 shrink-0" />
+                  <span>{t('templates.slotSectionTimed')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSlotDraft((prev) => ({
+                      ...prev,
+                      section: 'plan_info',
+                      startTime: null,
+                      endTime: null,
+                    }))
+                  }
+                  className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
+                    slotDraft.section === 'plan_info'
+                      ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
+                      : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <ClipboardCheck className="h-4 w-4 shrink-0" />
+                  <span>{t('templates.slotSectionAllDay')}</span>
+                </button>
+              </div>
+            </FormField>
 
-                <FormField label={t('templates.slotEndLabel')} htmlFor="slot-edit-end">
-                  <div className="flex items-center gap-1.5">
-                    <TimeInput
-                      id="slot-edit-end"
-                      value={editingSlot.endTime ?? ''}
-                      onChange={(e) =>
-                        updateSlot(editingSlot.id, (prev) => ({
-                          ...prev,
-                          endTime: e.target.value || null,
-                        }))
-                      }
-                    />
-                    {editingSlot.endTime && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          updateSlot(editingSlot.id, (prev) => ({ ...prev, endTime: null }))
+            {/* Time Inputs + Quick Duration Chips (Chronology only) */}
+            {slotDraft.section === 'chronology' && (
+              <div className="space-y-3">
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <FormField label={t('templates.slotStartLabel')} htmlFor="slot-edit-start">
+                    <div className="flex items-center gap-1.5">
+                      <TimeInput
+                        id="slot-edit-start"
+                        value={slotDraft.startTime ?? ''}
+                        onChange={(e) =>
+                          updateSlotDraft((prev) => ({
+                            ...prev,
+                            startTime: e.target.value || null,
+                          }))
                         }
-                        title={t('templates.clearTimeBtn')}
-                        aria-label={t('templates.clearTimeBtn')}
-                        iconLeft={<RotateCcw className="h-4 w-4" />}
-                        className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
                       />
-                    )}
+                      {slotDraft.startTime && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            updateSlotDraft((prev) => ({ ...prev, startTime: null }))
+                          }
+                          title={t('templates.clearTimeBtn')}
+                          aria-label={t('templates.clearTimeBtn')}
+                          iconLeft={<RotateCcw className="h-4 w-4" />}
+                          className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
+                        />
+                      )}
+                    </div>
+                  </FormField>
+
+                  <FormField label={t('templates.slotEndLabel')} htmlFor="slot-edit-end">
+                    <div className="flex items-center gap-1.5">
+                      <TimeInput
+                        id="slot-edit-end"
+                        value={slotDraft.endTime ?? ''}
+                        onChange={(e) =>
+                          updateSlotDraft((prev) => ({
+                            ...prev,
+                            endTime: e.target.value || null,
+                          }))
+                        }
+                      />
+                      {slotDraft.endTime && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            updateSlotDraft((prev) => ({ ...prev, endTime: null }))
+                          }
+                          title={t('templates.clearTimeBtn')}
+                          aria-label={t('templates.clearTimeBtn')}
+                          iconLeft={<RotateCcw className="h-4 w-4" />}
+                          className="min-h-[44px] min-w-[44px] shrink-0 !px-0"
+                        />
+                      )}
+                    </div>
+                  </FormField>
+                </div>
+
+                {slotDraft.startTime && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11.5px] font-bold text-[var(--ink-muted)]">
+                      {t('templates.slotQuickDurationsLabel')}:
+                    </span>
+                    {QUICK_DURATION_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.minutes}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          const startMin = parseTimeToMinutes(slotDraft.startTime);
+                          if (startMin === null) return;
+                          const endMin = Math.min(23 * 60 + 55, startMin + opt.minutes);
+                          updateSlotDraft((prev) => ({
+                            ...prev,
+                            endTime: formatMinutesToTime(endMin),
+                          }));
+                        }}
+                        className="!min-h-[36px] px-2.5 text-xs font-mono tabular-nums"
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
                   </div>
-                </FormField>
+                )}
               </div>
             )}
+
+            {/* Semantic Tags (#tags) */}
+            <FormField label={t('templates.slotTagsLabel')}>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESET_SLOT_TAGS.map((tag) => {
+                    const active = (slotDraft.tags ?? []).includes(tag);
+                    return (
+                      <Button
+                        key={tag}
+                        size="sm"
+                        variant={active ? 'warm' : 'secondary'}
+                        onClick={() =>
+                          updateSlotDraft((prev) => {
+                            const curr = prev.tags ?? [];
+                            return {
+                              ...prev,
+                              tags: active ? curr.filter((x) => x !== tag) : [...curr, tag],
+                            };
+                          })
+                        }
+                        className="!min-h-[38px] px-3 text-xs"
+                      >
+                        {t(`viewCustomizer.presetTags.${tag}`, tag)}
+                      </Button>
+                    );
+                  })}
+                </div>
+
+                {(slotDraft.tags ?? []).filter(
+                  (tag) => !(PRESET_SLOT_TAGS as readonly string[]).includes(tag)
+                ).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(slotDraft.tags ?? [])
+                      .filter(
+                        (tag) => !(PRESET_SLOT_TAGS as readonly string[]).includes(tag)
+                      )
+                      .map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() =>
+                            updateSlotDraft((prev) => ({
+                              ...prev,
+                              tags: (prev.tags ?? []).filter((x) => x !== tag),
+                            }))
+                          }
+                          className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 text-xs font-bold text-[var(--brand-petrol-deep)] hover:bg-[var(--sem-danger-soft)] hover:text-[var(--sem-danger-deep)]"
+                        >
+                          <Hash className="h-3 w-3" />
+                          <span>{tag}</span>
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <TextInput
+                    value={slotTagInput}
+                    placeholder={t('templates.slotTagsPlaceholder')}
+                    onChange={(e) => setSlotTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const cleaned = slotTagInput.trim().replace(/^#+/, '').toLowerCase();
+                        if (!cleaned) return;
+                        updateSlotDraft((prev) => ({
+                          ...prev,
+                          tags: Array.from(new Set([...(prev.tags ?? []), cleaned])),
+                        }));
+                        setSlotTagInput('');
+                      }
+                    }}
+                    className="!min-h-[40px] flex-1 !text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    iconLeft={<Plus className="h-4 w-4" />}
+                    disabled={!slotTagInput.trim()}
+                    onClick={() => {
+                      const cleaned = slotTagInput.trim().replace(/^#+/, '').toLowerCase();
+                      if (!cleaned) return;
+                      updateSlotDraft((prev) => ({
+                        ...prev,
+                        tags: Array.from(new Set([...(prev.tags ?? []), cleaned])),
+                      }));
+                      setSlotTagInput('');
+                    }}
+                    className="!min-h-[40px]"
+                  >
+                    {t('templates.slotTagsAddBtn')}
+                  </Button>
+                </div>
+              </div>
+            </FormField>
 
             {/* Daily Planning Toggle */}
             <FormField label={t('templates.fillModeQuestion')}>
@@ -3660,13 +3823,13 @@ export function TemplatesSetupPage() {
                     },
                   ] as const
                 ).map((opt) => {
-                  const selected = editingSlot.fillMode === opt.mode;
+                  const selected = slotDraft.fillMode === opt.mode;
                   return (
                     <button
                       key={opt.mode}
                       type="button"
                       onClick={() =>
-                        updateSlot(editingSlot.id, (prev) => ({
+                        updateSlotDraft((prev) => ({
                           ...prev,
                           fillMode: opt.mode,
                         }))
@@ -3693,7 +3856,7 @@ export function TemplatesSetupPage() {
             </FormField>
 
             {/* Rain / Alternative Switch (when activity) */}
-            {editingSlot.slotType === 'activity' && (
+            {slotDraft.slotType === 'activity' && (
               <div className="flex items-center justify-between gap-4 rounded-[14px] border-[1.5px] border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)]/70 p-4">
                 <div className="flex items-start gap-3">
                   <CloudRain className="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand-petrol)]" />
@@ -3709,22 +3872,22 @@ export function TemplatesSetupPage() {
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={editingSlot.allowAlternative}
+                  aria-checked={slotDraft.allowAlternative}
                   onClick={() =>
-                    updateSlot(editingSlot.id, (prev) => ({
+                    updateSlotDraft((prev) => ({
                       ...prev,
                       allowAlternative: !prev.allowAlternative,
                     }))
                   }
                   className={`relative inline-flex min-h-[44px] w-14 shrink-0 cursor-pointer items-center rounded-full border-2 p-1 transition-colors focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:outline-none ${
-                    editingSlot.allowAlternative
+                    slotDraft.allowAlternative
                       ? 'border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)]'
                       : 'border-[var(--border-strong)] bg-[var(--bg-well)]'
                   }`}
                 >
                   <span
                     className={`inline-block h-6 w-6 rounded-full bg-[#FFFDF8] shadow-sm transition-transform ${
-                      editingSlot.allowAlternative ? 'translate-x-5' : 'translate-x-0'
+                      slotDraft.allowAlternative ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>
@@ -3732,17 +3895,17 @@ export function TemplatesSetupPage() {
             )}
 
             {/* Duty Selector (when duty) */}
-            {editingSlot.slotType === 'duty' && (
+            {slotDraft.slotType === 'duty' && (
               <FormField label={t('templates.slotDutyLabel')} htmlFor="slot-edit-duty">
                 {duties.length === 0 ? (
                   <NoticeBanner tone="warning">{t('templates.noDutiesHint')}</NoticeBanner>
                 ) : (
                   <SelectField
                     id="slot-edit-duty"
-                    value={editingSlot.dutyId ?? ''}
+                    value={slotDraft.dutyId ?? ''}
                     onChange={(e) => {
                       const duty = duties.find((d) => d.id === e.target.value);
-                      updateSlot(editingSlot.id, (prev) => ({
+                      updateSlotDraft((prev) => ({
                         ...prev,
                         dutyId: e.target.value || null,
                         title: duty ? duty.name : prev.title,
@@ -3763,10 +3926,10 @@ export function TemplatesSetupPage() {
             )}
 
             {/* Symbol Picker (for meal or info) */}
-            {(editingSlot.slotType === 'meal' || editingSlot.slotType === 'info') && (
+            {(slotDraft.slotType === 'meal' || slotDraft.slotType === 'info') && (
               <FormField
                 label={
-                  editingSlot.fillMode === 'fixed' || editingSlot.slotType === 'meal'
+                  slotDraft.fillMode === 'fixed' || slotDraft.slotType === 'meal'
                     ? t('templates.slotSymbolLabel')
                     : t('templates.slotSymbolOptionalLabel')
                 }
@@ -3777,20 +3940,20 @@ export function TemplatesSetupPage() {
                     onClick={() =>
                       setPickerTarget({
                         kind: 'slot_fixed',
-                        slotId: editingSlot.id,
-                        slotType: editingSlot.slotType,
+                        slotId: slotDraft.id,
+                        slotType: slotDraft.slotType,
                       })
                     }
                     className="inline-flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[12px] border-[1.5px] border-[var(--border-default)] bg-[#FFFFFF] px-4 py-2 text-sm font-bold text-[var(--ink-primary)] shadow-[var(--shadow-tile)] transition hover:border-[var(--brand-petrol)]"
                   >
-                    {editingSlot.fixedSymbolId && symbolsById.get(editingSlot.fixedSymbolId) ? (
+                    {slotDraft.fixedSymbolId && symbolsById.get(slotDraft.fixedSymbolId) ? (
                       <>
                         <img
-                          src={symbolsById.get(editingSlot.fixedSymbolId)!.imageUrl}
-                          alt={symbolsById.get(editingSlot.fixedSymbolId)!.label}
+                          src={symbolsById.get(slotDraft.fixedSymbolId)!.imageUrl}
+                          alt={symbolsById.get(slotDraft.fixedSymbolId)!.label}
                           className="h-10 w-10 object-contain"
                         />
-                        <span>{symbolsById.get(editingSlot.fixedSymbolId)!.label}</span>
+                        <span>{symbolsById.get(slotDraft.fixedSymbolId)!.label}</span>
                         <span className="text-xs font-semibold text-[var(--brand-petrol)]">
                           ({t('templates.slotChangeSymbol')})
                         </span>
@@ -3803,12 +3966,12 @@ export function TemplatesSetupPage() {
                     )}
                   </button>
 
-                  {editingSlot.fixedSymbolId && editingSlot.slotType === 'info' && (
+                  {slotDraft.fixedSymbolId && slotDraft.slotType === 'info' && (
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() =>
-                        updateSlot(editingSlot.id, (prev) => ({
+                        updateSlotDraft((prev) => ({
                           ...prev,
                           fixedSymbolId: null,
                         }))
@@ -3822,10 +3985,10 @@ export function TemplatesSetupPage() {
             )}
 
             {/* Symbol Picker Start Category (for prompt_daily meal, activity, info) */}
-            {editingSlot.fillMode === 'prompt_daily' &&
-              (editingSlot.slotType === 'meal' ||
-                editingSlot.slotType === 'activity' ||
-                editingSlot.slotType === 'info') && (
+            {slotDraft.fillMode === 'prompt_daily' &&
+              (slotDraft.slotType === 'meal' ||
+                slotDraft.slotType === 'activity' ||
+                slotDraft.slotType === 'info') && (
                 <Card variant="well" padding="sm" className="space-y-3.5">
                   <FormField
                     label={t('templates.slotPickerCategoryLabel')}
@@ -3833,9 +3996,9 @@ export function TemplatesSetupPage() {
                   >
                     <SelectField
                       id="slot-edit-picker-cat"
-                      value={editingSlot.pickerCategory ?? ''}
+                      value={slotDraft.pickerCategory ?? ''}
                       onChange={(e) =>
-                        updateSlot(editingSlot.id, (prev) => ({
+                        updateSlotDraft((prev) => ({
                           ...prev,
                           pickerCategory: e.target.value || null,
                         }))
@@ -3854,16 +4017,16 @@ export function TemplatesSetupPage() {
                     </p>
                   </FormField>
 
-                  {editingSlot.slotType === 'activity' && editingSlot.allowAlternative && (
+                  {slotDraft.slotType === 'activity' && slotDraft.allowAlternative && (
                     <FormField
                       label={t('templates.slotAltPickerCategoryLabel')}
                       htmlFor="slot-edit-alt-picker-cat"
                     >
                       <SelectField
                         id="slot-edit-alt-picker-cat"
-                        value={editingSlot.alternativePickerCategory ?? ''}
+                        value={slotDraft.alternativePickerCategory ?? ''}
                         onChange={(e) =>
-                          updateSlot(editingSlot.id, (prev) => ({
+                          updateSlotDraft((prev) => ({
                             ...prev,
                             alternativePickerCategory: e.target.value || null,
                           }))
@@ -3912,9 +4075,9 @@ export function TemplatesSetupPage() {
                           </span>
                           <TextInput
                             placeholder={lang.nativeName}
-                            value={editingSlot.titleTranslations?.[lang.code] ?? ''}
+                            value={slotDraft.titleTranslations?.[lang.code] ?? ''}
                             onChange={(e) =>
-                              updateSlot(editingSlot.id, (prev) => ({
+                              updateSlotDraft((prev) => ({
                                 ...prev,
                                 titleTranslations: {
                                   ...(prev.titleTranslations ?? {}),
@@ -3929,7 +4092,7 @@ export function TemplatesSetupPage() {
                     </div>
                   </FormField>
 
-                  {editingSlot.fillMode === 'prompt_daily' && (
+                  {slotDraft.fillMode === 'prompt_daily' && (
                     <FormField
                       label={
                         <span className="inline-flex items-center gap-1.5 text-[var(--accent-honey-deep)]">
@@ -3943,9 +4106,9 @@ export function TemplatesSetupPage() {
                         id="slot-edit-wizard-hint"
                         maxLength={240}
                         placeholder={t('templates.slotWizardHintPlaceholder')}
-                        value={editingSlot.wizardHint ?? ''}
+                        value={slotDraft.wizardHint ?? ''}
                         onChange={(e) =>
-                          updateSlot(editingSlot.id, (prev) => ({
+                          updateSlotDraft((prev) => ({
                             ...prev,
                             wizardHint: e.target.value,
                           }))
@@ -3963,51 +4126,80 @@ export function TemplatesSetupPage() {
         )}
       </ModalShell>
 
-      {/* Client-Agnostic Composable View Studio (Tab 3) */}
-      {editingView && draft && draftAsTemplate && (
-        <ViewCustomizerModal
-          open={true}
-          onClose={() => setEditingViewId(null)}
-          clientAgnostic={true}
-          initialName={editingView.name}
-          initialIsDefault={editingView.isDefault}
-          initialViewType={editingView.viewType}
-          initialConfig={editingView.config}
-          templates={[draftAsTemplate]}
-          activeTemplateId={draft.id}
-          symbols={boot.symbols}
-          people={boot.people}
-          duties={duties}
-          todayDate={boot.todayDate}
-          todayPlan={boot.todayPlan}
-          savedViews={boot.savedViews ?? []}
-          onSavedViewsChange={(nextSaved) =>
-            setBoot((prev) => (prev ? { ...prev, savedViews: nextSaved } : prev))
-          }
-          onSaveTemplateView={({ name: nextName, isDefault: nextDefault, viewType, config }) => {
-            setDraft((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    views: prev.views.map((v) =>
-                      v.id === editingView.id
-                        ? {
-                            ...v,
-                            name: nextName,
-                            isDefault: nextDefault,
-                            viewType,
-                            config,
-                          }
-                        : nextDefault
-                          ? { ...v, isDefault: false }
-                          : v
-                    ),
-                  }
-                : prev
-            );
-          }}
-        />
-      )}
+      {/* "Auf Display testen" Preview Modal */}
+      <ModalShell
+        open={testPreviewOpen}
+        onClose={() => setTestPreviewOpen(false)}
+        size="xl"
+        title={t('templates.testOnDisplayTitle')}
+        subtitle={t('templates.testOnDisplaySubtitle')}
+        headerIcon={<Eye className="h-5 w-5" />}
+        headerIconTone="honey"
+        closeLabel={t('common.close')}
+        bodyClassName="space-y-4 p-5"
+        footer={
+          <Button variant="primary" onClick={() => setTestPreviewOpen(false)}>
+            {t('common.close')}
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-[var(--ink-secondary)]">
+              {t('templates.testOnDisplaySelectLabel')}:
+            </span>
+            <SelectField
+              value={testDisplayId}
+              onChange={(e) => setTestDisplayId(e.target.value)}
+              className="!min-h-[40px] !w-auto min-w-[200px] !text-xs font-bold"
+            >
+              {boot.displays.length === 0 ? (
+                <option value="__default__">{t('templates.testOnDisplayDefaultPreset')}</option>
+              ) : (
+                boot.displays.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))
+              )}
+            </SelectField>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Clock className="h-4 w-4 text-[var(--accent-honey)]" />
+            {TEST_CLOCK_PRESETS.map((preset) => (
+              <Button
+                key={preset}
+                size="sm"
+                variant={testSimTime === preset ? 'warm' : 'secondary'}
+                onClick={() => setTestSimTime(preset)}
+                className="font-mono tabular-nums !min-h-[38px]"
+              >
+                {preset}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mx-auto aspect-video w-full max-w-[920px] overflow-hidden rounded-[20px] bg-[#F3EDE2] ring-[5px] ring-[#23201B] shadow-[var(--shadow-modal)]">
+          {testLoading && !testPayload ? (
+            <div className="flex h-full items-center justify-center text-sm font-semibold text-[var(--ink-secondary)]">
+              {t('common.loading')}
+            </div>
+          ) : (
+            <ScaledDisplayPreview
+              isPortrait={false}
+              virtualWidth={1920}
+              virtualHeight={1080}
+              payload={testPayload}
+              fallbackDisplayId={selectedTestDisplay?.id ?? 'template-test-preview'}
+              effectiveNow={testEffectiveNow}
+              wsConnected={true}
+              simulatedTimeLabel={testSimTime}
+            />
+          )}
+        </div>
+      </ModalShell>
 
       {/* Preset Starter Picker Modal ("+ Neuer Tagesablauf") */}
       <ModalShell
@@ -4055,77 +4247,131 @@ export function TemplatesSetupPage() {
               <NoticeBanner tone="danger">{starterModal.error}</NoticeBanner>
             )}
 
-            <FormField label={t('templates.starterChooseHeading')}>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {boot.templates.map((tpl) => {
-                  const selected = starterModal.sourceTemplateId === tpl.id;
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() =>
-                        setStarterModal((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                sourceTemplateId: tpl.id,
-                                name:
-                                  prev.name.trim() === ''
-                                    ? `${tpl.name} (Kopie)`
-                                    : prev.name,
-                              }
-                            : prev
-                        )
-                      }
-                      className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
-                        selected
-                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
-                          : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[var(--ink-primary)]">
-                          {tpl.name}
-                        </span>
-                        {selected && (
-                          <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
-                        )}
-                      </div>
-                      <span className="text-xs font-medium text-[var(--ink-secondary)]">
-                        {t('templates.starterCopyBadge')} ·{' '}
-                        {t('templates.slotCount', { count: tpl.slots.length })}
-                      </span>
-                    </button>
-                  );
-                })}
+            <div className="space-y-4">
+              <FormField label={t('templates.starterBuiltinsHeading')}>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {boot.templates
+                    .filter((tpl) => BUILTIN_TEMPLATE_IDS.has(tpl.id))
+                    .map((tpl) => {
+                      const selected = starterModal.sourceTemplateId === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() =>
+                            setStarterModal((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    sourceTemplateId: tpl.id,
+                                    name:
+                                      prev.name.trim() === ''
+                                        ? `${tpl.name} (Kopie)`
+                                        : prev.name,
+                                  }
+                                : prev
+                            )
+                          }
+                          className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                            selected
+                              ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                              : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-[var(--ink-primary)]">
+                              {tpl.name}
+                            </span>
+                            {selected && (
+                              <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                            )}
+                          </div>
+                          <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                            {t('templates.starterCopyBadge')} ·{' '}
+                            {t('templates.slotCount', { count: tpl.slots.length })}
+                          </span>
+                        </button>
+                      );
+                    })}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStarterModal((prev) =>
-                      prev ? { ...prev, sourceTemplateId: 'blank' } : prev
-                    )
-                  }
-                  className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
-                    starterModal.sourceTemplateId === 'blank'
-                      ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
-                      : 'border-dashed border-[var(--border-strong)] bg-[var(--bg-card-sub)] hover:border-[var(--brand-petrol)]'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[var(--ink-primary)]">
-                      {t('templates.starterBlankTitle')}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStarterModal((prev) =>
+                        prev ? { ...prev, sourceTemplateId: 'blank' } : prev
+                      )
+                    }
+                    className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                      starterModal.sourceTemplateId === 'blank'
+                        ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                        : 'border-dashed border-[var(--border-strong)] bg-[var(--bg-card-sub)] hover:border-[var(--brand-petrol)]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[var(--ink-primary)]">
+                        {t('templates.starterBlankTitle')}
+                      </span>
+                      {starterModal.sourceTemplateId === 'blank' && (
+                        <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                      )}
+                    </div>
+                    <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t('templates.starterBlankDesc')}
                     </span>
-                    {starterModal.sourceTemplateId === 'blank' && (
-                      <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
-                    )}
+                  </button>
+                </div>
+              </FormField>
+
+              {boot.templates.some((tpl) => !BUILTIN_TEMPLATE_IDS.has(tpl.id)) && (
+                <FormField label={t('templates.starterCustomHeading')}>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {boot.templates
+                      .filter((tpl) => !BUILTIN_TEMPLATE_IDS.has(tpl.id))
+                      .map((tpl) => {
+                        const selected = starterModal.sourceTemplateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() =>
+                              setStarterModal((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      sourceTemplateId: tpl.id,
+                                      name:
+                                        prev.name.trim() === ''
+                                          ? `${tpl.name} (Kopie)`
+                                          : prev.name,
+                                    }
+                                  : prev
+                              )
+                            }
+                            className={`flex min-h-[44px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[14px] border-[1.5px] p-3.5 text-left transition ${
+                              selected
+                                ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] shadow-[0_2px_0_#9EC7D0]'
+                                : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--brand-petrol)]'
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <span className="text-sm font-bold text-[var(--ink-primary)]">
+                                {tpl.name}
+                              </span>
+                              {selected && (
+                                <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol)]" />
+                              )}
+                            </div>
+                            <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                              {t('templates.starterCopyBadge')} ·{' '}
+                              {t('templates.slotCount', { count: tpl.slots.length })}
+                            </span>
+                          </button>
+                        );
+                      })}
                   </div>
-                  <span className="text-xs font-medium text-[var(--ink-secondary)]">
-                    {t('templates.starterBlankDesc')}
-                  </span>
-                </button>
-              </div>
-            </FormField>
+                </FormField>
+              )}
+            </div>
 
             <FormField
               label={t('templates.starterNameLabel')}
@@ -4250,16 +4496,11 @@ export function TemplatesSetupPage() {
             ) : (
               <p>
                 {t('templates.deleteItemModalDesc', {
-                  title:
-                    pendingDelete.kind === 'slot'
-                      ? pendingDelete.slot.title
-                      : pendingDelete.view.name,
+                  title: pendingDelete.slot.title,
                   kind:
-                    pendingDelete.kind === 'view'
-                      ? t('templates.deleteKindView')
-                      : pendingDelete.slot.section === 'plan_info'
-                        ? t('templates.deleteKindPlanInfo')
-                        : t('templates.deleteKindChronology'),
+                    pendingDelete.slot.section === 'plan_info'
+                      ? t('templates.deleteKindPlanInfo')
+                      : t('templates.deleteKindChronology'),
                 })}
               </p>
             )
@@ -4734,7 +4975,7 @@ export function TemplatesSetupPage() {
                   : prev
               );
               if (pickerTarget.kind === 'slot_fixed') {
-                updateSlot(pickerTarget.slotId, (prev) => ({
+                updateSlotDraft((prev) => ({
                   ...prev,
                   fixedSymbolId: sym.id,
                 }));

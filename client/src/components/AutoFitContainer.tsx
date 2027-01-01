@@ -5,6 +5,7 @@ export interface AutoFitContainerProps {
   className?: string;
   fitKey?: string | number;
   minScale?: number;
+  onScaleChange?: (scale: number) => void;
 }
 
 /**
@@ -17,9 +18,13 @@ export function AutoFitContainer({
   className = '',
   fitKey,
   minScale = 0.15,
+  onScaleChange,
 }: AutoFitContainerProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
+  const lastReportedScaleRef = useRef<number | null>(null);
+  const onScaleChangeRef = useRef(onScaleChange);
+  onScaleChangeRef.current = onScaleChange;
 
   useLayoutEffect(() => {
     const outer = outerRef.current;
@@ -66,6 +71,14 @@ export function AutoFitContainer({
 
       const finalScale =
         bestScale >= 0.999 ? 1 : Math.max(minScale, Math.floor(bestScale * 1000) / 1000);
+
+      if (
+        lastReportedScaleRef.current === null ||
+        Math.abs(finalScale - lastReportedScaleRef.current) > 0.001
+      ) {
+        lastReportedScaleRef.current = finalScale;
+        onScaleChangeRef.current?.(finalScale);
+      }
 
       const finalWidth = cw / finalScale;
       const finalHeight = ch / finalScale;
