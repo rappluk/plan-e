@@ -15,6 +15,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import {
+  AdminAreaConfirmModal,
+  clearAdminAreaConfirmed,
+  markAdminAreaConfirmed,
+} from '../components/AdminAreaGuard';
 import { AdminHeader } from '../components/AdminHeader';
 import {
   Button,
@@ -62,6 +67,7 @@ export function AdminDashboard() {
   }, []);
 
   useEffect(() => {
+    clearAdminAreaConfirmed();
     void load();
     const timer = window.setInterval(() => void load(), 8000);
     return () => window.clearInterval(timer);
@@ -423,18 +429,10 @@ export function AdminDashboard() {
         }}
       />
 
-      <ConfirmDialog
+      <AdminAreaConfirmModal
         open={confirmAdminArea}
-        title={isEn ? 'Open Administration Area?' : 'Administratorbereich öffnen?'}
-        message={
-          isEn
-            ? 'This area is only intended for setup (schedules, symbol libraries, and displays) and should not be needed during normal daily operations. Do you want to continue?'
-            : 'Dieser Bereich ist nur für die Einrichtung (Tagesabläufe, Symbolbibliotheken und Plan-Displays) gedacht und wird im normalen Tagesbetrieb nicht benötigt. Möchtest du trotzdem fortfahren?'
-        }
-        confirmLabel={isEn ? 'Open anyway' : 'Trotzdem öffnen'}
-        cancelLabel={t('common.cancel')}
-        destructive={false}
         onConfirm={() => {
+          markAdminAreaConfirmed();
           setConfirmAdminArea(false);
           navigate('/admin/system');
         }}
