@@ -1,4 +1,5 @@
 import type { SlotType, SymbolItem, SymbolUsageStat } from './schemas.js';
+import { getTranslationValuesForLanguage } from './displayLanguages.js';
 import {
   CANONICAL_NEIGHBORHOOD_CATEGORIES,
   getSymbolCategoryPaths,
@@ -448,7 +449,8 @@ function scoreGlobalSearchMatch(
   rawQuery: string,
   foldedQuery: string,
   tokens: SearchToken[],
-  categoryLabels?: Record<string, string>
+  categoryLabels?: Record<string, string>,
+  lang?: string
 ): number {
   if (!rawQuery && !foldedQuery) return 0;
 
@@ -458,7 +460,7 @@ function scoreGlobalSearchMatch(
   const secondaryTerms = [
     ...sym.synonyms,
     ...sym.tags,
-    ...Object.values(sym.translations ?? {}),
+    ...getTranslationValuesForLanguage(sym.translations, lang),
   ];
   const paths = getSymbolCategoryPaths(sym);
   const subcategoryTerms = Array.from(
@@ -551,6 +553,7 @@ export interface SearchAllSymbolsGlobalParams {
   slotId?: string;
   query: string;
   categoryLabels?: Record<string, string>;
+  lang?: string;
 }
 
 export function searchAllSymbolsGlobal({
@@ -560,6 +563,7 @@ export function searchAllSymbolsGlobal({
   slotId,
   query,
   categoryLabels,
+  lang,
 }: SearchAllSymbolsGlobalParams): SymbolItem[] {
   const trimmed = query.normalize('NFC').trim();
   if (!trimmed) {
@@ -586,7 +590,8 @@ export function searchAllSymbolsGlobal({
         rawQuery,
         foldedQuery,
         tokens,
-        categoryLabels
+        categoryLabels,
+        lang
       ),
     }))
     .filter((entry) => entry.matchScore > 0)
@@ -964,6 +969,7 @@ export interface RankSymbolsParams {
   activeCategory?: string;
   preferredCategory?: string;
   query?: string;
+  lang?: string;
 }
 
 export interface RankedSymbolsResult {
@@ -981,6 +987,7 @@ export function rankSymbolsForPicker({
   activeCategory = 'all',
   preferredCategory,
   query = '',
+  lang,
 }: RankSymbolsParams): RankedSymbolsResult {
   const suggestedCategory = inferPreferredCategory(slotType, preferredCategory);
   const metricsMap = buildUsageMetricsMap(usageStats, templateId, slotId);
@@ -1026,7 +1033,7 @@ export function rankSymbolsForPicker({
   const scored = categoryPool
     .map((sym) => ({
       sym,
-      matchScore: scoreGlobalSearchMatch(sym, rawQuery, foldedQuery, tokens),
+      matchScore: scoreGlobalSearchMatch(sym, rawQuery, foldedQuery, tokens, undefined, lang),
     }))
     .filter((item) => item.matchScore > 0)
     .sort((a, b) => {

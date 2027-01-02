@@ -35,6 +35,27 @@ export function resolveDisplayIntlLocale(lang?: string | null): string {
   return 'de-DE';
 }
 
+export function getTranslationValuesForLanguage(
+  translations: Record<string, string> | undefined,
+  lang?: string | null
+): string[] {
+  if (!translations) return [];
+  const normalized = normalizeLanguageCode(lang);
+  const base = normalized.split('-')[0];
+  const values: string[] = [];
+
+  for (const [key, val] of Object.entries(translations)) {
+    const trimmed = val?.trim();
+    if (!trimmed) continue;
+    const normKey = key.trim().toLowerCase().replace(/_/g, '-');
+    if (normKey === normalized || normKey === base) {
+      values.push(trimmed);
+    }
+  }
+
+  return values;
+}
+
 export function resolveLocalizedText(
   defaultText: string,
   translations: Record<string, string> | undefined,

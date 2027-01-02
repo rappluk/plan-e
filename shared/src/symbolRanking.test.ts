@@ -493,7 +493,7 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
     ]);
   });
 
-  it('searches globally across labels, subcategories, tags, synonyms, translations, and localized category labels with German umlaut folding', () => {
+  it('searches globally across labels, subcategories, tags, synonyms, active-language translations, and localized category labels with German umlaut folding', () => {
     const symbols: SymbolItem[] = [
       makeSym('sym-bakery', 'Bäckerei', 'places', {
         subcategory: 'Ausflüge & Umgebung',
@@ -518,6 +518,9 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
       makeSym('sym-walk', 'Spaziergang', 'activities', {
         subcategory: 'Draußen & Bewegung',
         tags: ['frische luft'],
+      }),
+      makeSym('sym-width', 'Breite', 'activities', {
+        translations: { en: 'Width', pl: 'Szerokość' },
       }),
     ];
 
@@ -581,7 +584,7 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
       }).map((s) => s.id)
     ).toEqual(['sym-kitchen']);
 
-    // Foreign-language translation match: "Cuisine" -> "Küche"
+    // Foreign-language translation must NOT match when active locale is German (default or explicit)
     expect(
       searchAllSymbolsGlobal({
         symbols,
@@ -589,7 +592,57 @@ describe('@plan-e/shared symbolRanking (Phase 4.5)', () => {
         query: 'cuisine',
         categoryLabels,
       }).map((s) => s.id)
+    ).toEqual([]);
+    expect(
+      searchAllSymbolsGlobal({
+        symbols,
+        usageStats,
+        query: 'cuisine',
+        categoryLabels,
+        lang: 'de',
+      }).map((s) => s.id)
+    ).toEqual([]);
+    // Foreign-language translation DOES match when its language is active
+    expect(
+      searchAllSymbolsGlobal({
+        symbols,
+        usageStats,
+        query: 'cuisine',
+        categoryLabels,
+        lang: 'fr',
+      }).map((s) => s.id)
     ).toEqual(['sym-kitchen']);
+
+    // Polish "Szerokość" must NOT match "zero" when locale is German
+    expect(
+      searchAllSymbolsGlobal({
+        symbols,
+        usageStats,
+        query: 'zero',
+        categoryLabels,
+        lang: 'de',
+      }).map((s) => s.id)
+    ).toEqual([]);
+    // Polish "Szerokość" DOES match "zero" when locale is Polish
+    expect(
+      searchAllSymbolsGlobal({
+        symbols,
+        usageStats,
+        query: 'zero',
+        categoryLabels,
+        lang: 'pl',
+      }).map((s) => s.id)
+    ).toEqual(['sym-width']);
+    // English "Width" matches when locale is English (including regional tags like en-GB)
+    expect(
+      searchAllSymbolsGlobal({
+        symbols,
+        usageStats,
+        query: 'width',
+        categoryLabels,
+        lang: 'en-GB',
+      }).map((s) => s.id)
+    ).toEqual(['sym-width']);
 
     // Localized category label search ("Fahrzeuge") returns all vehicles ordered by template->slot usage score
     expect(
