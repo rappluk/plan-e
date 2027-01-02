@@ -4,10 +4,8 @@ import {
   isClientEligibleForDuties,
   resolveEffectiveViewComposition,
   syncLegacyConfigFromComposition,
-  type DailyPlan,
   type Display,
   type DisplayViewAssignment,
-  type Duty,
   type Person,
   type SavedViewPreset,
   type Template,
@@ -16,28 +14,22 @@ import {
   type ViewType,
 } from '@plan-e/shared';
 import {
-  AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   ExternalLink,
-  EyeOff,
   Globe,
-  Layers,
   LayoutGrid,
-  Link2,
   Monitor,
   Pencil,
   Plus,
   RotateCcw,
-  SlidersHorizontal,
   Smartphone,
   Trash2,
-  Type,
   User,
   Users,
-  Wifi,
-  WifiOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,9 +39,6 @@ import { AppInstallGuideModal } from '../components/AppInstallGuideModal';
 import {
   Button,
   Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
   ConfirmDialog,
   FormField,
   ModalShell,
@@ -98,11 +87,10 @@ export function DisplaysOverviewPage() {
   const [assignments, setAssignments] = useState<DisplayViewAssignment[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [savedViews, setSavedViews] = useState<SavedViewPreset[]>([]);
-  const [todayDate, setTodayDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [todayPlan, setTodayPlan] = useState<DailyPlan | null>(null);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [devTime, setDevTime] = useState<string>('');
+  const [showDevClock, setShowDevClock] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -144,8 +132,6 @@ export function DisplaysOverviewPage() {
       setAssignments(boot.displayAssignments ?? []);
       setPeople(boot.people);
       setSavedViews(boot.savedViews ?? []);
-      setTodayDate(boot.todayDate);
-      setTodayPlan(boot.todayPlan);
       setLoadError(null);
       setHasLoaded(true);
     } catch (err) {
@@ -478,6 +464,11 @@ export function DisplaysOverviewPage() {
     }
   };
 
+  const onlineDisplayCount = useMemo(
+    () => displays.filter((d) => (d.onlineCount ?? 0) > 0).length,
+    [displays]
+  );
+
   const formatLanguageName = (code: string) => {
     const found = BUNDLED_DISPLAY_LANGUAGES.find((l) => l.code === code);
     return found ? `${found.nativeName} (${found.code.toUpperCase()})` : code.toUpperCase();
@@ -493,32 +484,47 @@ export function DisplaysOverviewPage() {
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <main className="mx-auto max-w-6xl space-y-6 px-5 py-7 sm:px-6">
-          {/* Calm Mental Model Clarification & Top Actions */}
+        <main className="mx-auto max-w-6xl space-y-4 px-5 py-6 sm:px-6">
+          {/* Calm Top Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <NoticeBanner tone="info" className="min-w-[260px] flex-1">
-              {t('displaysPage.everydayOverviewHint')}
-            </NoticeBanner>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--ink-secondary)] shadow-[0_1px_0_#E2D8C7]">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  onlineDisplayCount > 0 ? 'bg-[var(--sem-success)]' : 'bg-[#A39887]'
+                }`}
+              />
+              <span>
+                {t('displaysPage.summaryCount', {
+                  total: displays.length,
+                  online: onlineDisplayCount,
+                })}
+              </span>
+            </span>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/admin/views"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-4 text-sm font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D8CCB6] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/40"
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 text-sm font-bold text-[var(--ink-primary)] shadow-[0_2px_0_#D8CCB6] transition hover:border-[var(--brand-petrol)] hover:bg-[var(--brand-petrol-soft)]/40"
               >
                 <LayoutGrid className="h-4 w-4 text-[var(--brand-petrol)]" />
-                <span>{t('displaysPage.manageViewsLink')}</span>
+                <span>{t('displaysPage.viewsBtnShort')}</span>
               </Link>
               <Button
                 variant="secondary"
+                size="sm"
                 iconLeft={<Smartphone className="h-4 w-4 text-[var(--brand-petrol)]" />}
                 onClick={() => setShowInstallGuide(true)}
+                className="min-h-[40px]"
               >
                 {t('pwa.openGuideBtn')}
               </Button>
               <Button
                 variant="primary"
+                size="sm"
                 iconLeft={<Plus className="h-4 w-4" />}
                 onClick={openCreateModal}
+                className="min-h-[40px]"
               >
                 {t('displaysPage.createDisplayBtn')}
               </Button>
@@ -546,8 +552,272 @@ export function DisplaysOverviewPage() {
             </div>
           )}
 
-          {/* Dev Time Simulator (DEV only) */}
-          {import.meta.env.DEV && (
+          {/* Scannable 4-Column Device Table */}
+          {hasLoaded && (
+            <Card variant="paper" padding="none" className="overflow-hidden">
+              {displays.length === 0 ? (
+                <div className="px-6 py-12 text-center">
+                  <p className="text-[15px] font-semibold text-[var(--ink-secondary)]">
+                    {t('displaysPage.emptyDisplaysHint')}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[780px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-b-[1.5px] border-[var(--border-default)] bg-[var(--bg-quiet)] text-[11px] font-extrabold tracking-[0.07em] text-[var(--ink-muted)] uppercase">
+                        <th className="px-4 py-2.5 whitespace-nowrap">
+                          {t('displaysPage.colDisplayStatus')}
+                        </th>
+                        <th className="px-4 py-2.5 whitespace-nowrap">
+                          {t('displaysPage.colActiveView')}
+                        </th>
+                        <th className="px-4 py-2.5 whitespace-nowrap">
+                          {t('displaysPage.colResidentsLang')}
+                        </th>
+                        <th className="px-4 py-2.5 text-right whitespace-nowrap">
+                          {t('displaysPage.colActions')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displays.map((disp) => {
+                        const isOnline = (disp.onlineCount ?? 0) > 0;
+                        const displayHref = buildDisplayHref(disp.id);
+                        const eff = getEffectiveDisplayView(disp);
+                        const comp = resolveEffectiveViewComposition(
+                          eff.viewType,
+                          eff.viewConfig
+                        );
+                        const caps = deriveCompositionCapabilities(comp);
+                        const targetClient = disp.targetClientId
+                          ? clientsById.get(disp.targetClientId)
+                          : null;
+                        const subsetNames = (disp.clientSubsetIds ?? [])
+                          .map((id) => clientsById.get(id)?.name)
+                          .filter(Boolean)
+                          .join(', ');
+                        const activeOverrideCount = templates.filter((tpl) =>
+                          assignmentsByKey.has(`${disp.id}:${tpl.id}`)
+                        ).length;
+
+                        return (
+                          <tr
+                            key={disp.id}
+                            className="border-b border-[var(--border-hairline)] transition-colors last:border-b-0 hover:bg-[var(--bg-card-sub)]/60"
+                          >
+                            {/* 1. Display & Status */}
+                            <td className="px-4 py-3 align-middle">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  aria-hidden="true"
+                                  className={`h-2 w-2 shrink-0 rounded-full ${
+                                    isOnline ? 'bg-[var(--sem-success)]' : 'bg-[#A39887]'
+                                  }`}
+                                />
+                                <span className="text-[14.5px] font-extrabold text-[var(--ink-primary)]">
+                                  {disp.name}
+                                </span>
+                                <span
+                                  className={`text-[11.5px] font-bold ${
+                                    isOnline
+                                      ? 'text-[var(--sem-success-deep)]'
+                                      : 'text-[var(--ink-muted)]'
+                                  }`}
+                                >
+                                  {isOnline
+                                    ? `(${disp.onlineCount})`
+                                    : t('common.offline')}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 pl-4">
+                                <code className="font-mono text-xs font-semibold text-[var(--ink-muted)]">
+                                  {displayHref}
+                                </code>
+                              </div>
+                            </td>
+
+                            {/* 2. Active View (no duplicate badge, no edit link) */}
+                            <td className="px-4 py-3 align-middle">
+                              {savedViews.length > 0 ? (
+                                <SelectField
+                                  id={`binding-select-${disp.id}`}
+                                  name={`binding-select-${disp.id}`}
+                                  aria-label={`${t('displaysPage.bindingSelectLabel')}: ${disp.name}`}
+                                  disabled={bindingBusyDisplayId === disp.id}
+                                  value={eff.linkedView ? eff.linkedView.id : ''}
+                                  onChange={(e) =>
+                                    void handleChangeDisplayBinding(disp, e.target.value)
+                                  }
+                                  className="!min-h-[40px] w-full min-w-[195px] max-w-[260px] !text-[13px] font-semibold"
+                                >
+                                  {!eff.linkedView && (
+                                    <option value="" disabled>
+                                      {t('displaysPage.selectViewPlaceholder')}
+                                    </option>
+                                  )}
+                                  {savedViews.map((sv) => (
+                                    <option key={sv.id} value={sv.id}>
+                                      {sv.name}
+                                    </option>
+                                  ))}
+                                </SelectField>
+                              ) : (
+                                <span className="text-xs font-bold text-[var(--sem-warning-deep)]">
+                                  {t('displaysPage.noViewAssignedBadge')}
+                                </span>
+                              )}
+                            </td>
+
+                            {/* 3. Residents & Language */}
+                            <td className="px-4 py-3 align-middle">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {caps.usesTargetClient && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-xs font-bold ${
+                                      targetClient
+                                        ? 'border-[var(--role-client-border)] bg-[var(--role-client-soft)] text-[var(--role-client-deep)]'
+                                        : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
+                                    }`}
+                                  >
+                                    <User className="h-3 w-3 shrink-0" />
+                                    <span>
+                                      {targetClient
+                                        ? targetClient.name
+                                        : t('displaysPage.noClientSelected')}
+                                    </span>
+                                  </span>
+                                )}
+
+                                {caps.usesClientSubset && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-xs font-bold ${
+                                      subsetNames
+                                        ? 'border-[var(--role-client-border)] bg-[var(--role-client-soft)] text-[var(--role-client-deep)]'
+                                        : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
+                                    }`}
+                                  >
+                                    <Users className="h-3 w-3 shrink-0" />
+                                    <span>
+                                      {subsetNames || t('displaysPage.clientSubsetEmpty')}
+                                    </span>
+                                  </span>
+                                )}
+
+                                {!caps.usesTargetClient &&
+                                  !caps.usesClientSubset &&
+                                  activeOverrideCount === 0 && (
+                                    <span className="text-xs text-[var(--ink-muted)]">—</span>
+                                  )}
+
+                                {disp.language !== 'de' ? (
+                                  <span className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-quiet)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--ink-secondary)]">
+                                    <Globe className="h-3 w-3 shrink-0 text-[var(--ink-muted)]" />
+                                    <span>{formatLanguageName(disp.language)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="ml-0.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                                    DE
+                                  </span>
+                                )}
+
+                                {activeOverrideCount > 0 && (
+                                  <span className="rounded-[7px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-honey-deep)]">
+                                    {t('displaysPage.templateOverrideToggle')} ({activeOverrideCount})
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* 4. Actions (no delete icon here — Delete lives in Device modal) */}
+                            <td className="px-4 py-3 text-right align-middle whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title={
+                                    copiedId === disp.id
+                                      ? t('dashboard.copied')
+                                      : t('dashboard.copyUrl')
+                                  }
+                                  aria-label={`${
+                                    copiedId === disp.id
+                                      ? t('dashboard.copied')
+                                      : t('dashboard.copyUrl')
+                                  }: ${disp.name}`}
+                                  onClick={() => void copyDisplayUrl(disp.id)}
+                                  className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[9px] border border-transparent text-[var(--ink-muted)] transition-colors hover:border-[var(--border-default)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]"
+                                >
+                                  {copiedId === disp.id ? (
+                                    <Check className="h-4 w-4 text-[var(--sem-success)]" />
+                                  ) : (
+                                    <Copy className="h-4 w-4" />
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  title={t('displaysPage.deviceAndOverridesBtn')}
+                                  aria-label={`${t('displaysPage.deviceAndOverridesBtn')}: ${disp.name}`}
+                                  onClick={() => openDeviceModal(disp)}
+                                  className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[9px] border border-transparent text-[var(--ink-muted)] transition-colors hover:border-[var(--border-default)] hover:bg-[var(--bg-well)] hover:text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)]"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+
+                                <a
+                                  href={displayHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`${t('dashboard.openDisplay')}: ${disp.name}`}
+                                  className="ml-1.5 inline-flex min-h-[40px] shrink-0 select-none items-center justify-center gap-1.5 rounded-[9px] border-[1.5px] border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] px-3 text-[13px] font-bold leading-none text-[#FFFDF8] shadow-[var(--shadow-btn-primary)] transition-[transform,background-color,box-shadow] duration-100 ease-out hover:bg-[#1C5766] active:translate-y-[1.5px] active:shadow-[0_1px_0_#174B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
+                                >
+                                  <span>{t('displaysPage.openShort')}</span>
+                                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                </a>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Calm Table Footer + Collapsible DEV Clock Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-card-sub)] px-4 py-2.5 text-xs text-[var(--ink-muted)]">
+                <span>{t('displaysPage.tableFooterHint')}</span>
+
+                {import.meta.env.DEV && (
+                  <button
+                    type="button"
+                    aria-expanded={showDevClock}
+                    onClick={() => setShowDevClock((prev) => !prev)}
+                    className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[9px] border px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] ${
+                      devTime
+                        ? 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] text-[var(--accent-honey-deep)]'
+                        : 'border-[var(--border-default)] bg-[var(--bg-quiet)] text-[var(--ink-secondary)] hover:bg-[var(--bg-well)]'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {devTime
+                        ? t('displaysPage.devClockActiveBadge', { time: devTime })
+                        : t('displaysPage.devClockToggle')}
+                    </span>
+                    {showDevClock ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </Card>
+          )}
+
+          {/* Collapsible Dev Time Simulator (DEV only, below table) */}
+          {import.meta.env.DEV && showDevClock && (
             <Card variant="well" padding="sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
@@ -569,7 +839,7 @@ export function DisplaysOverviewPage() {
                         size="sm"
                         variant={devTime === preset ? 'warm' : 'secondary'}
                         onClick={() => setDevTime(preset)}
-                        className="font-mono tabular-nums min-h-[44px] px-2.5"
+                        className="min-h-[40px] px-2.5 font-mono tabular-nums"
                       >
                         {preset}
                       </Button>
@@ -590,282 +860,6 @@ export function DisplaysOverviewPage() {
               </div>
             </Card>
           )}
-
-          {/* Registered Displays Grid */}
-          <div className="space-y-3">
-            <h2 className="font-display text-[20px] font-semibold text-[var(--ink-primary)]">
-              {t('displaysPage.displaysSectionHeading')} ({displays.length})
-            </h2>
-            <div className="grid gap-5 lg:grid-cols-2">
-            {displays.map((disp) => {
-              const isOnline = (disp.onlineCount ?? 0) > 0;
-              const displayHref = buildDisplayHref(disp.id);
-              const eff = getEffectiveDisplayView(disp);
-              const comp = resolveEffectiveViewComposition(eff.viewType, eff.viewConfig);
-              const caps = deriveCompositionCapabilities(comp);
-              const targetClient = disp.targetClientId
-                ? clientsById.get(disp.targetClientId)
-                : null;
-              const subsetCount = (disp.clientSubsetIds ?? []).length;
-              const activeOverrideCount = templates.filter((tpl) =>
-                assignmentsByKey.has(`${disp.id}:${tpl.id}`)
-              ).length;
-
-              return (
-                <Card
-                  key={disp.id}
-                  variant="paper"
-                  className="flex flex-col justify-between"
-                >
-                  <div>
-                    <CardHeader
-                      icon={<Monitor className="h-5 w-5" />}
-                      iconTone="petrol"
-                      title={disp.name}
-                      kicker={
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-0.5 text-[11px] font-bold tracking-[0.04em] normal-case ${
-                            isOnline
-                              ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
-                              : 'border-[var(--sem-danger-border)] bg-[var(--sem-danger-soft)] text-[var(--sem-danger-deep)]'
-                          }`}
-                        >
-                          {isOnline ? (
-                            <Wifi className="h-3 w-3 shrink-0 text-[var(--sem-success)]" />
-                          ) : (
-                            <WifiOff className="h-3 w-3 shrink-0 text-[var(--sem-danger)]" />
-                          )}
-                          <span>
-                            {isOnline
-                              ? `${t('common.online')} (${disp.onlineCount})`
-                              : t('common.offline')}
-                          </span>
-                        </span>
-                      }
-                      action={
-                        <Button
-                          variant="danger-soft"
-                          size="sm"
-                          iconLeft={<Trash2 className="h-4 w-4" />}
-                          aria-label={`${t('displaysPage.deleteBtn')}: ${disp.name}`}
-                          onClick={() => setDeleteTarget(disp)}
-                          className="min-h-[44px]"
-                        >
-                          {t('common.delete')}
-                        </Button>
-                      }
-                    />
-
-                    <CardContent padding="md" className="space-y-3 pt-1">
-                      {/* View Binding Status + Switcher */}
-                      <div className="space-y-2 rounded-[12px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-0.5 text-[11.5px] font-bold ${
-                              eff.linkedView
-                                ? 'border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
-                                : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
-                            }`}
-                          >
-                            {eff.linkedView ? (
-                              <Link2 className="h-3.5 w-3.5 shrink-0" />
-                            ) : (
-                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                            )}
-                            <span>
-                              {eff.linkedView
-                                ? t('displaysPage.linkedToViewBadge', {
-                                    name: eff.linkedView.name,
-                                  })
-                                : t('displaysPage.noViewAssignedBadge')}
-                            </span>
-                          </span>
-                        </div>
-
-                        {savedViews.length > 0 && (
-                          <SelectField
-                            id={`binding-select-${disp.id}`}
-                            name={`binding-select-${disp.id}`}
-                            aria-label={`${t('displaysPage.bindingSelectLabel')}: ${disp.name}`}
-                            disabled={bindingBusyDisplayId === disp.id}
-                            value={eff.linkedView ? eff.linkedView.id : ''}
-                            onChange={(e) =>
-                              void handleChangeDisplayBinding(disp, e.target.value)
-                            }
-                            className="!min-h-[40px] w-full !text-[13px] font-semibold"
-                          >
-                            {!eff.linkedView && (
-                              <option value="" disabled>
-                                {t('displaysPage.selectViewPlaceholder')}
-                              </option>
-                            )}
-                            {savedViews.map((sv) => (
-                              <option key={sv.id} value={sv.id}>
-                                {sv.name}
-                              </option>
-                            ))}
-                          </SelectField>
-                        )}
-                      </div>
-
-                      {/* Plain-German Composition Summary Chips */}
-                      <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--brand-petrol-border)] bg-[var(--brand-petrol-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-petrol-deep)]">
-                          <Layers className="h-3.5 w-3.5" />
-                          <span>
-                            {t(`viewCustomizer.archetypes.${comp.canvasLayout}.label`)}
-                          </span>
-                        </span>
-
-                        <span className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-bold text-[var(--ink-secondary)]">
-                          {comp.blocks.length === 1
-                            ? t('displaysPage.summaryBlocksCount', { count: 1 })
-                            : t('displaysPage.summaryBlocksCountPlural', {
-                                count: comp.blocks.length,
-                              })}
-                        </span>
-
-                        <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card-sub)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                          <Globe className="h-3 w-3 text-[var(--ink-muted)]" />
-                          <span>{formatLanguageName(disp.language)}</span>
-                        </span>
-
-                        {caps.isPureAnonymous && (
-                          <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] px-2.5 py-1 text-xs font-bold text-[var(--sem-success-deep)]">
-                            <EyeOff className="h-3 w-3" />
-                            <span>{t('displaysPage.summaryAnonymousBadge')}</span>
-                          </span>
-                        )}
-
-                        {!comp.presentation.showCardLabels && (
-                          <span className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-well)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-secondary)]">
-                            <Type className="h-3 w-3" />
-                            <span>{t('displaysPage.cardLabelsHiddenBadge')}</span>
-                          </span>
-                        )}
-
-                        {activeOverrideCount > 0 && (
-                          <span className="rounded-[8px] border border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-honey-deep)]">
-                            {t('displaysPage.templateOverrideToggle')} ({activeOverrideCount})
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Target Resident Row (only when composition uses targetClient) */}
-                      {caps.usesTargetClient && (
-                        <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--role-client-border)] bg-[var(--role-client-soft)] px-3.5 py-2.5">
-                          <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--role-client-deep)]">
-                            <User className="h-3.5 w-3.5 text-[var(--role-client)]" />
-                            <span>{t('displaysPage.targetClientLabel')}</span>
-                          </span>
-                          <span className="text-[13.5px] font-extrabold text-[var(--ink-primary)]">
-                            {targetClient
-                              ? targetClient.name
-                              : t('displaysPage.noClientSelected')}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Client Subset Row (only when composition uses client_subset) */}
-                      {caps.usesClientSubset && (
-                        <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--role-client-border)] bg-[var(--role-client-soft)] px-3.5 py-2.5">
-                          <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--role-client-deep)]">
-                            <Users className="h-3.5 w-3.5 text-[var(--role-client)]" />
-                            <span>{t('displaysPage.clientSubsetLabel')}</span>
-                          </span>
-                          <span className="text-[13px] font-bold text-[var(--ink-primary)]">
-                            {subsetCount > 0
-                              ? (disp.clientSubsetIds ?? [])
-                                  .map((id) => clientsById.get(id)?.name)
-                                  .filter(Boolean)
-                                  .join(', ')
-                              : t('displaysPage.clientSubsetEmpty')}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Copyable Kiosk URL bar */}
-                      <div className="flex items-center justify-between gap-2 rounded-[11px] border border-[var(--border-hairline)] bg-[var(--bg-quiet)] px-3 py-1.5">
-                        <code className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-[var(--ink-secondary)]">
-                          {displayHref}
-                        </code>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          iconLeft={
-                            copiedId === disp.id ? (
-                              <Check className="h-3.5 w-3.5 text-[var(--sem-success)]" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )
-                          }
-                          aria-label={`${
-                            copiedId === disp.id
-                              ? t('dashboard.copied')
-                              : t('dashboard.copyUrl')
-                          }: ${disp.name}`}
-                          onClick={() => void copyDisplayUrl(disp.id)}
-                          className="min-h-[44px] px-3 text-xs"
-                        >
-                          {copiedId === disp.id
-                            ? t('dashboard.copied')
-                            : t('dashboard.copyUrl')}
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </div>
-
-                  <CardFooter align="between">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        to={
-                          eff.linkedView
-                            ? `/admin/views?edit=${encodeURIComponent(eff.linkedView.id)}`
-                            : '/admin/views'
-                        }
-                        aria-label={
-                          eff.linkedView
-                            ? `${t('displaysPage.savedViewEditBtn')}: ${eff.linkedView.name}`
-                            : t('displaysPage.manageViewsLink')
-                        }
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--accent-honey-deep)] bg-[var(--accent-honey)] px-3.5 text-sm font-bold leading-none text-[#23201B] shadow-[0_2px_0_#A97214] transition hover:brightness-95"
-                      >
-                        <SlidersHorizontal className="h-4 w-4 shrink-0" />
-                        <span>
-                          {eff.linkedView
-                            ? t('displaysPage.editLinkedViewBtn')
-                            : t('displaysPage.manageViewsLink')}
-                        </span>
-                      </Link>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        iconLeft={<Pencil className="h-4 w-4" />}
-                        aria-label={`${t('displaysPage.deviceAndOverridesBtn')}: ${disp.name}`}
-                        onClick={() => openDeviceModal(disp)}
-                        className="min-h-[44px]"
-                      >
-                        {t('displaysPage.deviceAndOverridesBtn')}
-                      </Button>
-                    </div>
-
-                    <a
-                      href={displayHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${t('dashboard.openDisplay')}: ${disp.name}`}
-                      className="inline-flex min-h-[44px] shrink-0 select-none items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-[var(--brand-petrol-deep)] bg-[var(--brand-petrol)] px-3.5 text-sm font-bold leading-none text-[#FFFDF8] shadow-[var(--shadow-btn-primary)] transition-[transform,background-color,box-shadow] duration-100 ease-out hover:bg-[#1C5766] active:translate-y-[1.5px] active:shadow-[0_1px_0_#174B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-petrol)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-card)]"
-                    >
-                      <span>{t('dashboard.openDisplay')}</span>
-                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </a>
-                  </CardFooter>
-                </Card>
-              );
-            })}
-            </div>
-          </div>
         </main>
       </div>
 
@@ -1080,22 +1074,41 @@ export function DisplaysOverviewPage() {
         bodyClassName="p-5 sm:p-6"
         footer={
           <>
-            <Button
-              variant="secondary"
-              disabled={savingDevice}
-              onClick={() => setDeviceModal(null)}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="device-overrides-form"
-              loading={savingDevice}
-              disabled={!deviceModal?.name.trim()}
-            >
-              {t('common.save')}
-            </Button>
+            {deviceModalDisplay ? (
+              <Button
+                variant="danger-soft"
+                disabled={savingDevice}
+                iconLeft={<Trash2 className="h-4 w-4" />}
+                onClick={() => {
+                  const target = deviceModalDisplay;
+                  setDeviceModal(null);
+                  setDeleteTarget(target);
+                }}
+                className="mr-auto"
+              >
+                {t('displaysPage.deleteBtn')}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2.5">
+              <Button
+                variant="secondary"
+                disabled={savingDevice}
+                onClick={() => setDeviceModal(null)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                type="submit"
+                form="device-overrides-form"
+                loading={savingDevice}
+                disabled={!deviceModal?.name.trim()}
+              >
+                {t('common.save')}
+              </Button>
+            </div>
           </>
         }
       >
