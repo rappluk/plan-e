@@ -388,18 +388,16 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
         </div>
       )}
 
-      {/* Row 1: Exact 12px horizontal gutter (px-3), NO green box, NO header bar */}
-      <div className="flex flex-wrap items-start justify-between gap-2.5 px-3 pr-5">
-        {/* Left Cluster: Staff directly on warm paper */}
+      {/* Row 1: Aligned Staff well (emerald) + Activity / Rain well (honey) */}
+      <div className="flex flex-wrap items-stretch justify-between gap-2.5">
+        {/* Left Cluster: Staff well */}
         <div
           className={[
-            'wizard-role-zone-staff flex min-w-0 flex-wrap items-start justify-center gap-1.5 rounded-[12px] transition-all sm:justify-start',
+            'wizard-role-zone-staff flex min-w-0 flex-1 flex-wrap items-start justify-center gap-1.5 rounded-[14px] border p-2 transition-all sm:justify-start',
             isStaffDropOver
-              ? 'bg-[var(--role-staff-soft)] ring-4 ring-[var(--role-staff-border)]/70'
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+              ? 'border-[var(--role-staff)] bg-[#D9F0E6] ring-2 ring-[var(--role-staff)]/45'
+              : 'border-[var(--role-staff-border)] bg-[var(--role-staff-soft)]',
+          ].join(' ')}
         >
           {assignedStaff.map((person) => (
             <DraggableAssignedPerson
@@ -436,8 +434,15 @@ const MagnettafelGroupCard = memo(function MagnettafelGroupCard({
           />
         </div>
 
-        {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt */}
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5">
+        {/* Right Cluster: Primary Activity + optional CloudRain + Rain Alt well */}
+        <div
+          className={[
+            'flex shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-[14px] border p-2 transition-all',
+            isActiveSymbolDropTarget
+              ? 'border-[var(--accent-honey)] bg-[#FAEBCE] ring-2 ring-[var(--accent-honey)]/45'
+              : 'border-[var(--accent-honey-border)] bg-[var(--accent-honey-soft)]',
+          ].join(' ')}
+        >
           <ActivitySymbolTile
             slotId={slotId}
             cardId={card.id}
