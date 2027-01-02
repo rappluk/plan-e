@@ -675,6 +675,7 @@
     "slotTagsPlaceholder": "Type custom tag...",
     "slotTagsAddBtn": "Add",
     "slotValidationTitleRequired": "Please enter a title.",
+    "slotValidationDutyRequired": "Please select a duty.",
     "slotValidationEndAfterStart": "End time must be after start time.",
     "starterNameLabel": "Name of the new schedule",
     "starterNamePlaceholder": "e.g., Holiday Schedule, Excursion Day...",

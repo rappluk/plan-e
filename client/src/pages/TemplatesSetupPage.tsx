@@ -1220,7 +1220,21 @@ export function TemplatesSetupPage() {
 
   const commitSlotDraft = () => {
     if (!slotDraft || !draft) return;
-    if (!slotDraft.title.trim()) {
+    let resolvedTitle = slotDraft.title.trim();
+    let resolvedTranslations = slotDraft.titleTranslations;
+    if (slotDraft.slotType === 'duty') {
+      const selectedDuty = duties.find((d) => d.id === slotDraft.dutyId);
+      if (!selectedDuty) {
+        setSlotValidationError(
+          duties.length === 0
+            ? t('templates.noDutiesHint')
+            : t('templates.slotValidationDutyRequired')
+        );
+        return;
+      }
+      resolvedTitle = selectedDuty.name.trim();
+      resolvedTranslations = { ...(selectedDuty.nameTranslations ?? {}) };
+    } else if (!resolvedTitle) {
       setSlotValidationError(t('templates.slotValidationTitleRequired'));
       return;
     }
@@ -1234,7 +1248,8 @@ export function TemplatesSetupPage() {
     }
     const cleanSlot: TemplateSlot = {
       ...slotDraft,
-      title: slotDraft.title.trim(),
+      title: resolvedTitle,
+      titleTranslations: resolvedTranslations,
       startTime: slotDraft.section === 'plan_info' ? null : slotDraft.startTime || null,
       endTime: slotDraft.section === 'plan_info' ? null : slotDraft.endTime || null,
       tags: Array.from(
@@ -3500,8 +3515,22 @@ export function TemplatesSetupPage() {
         zIndexClass="z-[60]"
         closeOnEscape={!pickerTarget && !pendingDelete}
         title={isNewSlot ? t('templates.addModalTitle') : t('templates.editModalTitle')}
-        headerIcon={isNewSlot ? <Plus className="h-5 w-5" /> : <Pencil className="h-5 w-5" />}
-        headerIconTone="petrol"
+        subtitle={slotDraft ? t(`templates.slotTypes.${slotDraft.slotType}`) : undefined}
+        headerIcon={
+          slotDraft ? (
+            (() => {
+              const ActiveIcon = getSlotVisualMeta(slotDraft.slotType).Icon;
+              return <ActiveIcon className="h-5 w-5" />;
+            })()
+          ) : isNewSlot ? (
+            <Plus className="h-5 w-5" />
+          ) : (
+            <Pencil className="h-5 w-5" />
+          )
+        }
+        headerIconTone={
+          slotDraft ? getSlotVisualMeta(slotDraft.slotType).iconTone : 'petrol'
+        }
         closeLabel={t('common.close')}
         footer={
           slotDraft ? (
@@ -3545,72 +3574,45 @@ export function TemplatesSetupPage() {
               <NoticeBanner tone="danger">{slotValidationError}</NoticeBanner>
             )}
 
-            {/* Slot Type Selector */}
-            <FormField label={t('templates.slotTypeLabel')}>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {(['meal', 'activity', 'duty', 'info'] as SlotType[]).map((typeOption) => {
-                  const meta = getSlotVisualMeta(typeOption);
-                  const TypeIcon = meta.Icon;
-                  const active = slotDraft.slotType === typeOption;
-                  return (
-                    <button
-                      key={typeOption}
-                      type="button"
-                      onClick={() =>
-                        updateSlotDraft((prev) => {
-                          const keepCustomPicker =
-                            prev.pickerCategory !== getDefaultSlotPickerCategory(prev.slotType);
-                          const nextPicker = keepCustomPicker
-                            ? prev.pickerCategory
-                            : getDefaultSlotPickerCategory(typeOption);
-                          if (typeOption === 'duty') {
-                            const duty = duties.find((d) => d.id === prev.dutyId) ?? duties[0];
-                            return {
-                              ...prev,
-                              slotType: 'duty',
-                              dutyId: duty?.id ?? null,
-                              fixedSymbolId: null,
-                              allowAlternative: false,
-                              pickerCategory: nextPicker,
-                              alternativePickerCategory: null,
-                              title: duty ? duty.name : prev.title,
-                            };
-                          }
-                          return {
-                            ...prev,
-                            slotType: typeOption,
-                            dutyId: null,
-                            allowAlternative:
-                              typeOption === 'activity' ? prev.allowAlternative : false,
-                            pickerCategory: nextPicker,
-                            alternativePickerCategory:
-                              typeOption === 'activity' ? prev.alternativePickerCategory : null,
-                          };
-                        })
-                      }
-                      className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3 py-2 text-left text-xs font-bold transition ${
-                        active
-                          ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)] shadow-[0_2px_0_#9EC7D0]'
-                          : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-card-sub)]'
-                      }`}
-                    >
-                      <TypeIcon className={`h-4 w-4 shrink-0 ${meta.iconColor}`} />
-                      <span className="leading-snug">{t(`templates.slotTypes.${typeOption}`)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </FormField>
-
-            {/* Title */}
-            <FormField label={t('templates.slotTitleLabel')} htmlFor="slot-edit-title" required>
-              <TextInput
-                id="slot-edit-title"
-                value={slotDraft.title}
-                onChange={(e) => updateSlotDraft((prev) => ({ ...prev, title: e.target.value }))}
-                className="font-bold"
-              />
-            </FormField>
+            {/* Duty Selector (when duty — title is derived from the assigned duty) or Title (other types) */}
+            {slotDraft.slotType === 'duty' ? (
+              <FormField label={t('templates.slotDutyLabel')} htmlFor="slot-edit-duty" required>
+                {duties.length === 0 ? (
+                  <NoticeBanner tone="warning">{t('templates.noDutiesHint')}</NoticeBanner>
+                ) : (
+                  <SelectField
+                    id="slot-edit-duty"
+                    value={slotDraft.dutyId ?? ''}
+                    onChange={(e) => {
+                      const duty = duties.find((d) => d.id === e.target.value);
+                      updateSlotDraft((prev) => ({
+                        ...prev,
+                        dutyId: e.target.value || null,
+                        title: duty ? duty.name : '',
+                        titleTranslations: duty
+                          ? { ...(duty.nameTranslations ?? {}) }
+                          : {},
+                      }));
+                    }}
+                  >
+                    {duties.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+              </FormField>
+            ) : (
+              <FormField label={t('templates.slotTitleLabel')} htmlFor="slot-edit-title" required>
+                <TextInput
+                  id="slot-edit-title"
+                  value={slotDraft.title}
+                  onChange={(e) => updateSlotDraft((prev) => ({ ...prev, title: e.target.value }))}
+                  className="font-bold"
+                />
+              </FormField>
+            )}
 
             {/* Flip Timed <-> All-Day Toggle */}
             <FormField label={t('templates.slotSectionToggleLabel')}>
@@ -3953,37 +3955,6 @@ export function TemplatesSetupPage() {
                   />
                 </button>
               </div>
-            )}
-
-            {/* Duty Selector (when duty) */}
-            {slotDraft.slotType === 'duty' && (
-              <FormField label={t('templates.slotDutyLabel')} htmlFor="slot-edit-duty">
-                {duties.length === 0 ? (
-                  <NoticeBanner tone="warning">{t('templates.noDutiesHint')}</NoticeBanner>
-                ) : (
-                  <SelectField
-                    id="slot-edit-duty"
-                    value={slotDraft.dutyId ?? ''}
-                    onChange={(e) => {
-                      const duty = duties.find((d) => d.id === e.target.value);
-                      updateSlotDraft((prev) => ({
-                        ...prev,
-                        dutyId: e.target.value || null,
-                        title: duty ? duty.name : prev.title,
-                        titleTranslations: duty
-                          ? { ...(duty.nameTranslations ?? {}) }
-                          : prev.titleTranslations,
-                      }));
-                    }}
-                  >
-                    {duties.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </SelectField>
-                )}
-              </FormField>
             )}
 
             {/* Symbol Picker (for meal or info) */}

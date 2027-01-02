@@ -675,6 +675,7 @@
     "slotTagsPlaceholder": "Eigenes Schlagwort eingeben...",
     "slotTagsAddBtn": "Hinzufügen",
     "slotValidationTitleRequired": "Bitte gib eine Bezeichnung ein.",
+    "slotValidationDutyRequired": "Bitte wähle einen Dienst aus.",
     "slotValidationEndAfterStart": "Die Endzeit muss nach der Startzeit liegen.",
     "starterNameLabel": "Name des neuen Tagesablaufs",
     "starterNamePlaceholder": "z. B. Ferienplan, Ausflugstag, Sonntag...",
