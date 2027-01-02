@@ -1103,129 +1103,48 @@
     "leaveDialogSaving": "Saving...",
     "moreInfoBtn": "More info",
     "infoModalClose": "Got it",
-    "infoModalHowItWorks": "What you do here",
-    "infoModalHowItConnects": "How it connects & displays",
     "infoModalCustomSlotNote": "Note for this item",
     "infoModalCustomDutyNote": "Note for this duty",
     "stepGuidance": {
       "attendance_staff": {
-        "flavor": "Choose which employees are working today – one activity group is automatically prepared for each present employee.",
-        "howItWorks": [
-          "Employees with matching fixed working days and no active absence are pre-selected automatically; floating staff start greyed out.",
-          "Click any portrait to toggle between present and absent.",
-          "Use the right-hand cards to bring in adjacent-group staff or create a one-day substitute for today only."
-        ],
-        "howItConnects": [
-          "Each present employee automatically gets a pre-filled group card in upcoming activity steps.",
-          "Absent employees will not appear on displays or leave unused empty groups."
-        ]
+        "hint": "Choose which employees are working today – one activity group is automatically prepared for each present employee.",
+        "details": ":::neutral What you do here\n- Employees with matching fixed working days and no active absence are pre-selected automatically; floating staff start greyed out.\n- Click any portrait to toggle between present and absent.\n- Use the right-hand cards to bring in adjacent-group staff or create a one-day substitute for today only.\n:::\n\n:::staff How it connects & displays\n- Each present employee automatically gets a pre-filled group card in upcoming activity steps.\n- Absent employees will not appear on displays or leave unused empty groups.\n:::"
       },
       "attendance_clients": {
-        "flavor": "Mark which clients are here today so they can be scheduled for appointments, activities, and duties.",
-        "howItWorks": [
-          "Regular clients are pre-selected based on their regular attendance days and planned absences.",
-          "Click any portrait to toggle attendance for today.",
-          "Use “Adjacent / Visitors” or “One-day guest” on the right to include extra people for today only."
-        ],
-        "howItConnects": [
-          "Only present clients appear in the drag pools for activities and duties or as recipients for Special Appointments.",
-          "Recurring appointments for present clients are loaded automatically into today's Special Appointments step.",
-          "Client Room displays of absent residents automatically show the calm “Not Here Today” screen."
-        ]
+        "hint": "Mark which clients are here today so they can be scheduled for appointments, activities, and duties.",
+        "details": ":::neutral What you do here\n- Regular clients are pre-selected based on their regular attendance days and planned absences.\n- Click any portrait to toggle attendance for today.\n- Use **“Adjacent / Visitors”** or **“One-day guest”** on the right to include extra people for today only.\n:::\n\n:::staff How it connects & displays\n- Only present clients appear in the drag pools for activities and duties or as recipients for Special Appointments.\n- Recurring appointments for present clients are loaded automatically into today's Special Appointments step.\n- Client Room displays of absent residents automatically show the calm **“Not Here Today”** screen.\n:::"
       },
       "template": {
-        "flavor": "Select the schedule template that defines today's time slots, activities, and duties.",
-        "howItWorks": [
-          "Click the schedule template you want to follow today (e.g., Basic Schedule or Weekend).",
-          "Templates are configured upfront in the Admin Area and simply chosen here each day."
-        ],
-        "howItConnects": [
-          "Your choice determines which daily-prompted steps follow and which fixed items are included automatically.",
-          "All displays adapt automatically to whichever template is selected for today."
-        ]
+        "hint": "Select the schedule template that defines today's time slots, activities, and duties.",
+        "details": ":::neutral What you do here\n- Click the schedule template you want to follow today (e.g., Basic Schedule or Weekend).\n- Templates are configured upfront in the Admin Area and simply chosen here each day.\n:::\n\n:::staff How it connects & displays\n- Your choice determines which daily-prompted steps follow and which fixed items are included automatically.\n- All displays adapt automatically to whichever template is selected for today.\n:::"
       },
       "special_appointments": {
-        "flavor": "Record one-off or pre-scheduled individual appointments (such as therapy, doctor visits, or early pick-up) before planning groups.",
-        "howItWorks": [
-          "Click “Add Special Appointment”, then choose a symbol, time, and one or more clients.",
-          "Choose “Specific time range” (client returns afterward) or “Ends day for client” (client leaves from this time onward).",
-          "Today's recurring appointments are pre-populated as cards and can be edited or removed for today without changing the recurring rule."
-        ],
-        "howItConnects": [
-          "Full-slot overlaps and day-ending appointments automatically lock affected clients in later activity steps as “Scheduled” or “Gone”.",
-          "Partial overlaps appear as warning pills in activity pools and render directly beside/under the client on displays.",
-          "Appointments falling between slots are automatically interleaved into the display timeline."
-        ]
+        "hint": "Record one-off or pre-scheduled individual appointments (such as therapy, doctor visits, or early pick-up) before planning groups.",
+        "details": ":::neutral What you do here\n- Click **“Add Special Appointment”**, then choose a symbol, time, and one or more clients.\n- Choose **“Specific time range”** (client returns afterward) or **“Ends day for client”** (client leaves from this time onward).\n- Today's recurring appointments are pre-populated as cards and can be edited or removed for today without changing the recurring rule.\n:::\n\n:::staff How it connects & displays\n- Full-slot overlaps and day-ending appointments automatically lock affected clients in later activity steps as **“Scheduled”** or **“Gone”**.\n- Partial overlaps appear as warning pills in activity pools and render directly beside/under the client on displays.\n- Appointments falling between slots are automatically interleaved into the display timeline.\n:::"
       },
       "slot_meal": {
-        "flavor": "Optionally add which food and drink items are being served for this meal today.",
-        "howItWorks": [
-          "The main meal icon is fixed; below it you can add any number of food or drink pictograms.",
-          "You can customize the text label of any added food item directly on its card."
-        ],
-        "howItConnects": [
-          "Meals do not assign specific people and apply to all present clients (until an early day-ending appointment).",
-          "Selected food items appear alongside the meal on all displays."
-        ]
+        "hint": "Optionally add which food and drink items are being served for this meal today.",
+        "details": ":::neutral What you do here\n- The main meal icon is fixed; below it you can add any number of food or drink pictograms.\n- You can customize the text label of any added food item directly on its card.\n:::\n\n:::staff How it connects & displays\n- Meals do not assign specific people and apply to all present clients (until an early day-ending appointment).\n- Selected food items appear alongside the meal on all displays.\n:::"
       },
       "slot_info": {
-        "flavor": "Pick a single pictogram for this item and optionally add a short note.",
-        "howItWorks": [
-          "Click the large symbol placeholder to choose an appropriate pictogram.",
-          "Optionally enter a short text note underneath."
-        ],
-        "howItConnects": [
-          "Person-less symbol items apply generally – typically in the Plan Info bar for the full day or as a simple chronology entry.",
-          "They appear directly on group displays and in the top info strip of client room displays."
-        ]
+        "hint": "Pick a single pictogram for this item and optionally add a short note.",
+        "details": ":::neutral What you do here\n- Click the large symbol placeholder to choose an appropriate pictogram.\n- Optionally enter a short text note underneath.\n:::\n\n:::staff How it connects & displays\n- Person-less symbol items apply generally – typically in the Plan Info bar for the full day or as a simple chronology entry.\n- They appear directly on group displays and in the top info strip of client room displays.\n:::"
       },
       "slot_activity": {
-        "flavor": "Assign activity symbols, participating clients, and employees to each group.",
-        "howItWorks": [
-          "Drag clients from the top blue pool onto a group card (or use the “+” button inside a group).",
-          "Present employees start pre-filled in groups and can be dragged between cards, added to multiple groups via “+”, or dropped into the bottom trash zone.",
-          "Use the trailing “+” area to create an extra group; unused empty groups are discarded automatically on publish."
-        ],
-        "howItConnects": [
-          "Clients with overlapping Special Appointments are automatically marked as “Scheduled”/“Gone” or show a time badge.",
-          "Group displays show all groups side-by-side; single-client displays show only that client's group (or “Free Time”)."
-        ]
+        "hint": "Assign activity symbols, participating clients, and employees to each group.",
+        "details": ":::neutral What you do here\n- Drag clients from the left blue pool onto a group card (or use the `+` button inside a group).\n- Present employees start pre-filled in groups and can be dragged between cards, added to multiple groups via `+`, or dropped into the bottom trash zone.\n- Use the trailing `+` area to create an extra group; unused empty groups are discarded automatically on publish.\n:::\n\n:::staff How it connects & displays\n- Clients with overlapping Special Appointments are automatically marked as **“Scheduled”** / **“Gone”** or show a time badge.\n- Group displays show all groups side-by-side; single-client displays show only that client's group (or **“Free Time”**).\n:::"
       },
       "slot_activity_alt": {
-        "flavor": "Plan the activity groups together with an alternative (e.g., for rain) so no re-pinning is needed if weather changes.",
-        "howItWorks": [
-          "Pick a primary activity on each card and optionally an alternative next to it (marked with the rain cloud icon).",
-          "Drag clients from the top pool into groups or move employees between cards.",
-          "The “+” picker inside any group also lets you bring in absent people or one-day guests on the spot."
-        ],
-        "howItConnects": [
-          "Both primary and alternative activities render side-by-side on all displays so residents see both options clearly.",
-          "Special Appointments from the earlier step automatically lock or badge overlapping clients."
-        ]
+        "hint": "Plan the activity groups together with an alternative (e.g., for rain) so no re-pinning is needed if weather changes.",
+        "details": ":::neutral What you do here\n- Pick a primary activity on each card and optionally an alternative next to it (marked with the rain cloud icon).\n- Drag clients from the left pool into groups or move employees between cards.\n- The `+` picker inside any group also lets you bring in absent people or one-day guests on the spot.\n:::\n\n:::staff How it connects & displays\n- Both primary and alternative activities render side-by-side on all displays so residents see both options clearly.\n- Special Appointments from the earlier step automatically lock or badge overlapping clients.\n:::"
       },
       "slot_duty": {
-        "flavor": "Assign clients to this duty today – the longest-due eligible clients are highlighted in teal on the left.",
-        "howItWorks": [
-          "Opening an empty duty step automatically pre-fills the “Due” suggestion; use “Random” or “Suggest (Due)” anytime to re-roll.",
-          "You can also drag or “+”-assign any client manually (excluded clients are clearly badged).",
-          "Each portrait shows when the client last performed this duty (or “Never”)."
-        ],
-        "howItConnects": [
-          "Publishing the plan records today's assignment in duty history for future rotations (drafts do not alter history).",
-          "Group displays show the duty in the sidebar; assigned clients see it highlighted as “Your Duty” on their room tablet."
-        ]
+        "hint": "Assign clients to this duty today – the longest-due eligible clients are highlighted in teal on the left.",
+        "details": ":::neutral What you do here\n- Opening an empty duty step automatically pre-fills the **“Due”** suggestion; use **“Random”** or **“Suggest (Due)”** anytime to re-roll.\n- You can also drag or `+`-assign any client manually (excluded clients are clearly badged).\n- Each portrait shows when the client last performed this duty (or **“Never”**).\n:::\n\n:::staff How it connects & displays\n- Publishing the plan records today's assignment in duty history for future rotations (drafts do not alter history).\n- Group displays show the duty in the sidebar; assigned clients see it highlighted as **“Your Duty”** on their room tablet.\n:::"
       },
       "review": {
-        "flavor": "Review all entries for today, optionally inspect the live display preview, and publish to screens.",
-        "howItWorks": [
-          "Click any summary card (or its “Edit” button) to jump directly back to that step.",
-          "Use “Display Preview” to see how your draft renders on every screen at any simulated time before publishing.",
-          "Click “Save & Publish to Displays” to push today's schedule live immediately."
-        ],
-        "howItConnects": [
-          "Publishing updates duty rotation history and pushes the new schedule immediately to all connected displays.",
-          "You can reopen today's schedule later anytime to adjust individual steps."
-        ]
+        "hint": "Review all entries for today, optionally inspect the live display preview, and publish to screens.",
+        "details": ":::neutral What you do here\n- Click any summary card (or its **“Edit”** button) to jump directly back to that step.\n- Use **“Display Preview”** to see how your draft renders on every screen at any simulated time before publishing.\n- Click **“Save & Publish to Displays”** to push today's schedule live immediately.\n:::\n\n:::staff How it connects & displays\n- Publishing updates duty rotation history and pushes the new schedule immediately to all connected displays.\n- You can reopen today's schedule later anytime to adjust individual steps.\n:::"
       }
     }
   },

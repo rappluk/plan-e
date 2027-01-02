@@ -1,23 +1,22 @@
-import { Info, Layers, ListChecks, StickyNote } from 'lucide-react';
+import { Info, StickyNote } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MarkdownContent, stripInlineMarkdown } from './MarkdownContent';
 import { Button, ModalShell, NoticeBanner } from './ui';
 
 export interface WizardStepInfoBarProps {
   stepTitle: string;
-  flavorText: string;
-  customNote?: { label: string; text: string } | null;
-  howItWorks: string[];
-  howItConnects: string[];
+  hintMarkdown: string;
+  detailsMarkdown: string;
+  customNote?: { label: string; markdown: string } | null;
   className?: string;
 }
 
 export function WizardStepInfoBar({
   stepTitle,
-  flavorText,
+  hintMarkdown,
+  detailsMarkdown,
   customNote,
-  howItWorks,
-  howItConnects,
   className = '',
 }: WizardStepInfoBarProps) {
   const { t } = useTranslation();
@@ -41,9 +40,9 @@ export function WizardStepInfoBar({
             />
             <p
               className="min-w-0 font-medium leading-snug text-[var(--ink-secondary)]"
-              title={flavorText}
+              title={stripInlineMarkdown(hintMarkdown)}
             >
-              {flavorText}
+              <MarkdownContent content={hintMarkdown} variant="inline" />
             </p>
           </div>
 
@@ -75,61 +74,19 @@ export function WizardStepInfoBar({
           </div>
         }
       >
-        <div className="space-y-5 p-5 sm:p-6">
+        <div className="space-y-4 p-5 sm:p-6">
           {customNote && (
             <NoticeBanner
               tone="warning"
               icon={<StickyNote className="h-[18px] w-[18px]" />}
               title={customNote.label}
             >
-              {customNote.text}
+              <MarkdownContent content={customNote.markdown} variant="inline" />
             </NoticeBanner>
           )}
 
-          {howItWorks.length > 0 && (
-            <section className="space-y-2.5">
-              <h4 className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-                <ListChecks
-                  className="h-4 w-4 text-[var(--brand-petrol)]"
-                  aria-hidden="true"
-                />
-                <span>{t('wizard.infoModalHowItWorks')}</span>
-              </h4>
-              <ul className="space-y-2 rounded-[14px] border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-card-sub)] p-4 text-[14px] font-medium leading-relaxed text-[var(--ink-secondary)]">
-                {howItWorks.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span
-                      className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-petrol)]"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {howItConnects.length > 0 && (
-            <section className="space-y-2.5">
-              <h4 className="flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
-                <Layers
-                  className="h-4 w-4 text-[var(--role-staff)]"
-                  aria-hidden="true"
-                />
-                <span>{t('wizard.infoModalHowItConnects')}</span>
-              </h4>
-              <ul className="space-y-2 rounded-[14px] border-[1.5px] border-[var(--role-staff-border)] bg-[var(--role-staff-soft)]/55 p-4 text-[14px] font-medium leading-relaxed text-[var(--ink-secondary)]">
-                {howItConnects.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span
-                      className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--role-staff)]"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {detailsMarkdown.trim() && (
+            <MarkdownContent content={detailsMarkdown} />
           )}
         </div>
       </ModalShell>

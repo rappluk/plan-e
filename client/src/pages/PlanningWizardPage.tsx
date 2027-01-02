@@ -1995,8 +1995,8 @@ export function PlanningWizardPage() {
 
   const currentStepGuidance = (() => {
     let guidanceKey: string;
-    let customNote: { label: string; text: string } | null = null;
-    let customFlavor: string | null = null;
+    let customNote: { label: string; markdown: string } | null = null;
+    let customHint: string | null = null;
 
     switch (currentStep.kind) {
       case 'attendance_staff':
@@ -2023,11 +2023,11 @@ export function PlanningWizardPage() {
           const legacy = slot.allowAlternative
             ? 'slot_activity_group_alt'
             : 'slot_activity_group';
-          guidanceKey = i18n.exists(`wizard.stepGuidance.${preferred}.flavor`)
+          guidanceKey = i18n.exists(`wizard.stepGuidance.${preferred}.hint`)
             ? preferred
             : legacy;
         } else if (slot.slotType === 'info') {
-          guidanceKey = i18n.exists('wizard.stepGuidance.slot_info.flavor')
+          guidanceKey = i18n.exists('wizard.stepGuidance.slot_info.hint')
             ? 'slot_info'
             : 'slot_simple_symbol';
         } else {
@@ -2038,7 +2038,7 @@ export function PlanningWizardPage() {
           : undefined;
         const resolvedHint = resolveSlotWizardHint(currentStep.slot, slotDuty);
         if (resolvedHint) {
-          customFlavor = resolvedHint;
+          customHint = resolvedHint;
           const isFromSlot = Boolean(currentStep.slot.wizardHint?.trim());
           customNote = {
             label: t(
@@ -2046,33 +2046,22 @@ export function PlanningWizardPage() {
                 ? 'wizard.infoModalCustomSlotNote'
                 : 'wizard.infoModalCustomDutyNote'
             ),
-            text: resolvedHint,
+            markdown: resolvedHint,
           };
         }
         break;
       }
     }
 
-    const defaultFlavor = t(`wizard.stepGuidance.${guidanceKey}.flavor`);
-    const rawHowItWorks = t(`wizard.stepGuidance.${guidanceKey}.howItWorks`, {
-      returnObjects: true,
+    const defaultHint = t(`wizard.stepGuidance.${guidanceKey}.hint`);
+    const detailsMarkdown = t(`wizard.stepGuidance.${guidanceKey}.details`, {
+      defaultValue: '',
     });
-    const rawHowItConnects = t(
-      `wizard.stepGuidance.${guidanceKey}.howItConnects`,
-      {
-        returnObjects: true,
-      }
-    );
 
     return {
-      flavorText: customFlavor ?? defaultFlavor,
+      hintMarkdown: customHint ?? defaultHint,
+      detailsMarkdown,
       customNote,
-      howItWorks: Array.isArray(rawHowItWorks)
-        ? rawHowItWorks.filter((x): x is string => typeof x === 'string')
-        : [],
-      howItConnects: Array.isArray(rawHowItConnects)
-        ? rawHowItConnects.filter((x): x is string => typeof x === 'string')
-        : [],
     };
   })();
 
@@ -2263,10 +2252,9 @@ export function PlanningWizardPage() {
       <WizardStepInfoBar
         key={currentStep.id}
         stepTitle={stepTitle(currentStep)}
-        flavorText={currentStepGuidance.flavorText}
+        hintMarkdown={currentStepGuidance.hintMarkdown}
+        detailsMarkdown={currentStepGuidance.detailsMarkdown}
         customNote={currentStepGuidance.customNote}
-        howItWorks={currentStepGuidance.howItWorks}
-        howItConnects={currentStepGuidance.howItConnects}
       />
 
       {/* Main Step Workspace */}
