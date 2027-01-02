@@ -343,6 +343,7 @@
     "previewUpdating": "Updating preview...",
     "previewFallbackNotice": "Updating preview locally.",
     "previewTemplateLabel": "Preview Schedule",
+    "previewDisplayLabel": "Preview Display",
     "previewDeviceFrameLabel": "Screen Format",
     "previewThisDevice": "This Device ({{width}}×{{height}})",
     "previewLegibleGood": "Clearly legible",
@@ -422,7 +423,7 @@
       }
     },
     "blocksHeading": "Regions & Blocks ({{count}})",
-    "addBlockBtn": "Add Region",
+    "addBlockBtn": "Add Element",
     "blockLabelFallback": "Region {{index}}",
     "blockZoneLabel": "Placement",
     "zones": {

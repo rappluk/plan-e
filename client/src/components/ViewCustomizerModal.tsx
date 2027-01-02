@@ -34,13 +34,11 @@ import {
   type ViewEmptyStateMode,
   type ViewEntryKind,
   type ViewLayoutBlock,
-  type ViewOrientationHint,
   type ViewStaffScope,
   type ViewTimeWindow,
   type ViewType,
 } from '@plan-e/shared';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
@@ -50,6 +48,7 @@ import {
   ChevronRight,
   Clock,
   Eye,
+  EyeOff,
   Globe,
   Hash,
   Image as ImageIcon,
@@ -63,7 +62,6 @@ import {
   Pencil,
   Plus,
   Radio,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   StickyNote,
@@ -388,6 +386,111 @@ function LayoutArchetypeIcon({ layout }: { layout: ViewCanvasLayout }) {
   }
 }
 
+function VisualDropdown<T extends string>({
+  id,
+  ariaLabel,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  ariaLabel: string;
+  value: T;
+  options: Array<{ value: T; label: string; icon: React.ReactNode }>;
+  onChange: (next: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const activeOption = options.find((opt) => opt.value === value) ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative min-w-0">
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex min-h-[44px] w-full min-w-0 cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border-[1.5px] bg-[#FFFFFF] px-3 py-1.5 text-left transition ${
+          open
+            ? 'border-[var(--brand-petrol)] ring-2 ring-[var(--brand-petrol-soft)]'
+            : 'border-[var(--border-default)] hover:border-[var(--brand-petrol)]'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5 text-[var(--brand-petrol-deep)]">
+          {activeOption?.icon}
+          <span className="truncate text-[13.5px] font-bold text-[var(--ink-primary)]">
+            {activeOption?.label}
+          </span>
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[var(--ink-secondary)] transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute right-0 left-0 z-30 mt-1.5 space-y-1 rounded-[14px] border-[1.5px] border-[var(--border-default)] bg-[var(--bg-card)] p-1.5 shadow-[var(--shadow-modal)]"
+        >
+          {options.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2.5 rounded-[10px] border-[1.5px] px-2.5 py-1.5 text-left transition ${
+                  active
+                    ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)]'
+                    : 'border-transparent bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-default)] hover:bg-[#FFFFFF] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {opt.icon}
+                  <span className="truncate text-[13.5px] font-bold">{opt.label}</span>
+                </span>
+                {active && (
+                  <Check className="h-4 w-4 shrink-0 text-[var(--brand-petrol-deep)]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ToggleSwitch({
   checked,
   onChange,
@@ -551,6 +654,9 @@ export function ViewCustomizerModal({
     () =>
       resolveEffectiveViewComposition(initialViewType, initialConfig).blocks[0]?.id ?? ''
   );
+  const [activeZoneOverride, setActiveZoneOverride] = useState<ViewBlockZone | null>(
+    null
+  );
 
   // Display-specific settings
   const isInitBundledLang = BUNDLED_CODES.has(initialLanguage);
@@ -571,8 +677,6 @@ export function ViewCustomizerModal({
   const [simTime, setSimTime] = useState<string>('12:45');
   const [simulateUnplanned, setSimulateUnplanned] = useState(false);
   const [hardwarePresetId, setHardwarePresetId] = useState<string>('tv_16_9');
-  const [contentScale, setContentScale] = useState<number>(1);
-  const [isLegible, setIsLegible] = useState<boolean>(true);
   const [applyingLive, setApplyingLive] = useState<boolean>(false);
   const [previewTemplateId, setPreviewTemplateId] = useState<string>(
     () => activeTemplateId ?? todayPlan?.templateId ?? templates[0]?.id ?? ''
@@ -659,18 +763,6 @@ export function ViewCustomizerModal({
     };
   }, []);
 
-  // Hysteresis + debounce for legibility badge so boundary scales never flicker/jitter.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsLegible((prev) => {
-        if (prev && contentScale < 0.73) return false;
-        if (!prev && contentScale > 0.78) return true;
-        return prev;
-      });
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [contentScale]);
-
   const makeSnapshot = (snap: {
     name: string;
     description: string;
@@ -707,6 +799,7 @@ export function ViewCustomizerModal({
       setViewType(initialViewType);
       setComposition(resolved);
       setSelectedBlockId(resolved.blocks[0]?.id ?? '');
+      setActiveZoneOverride(null);
       setLanguageChoice(initLangChoice);
       setCustomLanguage(initCustomLang);
       setTargetClientId(initTarget);
@@ -716,8 +809,6 @@ export function ViewCustomizerModal({
       );
       setHardwarePresetId(deviceResolution ? '__device__' : defaultHw);
       setSimulateUnplanned(false);
-      setContentScale(1);
-      setIsLegible(true);
       setApplyingLive(false);
       setSaveError(null);
       setPreviewError(null);
@@ -1183,6 +1274,7 @@ export function ViewCustomizerModal({
       blocks: [...prev.blocks, newBlock],
     }));
     setSelectedBlockId(newBlock.id);
+    setActiveZoneOverride(targetZone);
     setAddBlockPickerOpen(false);
     setActiveTab('builder');
   };
@@ -1472,6 +1564,19 @@ export function ViewCustomizerModal({
     return groups;
   }, [availableZones, composition.blocks]);
 
+  const activeZone: ViewBlockZone =
+    activeZoneOverride && availableZones.includes(activeZoneOverride)
+      ? activeZoneOverride
+      : selectedBlock && availableZones.includes(selectedBlock.zone)
+        ? selectedBlock.zone
+        : (availableZones[0] ?? 'main');
+
+  const activeZoneBlocks = useMemo(
+    () =>
+      blocksByZone.find((g) => g.zone === activeZone)?.items ?? [],
+    [blocksByZone, activeZone]
+  );
+
   const getSidebarWidthKey = (pct: number): 'narrow' | 'normal' | 'wide' => {
     if (pct <= 19) return 'narrow';
     if (pct >= 27) return 'wide';
@@ -1652,8 +1757,11 @@ export function ViewCustomizerModal({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
           {/* LEFT PANE: Hardware Frame Switcher + Live Direct-Click Preview */}
           <section className="bg-magnet-dots flex shrink-0 flex-col gap-3 border-b border-[var(--border-hairline)] p-4 lg:w-[50%] lg:border-r lg:border-b-0 lg:overflow-y-auto">
-            {/* Hardware Frame Switcher + Legibility Indicator */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2 shadow-[var(--shadow-tile)]">
+            {/* Preview Display Format Switcher */}
+            <div className="space-y-1.5 rounded-[14px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2.5 shadow-[var(--shadow-tile)]">
+              <div className="text-[11px] font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
+                {t('viewCustomizer.previewDisplayLabel')}
+              </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {PREVIEW_HARDWARE_PRESETS.map((hw) => {
                   const active = hardwarePresetId === hw.id;
@@ -1683,30 +1791,6 @@ export function ViewCustomizerModal({
                   </Button>
                 )}
               </div>
-
-              <span
-                title={
-                  isLegible
-                    ? t('viewCustomizer.previewLegibleGood')
-                    : t('viewCustomizer.previewLegibleWarnTitle')
-                }
-                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border px-2.5 py-1 text-[11.5px] font-bold ${
-                  isLegible
-                    ? 'border-[var(--sem-success-border)] bg-[var(--sem-success-soft)] text-[var(--sem-success-deep)]'
-                    : 'border-[var(--sem-warning-border)] bg-[var(--sem-warning-soft)] text-[var(--sem-warning-deep)]'
-                }`}
-              >
-                {isLegible ? (
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--sem-success)]" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--sem-warning-deep)]" />
-                )}
-                <span>
-                  {isLegible
-                    ? t('viewCustomizer.previewLegibleGood')
-                    : t('viewCustomizer.previewLegibleWarn')}
-                </span>
-              </span>
             </div>
 
             {/* Preview Status + Template Switcher + Unplanned Toggle */}
@@ -1882,10 +1966,10 @@ export function ViewCustomizerModal({
                     isPortrait={isPortraitFrame}
                     virtualWidth={activeHardware.width}
                     virtualHeight={activeHardware.height}
-                    onContentScaleChange={setContentScale}
                     selectedBlockId={selectedBlock?.id ?? null}
                     onSelectBlock={(id) => {
                       setSelectedBlockId(id);
+                      setActiveZoneOverride(null);
                       setActiveTab('builder');
                     }}
                     payload={effectivePreviewPayload}
@@ -1975,6 +2059,31 @@ export function ViewCustomizerModal({
                 </label>
               )}
 
+              <FormField
+                label={t('viewCustomizer.layoutArchetypeHeading')}
+                htmlFor="customizer-canvas-layout"
+              >
+                <VisualDropdown<ViewCanvasLayout>
+                  id="customizer-canvas-layout"
+                  ariaLabel={t('viewCustomizer.layoutArchetypeHeading')}
+                  value={composition.canvasLayout}
+                  onChange={handleLayoutChange}
+                  options={(
+                    [
+                      'single_column',
+                      'sidebar_main',
+                      'split_horizontal',
+                      'split_vertical',
+                      'grid',
+                    ] as ViewCanvasLayout[]
+                  ).map((layout) => ({
+                    value: layout,
+                    label: t(`viewCustomizer.archetypes.${layout}.label`),
+                    icon: <LayoutArchetypeIcon layout={layout} />,
+                  }))}
+                />
+              </FormField>
+
               <SegmentedTabs
                 options={tabOptions}
                 value={activeTab}
@@ -1988,46 +2097,9 @@ export function ViewCustomizerModal({
             <div className="pe-modal-scroll min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
               {/* TAB 1: AUFBAU & BLOCK (Direct Contextual Studio) */}
               {activeTab === 'builder' && (
-                <div className="space-y-5">
-                  {/* Compact Layout Archetype Bar */}
-                  <div className="space-y-2">
-                    <div className="text-[11.5px] font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
-                      {t('viewCustomizer.layoutArchetypeHeading')}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {(
-                        [
-                          'single_column',
-                          'sidebar_main',
-                          'split_horizontal',
-                          'split_vertical',
-                          'grid',
-                        ] as ViewCanvasLayout[]
-                      ).map((layout) => {
-                        const active = composition.canvasLayout === layout;
-                        return (
-                          <button
-                            key={layout}
-                            type="button"
-                            onClick={() => handleLayoutChange(layout)}
-                            className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[12px] border-[1.5px] px-3 py-1.5 text-left transition ${
-                              active
-                                ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)] text-[var(--brand-petrol-deep)] shadow-[0_2px_0_#9EC7D0]'
-                                : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--brand-petrol)]'
-                            }`}
-                          >
-                            <LayoutArchetypeIcon layout={layout} />
-                            <span className="text-xs font-bold">
-                              {t(`viewCustomizer.archetypes.${layout}.label`)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Block Stack Grouped by Region */}
-                  <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-4">
+                <div className="space-y-4">
+                  {/* Block Tabs & Contextual Selected-Block Inspector */}
+                  <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11.5px] font-extrabold tracking-[0.06em] text-[var(--ink-secondary)] uppercase">
                         {t('viewCustomizer.blocksHeading', {
@@ -2039,11 +2111,7 @@ export function ViewCustomizerModal({
                         variant="primary"
                         iconLeft={<Plus className="h-4 w-4" />}
                         onClick={() => {
-                          setAddBlockZone(
-                            availableZones.includes(selectedBlock?.zone ?? 'main')
-                              ? (selectedBlock?.zone ?? 'main')
-                              : 'main'
-                          );
+                          setAddBlockZone(activeZone);
                           setAddBlockPickerOpen(true);
                         }}
                       >
@@ -2051,210 +2119,248 @@ export function ViewCustomizerModal({
                       </Button>
                     </div>
 
-                    <div className="space-y-3">
-                      {blocksByZone.map(({ zone, items }) => (
-                        <div key={zone} className="space-y-1.5">
-                          <div className="text-[11px] font-bold text-[var(--ink-muted)]">
-                            {t(`viewCustomizer.zones.${zone}`)}
-                          </div>
-                          <div className="space-y-1.5">
-                            {items.map(({ block, index }) => {
-                              const isSelected = block.id === selectedBlock?.id;
-                              const BlockIcon = getBlockKindIcon(block.kind);
-                              const displayTitle =
-                                block.title?.trim() ||
-                                t(`viewCustomizer.blockKinds.${block.kind}`);
-                              return (
-                                <div
-                                  key={block.id}
-                                  className={`flex items-center gap-2 rounded-[12px] border-[1.5px] p-2 transition ${
-                                    isSelected
-                                      ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)]/55 shadow-[0_2px_0_#9EC7D0]'
-                                      : 'border-[var(--border-default)] bg-[#FFFFFF] hover:border-[var(--border-strong)]'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedBlockId(block.id)}
-                                    className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-1 text-left"
-                                  >
-                                    <span
-                                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border ${
-                                        isSelected
-                                          ? 'border-[var(--brand-petrol)] bg-[#FFFDF8] text-[var(--brand-petrol-deep)]'
-                                          : 'border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)]'
-                                      }`}
-                                    >
-                                      <BlockIcon className="h-4 w-4" />
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="truncate text-[13.5px] font-bold text-[var(--ink-primary)]">
-                                        {displayTitle}
-                                      </div>
-                                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                                        <span className="truncate">
-                                          {(() => {
-                                            if (
-                                              block.kind === 'schedule_window' ||
-                                              block.kind === 'slot_cards'
-                                            ) {
-                                              const kindsLabel =
-                                                block.filter.entryKinds.length >= 5
-                                                  ? t('viewCustomizer.filterSpecificSlotsAll')
-                                                  : block.filter.entryKinds
-                                                      .slice(0, 2)
-                                                      .map((k) =>
-                                                        t(`viewCustomizer.entryKindChips.${k}`)
-                                                      )
-                                                      .join(', ') +
-                                                    (block.filter.entryKinds.length > 2
-                                                      ? ' …'
-                                                      : '');
-                                              const twLabel =
-                                                block.filter.timeWindow === 'time_range'
-                                                  ? `${block.filter.timeRangeStart ?? '07:00'}–${block.filter.timeRangeEnd ?? '13:00'}`
-                                                  : block.filter.timeWindow === 'rolling_window'
-                                                    ? t('viewCustomizer.filterRollingHours', {
-                                                        hours: Math.round(
-                                                          block.filter.rollingMinutesAhead / 60
-                                                        ),
-                                                      })
-                                                    : t(
-                                                        `viewCustomizer.timeWindows.${block.filter.timeWindow}`
-                                                      );
-                                              return `${kindsLabel} · ${twLabel}`;
-                                            }
-                                            return t(
-                                              `viewCustomizer.blockKinds.${block.kind}`
-                                            );
-                                          })()}
-                                        </span>
-                                        {isAlwaysOnBlockKind(block.kind) && (
-                                          <span className="rounded-[5px] bg-[var(--sem-success-soft)] px-1.5 py-0 text-[10px] font-bold text-[var(--sem-success-deep)]">
-                                            {t('viewCustomizer.alwaysOnBadge')}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </button>
-
-                                  <div className="flex shrink-0 items-center gap-1">
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      disabled={index === 0}
-                                      aria-label={t('viewCustomizer.blockMoveUp')}
-                                      iconLeft={<ArrowUp className="h-3.5 w-3.5" />}
-                                      onClick={() => handleMoveBlock(index, -1)}
-                                      className="!min-h-[40px] !min-w-[40px] !px-0"
-                                    />
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      disabled={index === composition.blocks.length - 1}
-                                      aria-label={t('viewCustomizer.blockMoveDown')}
-                                      iconLeft={<ArrowDown className="h-3.5 w-3.5" />}
-                                      onClick={() => handleMoveBlock(index, 1)}
-                                      className="!min-h-[40px] !min-w-[40px] !px-0"
-                                    />
-                                    <Button
-                                      size="sm"
-                                      variant="danger-soft"
-                                      disabled={composition.blocks.length <= 1}
-                                      aria-label={`${t('common.delete')}: ${displayTitle}`}
-                                      iconLeft={<Trash2 className="h-3.5 w-3.5" />}
-                                      onClick={() => setDeleteBlockTarget(block)}
-                                      className="!min-h-[40px] !min-w-[40px] !px-0"
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
+                    {/* Area / Zone Tabs (e.g. Seitenleiste, Hauptbereich, Fußbereich) */}
+                    <div
+                      role="tablist"
+                      aria-label={t('viewCustomizer.blocksHeading', {
+                        count: composition.blocks.length,
+                      })}
+                      className="flex flex-wrap gap-1.5"
+                    >
+                      {availableZones.map((zone) => {
+                        const zoneItems =
+                          blocksByZone.find((g) => g.zone === zone)?.items ?? [];
+                        const isZoneActive = zone === activeZone;
+                        return (
+                          <button
+                            key={zone}
+                            type="button"
+                            role="tab"
+                            aria-selected={isZoneActive}
+                            onClick={() => {
+                              setActiveZoneOverride(zone);
+                              if (
+                                zoneItems.length > 0 &&
+                                !zoneItems.some((entry) => entry.block.id === selectedBlock?.id)
+                              ) {
+                                setSelectedBlockId(zoneItems[0].block.id);
+                              }
+                            }}
+                            className={`flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[11px] border-[1.5px] px-3.5 py-1.5 text-[13px] font-bold transition ${
+                              isZoneActive
+                                ? 'border-[var(--brand-petrol)] bg-[var(--brand-petrol-soft)]/70 text-[var(--brand-petrol-deep)] shadow-[0_2px_0_#9EC7D0]'
+                                : 'border-[var(--border-default)] bg-[#FFFFFF] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                            }`}
+                          >
+                            <span>{t(`viewCustomizer.zones.${zone}`)}</span>
+                            <span
+                              className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-bold tabular-nums ${
+                                isZoneActive
+                                  ? 'bg-[var(--brand-petrol)] text-[#FFFFFF]'
+                                  : 'bg-[var(--bg-card-sub)] text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              {zoneItems.length}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
+
+                    {/* Block Selector (shown only when the active area contains 2+ blocks) */}
+                    {activeZoneBlocks.length > 1 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {activeZoneBlocks.map(({ block }) => {
+                          const isSelected = block.id === selectedBlock?.id;
+                          const BlockIcon = getBlockKindIcon(block.kind);
+                          const displayTitle =
+                            block.title?.trim() ||
+                            t(`viewCustomizer.blockKinds.${block.kind}`);
+                          return (
+                            <button
+                              key={block.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setSelectedBlockId(block.id)}
+                              className={`flex min-h-[38px] max-w-full cursor-pointer items-center gap-1.5 rounded-[9px] border px-2.5 py-1 text-left text-[12px] font-bold transition ${
+                                isSelected
+                                  ? 'border-[var(--brand-petrol)] bg-[#FFFDF8] text-[var(--brand-petrol-deep)] shadow-[0_1px_0_#9EC7D0]'
+                                  : 'border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]'
+                              }`}
+                            >
+                              <BlockIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{displayTitle}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
+                  {/* EMPTY ZONE STATE */}
+                  {activeZoneBlocks.length === 0 && (
+                    <Card
+                      variant="well"
+                      padding="md"
+                      className="flex flex-col items-center justify-center gap-2.5 border-dashed border-[var(--border-strong)] py-6 text-center"
+                    >
+                      <span className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+                        {t(`viewCustomizer.zones.${activeZone}`)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        iconLeft={<Plus className="h-4 w-4" />}
+                        onClick={() => {
+                          setAddBlockZone(activeZone);
+                          setAddBlockPickerOpen(true);
+                        }}
+                      >
+                        {t('viewCustomizer.addBlockBtn')}
+                      </Button>
+                    </Card>
+                  )}
+
                   {/* CONTEXTUAL SELECTED-BLOCK INSPECTOR */}
-                  {selectedBlock && (
+                  {activeZoneBlocks.length > 0 && selectedBlock && (() => {
+                    const selectedBlockIndex = composition.blocks.findIndex(
+                      (b) => b.id === selectedBlock.id
+                    );
+                    const selectedDisplayTitle =
+                      selectedBlock.title?.trim() ||
+                      t(`viewCustomizer.blockKinds.${selectedBlock.kind}`);
+                    return (
                     <Card
                       variant="well"
                       padding="md"
                       className="space-y-4 border-[var(--brand-petrol-border)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           {(() => {
                             const Icon = getBlockKindIcon(selectedBlock.kind);
-                            return <Icon className="h-4.5 w-4.5 text-[var(--brand-petrol)]" />;
+                            return <Icon className="h-4.5 w-4.5 shrink-0 text-[var(--brand-petrol)]" />;
                           })()}
-                          <h4 className="font-display text-[17px] font-semibold text-[var(--ink-primary)]">
-                            {selectedBlock.title?.trim() ||
-                              t(`viewCustomizer.blockKinds.${selectedBlock.kind}`)}
+                          <h4 className="truncate font-display text-[17px] font-semibold text-[var(--ink-primary)]">
+                            {selectedDisplayTitle}
                           </h4>
+                          <span className="shrink-0 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-secondary)]">
+                            {t(`viewCustomizer.blockKinds.${selectedBlock.kind}`)}
+                          </span>
                         </div>
-                        <span className="rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-secondary)]">
-                          {t(`viewCustomizer.blockKinds.${selectedBlock.kind}`)}
-                        </span>
-                      </div>
-
-                      {/* Common: Zone + Weight + Title + showTitle */}
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <FormField
-                          label={t('viewCustomizer.blockZoneLabel')}
-                          htmlFor={`sel-zone-${selectedBlock.id}`}
-                        >
-                          <SelectField
-                            id={`sel-zone-${selectedBlock.id}`}
-                            value={selectedBlock.zone}
-                            onChange={(e) =>
-                              updateBlock(selectedBlock.id, (prev) => ({
-                                ...prev,
-                                zone: e.target.value as ViewBlockZone,
-                              }))
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={selectedBlockIndex <= 0}
+                            aria-label={t('viewCustomizer.blockMoveUp')}
+                            title={t('viewCustomizer.blockMoveUp')}
+                            iconLeft={<ArrowUp className="h-3.5 w-3.5" />}
+                            onClick={() => handleMoveBlock(selectedBlockIndex, -1)}
+                            className="!min-h-[38px] !min-w-[38px] !px-0"
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={
+                              selectedBlockIndex === -1 ||
+                              selectedBlockIndex >= composition.blocks.length - 1
                             }
-                            className="!min-h-[44px]"
-                          >
-                            {availableZones.map((z) => (
-                              <option key={z} value={z}>
-                                {t(`viewCustomizer.zones.${z}`)}
-                              </option>
-                            ))}
-                          </SelectField>
-                        </FormField>
-
-                        <FormField label={t('viewCustomizer.blockWeightLabel')}>
-                          <div className="flex gap-1.5">
-                            <Button
-                              size="sm"
-                              variant={selectedBlock.flexWeight <= 1 ? 'primary' : 'secondary'}
-                              onClick={() =>
-                                updateBlock(selectedBlock.id, (prev) => ({
-                                  ...prev,
-                                  flexWeight: 1,
-                                }))
-                              }
-                              className="flex-1"
-                            >
-                              {t('viewCustomizer.blockWeightNormal')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant={selectedBlock.flexWeight > 1 ? 'primary' : 'secondary'}
-                              onClick={() =>
-                                updateBlock(selectedBlock.id, (prev) => ({
-                                  ...prev,
-                                  flexWeight: 2,
-                                }))
-                              }
-                              className="flex-1"
-                            >
-                              {t('viewCustomizer.blockWeightEmphasized')}
-                            </Button>
-                          </div>
-                        </FormField>
+                            aria-label={t('viewCustomizer.blockMoveDown')}
+                            title={t('viewCustomizer.blockMoveDown')}
+                            iconLeft={<ArrowDown className="h-3.5 w-3.5" />}
+                            onClick={() => handleMoveBlock(selectedBlockIndex, 1)}
+                            className="!min-h-[38px] !min-w-[38px] !px-0"
+                          />
+                          <Button
+                            size="sm"
+                            variant="danger-soft"
+                            disabled={composition.blocks.length <= 1}
+                            aria-label={`${t('common.delete')}: ${selectedDisplayTitle}`}
+                            title={t('common.delete')}
+                            iconLeft={<Trash2 className="h-3.5 w-3.5" />}
+                            onClick={() => setDeleteBlockTarget(selectedBlock)}
+                            className="!min-h-[38px] !min-w-[38px] !px-0"
+                          />
+                        </div>
                       </div>
+
+                      {/* Common: Zone + Weight (only when weight affects layout) + Title + showTitle */}
+                      {(() => {
+                        const canAdjustWeight =
+                          (composition.canvasLayout === 'grid' &&
+                            selectedBlock.zone !== 'sidebar' &&
+                            composition.presentation.gridColumns > 1) ||
+                          ((composition.canvasLayout === 'split_horizontal' ||
+                            composition.canvasLayout === 'split_vertical') &&
+                            (selectedBlock.zone === 'main' ||
+                              selectedBlock.zone === 'secondary')) ||
+                          (selectedBlock.zone !== 'sidebar' &&
+                            activeZoneBlocks.length > 1);
+                        return (
+                          <div
+                            className={`grid gap-3 ${canAdjustWeight ? 'sm:grid-cols-2' : ''}`}
+                          >
+                            <FormField
+                              label={t('viewCustomizer.blockZoneLabel')}
+                              htmlFor={`sel-zone-${selectedBlock.id}`}
+                            >
+                              <SelectField
+                                id={`sel-zone-${selectedBlock.id}`}
+                                value={selectedBlock.zone}
+                                onChange={(e) => {
+                                  const nextZone = e.target.value as ViewBlockZone;
+                                  updateBlock(selectedBlock.id, (prev) => ({
+                                    ...prev,
+                                    zone: nextZone,
+                                  }));
+                                  setActiveZoneOverride(nextZone);
+                                }}
+                                className="!min-h-[44px]"
+                              >
+                                {availableZones.map((z) => (
+                                  <option key={z} value={z}>
+                                    {t(`viewCustomizer.zones.${z}`)}
+                                  </option>
+                                ))}
+                              </SelectField>
+                            </FormField>
+
+                            {canAdjustWeight && (
+                              <FormField label={t('viewCustomizer.blockWeightLabel')}>
+                                <div className="flex gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant={selectedBlock.flexWeight <= 1 ? 'primary' : 'secondary'}
+                                    onClick={() =>
+                                      updateBlock(selectedBlock.id, (prev) => ({
+                                        ...prev,
+                                        flexWeight: 1,
+                                      }))
+                                    }
+                                    className="flex-1"
+                                  >
+                                    {t('viewCustomizer.blockWeightNormal')}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant={selectedBlock.flexWeight > 1 ? 'primary' : 'secondary'}
+                                    onClick={() =>
+                                      updateBlock(selectedBlock.id, (prev) => ({
+                                        ...prev,
+                                        flexWeight: 2,
+                                      }))
+                                    }
+                                    className="flex-1"
+                                  >
+                                    {t('viewCustomizer.blockWeightEmphasized')}
+                                  </Button>
+                                </div>
+                              </FormField>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {selectedBlock.kind !== 'image_poster' && (
                         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -3200,35 +3306,48 @@ export function ViewCustomizerModal({
                         selectedBlock.kind === 'slot_cards' ||
                         selectedBlock.kind === 'appointments_list') && (
                         <div className="space-y-3.5 border-t border-[#D7CCB7] pt-4">
-                          <FormField label={t('viewCustomizer.filterClientScopeLabel')}>
-                            <div className="flex flex-wrap gap-2">
-                              {(
+                          <FormField
+                            label={t('viewCustomizer.filterClientScopeLabel')}
+                            htmlFor={`sel-client-scope-${selectedBlock.id}`}
+                          >
+                            <VisualDropdown<ViewClientScope>
+                              id={`sel-client-scope-${selectedBlock.id}`}
+                              ariaLabel={t('viewCustomizer.filterClientScopeLabel')}
+                              value={selectedBlock.filter.clientScope}
+                              onChange={(scope) =>
+                                updateBlock(selectedBlock.id, (prev) => ({
+                                  ...prev,
+                                  filter: { ...prev.filter, clientScope: scope },
+                                }))
+                              }
+                              options={(
                                 [
                                   'all_clients',
                                   ...(isClientAgnostic ? [] : (['display_target'] as const)),
                                   'client_subset',
                                   'hide_clients',
                                 ] as ViewClientScope[]
-                              ).map((scope) => {
-                                const active = selectedBlock.filter.clientScope === scope;
-                                return (
-                                  <Button
-                                    key={scope}
-                                    size="sm"
-                                    aria-pressed={active}
-                                    variant={active ? 'primary' : 'secondary'}
-                                    onClick={() =>
-                                      updateBlock(selectedBlock.id, (prev) => ({
-                                        ...prev,
-                                        filter: { ...prev.filter, clientScope: scope },
-                                      }))
-                                    }
+                              ).map((scope) => ({
+                                value: scope,
+                                label: t(`viewCustomizer.clientScopes.${scope}`),
+                                icon: (
+                                  <span
+                                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border ${
+                                      scope === 'hide_clients'
+                                        ? 'border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)]'
+                                        : 'border-[var(--role-client-border)] bg-[var(--role-client-soft)] text-[var(--role-client-deep)]'
+                                    }`}
                                   >
-                                    {t(`viewCustomizer.clientScopes.${scope}`)}
-                                  </Button>
-                                );
-                              })}
-                            </div>
+                                    {scope === 'all_clients' && <Users className="h-4 w-4" />}
+                                    {scope === 'display_target' && <User className="h-4 w-4" />}
+                                    {scope === 'client_subset' && (
+                                      <SlidersHorizontal className="h-4 w-4" />
+                                    )}
+                                    {scope === 'hide_clients' && <EyeOff className="h-4 w-4" />}
+                                  </span>
+                                ),
+                              }))}
+                            />
                           </FormField>
 
                           {selectedBlock.filter.clientScope === 'display_target' &&
@@ -3272,37 +3391,54 @@ export function ViewCustomizerModal({
                             )}
 
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <FormField label={t('viewCustomizer.filterStaffScopeLabel')}>
-                              <div className="flex gap-1.5">
-                                {(['show', 'hide'] as ViewStaffScope[]).map((scope) => {
-                                  const active = selectedBlock.filter.staffScope === scope;
-                                  return (
-                                    <Button
-                                      key={scope}
-                                      size="sm"
-                                      variant={active ? 'primary' : 'secondary'}
-                                      onClick={() =>
-                                        updateBlock(selectedBlock.id, (prev) => ({
-                                          ...prev,
-                                          filter: { ...prev.filter, staffScope: scope },
-                                        }))
-                                      }
-                                      className="flex-1"
-                                    >
-                                      {t(`viewCustomizer.staffScopes.${scope}`)}
-                                    </Button>
-                                  );
-                                })}
-                              </div>
+                            <FormField
+                              label={t('viewCustomizer.filterStaffScopeLabel')}
+                              htmlFor={`sel-staff-scope-${selectedBlock.id}`}
+                              className="min-w-0"
+                            >
+                              <VisualDropdown<ViewStaffScope>
+                                id={`sel-staff-scope-${selectedBlock.id}`}
+                                ariaLabel={t('viewCustomizer.filterStaffScopeLabel')}
+                                value={selectedBlock.filter.staffScope}
+                                onChange={(scope) =>
+                                  updateBlock(selectedBlock.id, (prev) => ({
+                                    ...prev,
+                                    filter: { ...prev.filter, staffScope: scope },
+                                  }))
+                                }
+                                options={(['show', 'hide'] as ViewStaffScope[]).map(
+                                  (scope) => ({
+                                    value: scope,
+                                    label: t(`viewCustomizer.staffScopes.${scope}`),
+                                    icon: (
+                                      <span
+                                        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border ${
+                                          scope === 'hide'
+                                            ? 'border-[var(--border-default)] bg-[var(--bg-card-sub)] text-[var(--ink-secondary)]'
+                                            : 'border-[var(--role-staff-border)] bg-[var(--role-staff-soft)] text-[var(--role-staff-deep)]'
+                                        }`}
+                                      >
+                                        {scope === 'show' ? (
+                                          <Eye className="h-4 w-4" />
+                                        ) : (
+                                          <EyeOff className="h-4 w-4" />
+                                        )}
+                                      </span>
+                                    ),
+                                  })
+                                )}
+                              />
                             </FormField>
 
                             <FormField
                               label={t('viewCustomizer.blockMaxItemsLabel')}
                               htmlFor="sel-max-items"
+                              className="min-w-0"
                             >
                               <SelectField
                                 id="sel-max-items"
                                 value={selectedBlock.filter.maxItems ?? ''}
+                                className="!min-h-[44px]"
                                 onChange={(e) => {
                                   const raw = e.target.value;
                                   updateBlock(selectedBlock.id, (prev) => ({
@@ -3325,6 +3461,49 @@ export function ViewCustomizerModal({
                               </SelectField>
                             </FormField>
                           </div>
+                        </div>
+                      )}
+
+                      {/* Card Display Toggles per Section (moved from global Darstellung tab) */}
+                      {isDataBearingBlockKind(selectedBlock.kind) &&
+                        selectedBlock.kind !== 'staff_roster' && (
+                        <div className="grid gap-2 border-t border-[#D7CCB7] pt-4 sm:grid-cols-2">
+                          <ToggleSwitch
+                            checked={
+                              selectedBlock.presentation.showCardLabels ??
+                              composition.presentation.showCardLabels
+                            }
+                            onChange={(val) =>
+                              updateBlock(selectedBlock.id, (prev) => ({
+                                ...prev,
+                                presentation: {
+                                  ...prev.presentation,
+                                  showCardLabels: val,
+                                },
+                              }))
+                            }
+                            label={t('viewCustomizer.switchShowCardLabels')}
+                          />
+                          {(selectedBlock.kind === 'schedule_window' ||
+                            selectedBlock.kind === 'slot_cards' ||
+                            selectedBlock.kind === 'client_focus_card') && (
+                            <ToggleSwitch
+                              checked={
+                                selectedBlock.presentation.showRainAlternatives ??
+                                composition.presentation.showRainAlternatives
+                              }
+                              onChange={(val) =>
+                                updateBlock(selectedBlock.id, (prev) => ({
+                                  ...prev,
+                                  presentation: {
+                                    ...prev.presentation,
+                                    showRainAlternatives: val,
+                                  },
+                                }))
+                              }
+                              label={t('viewCustomizer.switchShowRainAlternatives')}
+                            />
+                          )}
                         </div>
                       )}
 
@@ -3394,7 +3573,8 @@ export function ViewCustomizerModal({
                         </div>
                       )}
                     </Card>
-                  )}
+                    );
+                  })()}
                 </div>
               )}
 
@@ -3408,29 +3588,6 @@ export function ViewCustomizerModal({
                     </h4>
 
                     <div className="grid gap-3.5 sm:grid-cols-2">
-                      <FormField label={t('viewCustomizer.presOrientationLabel')}>
-                        <SelectField
-                          value={composition.presentation.orientationHint}
-                          onChange={(e) =>
-                            setComposition((prev) => ({
-                              ...prev,
-                              presentation: {
-                                ...prev.presentation,
-                                orientationHint: e.target.value as ViewOrientationHint,
-                              },
-                            }))
-                          }
-                        >
-                          <option value="auto">{t('viewCustomizer.orientations.auto')}</option>
-                          <option value="landscape">
-                            {t('viewCustomizer.orientations.landscape')}
-                          </option>
-                          <option value="portrait">
-                            {t('viewCustomizer.orientations.portrait')}
-                          </option>
-                        </SelectField>
-                      </FormField>
-
                       <FormField label={t('viewCustomizer.presDensityLabel')}>
                         <SelectField
                           value={composition.presentation.density}
@@ -3505,41 +3662,43 @@ export function ViewCustomizerModal({
                           </option>
                         </SelectField>
                       </FormField>
+
+                      {/* Conditional Sidebar Width Dropdown */}
+                      {composition.canvasLayout === 'sidebar_main' && (
+                        <FormField
+                          label={t('viewCustomizer.presSidebarWidthLabel')}
+                          htmlFor="pres-sidebar-width"
+                        >
+                          <SelectField
+                            id="pres-sidebar-width"
+                            value={getSidebarWidthKey(
+                              composition.presentation.sidebarWidthPercent
+                            )}
+                            onChange={(e) => {
+                              const preset = SIDEBAR_WIDTH_PRESETS.find(
+                                (p) => p.key === e.target.value
+                              );
+                              if (!preset) return;
+                              setComposition((prev) => ({
+                                ...prev,
+                                presentation: {
+                                  ...prev.presentation,
+                                  sidebarWidthPercent: preset.value,
+                                },
+                              }));
+                            }}
+                          >
+                            {SIDEBAR_WIDTH_PRESETS.map((preset) => (
+                              <option key={preset.key} value={preset.key}>
+                                {t(`viewCustomizer.sidebarWidths.${preset.key}`)}
+                              </option>
+                            ))}
+                          </SelectField>
+                        </FormField>
+                      )}
                     </div>
 
-                    {/* Conditional Sidebar Width / Grid Columns */}
-                    {composition.canvasLayout === 'sidebar_main' && (
-                      <FormField label={t('viewCustomizer.presSidebarWidthLabel')}>
-                        <div className="flex gap-2">
-                          {SIDEBAR_WIDTH_PRESETS.map((preset) => {
-                            const active =
-                              getSidebarWidthKey(
-                                composition.presentation.sidebarWidthPercent
-                              ) === preset.key;
-                            return (
-                              <Button
-                                key={preset.key}
-                                size="sm"
-                                variant={active ? 'primary' : 'secondary'}
-                                onClick={() =>
-                                  setComposition((prev) => ({
-                                    ...prev,
-                                    presentation: {
-                                      ...prev.presentation,
-                                      sidebarWidthPercent: preset.value,
-                                    },
-                                  }))
-                                }
-                                className="flex-1"
-                              >
-                                {t(`viewCustomizer.sidebarWidths.${preset.key}`)}
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </FormField>
-                    )}
-
+                    {/* Conditional Grid Columns */}
                     {composition.canvasLayout === 'grid' && (
                       <FormField label={t('viewCustomizer.presGridColumnsLabel')}>
                         <div className="flex gap-2">
@@ -3596,16 +3755,6 @@ export function ViewCustomizerModal({
                         label={t('viewCustomizer.switchShowClock')}
                       />
                       <ToggleSwitch
-                        checked={composition.presentation.showCardLabels}
-                        onChange={(val) =>
-                          setComposition((prev) => ({
-                            ...prev,
-                            presentation: { ...prev.presentation, showCardLabels: val },
-                          }))
-                        }
-                        label={t('viewCustomizer.switchShowCardLabels')}
-                      />
-                      <ToggleSwitch
                         checked={composition.presentation.showTimeBadges}
                         onChange={(val) =>
                           setComposition((prev) => ({
@@ -3625,71 +3774,6 @@ export function ViewCustomizerModal({
                         }
                         label={t('viewCustomizer.switchShowNowIndicator')}
                       />
-                      <ToggleSwitch
-                        checked={composition.presentation.showRainAlternatives}
-                        onChange={(val) =>
-                          setComposition((prev) => ({
-                            ...prev,
-                            presentation: {
-                              ...prev.presentation,
-                              showRainAlternatives: val,
-                            },
-                          }))
-                        }
-                        label={t('viewCustomizer.switchShowRainAlternatives')}
-                      />
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <FormField
-                        label={t('viewCustomizer.presEmptyStateLabel')}
-                        htmlFor="pres-empty-mode"
-                      >
-                        <SelectField
-                          id="pres-empty-mode"
-                          value={composition.presentation.emptyStateMode}
-                          onChange={(e) =>
-                            setComposition((prev) => ({
-                              ...prev,
-                              presentation: {
-                                ...prev.presentation,
-                                emptyStateMode: e.target.value as ViewEmptyStateMode,
-                              },
-                            }))
-                          }
-                        >
-                          <option value="calm_message">
-                            {t('viewCustomizer.emptyModes.calm_message')}
-                          </option>
-                          <option value="free_time">
-                            {t('viewCustomizer.emptyModes.free_time')}
-                          </option>
-                          <option value="hide_block">
-                            {t('viewCustomizer.emptyModes.hide_block')}
-                          </option>
-                        </SelectField>
-                      </FormField>
-
-                      <FormField
-                        label={t('viewCustomizer.presEmptyMessageLabel')}
-                        htmlFor="pres-empty-message"
-                      >
-                        <TextInput
-                          id="pres-empty-message"
-                          maxLength={160}
-                          value={composition.presentation.emptyStateMessage ?? ''}
-                          placeholder={t('viewCustomizer.presEmptyMessagePlaceholder')}
-                          onChange={(e) =>
-                            setComposition((prev) => ({
-                              ...prev,
-                              presentation: {
-                                ...prev.presentation,
-                                emptyStateMessage: e.target.value || null,
-                              },
-                            }))
-                          }
-                        />
-                      </FormField>
                     </div>
                   </div>
 

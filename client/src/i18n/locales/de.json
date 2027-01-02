@@ -343,6 +343,7 @@
     "previewUpdating": "Aktualisiere Vorschau...",
     "previewFallbackNotice": "Vorschau wird lokal aktualisiert.",
     "previewTemplateLabel": "Vorschau-Tagesablauf",
+    "previewDisplayLabel": "Vorschau-Display",
     "previewDeviceFrameLabel": "Bildschirm-Format",
     "previewThisDevice": "Dieses Gerät ({{width}}×{{height}})",
     "previewLegibleGood": "Gut lesbar",
@@ -422,7 +423,7 @@
       }
     },
     "blocksHeading": "Bereiche & Blöcke ({{count}})",
-    "addBlockBtn": "Bereich hinzufügen",
+    "addBlockBtn": "Element hinzufügen",
     "blockLabelFallback": "Bereich {{index}}",
     "blockZoneLabel": "Platzierung",
     "zones": {
