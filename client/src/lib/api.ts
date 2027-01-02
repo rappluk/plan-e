@@ -418,6 +418,7 @@ export async function fetchPickerSearch(params: {
   limit?: number;
   offset?: number;
   categoryLabels?: Record<string, string>;
+  lang?: string;
   signal?: AbortSignal;
 }): Promise<PickerSearchResponse> {
   const search = new URLSearchParams();
@@ -430,6 +431,7 @@ export async function fetchPickerSearch(params: {
   if (params.categoryLabels && Object.keys(params.categoryLabels).length > 0) {
     search.set('categoryLabels', JSON.stringify(params.categoryLabels));
   }
+  if (params.lang?.trim()) search.set('lang', params.lang.trim());
   const res = await fetch(`/api/symbols/picker/search?${search.toString()}`, {
     signal: params.signal,
   });
@@ -444,6 +446,7 @@ export interface SymbolSearchParams {
   limit?: number;
   offset?: number;
   includeDisabled?: boolean;
+  lang?: string;
 }
 
 export interface SymbolSearchResponse {
@@ -463,6 +466,7 @@ export async function searchSymbols(
   if (params.limit !== undefined) search.set('limit', String(params.limit));
   if (params.offset !== undefined) search.set('offset', String(params.offset));
   if (params.includeDisabled) search.set('includeDisabled', 'true');
+  if (params.lang?.trim()) search.set('lang', params.lang.trim());
   const qs = search.toString();
   const res = await fetch(`/api/symbols/search${qs ? `?${qs}` : ''}`);
   return checkJson<SymbolSearchResponse>(res);

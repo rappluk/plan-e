@@ -190,6 +190,7 @@ export function LibrariesSetupPage() {
           limit: ADMIN_PAGE_SIZE,
           offset: page * ADMIN_PAGE_SIZE,
           includeDisabled: true,
+          lang: i18n.language,
         });
         if (searchReqIdRef.current !== reqId) return;
         setPagedSymbols(res.items);
@@ -204,7 +205,7 @@ export function LibrariesSetupPage() {
         }
       }
     },
-    [selectedLibId, debouncedSearch, browserCategory, browserPage]
+    [selectedLibId, debouncedSearch, browserCategory, browserPage, i18n.language]
   );
 
   const load = useCallback(async () => {

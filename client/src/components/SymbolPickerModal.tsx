@@ -477,6 +477,7 @@ export function SymbolPickerModal({
       limit: VISIBLE_BATCH_SIZE,
       offset: 0,
       categoryLabels: categoryLabelsMap,
+      lang: i18n.language,
       signal: controller.signal,
     })
       .then((res) => {
@@ -491,7 +492,7 @@ export function SymbolPickerModal({
       });
 
     return () => controller.abort();
-  }, [isSearching, debouncedQuery, templateId, slotId, planDate, categoryLabelsMap]);
+  }, [isSearching, debouncedQuery, templateId, slotId, planDate, categoryLabelsMap, i18n.language]);
 
   // Server-side branch browsing for active category path
   useEffect(() => {
@@ -546,6 +547,7 @@ export function SymbolPickerModal({
       limit: VISIBLE_BATCH_SIZE,
       offset: nextOffset,
       categoryLabels: categoryLabelsMap,
+      lang: i18n.language,
     })
       .then((res) => {
         if (!mountedRef.current) return;
@@ -572,6 +574,7 @@ export function SymbolPickerModal({
     slotId,
     planDate,
     categoryLabelsMap,
+    i18n.language,
   ]);
 
   const handleLoadMoreBranch = useCallback(() => {
