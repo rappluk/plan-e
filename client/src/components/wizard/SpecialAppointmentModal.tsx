@@ -1408,7 +1408,7 @@ export function SpecialAppointmentsStep({
     }`;
 
     return (
-      <div key={appt.id} className="flex items-stretch gap-2.5">
+      <div key={appt.id} className="relative h-full">
         <SpecialAppointmentPreviewCard
           timeLabel={timeLabel}
           endsDay={Boolean(appt.endsDay)}
@@ -1453,22 +1453,28 @@ export function SpecialAppointmentsStep({
           }
         />
 
-        <div className="flex shrink-0 flex-row items-center self-center gap-1.5">
+        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
           <Button
             variant="secondary"
             aria-label={t('wizard.editStep')}
             title={t('wizard.editStep')}
-            onClick={() => startEdit(appt)}
+            onClick={(e) => {
+              e.stopPropagation();
+              startEdit(appt);
+            }}
             iconLeft={<Pencil className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="h-11 w-11 !px-0"
+            className="h-10 w-10 !px-0"
           />
           <Button
             variant="danger-soft"
             aria-label={t('common.delete')}
             title={t('common.delete')}
-            onClick={() => setPendingDeleteAppt(appt)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPendingDeleteAppt(appt);
+            }}
             iconLeft={<Trash2 className="h-4.5 w-4.5" aria-hidden="true" />}
-            className="h-11 w-11 !px-0"
+            className="h-10 w-10 !px-0"
           />
         </div>
       </div>
