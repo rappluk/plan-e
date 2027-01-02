@@ -2,7 +2,9 @@ import {
   CreateLibraryInputSchema,
   DateStringSchema,
   getSymbolCategoryPaths,
+  getTranslationValuesForLanguage,
   normalizeCategoryPaths,
+  normalizeLanguageCode,
   RecordSymbolUsageInputSchema,
   ReorderLibrariesInputSchema,
   UpdateLibraryInputSchema,
@@ -498,6 +500,7 @@ export function registerLibraryAndSymbolRoutes(
       limit?: string;
       offset?: string;
       categoryLabels?: string;
+      lang?: string;
     };
   }>('/api/symbols/picker/search', async (req, reply) => {
     const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 72;
@@ -524,6 +527,7 @@ export function registerLibraryAndSymbolRoutes(
       limit: Math.min(rawLimit, 200),
       offset: rawOffset,
       categoryLabels,
+      lang: req.query.lang?.trim() || undefined,
     });
   });
 
@@ -537,6 +541,7 @@ export function registerLibraryAndSymbolRoutes(
       limit?: string;
       offset?: string;
       includeDisabled?: string;
+      lang?: string;
     };
   }>('/api/symbols/search', async (req, reply) => {
     const rawLimit = req.query.limit ? Number.parseInt(req.query.limit, 10) : 60;
@@ -707,6 +712,7 @@ export function registerLibraryAndSymbolRoutes(
           )
           .all();
 
+    const activeLang = normalizeLanguageCode(req.query.lang);
     const matched = candidateRows
       .map((r) => mapSymbolRow(r.symbol))
       .filter((s) => {
@@ -743,7 +749,7 @@ export function registerLibraryAndSymbolRoutes(
             ...symPaths.flat(),
             ...s.tags,
             ...s.synonyms,
-            ...Object.values(s.translations ?? {}),
+            ...getTranslationValuesForLanguage(s.translations, activeLang),
           ]
             .join(' ')
             .toLowerCase();

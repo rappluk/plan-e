@@ -641,4 +641,117 @@ describe('Modular Symbol Pack Importer & B-Scale Performance', () => {
     ).json();
     expect(afterOverview.totalSymbols).toBe(101);
   });
+
+  it('scopes picker and library symbol searches to the active interface language translations', async () => {
+    const uploadsDir = makeTempDir('plan-e-lang-upl-');
+    const templatesDir = makeTempDir('plan-e-lang-tpl-');
+    const { app, dbCtx } = await buildApp({
+      dbPath: ':memory:',
+      uploadsDir,
+      templatesDir,
+      watchTemplates: false,
+      logger: false,
+    });
+    appsToClose.push(() => app.close());
+
+    const dummyWebp = await sharp({
+      create: { width: 10, height: 10, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } },
+    })
+      .webp()
+      .toBuffer();
+
+    await importPackDirect(dbCtx, uploadsDir, {
+      libraryId: 'lib-lang-test',
+      name: 'Lang Test',
+      description: '',
+      symbols: [
+        {
+          externalId: 'breite',
+          label: 'Breite',
+          category: 'Konzepte',
+          categoryPaths: [['Konzepte']],
+          tags: [],
+          synonyms: [],
+          translations: {
+            en: 'Width',
+            pl: 'Szerokość',
+          },
+          imageBuffer: dummyWebp,
+          imageExt: 'webp',
+        },
+      ],
+    });
+
+    // German (default and explicit): Polish "Szerokość" must not match "zero", English "Width" must not match "width"
+    for (const langParam of ['', '&lang=de']) {
+      const pickerZero = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/picker/search?q=zero&limit=10&offset=0${langParam}`,
+        })
+      ).json();
+      expect(pickerZero.total).toBe(0);
+
+      const libZero = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/search?q=zero&libraryId=lib-lang-test&limit=10&offset=0${langParam}`,
+        })
+      ).json();
+      expect(libZero.total).toBe(0);
+
+      const pickerWidth = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/picker/search?q=width&limit=10&offset=0${langParam}`,
+        })
+      ).json();
+      expect(pickerWidth.total).toBe(0);
+
+      const libWidth = (
+        await app.inject({
+          method: 'GET',
+          url: `/api/symbols/search?q=width&libraryId=lib-lang-test&limit=10&offset=0${langParam}`,
+        })
+      ).json();
+      expect(libWidth.total).toBe(0);
+    }
+
+    // Active Polish locale matches "Szerokość"
+    const pickerPl = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=zero&lang=pl&limit=10&offset=0',
+      })
+    ).json();
+    expect(pickerPl.total).toBe(1);
+    expect(pickerPl.items[0].label).toBe('Breite');
+
+    const libPl = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/search?q=zero&lang=pl&libraryId=lib-lang-test&limit=10&offset=0',
+      })
+    ).json();
+    expect(libPl.total).toBe(1);
+    expect(libPl.items[0].label).toBe('Breite');
+
+    // Active English locale matches "Width" (and NOT Polish "zero")
+    const pickerEn = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/picker/search?q=width&lang=en&limit=10&offset=0',
+      })
+    ).json();
+    expect(pickerEn.total).toBe(1);
+    expect(pickerEn.items[0].label).toBe('Breite');
+
+    const libEnZero = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/symbols/search?q=zero&lang=en&libraryId=lib-lang-test&limit=10&offset=0',
+      })
+    ).json();
+    expect(libEnZero.total).toBe(0);
+  });
 });

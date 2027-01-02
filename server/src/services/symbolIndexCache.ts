@@ -4,6 +4,7 @@ import {
   getSymbolCategoryPaths,
   inferPreferredCategory,
   KNOWN_SYMBOL_CATEGORIES,
+  normalizeLanguageCode,
   normalizeSearchText,
   SPECIAL_APPOINTMENTS_SLOT_KEY,
   TEMPLATE_SLOT_WEIGHT_BONUS,
@@ -33,6 +34,7 @@ interface SearchableSymbolEntry {
   rawLabel: string;
   foldedLabel: string;
   secondaryTerms: PreNormalizedTerm[];
+  translationTermsByLang: Map<string, PreNormalizedTerm[]>;
   subcategoryTerms: PreNormalizedTerm[];
   roots: string[];
   rootTerms: PreNormalizedTerm[];
@@ -197,12 +199,28 @@ function buildSymbolIndex(db: AppDb, forDate: string, dataVersion: number): Symb
     const secondaryRaw = [
       ...sym.synonyms,
       ...sym.tags,
-      ...Object.values(sym.translations ?? {}),
     ];
     const secondaryTerms: PreNormalizedTerm[] = [];
     for (const term of secondaryRaw) {
       const norm = toTerm(term);
       if (norm) secondaryTerms.push(norm);
+    }
+
+    const translationTermsByLang = new Map<string, PreNormalizedTerm[]>();
+    for (const [rawLangKey, rawVal] of Object.entries(sym.translations ?? {})) {
+      const norm = toTerm(rawVal);
+      if (!norm) continue;
+      const normKey = normalizeLanguageCode(rawLangKey);
+      const baseKey = normKey.split('-')[0];
+      const keys = baseKey !== normKey ? [normKey, baseKey] : [normKey];
+      for (const k of keys) {
+        const list = translationTermsByLang.get(k);
+        if (list) {
+          list.push(norm);
+        } else {
+          translationTermsByLang.set(k, [norm]);
+        }
+      }
     }
 
     const subcategoryTerms: PreNormalizedTerm[] = [];
@@ -224,6 +242,7 @@ function buildSymbolIndex(db: AppDb, forDate: string, dataVersion: number): Symb
       rawLabel: normLabel?.raw ?? '',
       foldedLabel: normLabel?.folded ?? '',
       secondaryTerms,
+      translationTermsByLang,
       subcategoryTerms,
       roots,
       rootTerms,
@@ -747,11 +766,27 @@ function termStartsWith(term: PreNormalizedTerm, rawQ: string, foldedQ: string):
   return false;
 }
 
+function getEntryTranslationTerms(
+  entry: SearchableSymbolEntry,
+  normalizedLang: string
+): PreNormalizedTerm[] {
+  const exact = entry.translationTermsByLang.get(normalizedLang);
+  const base = normalizedLang.split('-')[0];
+  if (base === normalizedLang) {
+    return exact ?? [];
+  }
+  const baseTerms = entry.translationTermsByLang.get(base);
+  if (!exact) return baseTerms ?? [];
+  if (!baseTerms) return exact;
+  return [...exact, ...baseTerms];
+}
+
 function scoreEntry(
   entry: SearchableSymbolEntry,
   rawQuery: string,
   foldedQuery: string,
   tokens: PreNormalizedTerm[],
+  normalizedLang: string,
   extraCategoryTermsByRoot?: Map<string, PreNormalizedTerm[]>
 ): number {
   if (
@@ -769,7 +804,13 @@ function scoreEntry(
 
   let best = 0;
 
-  for (const term of entry.secondaryTerms) {
+  const langTranslationTerms = getEntryTranslationTerms(entry, normalizedLang);
+  const allSecondaryTerms =
+    langTranslationTerms.length > 0
+      ? [...entry.secondaryTerms, ...langTranslationTerms]
+      : entry.secondaryTerms;
+
+  for (const term of allSecondaryTerms) {
     if (termEquals(term, rawQuery, foldedQuery)) {
       best = 70;
       break;
@@ -822,7 +863,7 @@ function scoreEntry(
 
   if (
     best < 30 &&
-    entry.secondaryTerms.some((t) => termIncludes(t, rawQuery, foldedQuery))
+    allSecondaryTerms.some((t) => termIncludes(t, rawQuery, foldedQuery))
   ) {
     best = 30;
   }
@@ -852,7 +893,7 @@ function scoreEntry(
       ) {
         return true;
       }
-      if (entry.secondaryTerms.some((t) => termIncludes(t, tok.raw, tok.folded))) {
+      if (allSecondaryTerms.some((t) => termIncludes(t, tok.raw, tok.folded))) {
         return true;
       }
       if (entry.subcategoryTerms.some((s) => termIncludes(s, tok.raw, tok.folded))) {
@@ -889,6 +930,7 @@ export function searchPickerSymbols(
     limit?: number;
     offset?: number;
     categoryLabels?: Record<string, string>;
+    lang?: string;
   }
 ): PickerSearchResponse {
   const trimmed = options.query.normalize('NFC').trim();
@@ -899,6 +941,7 @@ export function searchPickerSymbols(
     return { items: [], total: 0, hasMore: false };
   }
 
+  const normalizedLang = normalizeLanguageCode(options.lang);
   const rawQuery = trimmed.toLowerCase();
   const foldedQuery = normalizeSearchText(trimmed);
   const tokens: PreNormalizedTerm[] = [];
@@ -927,6 +970,7 @@ export function searchPickerSymbols(
       rawQuery,
       foldedQuery,
       tokens,
+      normalizedLang,
       extraCategoryTermsByRoot
     );
     if (matchScore > 0) {
