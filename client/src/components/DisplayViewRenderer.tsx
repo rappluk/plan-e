@@ -4337,7 +4337,8 @@ export function DisplayViewRenderer({
       const isGridLayout =
         composition.canvasLayout === 'grid' && !isSidebar;
       const gridCols = Math.min(4, Math.max(1, globalRules.gridColumns));
-      const hasMultipleInFlexZone = !isGridLayout && blocks.length > 1;
+      const hasMultipleInFlexZone =
+        !isGridLayout && !isSidebar && blocks.length > 1;
       return blocks
         .map((block) => {
           const weight = Math.min(4, Math.max(1, block.flexWeight ?? 1));
